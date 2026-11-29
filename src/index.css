@@ -6,6 +6,14 @@ body,
   height: 100%;
   margin: 0;
   overflow: hidden;
+  /*
+   * The viewport meta already asks for viewport-fit=cover, which is the only way
+   * to draw into the area around a notch. It also means the browser reports the
+   * notch through env(safe-area-inset-*); without this the insets are 0 on
+   * phones that hide them, and the HUD sits under the notch again.
+   */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  box-sizing: border-box;
   background: #000;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
@@ -40,14 +48,111 @@ input:focus-visible,
   outline-offset: 3px;
 }
 
-.game-hud-actions {
+/*
+ * HUD layout.
+ *
+ * Everything used to be absolutely positioned hard against the corners with
+ * `top-3 / right-4`, and nothing accounted for the safe area -- the game already
+ * asks for `viewport-fit=cover`, so on a notched phone the minimap, the damage
+ * bar and the speedometer were drawn under the notch and the rounded corners.
+ * The HUD is now one flex row across the top and one row across the bottom, both
+ * inset by the safe area insets, and the elements are ordered so the navigation
+ * banner (centred, below the row) never lands on top of them.
+ */
+.game-hud {
   position: absolute;
-  top: 12px;
-  left: 50%;
+  inset: 0;
+  pointer-events: none;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --hud-inset-top: max(8px, env(safe-area-inset-top));
+  --hud-inset-right: max(8px, env(safe-area-inset-right));
+  --hud-inset-bottom: max(12px, env(safe-area-inset-bottom));
+  --hud-inset-left: max(8px, env(safe-area-inset-left));
+}
+
+.game-hud__top {
+  position: absolute;
+  z-index: 20;
+  top: var(--hud-inset-top);
+  left: var(--hud-inset-left);
+  right: var(--hud-inset-right);
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
   gap: 8px;
-  transform: translateX(-50%);
+}
+
+/* The map is the widest element; it takes the corner first. */
+.game-hud__top > .hud-card--map {
+  order: 1;
+}
+/* Then the readout, then the buttons: pushing the buttons inwards rather than
+   letting either side reach the notch. */
+.game-hud__top > .hud-card {
+  order: 2;
+  margin-left: auto;
+}
+.game-hud__top > .game-hud-actions {
+  order: 3;
+}
+.game-hud__top > .hud-fps {
+  order: 4;
+}
+
+/* A card, not a floating widget: the dark plate is what makes a white number
+   readable over a sunset sky. */
+.hud-card {
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: 12px;
+  background: rgba(15, 29, 29, .82);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+  color: #fff;
+}
+
+.game-hud-actions {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
   pointer-events: auto;
+}
+
+.hud-fps {
+  align-self: center;
+  padding: 4px 7px;
+  border: 1px solid rgba(255, 255, 255, .15);
+  border-radius: 7px;
+  background: rgba(8, 14, 14, .72);
+  color: rgba(255, 255, 255, .9);
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+
+.game-hud__touch {
+  position: absolute;
+  inset-inline: var(--hud-inset-left) var(--hud-inset-right);
+  bottom: var(--hud-inset-bottom);
+  z-index: 15;
+}
+
+.game-hud__touch-left {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: flex;
+  gap: 12px;
+}
+
+.game-hud__touch-right {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
 }
 
 .game-hud-actions button,
@@ -409,7 +514,10 @@ input:focus-visible,
 .navigation-banner {
   position: absolute;
   z-index: 5;
-  top: 58px;
+  /* Below the top row: the HUD row is one card tall (~92 px with the inset), and
+     the banner used to start at 58 px, straight through the minimap and the
+     damage bar. */
+  top: max(108px, calc(env(safe-area-inset-top) + 100px));
   left: 50%;
   display: grid;
   gap: 5px;
@@ -559,7 +667,7 @@ input:focus-visible,
   }
 
   .navigation-banner {
-    top: 54px;
+    top: max(96px, calc(env(safe-area-inset-top) + 88px));
     width: min(230px, 34vw);
   }
 
