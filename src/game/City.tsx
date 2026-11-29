@@ -21,14 +21,14 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, createPalmWellGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
 import { useQuality } from "./performance/QualityContext";
-import { createCanopyMaterial, updateCanopySun } from "./vegetation/canopyMaterial";
-import { createCanopyMassGeometry } from "./vegetation/palmGeometry";
+import { createCanopyMaterial, createLeafSprayMaterial, updateCanopySun } from "./vegetation/canopyMaterial";
+import { createCanopyMassGeometry, createLeafSprayGeometry, createShrubMassGeometry } from "./vegetation/palmGeometry";
 import { signalClock, signalPhase } from "./trafficSignals";
 import { createStreetLights } from "./graphics/streetLights";
 import { useSettings } from "./settings/store";
 import { getAtmosphere, weatherLighting } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
-import { sidewalkTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, rng } from "./textures";
+import { sidewalkTexture, facadeTexture, frondTexture, foliageTexture, foliageAlphaTexture, barkTexture, billboardTexture, rng } from "./textures";
 import {
   ROAD_START,
   CROSS_HALF,
@@ -846,59 +846,98 @@ function Trees({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
 }
 
 const TREE_CROWN = 6;
+const TREE_SPRAYS = 26;
 
 function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: number; tier: QualityTier }) {
   const foliage = useMemo(() => foliageTexture(), []);
+  const foliageAlpha = useMemo(() => foliageAlphaTexture(), []);
   const bark = useMemo(() => barkTexture(), []);
   const canopy = useMemo(() => createCanopyMaterial(foliage), [foliage]);
+  const sprayMat = useMemo(() => createLeafSprayMaterial(foliageAlpha), [foliageAlpha]);
   const canopyDepth = useMemo(() => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), []);
+  const sprayDepth = useMemo(
+    () =>
+      new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking,
+        map: foliageAlpha,
+        alphaTest: 0.42,
+      }),
+    [foliageAlpha],
+  );
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   useEffect(() => {
     const profile = weatherLighting(getAtmosphere(time), weather);
     const sun = new THREE.Vector3(profile.sunDirection.x, profile.sunDirection.y, profile.sunDirection.z);
     const sunScale = Math.max(0.24, Math.min(1.12, profile.sunIntensity / 3.5));
-    updateCanopySun(
-      canopy,
-      sun,
-      new THREE.Color(profile.sunColor).multiplyScalar(sunScale),
-      new THREE.Color(profile.skyMiddle),
-    );
-  }, [canopy, time, weather]);
+    const sunCol = new THREE.Color(profile.sunColor).multiplyScalar(sunScale);
+    const skyCol = new THREE.Color(profile.skyMiddle);
+    updateCanopySun(canopy, sun, sunCol, skyCol);
+    updateCanopySun(sprayMat, sun, sunCol, skyCol);
+  }, [canopy, sprayMat, time, weather]);
   useEffect(() => () => {
     canopy.dispose();
+    sprayMat.dispose();
     canopyDepth.dispose();
-  }, [canopy, canopyDepth]);
+    sprayDepth.dispose();
+  }, [canopy, sprayMat, canopyDepth, sprayDepth]);
   const quality = qualityProfile(tier);
   const CROWNS = quality.tier === "low" ? 4 : quality.tier === "medium" ? 5 : TREE_CROWN;
+  const SPRAYS = quality.tier === "low" ? 14 : quality.tier === "medium" ? 20 : TREE_SPRAYS;
   const canopyMass = useMemo(() => createCanopyMassGeometry({
     radius: 1,
-    lumpiness: quality.tier === "low" ? 0.24 : 0.3,
+    lumpiness: quality.tier === "low" ? 0.28 : 0.34,
     widthSegments: quality.tier === "low" ? 10 : 14,
     heightSegments: quality.tier === "low" ? 7 : 10,
     seed: 3.7,
   }), [quality.tier]);
-  useEffect(() => () => canopyMass.dispose(), [canopyMass]);
+  const sprayGeo = useMemo(() => createLeafSprayGeometry(1), []);
+  const wellGeo = useMemo(() => createPalmWellGeometry(), []);
+  useEffect(() => () => {
+    canopyMass.dispose();
+    sprayGeo.dispose();
+    wellGeo.dispose();
+  }, [canopyMass, sprayGeo, wellGeo]);
   const blobs = useRef<THREE.InstancedMesh>(null);
+  const sprays = useRef<THREE.InstancedMesh>(null);
   const trunks = useRef<THREE.InstancedMesh>(null);
   const branches = useRef<THREE.InstancedMesh>(null);
+  const twigs = useRef<THREE.InstancedMesh>(null);
+  const wells = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
-    if (!blobs.current || !trunks.current || !branches.current) return;
+    if (!blobs.current || !sprays.current || !trunks.current || !branches.current || !twigs.current || !wells.current) return;
     const r = rng(5 + section * 137);
     items.forEach((t, i) => {
       const base = PAVEMENT_TOP;
       dummy.position.set(t.x, base + 2.75 * t.s, t.z);
-      dummy.rotation.set(0, 0, 0);
+      dummy.rotation.set(0, t.seed, 0);
       dummy.scale.set(t.s, t.s, t.s);
       dummy.updateMatrix();
       trunks.current!.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(t.x, base, t.z);
+      dummy.rotation.set(0, t.seed, 0);
+      dummy.scale.set(t.s * 1.15, t.s, t.s * 1.15);
+      dummy.updateMatrix();
+      wells.current!.setMatrixAt(i, dummy.matrix);
+
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * Math.PI * 2 + t.seed;
-        dummy.position.set(t.x + Math.cos(a) * 0.88 * t.s, base + 4.95 * t.s, t.z + Math.sin(a) * 0.88 * t.s);
-        dummy.rotation.set(Math.sin(a) * 0.62, 0, -Math.cos(a) * 0.62);
+        dummy.position.set(t.x + Math.cos(a) * 0.95 * t.s, base + 4.95 * t.s, t.z + Math.sin(a) * 0.95 * t.s);
+        dummy.rotation.set(Math.sin(a) * 0.72, 0, -Math.cos(a) * 0.72);
         dummy.scale.set(t.s, t.s, t.s);
         dummy.updateMatrix();
         branches.current!.setMatrixAt(i * 3 + k, dummy.matrix);
+
+        // Two extending gnarled secondary limbs per primary bough reaching into the airy crown
+        for (let b = 0; b < 2; b++) {
+          const sa = a + (b === 0 ? -0.45 : 0.45);
+          dummy.position.set(t.x + Math.cos(sa) * 1.75 * t.s, base + 5.85 * t.s, t.z + Math.sin(sa) * 1.75 * t.s);
+          dummy.rotation.set(Math.sin(sa) * 0.92, 0, -Math.cos(sa) * 0.92);
+          dummy.scale.set(t.s, t.s, t.s);
+          dummy.updateMatrix();
+          twigs.current!.setMatrixAt(i * 6 + k * 2 + b, dummy.matrix);
+        }
       }
       const leanX = -t.side * 0.72 * t.s;
       const ringCount = Math.max(1, CROWNS - 2);
@@ -907,18 +946,17 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
         let px = t.x + leanX;
         let py = base + 7.45 * t.s;
         let pz = t.z;
-        let size = 2.35 * t.s;
-        let squashY = 0.78;
-        let shade = 0.94 + r() * 0.1;
+        let size = 1.72 * t.s;
+        let squashY = 0.74;
+        let shade = 0.78 + r() * 0.1;
 
         if (k === CROWNS - 1) {
-          // Lower inner foliage skirt nestled around branch forks so the underside reads lush, not bald.
           px = t.x + leanX * 0.62 + (r() - 0.5) * 0.4 * t.s;
           py = base + 5.75 * t.s;
           pz = t.z + (r() - 0.5) * 0.4 * t.s;
-          size = 1.95 * t.s * (0.94 + r() * 0.12);
-          squashY = 0.72;
-          shade = 0.74 + r() * 0.1;
+          size = 1.42 * t.s * (0.94 + r() * 0.12);
+          squashY = 0.68;
+          shade = 0.62 + r() * 0.1;
         } else if (k > 0) {
           const ringIdx = k - 1;
           const a = (ringIdx / ringCount) * Math.PI * 2 + t.seed + (r() - 0.5) * 0.25;
@@ -926,9 +964,9 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
           px = t.x + leanX + Math.cos(a) * spread;
           py = base + (6.1 + (ringIdx % 2) * 0.55 + (r() - 0.5) * 0.3) * t.s;
           pz = t.z + Math.sin(a) * spread;
-          size = (1.85 + r() * 0.4) * t.s;
-          squashY = 0.8 + (r() - 0.5) * 0.08;
-          shade = 0.82 + r() * 0.16;
+          size = (1.34 + r() * 0.32) * t.s;
+          squashY = 0.76 + (r() - 0.5) * 0.08;
+          shade = 0.70 + r() * 0.14;
         }
 
         dummy.position.set(px, py, pz);
@@ -938,21 +976,49 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
         blobs.current!.setMatrixAt(i * CROWNS + k, dummy.matrix);
         blobs.current!.setColorAt(
           i * CROWNS + k,
-          new THREE.Color(shade * (0.76 + treeHue), shade * 0.9, shade * (0.64 - treeHue * 0.5)),
+          new THREE.Color(shade * (0.74 + treeHue), shade * 0.88, shade * (0.60 - treeHue * 0.5)),
+        );
+      }
+
+      // Outer airy leaf-spray clusters creating natural ragged leafy crown silhouettes against the sky
+      for (let s = 0; s < SPRAYS; s++) {
+        const layer = s / SPRAYS;
+        const golden = s * 2.39996 + t.seed * 3.1;
+        const elev = -0.34 + layer * 1.18 + (r() - 0.5) * 0.22;
+        const radHoriz = (1.65 + (1 - Math.abs(elev - 0.25)) * 1.45 + (r() - 0.5) * 0.55) * t.s;
+        const sx = t.x + leanX * (0.65 + layer * 0.35) + Math.cos(golden) * radHoriz;
+        const sy = base + (5.5 + elev * 2.45) * t.s;
+        const sz = t.z + Math.sin(golden) * radHoriz;
+        const scale = (1.35 + r() * 0.65) * t.s;
+        const luma = 0.80 + layer * 0.26 + (r() - 0.5) * 0.14;
+
+        dummy.position.set(sx, sy, sz);
+        dummy.rotation.set((r() - 0.5) * 0.7, r() * Math.PI * 2, (r() - 0.5) * 0.7);
+        dummy.scale.set(scale, scale * (0.82 + r() * 0.24), scale);
+        dummy.updateMatrix();
+        sprays.current!.setMatrixAt(i * SPRAYS + s, dummy.matrix);
+        sprays.current!.setColorAt(
+          i * SPRAYS + s,
+          new THREE.Color(luma * (0.84 + treeHue), luma * 0.96, luma * (0.66 - treeHue * 0.4)),
         );
       }
     });
     blobs.current.count = items.length * CROWNS;
-    for (const mesh of [blobs.current, trunks.current, branches.current]) {
+    sprays.current.count = items.length * SPRAYS;
+    for (const mesh of [blobs.current, sprays.current, trunks.current, branches.current, twigs.current, wells.current]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
     if (blobs.current.instanceColor) blobs.current.instanceColor.needsUpdate = true;
-  }, [items, section, CROWNS]);
+    if (sprays.current.instanceColor) sprays.current.instanceColor.needsUpdate = true;
+  }, [items, section, CROWNS, SPRAYS]);
   const castCanopyShadow = quality.tier === "high";
   return (
     <>
-      <instancedMesh ref={trunks} args={[undefined, undefined, Math.max(1, items.length)]} castShadow>
+      <instancedMesh ref={wells} args={[wellGeo, undefined, Math.max(1, items.length)]} receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.95} />
+      </instancedMesh>
+      <instancedMesh ref={trunks} args={[undefined, undefined, Math.max(1, items.length)]} castShadow receiveShadow>
         <cylinderGeometry args={[0.24, 0.44, 5.5, 8]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
@@ -963,8 +1029,19 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
         castShadow={castCanopyShadow}
         customDepthMaterial={canopyDepth}
       />
+      <instancedMesh
+        ref={sprays}
+        args={[sprayGeo, undefined, Math.max(1, items.length * TREE_SPRAYS)]}
+        material={sprayMat}
+        castShadow={castCanopyShadow}
+        customDepthMaterial={sprayDepth}
+      />
       <instancedMesh ref={branches} args={[undefined, undefined, Math.max(1, items.length * 3)]} castShadow={quality.tier === "high"}>
-        <cylinderGeometry args={[0.09, 0.21, 2.75, 6]} />
+        <cylinderGeometry args={[0.10, 0.22, 2.85, 6]} />
+        <meshStandardMaterial map={bark} roughness={1} />
+      </instancedMesh>
+      <instancedMesh ref={twigs} args={[undefined, undefined, Math.max(1, items.length * 6)]} castShadow={quality.tier === "high"}>
+        <cylinderGeometry args={[0.04, 0.095, 2.25, 5]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
     </>
@@ -1186,7 +1263,6 @@ const shelterFrame = new THREE.MeshStandardMaterial({ color: "#454c4c", roughnes
 const shelterGlass = new THREE.MeshStandardMaterial({ color: "#adc4c4", roughness: 0.18, metalness: 0.2, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
 const benchWood = new THREE.MeshStandardMaterial({ color: "#765c43", roughness: 0.88 });
 const planterStone = new THREE.MeshStandardMaterial({ color: "#928b7e", roughness: 0.95 });
-const shrubMaterial = new THREE.MeshStandardMaterial({ color: "#405c36", roughness: 1 });
 const ironFenceMat = new THREE.MeshStandardMaterial({ color: "#2b3033", roughness: 0.52, metalness: 0.72 });
 const patioUmbrellaMat = new THREE.MeshStandardMaterial({ color: "#b65a44", roughness: 0.9 });
 const patioTableMat = new THREE.MeshStandardMaterial({ color: "#dfd6c4", roughness: 0.65 });
@@ -1197,10 +1273,36 @@ const deepHedgeMat = new THREE.MeshStandardMaterial({ color: "#2d4c27", roughnes
 function SidewalkFurniture({ scope }: { scope: WorldScope }) {
   const high = useQuality().tier === "high";
   const ad = useMemo(() => billboardTexture(["SUNSET", "CITY TRANSIT"], "#345a60", "#f5e8c8"), []);
+  const foliageTex = useMemo(() => foliageTexture(), []);
+  const foliageAlpha = useMemo(() => foliageAlphaTexture(), []);
+  const shrubGeo = useMemo(() => createShrubMassGeometry(2.4), []);
+  const shrubSprayGeo = useMemo(() => createLeafSprayGeometry(0.68), []);
+  const shrubMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#8ba86e", map: foliageTex, roughness: 0.94 }),
+    [foliageTex],
+  );
+  const shrubSprayMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#9dbb7a",
+        map: foliageAlpha,
+        alphaTest: 0.42,
+        side: THREE.DoubleSide,
+        roughness: 0.9,
+      }),
+    [foliageAlpha],
+  );
+  useEffect(() => () => {
+    shrubGeo.dispose();
+    shrubSprayGeo.dispose();
+    shrubMat.dispose();
+    shrubSprayMat.dispose();
+  }, [shrubGeo, shrubSprayGeo, shrubMat, shrubSprayMat]);
   const stops = useMemo(() => BUS_STOPS.filter((s) => inWorldScope(s.z, scope, -2)), [scope]);
   const planters = useMemo(() => streetPlanters(883).filter((p) => inWorldScopeXZ(p.x, p.z, scope, -2, -2)), [scope]);
   const pots = useRef<THREE.InstancedMesh>(null);
   const shrubs = useRef<THREE.InstancedMesh>(null);
+  const shrubSprays = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     planters.forEach((p, i) => {
       dummy.position.set(p.x, 0.42, p.z);
@@ -1208,23 +1310,32 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
       dummy.scale.setScalar(p.size);
       dummy.updateMatrix();
       pots.current!.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(p.x, 1.13, p.z);
-      dummy.scale.set(p.size, p.size * 0.85, p.size);
+      dummy.position.set(p.x, 1.02, p.z);
+      dummy.rotation.set((i % 3) * 0.14, i * 1.37, 0);
+      dummy.scale.set(p.size * 0.88, p.size * 0.78, p.size * 0.88);
       dummy.updateMatrix();
       shrubs.current!.setMatrixAt(i, dummy.matrix);
+      for (let k = 0; k < 3; k++) {
+        const a = i * 1.7 + (k / 3) * Math.PI * 2;
+        dummy.position.set(p.x + Math.cos(a) * 0.24 * p.size, 1.06 + (k === 1 ? 0.18 : 0), p.z + Math.sin(a) * 0.24 * p.size);
+        dummy.rotation.set(0.18 * (k - 1), a, 0.14);
+        dummy.scale.setScalar(p.size * (0.95 + k * 0.12));
+        dummy.updateMatrix();
+        shrubSprays.current!.setMatrixAt(i * 3 + k, dummy.matrix);
+      }
     });
-    if (pots.current && shrubs.current) {
+    if (pots.current && shrubs.current && shrubSprays.current) {
       pots.current.instanceMatrix.needsUpdate = true;
       shrubs.current.instanceMatrix.needsUpdate = true;
+      shrubSprays.current.instanceMatrix.needsUpdate = true;
     }
   }, [planters]);
   return <group>
     <instancedMesh ref={pots} args={[undefined, undefined, Math.max(1, planters.length)]} material={planterStone} castShadow={high} receiveShadow>
       <boxGeometry args={[1, 0.55, 1]} />
     </instancedMesh>
-    <instancedMesh ref={shrubs} args={[undefined, undefined, Math.max(1, planters.length)]} material={shrubMaterial} castShadow={high}>
-      <icosahedronGeometry args={[0.75, 1]} />
-    </instancedMesh>
+    <instancedMesh ref={shrubs} args={[shrubGeo, shrubMat, Math.max(1, planters.length)]} castShadow={high} />
+    <instancedMesh ref={shrubSprays} args={[shrubSprayGeo, shrubSprayMat, Math.max(1, planters.length * 3)]} />
     {stops.map(({ side, z }) => (
       <group key={z} position={[side * 9.6, 0.15, z]}>
         <mesh position={[side * 0.67, 1.45, 0]} material={shelterGlass}>
@@ -1259,6 +1370,16 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
 
 /** Wrought-iron gates, cream stucco perimeter garden walls with overflowing hedges, and Clock Square bistro patio. */
 function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
+  const foliageTex = useMemo(() => foliageTexture(), []);
+  const hedgeShrubGeo = useMemo(() => createShrubMassGeometry(4.7), []);
+  const hedgeShrubMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#76925c", map: foliageTex, roughness: 0.95 }),
+    [foliageTex],
+  );
+  useEffect(() => () => {
+    hedgeShrubGeo.dispose();
+    hedgeShrubMat.dispose();
+  }, [hedgeShrubGeo, hedgeShrubMat]);
   const gateAlleys = useMemo(() => [
     { x: -28.3, z: 26.0, width: 5.2 },
     { x: 27.1, z: 26.0, width: 6.4 },
@@ -1307,12 +1428,13 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
           {Array.from({ length: Math.max(2, Math.floor(seg.len / 2.2)) }, (_, k) => (
             <mesh
               key={k}
+              geometry={hedgeShrubGeo}
               position={[0.18, 1.15, -seg.len / 2 + 1.1 + k * 2.2]}
-              material={k % 2 === 0 ? shrubMaterial : deepHedgeMat}
+              rotation-y={k * 1.4}
+              scale={0.78}
+              material={hedgeShrubMat}
               castShadow={high}
-            >
-              <icosahedronGeometry args={[0.52, 1]} />
-            </mesh>
+            />
           ))}
         </group>
       ))}
@@ -1334,17 +1456,17 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
               return (
                 <mesh
                   key={k}
+                  geometry={hedgeShrubGeo}
                   position={[
                     horiz ? offset : (k % 2 === 0 ? 0.18 : -0.18),
                     wall.height + 0.28,
                     horiz ? (k % 2 === 0 ? 0.18 : -0.18) : offset,
                   ]}
-                  scale={[1.15, 0.85, 1.15]}
-                  material={k % 2 === 0 ? deepHedgeMat : shrubMaterial}
+                  rotation-y={k * 1.9 + idx}
+                  scale={[1.05, 0.80, 1.05]}
+                  material={hedgeShrubMat}
                   castShadow={high}
-                >
-                  <icosahedronGeometry args={[0.68, 1]} />
-                </mesh>
+                />
               );
             })}
           </group>

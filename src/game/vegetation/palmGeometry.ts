@@ -409,7 +409,7 @@ function lump(x: number, y: number, z: number, seed: number): number {
 
 export function createCanopyMassGeometry(options: CrownOptions = {}): THREE.BufferGeometry {
   const radius = Math.max(0.4, finite(options.radius, 1));
-  const lumpiness = Math.max(0, Math.min(0.6, finite(options.lumpiness, 0.28)));
+  const lumpiness = Math.max(0, Math.min(0.6, finite(options.lumpiness, 0.34)));
   const width = Math.max(6, Math.min(24, Math.floor(finite(options.widthSegments, 14))));
   const seed = finite(options.seed, 3.7);
   // Welded icosahedron gives uniform isotropic leaf-clump facets with zero polar pinching.
@@ -440,4 +440,76 @@ export function createCanopyMassGeometry(options: CrownOptions = {}): THREE.Buff
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
+}
+
+/**
+ * Compact 3-plane crossed & gently bowed 3D leaf-spray rosette.
+ * Unlike single 2D billboards that disappear edge-on, three angled curved cards
+ * read as an airy cluster of twigs and leaves from every viewing angle.
+ */
+export function createLeafSprayGeometry(size = 1): THREE.BufferGeometry {
+  const s = Math.max(0.3, finite(size, 1));
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const planes = [
+    { ry: 0, rx: 0.28 },
+    { ry: Math.PI / 3, rx: -0.24 },
+    { ry: (Math.PI * 2) / 3, rx: 0.22 },
+  ];
+
+  let base = 0;
+  for (const plane of planes) {
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(plane.rx, plane.ry, 0));
+    // 3x3 curved grid per spray card so silhouettes bow organically
+    for (let iy = 0; iy < 3; iy++) {
+      const v = iy / 2;
+      const py = (v - 0.5) * s * 1.45;
+      for (let ix = 0; ix < 3; ix++) {
+        const u = ix / 2;
+        const px = (u - 0.5) * s * 1.45;
+        const bow = (1 - (u - 0.5) * (u - 0.5) * 4 - (v - 0.5) * (v - 0.5) * 4) * 0.14 * s;
+        const pt = new THREE.Vector3(px, py, bow).applyQuaternion(q);
+        const n = pt.clone();
+        if (n.lengthSq() < 1e-5) n.set(0, 1, 0);
+        else n.normalize();
+        positions.push(pt.x, pt.y, pt.z);
+        normals.push(n.x, n.y, n.z);
+        uvs.push(u, v);
+      }
+    }
+    for (let iy = 0; iy < 2; iy++) {
+      for (let ix = 0; ix < 2; ix++) {
+        const a = base + iy * 3 + ix;
+        const b = a + 1;
+        const c = a + 3;
+        const d = a + 4;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    base += 9;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Multi-lobed organic shrub volume replacing single low-poly soccer-ball icosahedrons
+ * on plazas, sidewalk planters, and perimeter garden hedges.
+ */
+export function createShrubMassGeometry(seed = 2.4): THREE.BufferGeometry {
+  return createCanopyMassGeometry({
+    radius: 0.72,
+    lumpiness: 0.36,
+    widthSegments: 10,
+    seed: finite(seed, 2.4),
+  });
 }

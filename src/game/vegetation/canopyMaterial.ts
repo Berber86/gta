@@ -146,3 +146,100 @@ export function updateCanopySun(
   (material.uniforms.uSunColor.value as THREE.Color).copy(sunColor);
   (material.uniforms.uSkyColor.value as THREE.Color).copy(skyColor);
 }
+
+/**
+ * Airy alpha-cut leaf-spray material for outer tree crowns and shrubs.
+ * Discards pixels below alpha 0.42 so outer foliage breaks cleanly against sky.
+ */
+export function createLeafSprayMaterial(alphaMap: THREE.Texture) {
+  return new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uMap: { value: alphaMap },
+        uSunDirection: { value: new THREE.Vector3(0.5, 0.4, -0.7).normalize() },
+        uSunColor: { value: new THREE.Color("#ffd7a8") },
+        uSkyColor: { value: new THREE.Color("#8a9bc2") },
+        uShadeColor: { value: new THREE.Color("#29401f") },
+        uBaseColor: { value: new THREE.Color("#bcd48e") },
+        uTint: { value: new THREE.Color(1, 1, 1) },
+      },
+    ]),
+    fog: true,
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      varying vec3 vNormalW;
+      varying vec3 vPositionW;
+      varying vec3 vColor;
+      void main() {
+        vUv = uv;
+        #ifdef USE_INSTANCING_COLOR
+          vColor = instanceColor;
+        #else
+          vColor = vec3(1.0);
+        #endif
+        #ifdef USE_INSTANCING
+          vec3 invScaleSq = vec3(
+            1.0 / max(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), 1e-6),
+            1.0 / max(dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), 1e-6),
+            1.0 / max(dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz), 1e-6)
+          );
+          vec3 instNormal = mat3(instanceMatrix) * (normal * invScaleSq);
+          vNormalW = normalize(mat3(modelMatrix) * instNormal);
+          vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          vec4 world = modelMatrix * vec4(position, 1.0);
+        #endif
+        vec4 mvPosition = viewMatrix * world;
+        vPositionW = world.xyz;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
+      uniform sampler2D uMap;
+      uniform vec3 uSunDirection;
+      uniform vec3 uSunColor;
+      uniform vec3 uSkyColor;
+      uniform vec3 uShadeColor;
+      uniform vec3 uBaseColor;
+      uniform vec3 uTint;
+      varying vec2 vUv;
+      varying vec3 vNormalW;
+      varying vec3 vPositionW;
+      varying vec3 vColor;
+
+      void main() {
+        vec4 tex = texture2D(uMap, vUv);
+        if (tex.a < 0.42) discard;
+
+        vec3 n = normalize(vNormalW);
+        vec3 sunDir = normalize(uSunDirection);
+        vec3 viewDir = normalize(cameraPosition - vPositionW);
+        float sunWrap = clamp((dot(n, sunDir) + 0.45) / 1.45, 0.0, 1.0);
+        float backLit = pow(clamp(dot(-viewDir, sunDir), 0.0, 1.0), 2.5) * 0.55;
+        float up = n.y * 0.5 + 0.5;
+        float sunLum = clamp(dot(uSunColor, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+        float skyFill = mix(0.95, 0.80, sunLum);
+
+        vec3 albedo = tex.rgb * mix(uBaseColor, vColor, 0.54) * uTint;
+        vec3 light = uShadeColor * 1.95
+          + uSkyColor * (0.40 + 0.60 * up) * skyFill
+          + vec3(0.08, 0.09, 0.07)
+          + uSunColor * (pow(sunWrap, 1.15) * 1.12 + backLit);
+
+        vec3 shadowFloor = albedo * uShadeColor * mix(0.58, 1.35, sunLum);
+        vec3 color = albedo * light + shadowFloor;
+
+        gl_FragColor = vec4(color, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }
+    `,
+  });
+}

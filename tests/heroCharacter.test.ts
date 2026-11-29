@@ -127,13 +127,36 @@ test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain
   assert.ok(meshCount >= 35, `expected rich multi-part mesh hierarchy (got ${meshCount})`);
   assert.ok(triangleCount <= 25000, `triangle budget mobile-friendly (got ${triangleCount})`);
 
-  // Rain wetness toggle & blink pose update cleanly
+  // Rain wetness toggle & relaxed natural blink pose update cleanly
   rig.setRain(true);
   rig.setRain(false);
+  const idlePose = computeHeroPose(0, 1.5, 0, 0, 0);
+  rig.applyPose(idlePose);
+  assert.ok(rig.eyelidL.rotation.x >= 0.2 && rig.eyelidR.rotation.x >= 0.2, "relaxed upper eyelids cover top of sclera");
   const blinkPose = computeHeroPose(0, 4.17, 0, 0, 0);
   rig.applyPose(blinkPose);
   assert.ok(blinkPose.blink > 0.2, "eye blink activates within periodic 4.1s window");
-  assert.ok(rig.eyelidL.rotation.x > 0.2 && rig.eyelidR.rotation.x > 0.2, "eyelids rotate forward on blink");
+  assert.ok(rig.eyelidL.rotation.x > 0.4 && rig.eyelidR.rotation.x > 0.4, "eyelids rotate forward on blink");
+
+  // Tank top upper-chest perimeter strictly encloses underlying neck/chest skin
+  const tank = createHeroTankTopParts();
+  const skin = createHeroNeckChestSkinGeometry();
+  const tPos = tank.body.getAttribute("position");
+  const sPos = skin.getAttribute("position");
+  let maxTankR = 0;
+  let chestSkinR = 0;
+  for (let i = 0; i < tPos.count; i++) {
+    if (tPos.getY(i) > 0.04) maxTankR = Math.max(maxTankR, Math.hypot(tPos.getX(i), tPos.getZ(i)));
+  }
+  for (let i = 0; i < sPos.count; i++) {
+    if (Math.abs(sPos.getY(i)) <= 0.05) chestSkinR = Math.max(chestSkinR, Math.hypot(sPos.getX(i), sPos.getZ(i)));
+  }
+  assert.ok(maxTankR > chestSkinR, `tank upper chest (${maxTankR.toFixed(3)}) clears chest skin (${chestSkinR.toFixed(3)})`);
+  tank.body.dispose();
+  tank.leftStrap.dispose();
+  tank.rightStrap.dispose();
+  tank.neckTrim.dispose();
+  skin.dispose();
 
   rig.dispose();
 });

@@ -500,19 +500,124 @@ export function foliageTexture() {
   return t;
 }
 
-/** Tileable bark colour, including horizontal scars for palms and vertical fissures for trees. */
+/**
+ * Airy alpha-cutout leaf-spray sheet for outer tree canopies and shrubs.
+ * Draws layered botanical twigs and serrated leaves on transparent ground so
+ * outer crown silhouettes reveal real sky between branches instead of solid spheres.
+ */
+export function foliageAlphaTexture() {
+  if (cache.foliageAlpha) return cache.foliageAlpha;
+  const size = 512;
+  const c = mkCanvas(size, size);
+  const ctx = c.getContext("2d")!;
+  const r = rng(142);
+
+  // Subtle branching wood twigs radiating toward leaf clusters
+  for (let b = 0; b < 18; b++) {
+    const a = (b / 18) * Math.PI * 2 + (r() - 0.5) * 0.25;
+    const len = 110 + r() * 95;
+    const x0 = size * 0.5 + (r() - 0.5) * 44;
+    const y0 = size * 0.5 + (r() - 0.5) * 44;
+    const x1 = x0 + Math.cos(a) * len;
+    const y1 = y0 + Math.sin(a) * len;
+    ctx.strokeStyle = "rgba(70, 54, 34, 0.92)";
+    ctx.lineWidth = 2.6 + r() * 2.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo((x0 + x1) * 0.5 + (r() - 0.5) * 32, (y0 + y1) * 0.5 + (r() - 0.5) * 32, x1, y1);
+    ctx.stroke();
+  }
+
+  // Concentric botanical leaf clusters (dense shaded inner core -> airy sunlit outer tips)
+  const clusters = 78;
+  for (let cl = 0; cl < clusters; cl++) {
+    const radialFrac = Math.pow(r(), 0.72);
+    const radiusDist = radialFrac * (size * 0.39);
+    const theta = r() * Math.PI * 2;
+    const cx = size * 0.5 + Math.cos(theta) * radiusDist;
+    const cy = size * 0.5 + Math.sin(theta) * radiusDist;
+    const leafCount = 5 + Math.floor(r() * 5);
+    const outerBoost = 0.76 + radialFrac * 0.44;
+    for (let k = 0; k < leafCount; k++) {
+      const a = theta + (k / leafCount - 0.5) * 2.3 + (r() - 0.5) * 0.4;
+      const len = 18 + r() * 26;
+      const wid = len * (0.28 + r() * 0.14);
+      const tone = outerBoost * (0.78 + r() * 0.38);
+      const cr = Math.min(255, Math.round(108 * tone));
+      const cg = Math.min(255, Math.round(146 * tone));
+      const cb = Math.min(255, Math.round(64 * tone));
+      const lx = cx + Math.cos(a) * (4 + r() * 14);
+      const ly = cy + Math.sin(a) * (4 + r() * 14);
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(a);
+      ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(len * 0.42, -wid, len, 0);
+      ctx.quadraticCurveTo(len * 0.42, wid, 0, 0);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${Math.round(cr * 0.55)},${Math.round(cg * 0.55)},${Math.round(cb * 0.55)},0.55)`;
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(2, 0);
+      ctx.lineTo(len * 0.82, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 8;
+  cache.foliageAlpha = t;
+  return t;
+}
+
+/** Tileable bark colour, including horizontal scars for palms and deep fissures for trees. */
 export function barkTexture(palm = false) {
   const key = palm ? "palmBark" : "treeBark";
   if (cache[key]) return cache[key];
-  const w = 256, h = 512;
+  const w = palm ? 256 : 512, h = 512;
   const c = mkCanvas(w, h), ctx = c.getContext("2d")!;
   const r = rng(palm ? 501 : 502);
-  ctx.fillStyle = palm ? "#6e5c45" : "#51483b";
+  ctx.fillStyle = palm ? "#6e5c45" : "#4b4135";
   ctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < 1600; i++) {
+  if (!palm) {
+    // Deep vertical bark plates, dark crevices, knots, and subtle warm sunlit ridges
+    for (let col = 0; col < 34; col++) {
+      const bx = (col / 34) * w + (r() - 0.5) * 6;
+      const bw = 5 + r() * 9;
+      ctx.fillStyle = r() > 0.45 ? "rgba(96,82,66,0.34)" : "rgba(38,31,24,0.36)";
+      ctx.fillRect(bx, 0, bw, h);
+      ctx.strokeStyle = "rgba(18,14,10,0.52)";
+      ctx.lineWidth = 1.4 + r() * 1.8;
+      ctx.beginPath();
+      ctx.moveTo(bx, 0);
+      for (let y = 32; y <= h; y += 32) {
+        ctx.lineTo(bx + (r() - 0.5) * 6, y);
+      }
+      ctx.stroke();
+    }
+    for (let k = 0; k < 22; k++) {
+      const kx = r() * w;
+      const ky = r() * h;
+      ctx.fillStyle = "rgba(22,18,14,0.44)";
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, 4 + r() * 6, 8 + r() * 14, (r() - 0.5) * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let m = 0; m < 120; m++) {
+      ctx.fillStyle = "rgba(95,108,68,0.14)";
+      ctx.fillRect(r() * w, r() * h, 3 + r() * 8, 5 + r() * 16);
+    }
+  }
+  for (let i = 0; i < 1800; i++) {
     const x = r() * w, y = r() * h;
-    ctx.fillStyle = r() > 0.5 ? "rgba(218,192,148,0.16)" : "rgba(24,20,15,0.22)";
-    ctx.fillRect(x, y, palm ? 2 + r() * 14 : 1 + r() * 3, palm ? 1 + r() * 3 : 4 + r() * 32);
+    ctx.fillStyle = r() > 0.5 ? "rgba(218,192,148,0.16)" : "rgba(24,20,15,0.24)";
+    ctx.fillRect(x, y, palm ? 2 + r() * 14 : 1.5 + r() * 3.5, palm ? 1 + r() * 3 : 6 + r() * 36);
   }
   if (palm) {
     // Layered leaf-scar rings & diamond scale ridges characteristic of boulevard palms

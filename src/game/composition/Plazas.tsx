@@ -7,13 +7,14 @@ import { Monument } from "../architecture/Monument";
 import { inWorldScope, type WorldScope } from "../world";
 import { getAtmosphere, weatherLighting } from "../graphics/atmosphere";
 import { useSettings } from "../settings/store";
+import { foliageAlphaTexture, foliageTexture } from "../textures";
+import { createLeafSprayGeometry, createShrubMassGeometry } from "../vegetation/palmGeometry";
 
 const stone = new THREE.MeshStandardMaterial({ color: "#c1b39a", roughness: 0.88 });
 const darkStone = new THREE.MeshStandardMaterial({ color: "#817970", roughness: 0.94 });
 const metal = new THREE.MeshStandardMaterial({ color: "#4e524e", roughness: 0.48, metalness: 0.62 });
 const bronze = new THREE.MeshStandardMaterial({ color: "#9e7950", roughness: 0.42, metalness: 0.68 });
 const woodSlat = new THREE.MeshStandardMaterial({ color: "#8a623e", roughness: 0.82 });
-const planting = new THREE.MeshStandardMaterial({ color: "#566b4d", roughness: 1 });
 const soil = new THREE.MeshStandardMaterial({ color: "#514a3d", roughness: 1 });
 
 function makePaving(): THREE.CanvasTexture {
@@ -135,6 +136,7 @@ function PlazaFurniture({ site }: { site: PlazaSite }) {
   const pots = useRef<THREE.InstancedMesh>(null);
   const dirt = useRef<THREE.InstancedMesh>(null);
   const shrubs = useRef<THREE.InstancedMesh>(null);
+  const shrubSprays = useRef<THREE.InstancedMesh>(null);
   const seats = useRef<THREE.InstancedMesh>(null);
   const backs = useRef<THREE.InstancedMesh>(null);
   const legs = useRef<THREE.InstancedMesh>(null);
@@ -142,25 +144,67 @@ function PlazaFurniture({ site }: { site: PlazaSite }) {
   const lampPosts = useRef<THREE.InstancedMesh>(null);
   const lampGlobes = useRef<THREE.InstancedMesh>(null);
 
+  const foliageTex = useMemo(() => foliageTexture(), []);
+  const foliageAlpha = useMemo(() => foliageAlphaTexture(), []);
+  const shrubGeo = useMemo(() => createShrubMassGeometry(3.1), []);
+  const shrubSprayGeo = useMemo(() => createLeafSprayGeometry(0.85), []);
+  const shrubMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#8ba86e", map: foliageTex, roughness: 0.94 }),
+    [foliageTex],
+  );
+  const shrubSprayMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#a4c07e",
+        map: foliageAlpha,
+        alphaTest: 0.42,
+        side: THREE.DoubleSide,
+        roughness: 0.88,
+      }),
+    [foliageAlpha],
+  );
+  useEffect(() => () => {
+    shrubGeo.dispose();
+    shrubSprayGeo.dispose();
+    shrubMat.dispose();
+    shrubSprayMat.dispose();
+  }, [shrubGeo, shrubSprayGeo, shrubMat, shrubSprayMat]);
+
   const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const lampGlow = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
 
   useLayoutEffect(() => {
-    if (!pots.current || !dirt.current || !shrubs.current || !seats.current || !backs.current || !legs.current || !bollards.current || !lampPosts.current || !lampGlobes.current) return;
+    if (!pots.current || !dirt.current || !shrubs.current || !shrubSprays.current || !seats.current || !backs.current || !legs.current || !bollards.current || !lampPosts.current || !lampGlobes.current) return;
     const object = new THREE.Object3D();
     let i = 0;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       const x = sx * (site.width / 2 - 3);
       const z = sz * (site.length / 2 - 4);
       object.rotation.set(0, 0, 0);
+      object.scale.set(1, 1, 1);
       object.position.set(x, 0.24, z); object.updateMatrix(); pots.current.setMatrixAt(i, object.matrix);
       object.position.set(x, 0.5, z); object.updateMatrix(); dirt.current.setMatrixAt(i, object.matrix);
-      object.position.set(x, 1.25, z); object.updateMatrix(); shrubs.current.setMatrixAt(i, object.matrix);
+      object.position.set(x, 1.15, z);
+      object.rotation.set(0, i * 1.4, 0);
+      object.scale.set(1.18, 1.04, 1.18);
+      object.updateMatrix();
+      shrubs.current.setMatrixAt(i, object.matrix);
+
+      for (let k = 0; k < 4; k++) {
+        const a = i * 1.1 + (k / 4) * Math.PI * 2;
+        object.position.set(x + Math.cos(a) * 0.34, 1.18 + (k === 0 ? 0.26 : 0), z + Math.sin(a) * 0.34);
+        object.rotation.set(0.2 * (k - 1.5), a, 0.16);
+        object.scale.setScalar(1.05 + (k % 2) * 0.18);
+        object.updateMatrix();
+        shrubSprays.current.setMatrixAt(i * 4 + k, object.matrix);
+      }
 
       // Classic short globe plaza lamp inboard of each planter
       const lx = sx * (site.width / 2 - 5.4);
       const lz = sz * (site.length / 2 - 6.2);
+      object.rotation.set(0, 0, 0);
+      object.scale.set(1, 1, 1);
       object.position.set(lx, 1.65, lz); object.updateMatrix(); lampPosts.current.setMatrixAt(i, object.matrix);
       object.position.set(lx, 3.35, lz); object.updateMatrix(); lampGlobes.current.setMatrixAt(i, object.matrix);
       i++;
@@ -185,7 +229,7 @@ function PlazaFurniture({ site }: { site: PlazaSite }) {
       object.updateMatrix();
       bollards.current.setMatrixAt(b, object.matrix);
     }
-    for (const mesh of [pots.current, dirt.current, shrubs.current, seats.current, backs.current, legs.current, bollards.current, lampPosts.current, lampGlobes.current]) {
+    for (const mesh of [pots.current, dirt.current, shrubs.current, shrubSprays.current, seats.current, backs.current, legs.current, bollards.current, lampPosts.current, lampGlobes.current]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
@@ -194,7 +238,8 @@ function PlazaFurniture({ site }: { site: PlazaSite }) {
   return <>
     <instancedMesh ref={pots} args={[undefined, undefined, 4]} material={stone} castShadow receiveShadow><boxGeometry args={[2.7, 0.48, 2.7]} /></instancedMesh>
     <instancedMesh ref={dirt} args={[undefined, undefined, 4]} material={soil}><boxGeometry args={[2.35, 0.08, 2.35]} /></instancedMesh>
-    <instancedMesh ref={shrubs} args={[undefined, undefined, 4]} material={planting} castShadow><icosahedronGeometry args={[0.95, 1]} /></instancedMesh>
+    <instancedMesh ref={shrubs} args={[shrubGeo, shrubMat, 4]} castShadow />
+    <instancedMesh ref={shrubSprays} args={[shrubSprayGeo, shrubSprayMat, 16]} />
     <instancedMesh ref={seats} args={[undefined, undefined, 2]} material={woodSlat} castShadow><boxGeometry args={[2.4, 0.1, 0.56]} /></instancedMesh>
     <instancedMesh ref={backs} args={[undefined, undefined, 2]} material={woodSlat} castShadow><boxGeometry args={[2.4, 0.42, 0.08]} /></instancedMesh>
     <instancedMesh ref={legs} args={[undefined, undefined, 4]} material={metal} castShadow><boxGeometry args={[0.1, 0.72, 0.62]} /></instancedMesh>
@@ -258,6 +303,32 @@ function ClockTower({ face }: { face: THREE.Texture }) {
 }
 
 function SculptureGarden() {
+  const foliageTex = useMemo(() => foliageTexture(), []);
+  const foliageAlpha = useMemo(() => foliageAlphaTexture(), []);
+  const shrubGeo = useMemo(() => createShrubMassGeometry(4.1), []);
+  const shrubSprayGeo = useMemo(() => createLeafSprayGeometry(0.68), []);
+  const bushMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#8ba86e", map: foliageTex, roughness: 0.94 }),
+    [foliageTex],
+  );
+  const bushSprayMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#a4c07e",
+        map: foliageAlpha,
+        alphaTest: 0.42,
+        side: THREE.DoubleSide,
+        roughness: 0.88,
+      }),
+    [foliageAlpha],
+  );
+  useEffect(() => () => {
+    shrubGeo.dispose();
+    shrubSprayGeo.dispose();
+    bushMat.dispose();
+    bushSprayMat.dispose();
+  }, [shrubGeo, shrubSprayGeo, bushMat, bushSprayMat]);
+
   return <>
     <mesh position={[0, 0.18, 0]} material={darkStone}><cylinderGeometry args={[4.8, 5, 0.36, 32]} /></mesh>
     <mesh position={[0, 0.45, 0]} material={stone}><cylinderGeometry args={[4, 4.5, 0.4, 32]} /></mesh>
@@ -272,7 +343,13 @@ function SculptureGarden() {
     {[-1, 1].map((side) => <group key={side} position={[side * 7, 0, 5]}>
       <mesh position={[0, 0.3, 0]} material={stone}><boxGeometry args={[3, 0.6, 6]} /></mesh>
       <mesh position={[0, 0.64, 0]} material={soil}><boxGeometry args={[2.7, 0.1, 5.7]} /></mesh>
-      {[-1.7, 0, 1.7].map((z) => <mesh key={z} position={[0, 1.15, z]} material={planting}><icosahedronGeometry args={[0.65, 1]} /></mesh>)}
+      {[-1.7, 0, 1.7].map((z, idx) => (
+        <group key={z} position={[0, 1.06, z]} rotation-y={idx * 1.4 + side * 0.7}>
+          <mesh geometry={shrubGeo} material={bushMat} scale={[0.84, 0.78, 0.84]} castShadow />
+          <mesh geometry={shrubSprayGeo} material={bushSprayMat} position={[0, 0.14, 0]} scale={0.96} />
+          <mesh geometry={shrubSprayGeo} material={bushSprayMat} position={[0.16, 0.04, 0.14]} rotation-y={0.9} scale={0.82} />
+        </group>
+      ))}
     </group>)}
   </>;
 }

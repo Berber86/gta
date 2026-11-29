@@ -6,17 +6,19 @@ import { bodyMetrics, solveKnee, stridePhase, walkPose } from "../src/game/cityL
 import { createPedestrians } from "../src/game/cityLife/pedestrians.ts";
 import {
   createCanopyMassGeometry,
+  createLeafSprayGeometry,
   createPalmCrownGeometry,
   createPalmFrondGeometry,
   createPalmTrunkGeometry,
   createPalmWellGeometry,
+  createShrubMassGeometry,
   frondDetail,
   frondHalfWidth,
   frondSpine,
   palmFrondPoses,
   palmTrunkPose,
 } from "../src/game/vegetation/palmGeometry.ts";
-import { createCanopyMaterial, updateCanopySun } from "../src/game/vegetation/canopyMaterial.ts";
+import { createCanopyMaterial, createLeafSprayMaterial, updateCanopySun } from "../src/game/vegetation/canopyMaterial.ts";
 
 test("palm frond is a folded blade that starts at the crown and droops past it", () => {
   const geometry = createPalmFrondGeometry(12);
@@ -400,4 +402,43 @@ test("canopy shader rotates instance normals, blends world-space leaves and supp
 
   mat.dispose();
   map.dispose();
+});
+
+test("leaf-spray rosettes and organic shrubs provide 3D foliage geometry and alpha-cut shaders", () => {
+  const spray = createLeafSprayGeometry(1);
+  const sprayPos = spray.getAttribute("position");
+  const sprayNorm = spray.getAttribute("normal");
+  const sprayUv = spray.getAttribute("uv");
+  assert.equal(sprayPos.count, 27);
+  assert.equal(spray.index?.count, 72);
+  assert.equal(sprayNorm.count, sprayPos.count);
+  assert.equal(sprayUv.count, sprayPos.count);
+  const n = new THREE.Vector3();
+  for (let i = 0; i < sprayNorm.count; i++) {
+    n.fromBufferAttribute(sprayNorm, i);
+    assert.ok(Number.isFinite(n.x) && Math.abs(n.length() - 1) < 1e-3);
+  }
+
+  const shrub = createShrubMassGeometry(2.4);
+  const shrubPos = shrub.getAttribute("position");
+  const shrubNorm = shrub.getAttribute("normal");
+  assert.ok(shrubPos.count > 40);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < shrubPos.count; i++) {
+    p.fromBufferAttribute(shrubPos, i);
+    n.fromBufferAttribute(shrubNorm, i);
+    assert.ok(n.dot(p) > 0, "shrub normals face outward");
+  }
+
+  const alphaMap = new THREE.DataTexture(new Uint8Array([90, 120, 50, 200]), 1, 1);
+  const sprayMat = createLeafSprayMaterial(alphaMap);
+  assert.equal(sprayMat.fog, true);
+  assert.equal(sprayMat.side, THREE.DoubleSide);
+  assert.ok(sprayMat.fragmentShader.includes("discard"));
+  updateCanopySun(sprayMat, new THREE.Vector3(1, 1, 1), new THREE.Color("#ffd7a8"), new THREE.Color("#8a9bc2"));
+
+  spray.dispose();
+  shrub.dispose();
+  sprayMat.dispose();
+  alphaMap.dispose();
 });

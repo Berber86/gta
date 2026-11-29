@@ -127,40 +127,44 @@ function createHeadSkinTextures(): TextureTriplet {
   aCtx.fillStyle = phil;
   aCtx.fillRect(w * 0.486, h * 0.612, w * 0.028, h * 0.055);
 
-  // Sculpted lips (v = 0.285..0.33 => canvasY = 0.67..0.715)
-  aCtx.fillStyle = "rgba(176,94,82,0.78)";
+  // Sculpted natural lips (less saturated coral, closer to warm tan skin tone)
+  aCtx.fillStyle = "rgba(154,96,82,0.70)";
   aCtx.beginPath();
   aCtx.moveTo(w * 0.464, h * 0.692);
-  aCtx.quadraticCurveTo(w * 0.486, h * 0.672, w * 0.500, h * 0.680);
-  aCtx.quadraticCurveTo(w * 0.514, h * 0.672, w * 0.536, h * 0.692);
-  aCtx.quadraticCurveTo(w * 0.500, h * 0.718, w * 0.464, h * 0.692);
+  aCtx.quadraticCurveTo(w * 0.486, h * 0.674, w * 0.500, h * 0.681);
+  aCtx.quadraticCurveTo(w * 0.514, h * 0.674, w * 0.536, h * 0.692);
+  aCtx.quadraticCurveTo(w * 0.500, h * 0.716, w * 0.464, h * 0.692);
   aCtx.fill();
   // Lip parting seam
-  aCtx.strokeStyle = "rgba(78,34,30,0.72)";
+  aCtx.strokeStyle = "rgba(74,38,32,0.74)";
   aCtx.lineWidth = 2.4;
   aCtx.beginPath();
   aCtx.moveTo(w * 0.464, h * 0.692);
   aCtx.quadraticCurveTo(w * 0.500, h * 0.697, w * 0.536, h * 0.692);
   aCtx.stroke();
 
-  // Crisp 5-o'clock beard stubble & trimmed mustache along jaw/chin (v = 0.14..0.38 => canvasY = 0.62..0.86)
-  aCtx.fillStyle = "rgba(38,26,20,0.10)";
+  // Trimmed goatee & jaw stubble definition (mirrors GTA reference silhouette)
+  aCtx.fillStyle = "rgba(38,26,20,0.16)";
   aCtx.beginPath();
-  aCtx.ellipse(w * 0.50, h * 0.785, w * 0.135, h * 0.09, 0, 0, Math.PI * 2);
+  aCtx.ellipse(w * 0.50, h * 0.785, w * 0.138, h * 0.092, 0, 0, Math.PI * 2);
+  aCtx.fill();
+  aCtx.fillStyle = "rgba(36,24,18,0.18)";
+  aCtx.beginPath();
+  aCtx.ellipse(w * 0.50, h * 0.654, w * 0.044, h * 0.015, 0, 0, Math.PI * 2);
   aCtx.fill();
 
   // Fine stubble follicles
-  for (let i = 0; i < 4200; i++) {
+  for (let i = 0; i < 4800; i++) {
     const u = 0.34 + rng() * 0.32;
     const cy = 0.63 + rng() * 0.24;
     const distFromCenter = Math.abs(u - 0.5);
     // Exclude lips and upper cheeks
     const inLip = distFromCenter < 0.044 && cy > 0.665 && cy < 0.722;
-    const inMustache = distFromCenter < 0.045 && cy >= 0.632 && cy <= 0.672;
+    const inMustache = distFromCenter < 0.046 && cy >= 0.632 && cy <= 0.672;
     const inJaw = distFromCenter < 0.14 && cy > 0.722 && cy < 0.855 - distFromCenter * 0.55;
     if (inLip || (!inMustache && !inJaw)) continue;
-    aCtx.fillStyle = rng() > 0.35 ? "rgba(42,28,22,0.34)" : "rgba(68,46,34,0.22)";
-    aCtx.fillRect(u * w, cy * h, 1.5, 2.2);
+    aCtx.fillStyle = rng() > 0.32 ? "rgba(40,26,20,0.42)" : "rgba(66,44,34,0.28)";
+    aCtx.fillRect(u * w, cy * h, 1.6, 2.3);
   }
 
   // Skin micro-pore bump & oil/matte roughness map
@@ -212,11 +216,18 @@ function createBodySkinTextures(): TextureTriplet {
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, 512, 512);
 
-  // Subtle tonal warmth & muscle/skin micro-variation
-  for (let i = 0; i < 4500; i++) {
+  // Subtle tonal warmth, collarbone/pectoral occlusion & muscle definition
+  const clavShade = aCtx.createRadialGradient(256, 220, 12, 256, 220, 180);
+  clavShade.addColorStop(0, "rgba(255,222,194,0.12)");
+  clavShade.addColorStop(0.65, "rgba(180,115,82,0.06)");
+  clavShade.addColorStop(1, "rgba(110,62,42,0.14)");
+  aCtx.fillStyle = clavShade;
+  aCtx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 5500; i++) {
     const x = rng() * 512;
     const y = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,220,192,0.035)" : "rgba(130,74,50,0.04)";
+    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,220,192,0.04)" : "rgba(130,74,50,0.048)";
     aCtx.fillRect(x, y, 3, 3);
   }
 
@@ -243,55 +254,61 @@ function createEyeballTexture(): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(256, 256);
   const rng = makePrng(1402);
 
-  // Off-white warm sclera
-  ctx.fillStyle = "#f2ede6";
+  // Off-white warm sclera with upper-eyelid ambient shadow so eyes never glare cartoon white
+  ctx.fillStyle = "#e6dfd6";
   ctx.fillRect(0, 0, 256, 256);
 
-  // Soft outer shade
-  const shade = ctx.createRadialGradient(128, 128, 30, 128, 128, 128);
-  shade.addColorStop(0, "rgba(242,237,230,0)");
-  shade.addColorStop(0.75, "rgba(208,185,175,0.22)");
-  shade.addColorStop(1, "rgba(170,130,120,0.45)");
+  const shade = ctx.createRadialGradient(128, 128, 36, 128, 128, 128);
+  shade.addColorStop(0, "rgba(232,225,216,0)");
+  shade.addColorStop(0.70, "rgba(188,164,154,0.28)");
+  shade.addColorStop(1, "rgba(145,108,98,0.56)");
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Iris centered on UV (0.5, 0.5) — SphereGeometry front at +Z is mapped cleanly via rotation
+  const lidAO = ctx.createLinearGradient(0, 0, 0, 140);
+  lidAO.addColorStop(0, "rgba(85,55,48,0.52)");
+  lidAO.addColorStop(0.58, "rgba(85,55,48,0.18)");
+  lidAO.addColorStop(1, "rgba(85,55,48,0)");
+  ctx.fillStyle = lidAO;
+  ctx.fillRect(0, 0, 256, 140);
+
+  // Proportional rich dark-brown iris centered on UV (0.5, 0.5)
   const cx = 128;
   const cy = 128;
-  const irisR = 38;
+  const irisR = 54;
 
-  const irisGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, irisR);
-  irisGrad.addColorStop(0.0, "#5c3f2b");
-  irisGrad.addColorStop(0.45, "#3e291c");
-  irisGrad.addColorStop(0.85, "#231710");
-  irisGrad.addColorStop(1.0, "#120c08");
+  const irisGrad = ctx.createRadialGradient(cx, cy, 12, cx, cy, irisR);
+  irisGrad.addColorStop(0.0, "#62432e");
+  irisGrad.addColorStop(0.45, "#422c1d");
+  irisGrad.addColorStop(0.84, "#241710");
+  irisGrad.addColorStop(1.0, "#100b08");
   ctx.fillStyle = irisGrad;
   ctx.beginPath();
   ctx.arc(cx, cy, irisR, 0, Math.PI * 2);
   ctx.fill();
 
   // Radial iris stroma fibers
-  for (let i = 0; i < 96; i++) {
-    const a = (i / 96) * Math.PI * 2 + rng() * 0.04;
-    const r0 = 14 + rng() * 5;
-    const r1 = irisR - 3 - rng() * 4;
-    ctx.strokeStyle = rng() > 0.45 ? "rgba(128,88,58,0.28)" : "rgba(20,14,10,0.42)";
-    ctx.lineWidth = 1.1;
+  for (let i = 0; i < 110; i++) {
+    const a = (i / 110) * Math.PI * 2 + rng() * 0.04;
+    const r0 = 18 + rng() * 6;
+    const r1 = irisR - 4 - rng() * 5;
+    ctx.strokeStyle = rng() > 0.45 ? "rgba(136,94,62,0.30)" : "rgba(20,14,10,0.44)";
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
     ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
     ctx.stroke();
   }
 
-  // Crisp pupil + specular glint dot
+  // Crisp pupil + natural corner glint
   ctx.fillStyle = "#08090b";
   ctx.beginPath();
-  ctx.arc(cx, cy, 20.5, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 24.5, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.fillStyle = "rgba(255,255,255,0.48)";
   ctx.beginPath();
-  ctx.arc(cx + 7, cy - 7, 3.6, 0, Math.PI * 2);
+  ctx.arc(cx + 9, cy - 9, 4.2, 0, Math.PI * 2);
   ctx.fill();
 
   return toTexture(c, true);
@@ -329,7 +346,16 @@ function createTankTextures(): TextureTriplet {
     rCtx.fillRect(x, 0, 2, 512);
   }
 
-  // Subtle cotton heather grain + gentle waist crease folds
+  // Subtle cotton heather grain + gentle waist & pectoral drape shadows
+  for (let crease = 0; crease < 5; crease++) {
+    const cy = 120 + crease * 78;
+    const foldG = aCtx.createLinearGradient(0, cy - 16, 0, cy + 16);
+    foldG.addColorStop(0, "rgba(105,96,82,0)");
+    foldG.addColorStop(0.5, "rgba(105,96,82,0.08)");
+    foldG.addColorStop(1, "rgba(105,96,82,0)");
+    aCtx.fillStyle = foldG;
+    aCtx.fillRect(0, cy - 16, 512, 32);
+  }
   for (let i = 0; i < 9000; i++) {
     const x = rng() * 512;
     const y = rng() * 512;

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import {
   ROAD_START,
@@ -12,7 +12,8 @@ import {
   type WorldScope,
 } from "./world";
 import { outskirtsHeight, isOutskirtsBuildingSite, houseWindowBands, HOUSE_WINDOW_BANDS } from "./outskirts";
-import { rng, asphaltTexture, billboardTexture } from "./textures";
+import { rng, asphaltTexture, billboardTexture, foliageTexture } from "./textures";
+import { createCanopyMassGeometry } from "./vegetation/palmGeometry";
 import { groupByGrid } from "./performance/sections";
 import { isSkylineReserved } from "./composition/skyline";
 import { Skyline } from "./composition/Skyline";
@@ -167,6 +168,9 @@ function OutskirtsTrees({ scope }: { scope: WorldScope }) {
 function OutskirtsTreeCell({ trees }: { trees: OutskirtsTree[] }) {
   const trunks = useRef<THREE.InstancedMesh>(null);
   const canopies = useRef<THREE.InstancedMesh>(null);
+  const canopyGeo = useMemo(() => createCanopyMassGeometry({ radius: 1, lumpiness: 0.34, widthSegments: 10, seed: 5.2 }), []);
+  const foliage = useMemo(() => foliageTexture(), []);
+  useEffect(() => () => canopyGeo.dispose(), [canopyGeo]);
   useLayoutEffect(() => {
     if (!trunks.current || !canopies.current) return;
     trees.forEach((tree, i) => {
@@ -174,9 +178,10 @@ function OutskirtsTreeCell({ trees }: { trees: OutskirtsTree[] }) {
       dummy.scale.set(0.24 * tree.size, 3 * tree.size, 0.24 * tree.size); dummy.updateMatrix();
       trunks.current!.setMatrixAt(i, dummy.matrix);
       dummy.position.set(tree.x, tree.y + 4.1 * tree.size, tree.z);
-      dummy.scale.set(2.6 * tree.size, 2.3 * tree.size, 2.6 * tree.size); dummy.updateMatrix();
+      dummy.rotation.set(0, tree.shade * Math.PI * 2, 0);
+      dummy.scale.set(2.45 * tree.size, 2.05 * tree.size, 2.45 * tree.size); dummy.updateMatrix();
       canopies.current!.setMatrixAt(i, dummy.matrix);
-      color.set(tree.shade > 0.6 ? "#788158" : tree.shade > 0.3 ? "#596d4e" : "#495f47");
+      color.set(tree.shade > 0.6 ? "#a0b07e" : tree.shade > 0.3 ? "#829a70" : "#6c8664");
       canopies.current!.setColorAt(i, color);
     });
     for (const mesh of [trunks.current, canopies.current]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
@@ -184,7 +189,7 @@ function OutskirtsTreeCell({ trees }: { trees: OutskirtsTree[] }) {
   }, [trees]);
   return <group>
     <instancedMesh ref={trunks} args={[undefined, undefined, trees.length]}><cylinderGeometry args={[0.7, 1, 1, 6]} /><meshStandardMaterial color="#625747" roughness={1} /></instancedMesh>
-    <instancedMesh ref={canopies} args={[undefined, undefined, trees.length]}><icosahedronGeometry args={[1, 1]} /><meshStandardMaterial roughness={1} /></instancedMesh>
+    <instancedMesh ref={canopies} args={[canopyGeo, undefined, trees.length]}><meshStandardMaterial map={foliage} roughness={0.96} /></instancedMesh>
   </group>;
 }
 

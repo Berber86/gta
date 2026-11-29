@@ -333,44 +333,44 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   head.add(earR);
 
   const eyebrowL = markMicro(new THREE.Mesh(trackGeo(createEyebrowGeometry(1)), hairMat));
-  eyebrowL.position.set(0, 0.034, 0.095);
+  eyebrowL.position.set(0, 0.030, 0.091);
   head.add(eyebrowL);
 
   const eyebrowR = markMicro(new THREE.Mesh(trackGeo(createEyebrowGeometry(-1)), hairMat));
-  eyebrowR.position.set(0, 0.034, 0.095);
+  eyebrowR.position.set(0, 0.030, 0.091);
   head.add(eyebrowR);
 
-  const eyeGeo = trackGeo(new THREE.SphereGeometry(0.0114, 16, 14));
+  const eyeGeo = trackGeo(new THREE.SphereGeometry(0.0102, 16, 14));
   const eyeballL = markMicro(new THREE.Mesh(eyeGeo, eyeMat));
-  eyeballL.position.set(0.027, 0.013, 0.083);
+  eyeballL.position.set(0.0265, 0.011, 0.079);
   eyeballL.rotation.y = -Math.PI / 2;
   head.add(eyeballL);
 
   const eyeballR = markMicro(new THREE.Mesh(eyeGeo, eyeMat));
-  eyeballR.position.set(-0.027, 0.013, 0.083);
+  eyeballR.position.set(-0.0265, 0.011, 0.079);
   eyeballR.rotation.y = -Math.PI / 2;
   head.add(eyeballR);
 
-  const lidGeo = trackGeo(new THREE.SphereGeometry(0.0123, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.36));
+  const lidGeo = trackGeo(new THREE.SphereGeometry(0.0111, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.46));
   const eyelidL = markMicro(new THREE.Mesh(lidGeo, headSkinMat));
   eyelidL.position.copy(eyeballL.position);
-  eyelidL.rotation.x = 0.05;
+  eyelidL.rotation.x = 0.24;
   head.add(eyelidL);
 
   const eyelidR = markMicro(new THREE.Mesh(lidGeo, headSkinMat));
   eyelidR.position.copy(eyeballR.position);
-  eyelidR.rotation.x = 0.05;
+  eyelidR.rotation.x = 0.24;
   head.add(eyelidR);
 
-  const lowerLidGeo = trackGeo(new THREE.SphereGeometry(0.0120, 12, 6, 0, Math.PI * 2, Math.PI * 0.66, Math.PI * 0.34));
+  const lowerLidGeo = trackGeo(new THREE.SphereGeometry(0.0108, 12, 6, 0, Math.PI * 2, Math.PI * 0.60, Math.PI * 0.40));
   const lowerLidL = markMicro(new THREE.Mesh(lowerLidGeo, headSkinMat));
   lowerLidL.position.copy(eyeballL.position);
-  lowerLidL.rotation.x = -0.10;
+  lowerLidL.rotation.x = -0.18;
   head.add(lowerLidL);
 
   const lowerLidR = markMicro(new THREE.Mesh(lowerLidGeo, headSkinMat));
   lowerLidR.position.copy(eyeballR.position);
-  lowerLidR.rotation.x = -0.10;
+  lowerLidR.rotation.x = -0.18;
   head.add(lowerLidR);
 
   const cap = createBackwardsCapParts();
@@ -382,7 +382,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   // Arms
   const buildArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * (p.shoulderHalfSpan - 0.020), p.shoulderY - p.chestY - 0.012, 0);
+    shoulder.position.set(side * (p.shoulderHalfSpan - 0.016), p.shoulderY - p.chestY - 0.006, 0);
     chest.add(shoulder);
 
     shoulder.add(new THREE.Mesh(trackGeo(createHeroUpperArmGeometry(side)), bodySkinMat));
@@ -530,7 +530,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
       chest.scale.set(pose.breathScale, 1, pose.breathScale);
 
       head.rotation.set(pose.headPitch, pose.headYaw, 0);
-      const lidAngle = THREE.MathUtils.lerp(0.05, 1.15, pose.blink);
+      const lidAngle = THREE.MathUtils.lerp(0.24, 1.18, pose.blink);
       eyelidL.rotation.x = lidAngle;
       eyelidR.rotation.x = lidAngle;
 
