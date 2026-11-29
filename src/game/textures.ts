@@ -296,6 +296,21 @@ export function facadeTexture(variant: number): Facade {
   const floorH = h / floors;
   const bayW = w / bays;
 
+  // Vertical pilaster strips give the wall a bay rhythm that survives minification.
+  if (pattern.masonry !== "curtain") {
+    for (let b = 0; b <= bays; b++) {
+      const x = b * bayW;
+      hctx.fillStyle = "#989898";
+      hctx.fillRect(x - 7, 0, 14, h);
+      ctx.fillStyle = "rgba(255,255,255,0.11)";
+      ctx.fillRect(x - 7, 0, 14, h);
+      ctx.fillStyle = "rgba(255,255,255,0.22)";
+      ctx.fillRect(x - 7, 0, 3, h);
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      ctx.fillRect(x + 3, 0, 4, h);
+    }
+  }
+
   for (let f = 0; f < floors; f++) {
     const top = h - (f + 1) * floorH;
     for (let b = 0; b < bays; b++) {
@@ -307,72 +322,140 @@ export function facadeTexture(variant: number): Facade {
           wh = floorH * windowHeight;
         const px = b * bayW + bayW * (0.10 + s * 0.48),
           py = top + floorH * (1 - windowHeight) * 0.5;
-        // recess in height map
-        hctx.fillStyle = "#404040";
-        hctx.fillRect(px - 4, py - 4, ww + 8, wh + 8);
-        // sill
-        hctx.fillStyle = "#c8c8c8";
-        hctx.fillRect(px - 8, py + wh + 4, ww + 16, 8);
-        ctx.fillStyle = "rgba(0,0,0,0.25)";
-        ctx.fillRect(px - 8, py + wh + 4, ww + 16, 8);
-        // A dark reveal and a lighter frame give the glass depth even at a distance.
-        ctx.fillStyle = "rgba(20,24,27,0.35)";
-        ctx.fillRect(px - 8, py - 8, ww + 16, wh + 16);
-        ctx.fillStyle = st.frame;
-        ctx.fillRect(px - 4, py - 4, ww + 8, wh + 8);
-        const lit = r() < st.litChance;
-        const g = ctx.createLinearGradient(px, py, px + ww, py + wh);
-        g.addColorStop(0, "#4d5d6e");
-        g.addColorStop(0.5, st.glass);
-        g.addColorStop(1, "#3a4855");
-        ctx.fillStyle = g;
-        ctx.fillRect(px, py, ww, wh);
+        // Punch-window stack: proud stone trim, dark reveal, frame, recessed glass.
+        // Wide high-contrast edges survive minification, so windows still read far away.
+        hctx.fillStyle = "#989898";
+        hctx.fillRect(px - 13, py - 13, ww + 26, wh + 26);
+        hctx.fillStyle = "#2c2c2c";
+        hctx.fillRect(px - 9, py - 9, ww + 18, wh + 18);
+        hctx.fillStyle = "#787878";
+        hctx.fillRect(px - 6, py - 6, ww + 12, wh + 12);
+        hctx.fillStyle = "#303030";
+        hctx.fillRect(px, py, ww, wh);
+        rctx.fillStyle = "#c8c8c8";
+        rctx.fillRect(px - 13, py - 13, ww + 26, wh + 26);
+        rctx.fillStyle = "#585858";
+        rctx.fillRect(px - 6, py - 6, ww + 12, wh + 12);
         rctx.fillStyle = "#303030";
         rctx.fillRect(px, py, ww, wh);
-        // Curtains and blinds vary by window; subtle diagonal reflection suggests sky.
-        if (r() < 0.4) {
-          const blindHeight = wh * (0.25 + r() * 0.55);
-          ctx.fillStyle = "rgba(198,194,181,0.38)";
-          ctx.fillRect(px, py, ww, blindHeight);
-          ctx.fillStyle = "rgba(45,54,57,0.16)";
-          for (let y = py + 4; y < py + blindHeight; y += 7) ctx.fillRect(px, y, ww, 1);
+        if (pattern.masonry !== "curtain") {
+          ctx.fillStyle = "rgba(255,255,255,0.15)";
+          ctx.fillRect(px - 13, py - 13, ww + 26, wh + 26);
         }
-        {
+        ctx.fillStyle = "rgba(0,0,0,0.34)";
+        ctx.fillRect(px - 9, py - 9, ww + 18, wh + 18);
+        ctx.fillStyle = st.frame;
+        ctx.fillRect(px - 6, py - 6, ww + 12, wh + 12);
+        const lit = r() < st.litChance;
+        const open = r() < 0.06;
+        const g = ctx.createLinearGradient(px, py, px, py + wh);
+        if (open) {
+          g.addColorStop(0, "#151b22");
+          g.addColorStop(1, "#0d1216");
+        } else {
+          g.addColorStop(0, "#6f879c");
+          g.addColorStop(0.3, st.glass);
+          g.addColorStop(0.8, st.glass);
+          g.addColorStop(1, "#1c232a");
+        }
+        ctx.fillStyle = g;
+        ctx.fillRect(px, py, ww, wh);
+        // Curtains and blinds vary by window; subtle diagonal reflection suggests sky.
+        if (!open && r() < 0.42) {
+          const blindHeight = wh * (0.25 + r() * 0.55);
+          ctx.fillStyle = "rgba(205,200,186,0.5)";
+          ctx.fillRect(px, py, ww, blindHeight);
+          ctx.fillStyle = "rgba(45,54,57,0.22)";
+          for (let y = py + 4; y < py + blindHeight; y += 7) ctx.fillRect(px, y, ww, 1);
+          rctx.fillStyle = "#a8a8a8";
+          rctx.fillRect(px, py, ww, blindHeight);
+        } else if (!open) {
           ctx.save();
           ctx.beginPath(); ctx.rect(px, py, ww, wh); ctx.clip();
-          ctx.fillStyle = "rgba(190,217,224,0.12)";
+          ctx.fillStyle = "rgba(190,217,224,0.16)";
           ctx.beginPath(); ctx.moveTo(px - 5, py + wh * 0.2); ctx.lineTo(px + ww, py - 6);
           ctx.lineTo(px + ww, py + wh * 0.15); ctx.lineTo(px - 5, py + wh * 0.42); ctx.fill();
           ctx.restore();
         }
-        ctx.fillStyle = "rgba(220,211,195,0.36)";
-        ctx.fillRect(px - 4, py - 4, ww + 8, 2);
+        ctx.fillStyle = "rgba(220,211,195,0.4)";
+        ctx.fillRect(px - 6, py - 6, ww + 12, 3);
         ctx.fillStyle = st.frame;
         ctx.fillRect(px + ww / 2 - 2, py, 4, wh);
         if (pattern.horizontalFrame) ctx.fillRect(px, py + wh * 0.45, ww, 3);
+        // Sill: bright ledge over a deep shadow reads as relief at any distance.
+        hctx.fillStyle = "#d2d2d2";
+        hctx.fillRect(px - 11, py + wh + 6, ww + 22, 9);
+        rctx.fillStyle = "#8c8c8c";
+        rctx.fillRect(px - 11, py + wh + 6, ww + 22, 9);
+        ctx.fillStyle = "rgba(255,255,255,0.3)";
+        ctx.fillRect(px - 11, py + wh + 6, ww + 22, 4);
+        ctx.fillStyle = "rgba(0,0,0,0.42)";
+        ctx.fillRect(px - 11, py + wh + 10, ww + 22, 9);
+        // Lived-in props: window AC units and flower boxes.
+        const prop = r();
+        if (prop < 0.13) {
+          const aw = ww * 0.55, ah = Math.max(8, wh * 0.2);
+          const ax = px + (ww - aw) / 2, ay = py + wh - ah - wh * 0.08;
+          ctx.fillStyle = "rgba(0,0,0,0.35)";
+          ctx.fillRect(ax + 3, ay + 4, aw, ah);
+          ctx.fillStyle = "#8f8b81";
+          ctx.fillRect(ax, ay, aw, ah);
+          ctx.fillStyle = "#6e6a61";
+          ctx.fillRect(ax, ay + ah * 0.5, aw, ah * 0.28);
+          hctx.fillStyle = "#c4c4c4";
+          hctx.fillRect(ax, ay, aw, ah);
+          rctx.fillStyle = "#7c7c7c";
+          rctx.fillRect(ax, ay, aw, ah);
+        } else if (prop < 0.24) {
+          const bw = ww - 4, bx = px + 2, by = py + wh + 3;
+          ctx.fillStyle = "rgba(0,0,0,0.32)";
+          ctx.fillRect(bx + 2, by + 5, bw, 9);
+          ctx.fillStyle = r() < 0.5 ? "#4e6338" : "#8a4b35";
+          ctx.fillRect(bx, by, bw, 10);
+          hctx.fillStyle = "#c0c0c0";
+          hctx.fillRect(bx, by, bw, 10);
+        }
+        // Grime streaks below sills.
+        if (r() < 0.45) {
+          const grd = ctx.createLinearGradient(0, py + wh + 19, 0, py + wh + 66);
+          grd.addColorStop(0, "rgba(30,24,18,0.22)");
+          grd.addColorStop(1, "rgba(30,24,18,0)");
+          ctx.fillStyle = grd;
+          ctx.fillRect(px - 5, py + wh + 19, ww + 10, 47);
+        }
         if (lit) {
           ectx.fillStyle = `rgba(255,${180 + r() * 40},${110 + r() * 50},${0.7 + r() * 0.3})`;
           ectx.fillRect(px, py, ww, wh);
+          if (!open && r() < 0.45) {
+            ectx.fillStyle = "rgba(0,0,0,0.5)";
+            ectx.fillRect(px, py, ww, wh * 0.3);
+          }
         }
       }
     }
-    // floor slab / cornice line
-    ctx.fillStyle = "rgba(0,0,0,0.22)";
-    ctx.fillRect(0, top, w, 4);
-    hctx.fillStyle = "#a8a8a8";
-    hctx.fillRect(0, top, w, 6);
+    // Floor slab: a bright ledge over a deep shadow keeps storey rhythm readable at distance.
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.fillRect(0, top - 2, w, 3);
+    ctx.fillStyle = "rgba(0,0,0,0.34)";
+    ctx.fillRect(0, top + 1, w, 7);
+    hctx.fillStyle = "#b4b4b4";
+    hctx.fillRect(0, top - 2, w, 5);
+    hctx.fillStyle = "#5c5c5c";
+    hctx.fillRect(0, top + 1, w, 7);
+    rctx.fillStyle = "#b8b8b8";
+    rctx.fillRect(0, top - 2, w, 9);
   }
   const mk = (cv: HTMLCanvasElement, srgb: boolean) => {
     const t = new THREE.CanvasTexture(cv);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
     return t;
   };
   const f: Facade = {
     map: mk(c, true),
     emissive: mk(e, true),
-    normal: mk(heightToNormal(hm, 2.2), false),
+    normal: mk(heightToNormal(hm, 2.9), false),
     roughness: mk(ro, false),
     tileW,
     tileH,

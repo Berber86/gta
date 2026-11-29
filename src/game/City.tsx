@@ -393,7 +393,7 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
   const weather = useSettings((state) => state.preferences.weather);
   const facadeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
     map: f.map, emissiveMap: f.emissive, normalMap: f.normal, roughnessMap: f.roughness,
-    normalScale: new THREE.Vector2(0.7, 0.7), emissive: new THREE.Color("#ffb67a"),
+    normalScale: new THREE.Vector2(1, 1), emissive: new THREE.Color("#ffb67a"),
     emissiveIntensity: 0, roughness: 1, metalness: 0,
   }), [f]);
   const emission = surfaceLighting(time, weather).windowEmission;

@@ -60,7 +60,9 @@ test("details are finite, positive and stay within the building plot", () => {
             assert.ok([detail.x, detail.y, detail.z, detail.width, detail.height, detail.depth].every(Number.isFinite));
             assert.ok(detail.width > 0 && detail.height > 0 && detail.depth > 0);
             // Small surface projections can extend beyond the wall, but remain in the plot setback.
-            assert.ok(Math.abs(detail.x - input.x) + detail.width / 2 <= input.d / 2 + 0.3 + 1e-9, detail.role);
+            // Fire escapes deliberately overhang the sidewalk like real ones, so their X setback is wider.
+            const setbackX = detail.role.startsWith("fire-escape") ? 0.7 : 0.3;
+            assert.ok(Math.abs(detail.x - input.x) + detail.width / 2 <= input.d / 2 + setbackX + 1e-9, detail.role);
             assert.ok(Math.abs(detail.z - input.z) + detail.depth / 2 <= input.w / 2 + 0.3 + 1e-9, detail.role);
             assert.ok(detail.y - detail.height / 2 >= 0, detail.role);
             assert.ok(detail.y + detail.height / 2 <= design.top + 1e-9, detail.role);
@@ -80,6 +82,25 @@ test("details face the street on either side of an avenue", () => {
       assert.equal(Math.sign(column.x - x), -Math.sign(x));
       assert.ok(Math.abs(column.x - x) > input.d / 2);
     }
+  }
+});
+
+test("fire escapes hang on the street wall of masonry and industrial buildings", () => {
+  for (const v of [2, 4]) {
+    let seen = 0;
+    for (let z = -40; z > -200; z -= 13) {
+      const input = fixture(v, { x: 20, z, h: 25.6, w: 12 });
+      const escape = designBuilding(input).boxes.filter((box) => box.role.startsWith("fire-escape"));
+      if (!escape.length) continue;
+      seen += 1;
+      assert.ok(escape.some((box) => box.role === "fire-escape-platform"));
+      for (const part of escape) {
+        assert.equal(Math.sign(part.x - input.x), -Math.sign(input.x));
+        assert.ok(Math.abs(part.x - input.x) > input.d / 2);
+        assert.ok(part.y > 3 && part.y < input.h);
+      }
+    }
+    assert.ok(seen > 0, `variant ${v} should sometimes carry fire escapes`);
   }
 });
 

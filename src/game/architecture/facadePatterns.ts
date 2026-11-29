@@ -33,7 +33,7 @@ export function paintFacadePattern(ctx: CanvasRenderingContext2D, variant: numbe
       const columns = 4;
       const rowHeight = height / rows;
       const blockWidth = width / columns;
-      ctx.strokeStyle = "rgba(56,46,37,0.13)";
+      ctx.strokeStyle = "rgba(56,46,37,0.18)";
       for (let row = 0; row < rows; row++) {
         const y = row * rowHeight;
         ctx.beginPath();
@@ -49,7 +49,7 @@ export function paintFacadePattern(ctx: CanvasRenderingContext2D, variant: numbe
       break;
     }
     case "panels": {
-      ctx.strokeStyle = "rgba(30,42,46,0.18)";
+      ctx.strokeStyle = "rgba(30,42,46,0.24)";
       for (let x = 0; x <= width; x += width / 8) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
@@ -60,23 +60,23 @@ export function paintFacadePattern(ctx: CanvasRenderingContext2D, variant: numbe
     }
     case "brick": {
       // The facade generator paints running-bond brick; add subtle vertical joints.
-      ctx.fillStyle = "rgba(40,23,17,0.07)";
+      ctx.fillStyle = "rgba(40,23,17,0.11)";
       for (let x = 0; x < width; x += width / 4) ctx.fillRect(x, 0, 4, height);
       break;
     }
     case "stucco": {
-      ctx.fillStyle = "rgba(255,250,224,0.09)";
+      ctx.fillStyle = "rgba(255,250,224,0.13)";
       for (let x = 0; x < width; x += width / 4) ctx.fillRect(x, 0, 9, height);
       break;
     }
     case "curtain": {
-      ctx.fillStyle = "rgba(22,31,37,0.18)";
-      for (let x = 0; x < width; x += width / 12) ctx.fillRect(x, 0, 5, height);
+      ctx.fillStyle = "rgba(22,31,37,0.26)";
+      for (let x = 0; x < width; x += width / 12) ctx.fillRect(x, 0, 6, height);
       break;
     }
     case "deco": {
       // Paired stripes are characteristic of streamlined vertical facades.
-      ctx.fillStyle = "rgba(255,225,181,0.19)";
+      ctx.fillStyle = "rgba(255,225,181,0.24)";
       for (let x = 0; x < width; x += width / 4) {
         ctx.fillRect(x + 8, 0, 4, height);
         ctx.fillRect(x + 17, 0, 4, height);

@@ -96,6 +96,34 @@ function frontPiers(boxes: ArchitecturalBox[], b: BuildingInput, spacing: number
   }
 }
 
+/**
+ * Classic iron fire escape on the street wall: platforms, rails and ladders.
+ * It projects over the sidewalk (beyond the usual 0.3 m detail setback), which is
+ * exactly what real escapes do; the plot test allows this for fire-escape roles.
+ */
+function fireEscape(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
+  const side = Math.sign(b.x) || 1;
+  const floors = Math.floor(b.h / 3.2);
+  if (floors < 3 || b.w < 6) return;
+  const depth = 0.55;
+  const x = b.x - side * (b.d / 2 + depth / 2 + 0.03);
+  const width = Math.min(2.4, b.w * 0.34);
+  const z = b.z + (r.next() - 0.5) * Math.max(0, b.w - width - 1.2);
+  const half = width / 2;
+  for (let f = 2; f <= floors; f++) {
+    const y = f * 3.2 - 0.85;
+    box(boxes, "fire-escape-platform", "dark-metal", x, y + 0.05, z, depth, 0.1, width);
+    box(boxes, "fire-escape-rail", "dark-metal", x - side * (depth / 2 - 0.03), y + 0.55, z, 0.06, 0.9, width);
+    box(boxes, "fire-escape-rail", "dark-metal", x, y + 0.55, z - half + 0.03, depth, 0.9, 0.06);
+    box(boxes, "fire-escape-rail", "dark-metal", x, y + 0.55, z + half - 0.03, depth, 0.9, 0.06);
+    if (f < floors) {
+      for (const dz of [-0.32, 0.32]) {
+        box(boxes, "fire-escape-ladder", "dark-metal", x - side * 0.1, y + 1.7, z + dz, 0.07, 2.9, 0.07);
+      }
+    }
+  }
+}
+
 function modern(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
   // Narrow fins and recessed blue panels produce a vertical glass-office rhythm.
   const piers = Math.max(3, Math.floor(b.w / 3.8));
@@ -150,6 +178,7 @@ function masonry(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
     box(boxes, "chimney", material, b.x + b.d * 0.25, b.h + chimneyHeight / 2, b.z + dz * b.w * 0.28, 0.75, chimneyHeight, 0.8);
     box(boxes, "chimney-cap", "dark-metal", b.x + b.d * 0.25, b.h + chimneyHeight, b.z + dz * b.w * 0.28, 0.95, 0.15, 1);
   }
+  if (r.chance(0.55)) fireEscape(boxes, b, r);
 }
 
 function residential(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
@@ -179,6 +208,7 @@ function industrial(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
     box(boxes, "vent-housing", "dark-metal", b.x, b.h + height / 2, z, b.d * 0.35, height, 1.1);
     box(boxes, "vent-cap", "concrete", b.x, b.h + height, z, b.d * 0.38, 0.12, 1.25);
   }
+  if (r.chance(0.55)) fireEscape(boxes, b, r);
 }
 
 function civic(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
