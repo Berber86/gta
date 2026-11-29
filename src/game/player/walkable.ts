@@ -123,17 +123,28 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
   boxes.push(box(40, -140.4, 4.4, 0.75, "district"));
   boxes.push(box(40, -145.6, 7.2, 2.2, "district"));
 
-  // District courtyard hedges, bistro tables, and alley gates
+  // District courtyard hedges, bistro tables, stucco garden walls, and alley gates
   boxes.push(box(-17.1, -46, 0.36, 7.2, "district"));
   boxes.push(box(-17.1, -88.8, 0.36, 2.2, "district"));
   for (const z of [-49.5, -45.5, -41.5]) {
     circles.push({ x: -14.1, z, radius: 0.56, onlyScope: "district" });
   }
-  for (const x of [-28.6, 28.6, -50.2, 50.2]) {
-    for (const z of [25.9, -120.9]) {
-      boxes.push(box(x, z, 2.25, 0.25, "district"));
-    }
+  for (const g of [
+    [-28.3, 26.0, 2.6],
+    [27.1, 26.0, 3.2],
+    [-50.0, 26.0, 2.7],
+    [49.6, 26.0, 2.9],
+    [27.1, -120.8, 3.2],
+    [50.0, -120.8, 2.8],
+  ] as const) {
+    boxes.push(box(g[0], g[1], g[2], 0.25, "district"));
   }
+  boxes.push(box(39.45, 44.1, 13.15, 0.25, "district"));
+  boxes.push(box(-20.1, -120.8, 8.1, 0.25, "district"));
+  boxes.push(box(-12.0, -117.8, 0.25, 3.0, "district"));
+  boxes.push(box(-49.4, -139.0, 3.0, 0.25, "district"));
+  boxes.push(box(-29.15, -139.0, 1.85, 0.25, "district"));
+  boxes.push(box(27.5, -139.0, 3.2, 0.25, "district"));
 
   return { boxes, circles };
 }

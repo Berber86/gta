@@ -44,7 +44,11 @@ export function createUtilityPoles(): UtilityPole[] {
       let idx = 0;
       for (let z = ROAD_START - 12; z > ROAD_END + 10; z -= step) {
         let pz = z;
-        if (inCross(pz, 4.5)) continue;
+        if (inCross(pz, 4.5)) {
+          // On Central Blvd, keep a north-block pole south of North Gate (z=21) so overhead lines span the whole avenue.
+          if (avenue === 0 && !inCross(pz - 11, 4.5)) pz -= 11;
+          else continue;
+        }
         if (avenue === 0 && BUS_STOPS.some((s) => s.side === side && Math.abs(s.z - pz) < 5.5)) {
           pz -= 6;
           if (inCross(pz, 4.5)) continue;
@@ -93,12 +97,14 @@ export function createCatenaryWirePoints(poles: readonly UtilityPole[]): number[
       const sagAmount = Math.min(0.95, span * 0.02);
       const yTop = PAVEMENT_TOP + a.height - 0.35;
       const yLower = yTop - 0.52;
+      const yTelecom = yTop - 1.28;
 
-      // Two high outer phase conductors + one lower neutral cable
+      // Two high outer phase conductors, one neutral wire, and one lower telecom messenger strand
       const strands = [
-        { dx: -0.78, y: yTop },
-        { dx: 0.78, y: yTop },
-        { dx: 0, y: yLower },
+        { dx: -0.78, y: yTop, sag: sagAmount },
+        { dx: 0.78, y: yTop, sag: sagAmount },
+        { dx: 0, y: yLower, sag: sagAmount * 0.9 },
+        { dx: a.side * 0.14, y: yTelecom, sag: sagAmount * 0.72 },
       ];
       for (const strand of strands) {
         for (let s = 0; s < segs; s++) {
@@ -106,18 +112,18 @@ export function createCatenaryWirePoints(poles: readonly UtilityPole[]): number[
           const t1 = (s + 1) / segs;
           const z0 = a.z + (b.z - a.z) * t0;
           const z1 = a.z + (b.z - a.z) * t1;
-          const y0 = strand.y - Math.sin(t0 * Math.PI) * sagAmount;
-          const y1 = strand.y - Math.sin(t1 * Math.PI) * sagAmount;
+          const y0 = strand.y - Math.sin(t0 * Math.PI) * strand.sag;
+          const y1 = strand.y - Math.sin(t1 * Math.PI) * strand.sag;
           pts.push(a.x + strand.dx, y0, z0, b.x + strand.dx, y1, z1);
         }
       }
     }
   }
 
-  // Overhead cross-avenue feeder spans on the main boulevard
+  // Overhead cross-avenue feeder spans across the main boulevard
   const left = grouped.get("0:-1") ?? [];
   const right = grouped.get("0:1") ?? [];
-  for (let i = 0; i < left.length; i += 2) {
+  for (let i = 0; i < left.length; i++) {
     const a = left[i];
     let nearest: UtilityPole | null = null;
     let bestDz = 18;

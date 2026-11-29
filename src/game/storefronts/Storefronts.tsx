@@ -66,7 +66,15 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture: THREE
   }, [batch]);
   return <instancedMesh ref={mesh} args={[undefined, undefined, batch.panels.length]}>
     <planeGeometry />
-    <meshStandardMaterial map={texture} roughness={batch.kind === "window" ? 0.42 : 0.85} metalness={0} emissive={batch.kind === "window" ? "#ffe3bf" : "#000000"} emissiveMap={batch.kind === "window" ? texture : null} emissiveIntensity={emission} />
+    <meshStandardMaterial
+      map={texture}
+      roughness={batch.kind === "window" ? 0.18 : 0.85}
+      metalness={batch.kind === "window" ? 0.16 : 0}
+      envMapIntensity={batch.kind === "window" ? 1.45 : 0.9}
+      emissive={batch.kind === "window" ? "#ffe3bf" : "#000000"}
+      emissiveMap={batch.kind === "window" ? texture : null}
+      emissiveIntensity={emission}
+    />
   </instancedMesh>;
 }
 

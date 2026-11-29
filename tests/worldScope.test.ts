@@ -24,6 +24,7 @@ import { PLAYER_RADIUS, groundHeightAt, isWalkable, resolveWalkMove } from "../s
 import { createPedestrians, createSidewalkSegments } from "../src/game/cityLife/pedestrians.ts";
 import { DESTINATIONS, destinationsForScope, findDestination } from "../src/game/navigation/destinations.ts";
 import { findRoute, nearestRoadPoint } from "../src/game/navigation/routing.ts";
+import { createRoadArrows } from "../src/game/graphics/streetDetails.ts";
 import { useGame } from "../src/game/store.ts";
 
 test("scope helpers expose compact single-avenue district bounds while preserving full-city bounds", () => {
@@ -64,6 +65,10 @@ test("on-foot walkability clamps movement inside the district perimeter and resp
   // District service fuel island blocks walking at (40, -140.4), whereas full city has a building at (38.4, -148.4)
   assert.equal(isWalkable(40, -140.4, PLAYER_RADIUS, undefined, "district"), false);
   assert.equal(isWalkable(38.4, -141, PLAYER_RADIUS, undefined, "full"), false);
+  // District perimeter stucco garden walls block walking in district mode but leave full-city plots open where absent
+  assert.equal(isWalkable(39.45, 44.1, PLAYER_RADIUS, undefined, "district"), false);
+  assert.equal(isWalkable(-20.1, -120.8, PLAYER_RADIUS, undefined, "district"), false);
+  assert.equal(isWalkable(39.45, 44.1, PLAYER_RADIUS, undefined, "full"), true);
 
   const clamped = resolveWalkMove(8, DISTRICT_ROAD_END + 3, 0, -20, PLAYER_RADIUS, undefined, "district");
   assert.ok(clamped.z >= DISTRICT_ROAD_END + 1.2 + PLAYER_RADIUS - 1e-6);
@@ -114,6 +119,10 @@ test("destinationsForScope and routing stay strictly inside compact district", (
   }
   const clampedRoad = nearestRoadPoint({ x: 75, z: -130 }, "district");
   assert.deepEqual(clampedRoad, { x: DISTRICT_HALF_WIDTH, z: -130 });
+
+  const arrows = createRoadArrows();
+  assert.ok(arrows.some((a) => a.kind === "combo" && inWorldScopeXZ(a.x, a.z, "district")));
+  assert.ok(arrows.some((a) => a.x === 1.75 && a.z === -64 && a.yaw === 0));
 });
 
 test("useGame tracks worldScope defaults, selection, start and returnToMenu", () => {

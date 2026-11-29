@@ -6,6 +6,7 @@ export interface RoadArrow {
   z: number;
   yaw: number;
   scale: number;
+  kind?: "straight" | "combo";
 }
 
 export interface Drain {
@@ -20,7 +21,7 @@ export interface SpeedSign {
   yaw: number;
 }
 
-/** White directional arrows before each signal, with no overlap at junctions. */
+/** White directional arrows before each signal and mid-block, with no overlap at junctions. */
 export function createRoadArrows(): RoadArrow[] {
   const arrows: RoadArrow[] = [];
   for (const avenue of SIDE_STREETS) {
@@ -28,24 +29,36 @@ export function createRoadArrows(): RoadArrow[] {
       for (const lane of [1.75, 5.25]) {
         const northboundZ = cross + 20;
         const southboundZ = cross - 20;
+        const kind = lane > 3 ? "combo" : "straight";
         if (northboundZ < ROAD_START - 2) {
-          arrows.push({ x: avenue + lane, z: northboundZ, yaw: 0, scale: 1 });
+          arrows.push({ x: avenue + lane, z: northboundZ, yaw: 0, scale: 1, kind });
         }
         if (southboundZ > ROAD_END + 2) {
-          arrows.push({ x: avenue - lane, z: southboundZ, yaw: Math.PI, scale: 1 });
+          arrows.push({ x: avenue - lane, z: southboundZ, yaw: Math.PI, scale: 1, kind });
         }
+      }
+    }
+    // Mid-block lane arrows along Central Blvd give continuous directional road markings.
+    if (avenue === 0) {
+      for (const z of [-24, -64, -84]) {
+        arrows.push({ x: 1.75, z, yaw: 0, scale: 1, kind: "straight" });
+        arrows.push({ x: 5.25, z, yaw: 0, scale: 1, kind: "straight" });
+        arrows.push({ x: -1.75, z, yaw: Math.PI, scale: 1, kind: "straight" });
+        arrows.push({ x: -5.25, z, yaw: Math.PI, scale: 1, kind: "straight" });
       }
     }
   }
   for (const z of CROSS_STREETS) {
     for (const avenue of SIDE_STREETS) {
-      const left = avenue - 20;
-      const right = avenue + 20;
-      if (left > -CITY_HALF_WIDTH + 8) {
-        arrows.push({ x: left, z: z + 2.3, yaw: -Math.PI / 2, scale: 0.9 });
-      }
-      if (right < CITY_HALF_WIDTH - 8) {
-        arrows.push({ x: right, z: z - 2.3, yaw: Math.PI / 2, scale: 0.9 });
+      for (const offset of [20, 44]) {
+        const left = avenue - offset;
+        const right = avenue + offset;
+        if (left > -CITY_HALF_WIDTH + 8) {
+          arrows.push({ x: left, z: z + 2.3, yaw: -Math.PI / 2, scale: 0.9, kind: "straight" });
+        }
+        if (right < CITY_HALF_WIDTH - 8) {
+          arrows.push({ x: right, z: z - 2.3, yaw: Math.PI / 2, scale: 0.9, kind: "straight" });
+        }
       }
     }
   }

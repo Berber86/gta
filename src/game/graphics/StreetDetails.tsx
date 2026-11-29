@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { createDrainLayout, createRoadArrows, createSidewalkDebris, createSpeedSigns } from "./streetDetails";
 import { createWarningSigns } from "../composition/utilityLines";
-import { arrowTexture, debrisTexture, drainTexture, speedSignTexture, warningSignTexture } from "./streetTextures";
+import { arrowTexture, debrisTexture, drainTexture, speedSignTexture, turnArrowTexture, warningSignTexture } from "./streetTextures";
 import { PAVEMENT_TOP } from "../composition/lotSurfaces";
 import { inWorldScopeXZ, type WorldScope } from "../world";
 
@@ -10,28 +10,54 @@ const dummy = new THREE.Object3D();
 const shade = new THREE.Color();
 
 function RoadArrows({ scope }: { scope: WorldScope }) {
-  const ref = useRef<THREE.InstancedMesh>(null);
+  const straightRef = useRef<THREE.InstancedMesh>(null);
+  const comboRef = useRef<THREE.InstancedMesh>(null);
   const arrows = useMemo(
-    () => createRoadArrows().filter((a) => inWorldScopeXZ(a.x, a.z, scope, -10, -4)),
+    () => createRoadArrows().filter((a) => inWorldScopeXZ(a.x, a.z, scope, -6, -4)),
     [scope],
   );
-  const texture = useMemo(() => arrowTexture(), []);
-  useEffect(() => () => texture.dispose(), [texture]);
+  const straightArrows = useMemo(() => arrows.filter((a) => a.kind !== "combo"), [arrows]);
+  const comboArrows = useMemo(() => arrows.filter((a) => a.kind === "combo"), [arrows]);
+  const straightTex = useMemo(() => arrowTexture(), []);
+  const comboTex = useMemo(() => turnArrowTexture(), []);
+  useEffect(() => () => {
+    straightTex.dispose();
+    comboTex.dispose();
+  }, [straightTex, comboTex]);
   useLayoutEffect(() => {
-    if (!ref.current) return;
-    arrows.forEach((arrow, index) => {
-      dummy.position.set(arrow.x, 0.016, arrow.z);
-      dummy.rotation.set(-Math.PI / 2, 0, arrow.yaw);
-      dummy.scale.set(1.05 * arrow.scale, 3 * arrow.scale, 1);
-      dummy.updateMatrix();
-      ref.current!.setMatrixAt(index, dummy.matrix);
-    });
-    ref.current.instanceMatrix.needsUpdate = true;
-  }, [arrows]);
-  return <instancedMesh ref={ref} args={[undefined, undefined, Math.max(1, arrows.length)]}>
-    <planeGeometry />
-    <meshStandardMaterial map={texture} transparent alphaTest={0.12} roughness={0.95} depthWrite={false} />
-  </instancedMesh>;
+    if (straightRef.current) {
+      straightArrows.forEach((arrow, index) => {
+        dummy.position.set(arrow.x, 0.016, arrow.z);
+        dummy.rotation.set(-Math.PI / 2, 0, arrow.yaw);
+        dummy.scale.set(1.08 * arrow.scale, 3.1 * arrow.scale, 1);
+        dummy.updateMatrix();
+        straightRef.current!.setMatrixAt(index, dummy.matrix);
+      });
+      straightRef.current.instanceMatrix.needsUpdate = true;
+      straightRef.current.computeBoundingSphere();
+    }
+    if (comboRef.current) {
+      comboArrows.forEach((arrow, index) => {
+        dummy.position.set(arrow.x, 0.016, arrow.z);
+        dummy.rotation.set(-Math.PI / 2, 0, arrow.yaw);
+        dummy.scale.set(1.38 * arrow.scale, 3.1 * arrow.scale, 1);
+        dummy.updateMatrix();
+        comboRef.current!.setMatrixAt(index, dummy.matrix);
+      });
+      comboRef.current.instanceMatrix.needsUpdate = true;
+      comboRef.current.computeBoundingSphere();
+    }
+  }, [straightArrows, comboArrows]);
+  return <>
+    <instancedMesh ref={straightRef} args={[undefined, undefined, Math.max(1, straightArrows.length)]}>
+      <planeGeometry />
+      <meshStandardMaterial map={straightTex} transparent alphaTest={0.12} roughness={0.92} depthWrite={false} />
+    </instancedMesh>
+    <instancedMesh ref={comboRef} args={[undefined, undefined, Math.max(1, comboArrows.length)]}>
+      <planeGeometry />
+      <meshStandardMaterial map={comboTex} transparent alphaTest={0.12} roughness={0.92} depthWrite={false} />
+    </instancedMesh>
+  </>;
 }
 
 function RoadDrains({ scope }: { scope: WorldScope }) {

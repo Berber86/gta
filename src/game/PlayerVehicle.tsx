@@ -78,8 +78,8 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
       });
     },
     setBrake(on) {
-      tail.emissiveIntensity = on ? 10 : lowLight ? 3.2 : 2.2;
-      const s = on ? 1.05 : 0.64;
+      tail.emissiveIntensity = on ? 12 : lowLight ? 4.4 : 2.6;
+      const s = on ? 1.12 : 0.72;
       if (tailSpriteL.current) tailSpriteL.current.scale.set(s, s * 0.56, 1);
       if (tailSpriteR.current) tailSpriteR.current.scale.set(s, s * 0.56, 1);
     },
@@ -123,23 +123,23 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
       ))}
       {glowTex && (
         <>
-          <sprite ref={tailSpriteL} position={[-0.58, 0.78, 2.28]} scale={[0.64, 0.36, 1]}>
+          <sprite ref={tailSpriteL} position={[-0.58, 0.78, 2.28]} scale={[0.72, 0.4, 1]}>
             <spriteMaterial
               map={glowTex}
               color="#ff281e"
               transparent
-              opacity={lowLight ? 0.62 : 0.25}
+              opacity={lowLight ? 0.74 : 0.3}
               blending={THREE.AdditiveBlending}
               depthWrite={false}
               toneMapped={false}
             />
           </sprite>
-          <sprite ref={tailSpriteR} position={[0.58, 0.78, 2.28]} scale={[0.64, 0.36, 1]}>
+          <sprite ref={tailSpriteR} position={[0.58, 0.78, 2.28]} scale={[0.72, 0.4, 1]}>
             <spriteMaterial
               map={glowTex}
               color="#ff281e"
               transparent
-              opacity={lowLight ? 0.62 : 0.25}
+              opacity={lowLight ? 0.74 : 0.3}
               blending={THREE.AdditiveBlending}
               depthWrite={false}
               toneMapped={false}

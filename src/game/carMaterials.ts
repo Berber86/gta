@@ -42,11 +42,11 @@ export function createCarMaterials(color: string): CarMaterialSet {
       // pink, brighter than the sky it was reflecting. 0.25 keeps the flake at
       // chroma 18-20 and lets the coat do the rest.
       metalness: 0.25,
-      roughness: 0.32,
+      roughness: 0.28,
       clearcoat: 1,
-      clearcoatRoughness: 0.05,
-      envMapIntensity: 1.2,
-      sheen: 0.15,
+      clearcoatRoughness: 0.038,
+      envMapIntensity: 1.55,
+      sheen: 0.18,
       sheenRoughness: 0.6,
       sheenColor: paint.clone().lerp(new THREE.Color("#ffffff"), 0.25),
     }),
@@ -76,7 +76,7 @@ export function createCarMaterials(color: string): CarMaterialSet {
     // up the flat fill without a second texture file.
     carpet: new THREE.MeshStandardMaterial({ color: "#2a2b2e", roughness: 0.95, metalness: 0, map: fabricGrain() ?? undefined }),
     rubber: new THREE.MeshStandardMaterial({ color: "#141414", roughness: 0.92, metalness: 0.02 }),
-    lamp: new THREE.MeshStandardMaterial({ color: "#3a0505", emissive: "#ff1e14", emissiveIntensity: 2.2, toneMapped: false }),
+    lamp: new THREE.MeshStandardMaterial({ color: "#3a0505", emissive: "#ff2418", emissiveIntensity: 3.1, toneMapped: false }),
     lens: new THREE.MeshPhysicalMaterial({
       color: "#c9d6e6",
       metalness: 0.1,

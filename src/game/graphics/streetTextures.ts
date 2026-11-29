@@ -20,7 +20,7 @@ function texture(element: HTMLCanvasElement): THREE.CanvasTexture {
 /** Road-paint arrow with transparent, worn edges. */
 export function arrowTexture(seed = 71): THREE.CanvasTexture {
   const [element, ctx] = canvas(128, 256);
-  ctx.fillStyle = "#e5e2d8";
+  ctx.fillStyle = "#eceae0";
   ctx.beginPath();
   ctx.moveTo(64, 12);
   ctx.lineTo(112, 92);
@@ -33,9 +33,45 @@ export function arrowTexture(seed = 71): THREE.CanvasTexture {
   ctx.fill();
   const random = new Random(seed);
   ctx.globalCompositeOperation = "destination-out";
-  for (let i = 0; i < 700; i++) {
-    ctx.fillStyle = `rgba(0,0,0,${random.range(0.1, 0.55)})`;
-    ctx.fillRect(random.range(0, 128), random.range(0, 256), random.range(0.4, 2.3), random.range(1, 5));
+  for (let i = 0; i < 620; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${random.range(0.08, 0.48)})`;
+    ctx.fillRect(random.range(0, 128), random.range(0, 256), random.range(0.4, 2.2), random.range(1, 5));
+  }
+  ctx.globalCompositeOperation = "source-over";
+  return texture(element);
+}
+
+/** Combined straight + right-turn lane arrow for outer boulevard lanes (`images (1).jpg`). */
+export function turnArrowTexture(seed = 79): THREE.CanvasTexture {
+  const [element, ctx] = canvas(160, 256);
+  ctx.fillStyle = "#eceae0";
+  // Straight stem & head on left half
+  ctx.beginPath();
+  ctx.moveTo(56, 12);
+  ctx.lineTo(96, 84);
+  ctx.lineTo(72, 84);
+  ctx.lineTo(72, 241);
+  ctx.lineTo(40, 241);
+  ctx.lineTo(40, 84);
+  ctx.lineTo(16, 84);
+  ctx.closePath();
+  ctx.fill();
+  // Curved right-turn branch
+  ctx.beginPath();
+  ctx.moveTo(66, 198);
+  ctx.quadraticCurveTo(72, 134, 114, 118);
+  ctx.lineTo(114, 96);
+  ctx.lineTo(152, 128);
+  ctx.lineTo(114, 162);
+  ctx.lineTo(114, 142);
+  ctx.quadraticCurveTo(86, 154, 72, 220);
+  ctx.closePath();
+  ctx.fill();
+  const random = new Random(seed);
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 680; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${random.range(0.08, 0.48)})`;
+    ctx.fillRect(random.range(0, 160), random.range(0, 256), random.range(0.4, 2.2), random.range(1, 5));
   }
   ctx.globalCompositeOperation = "source-over";
   return texture(element);

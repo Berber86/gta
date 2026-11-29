@@ -199,7 +199,7 @@ export function paintRecessedWindow(targets: RevealTargets, options: RevealPaint
   sky.addColorStop(1, skyMix(glassTint, -0.28 + shift * 0.18));
   a.fillStyle = sky;
   a.fillRect(g.x, g.y, g.width, g.height);
-  ro.fillStyle = "#2f2f2f";
+  ro.fillStyle = "#161616";
   ro.fillRect(g.x, g.y, g.width, g.height);
 
   if (options.blind) {

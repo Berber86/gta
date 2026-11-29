@@ -134,11 +134,11 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
       </mesh>
       <Lightformer form="circle" intensity={reflection.reflectionSun} color={profile.sunColor} scale={8} position={sun} target={[0, 0, 0]} />
       <Lightformer form="rect" intensity={reflection.reflectionSky} color={profile.skyColor} scale={[200, 60, 1]} position={[0, 60, 0]} rotation-x={Math.PI / 2} />
-      <Lightformer form="rect" intensity={0.42} color={profile.skyHorizon} scale={[200, 24, 1]} position={[0, 10, -120]} />
-      <Lightformer form="rect" intensity={0.32} color={profile.skyHorizon} scale={[200, 24, 1]} position={[0, 10, 120]} rotation-y={Math.PI} />
+      <Lightformer form="rect" intensity={0.55} color={profile.skyHorizon} scale={[200, 26, 1]} position={[0, 10, -120]} />
+      <Lightformer form="rect" intensity={0.42} color={profile.skyHorizon} scale={[200, 26, 1]} position={[0, 10, 120]} rotation-y={Math.PI} />
       {/* Lateral boulevard warm reflection strips give vehicle flanks & windows GTA V canyon highlights. */}
-      <Lightformer form="rect" intensity={0.45} color={profile.sunGlow} scale={[180, 10, 1]} position={[-110, 8, 0]} rotation-y={Math.PI / 2} />
-      <Lightformer form="rect" intensity={0.38} color={profile.skyMiddle} scale={[180, 10, 1]} position={[110, 8, 0]} rotation-y={-Math.PI / 2} />
+      <Lightformer form="rect" intensity={0.58} color={profile.sunGlow} scale={[180, 12, 1]} position={[-110, 9, 0]} rotation-y={Math.PI / 2} />
+      <Lightformer form="rect" intensity={0.46} color={profile.skyMiddle} scale={[180, 12, 1]} position={[110, 9, 0]} rotation-y={-Math.PI / 2} />
     </Environment>
   );
 }
@@ -178,8 +178,8 @@ function Effects({ tier, bloom }: { tier: QualityTier; bloom: number }) {
   const quality = qualityProfile(tier);
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
-      {quality.ao ? <N8AO aoRadius={1.15} intensity={1.35} distanceFalloff={1.0} quality="low" halfRes color="#1a1008" /> : <></>}
-      <Bloom resolutionScale={quality.tier === "high" ? 0.5 : 0.35} intensity={bloom * 0.85 * quality.bloom} luminanceThreshold={1.08} luminanceSmoothing={0.26} mipmapBlur radius={0.68} />
+      {quality.ao ? <N8AO aoRadius={1.05} intensity={1.45} distanceFalloff={0.95} quality="low" halfRes color="#1a1008" /> : <></>}
+      <Bloom resolutionScale={quality.tier === "high" ? 0.5 : 0.35} intensity={bloom * 0.9 * quality.bloom} luminanceThreshold={1.04} luminanceSmoothing={0.26} mipmapBlur radius={0.7} />
       <HueSaturation saturation={0.07} />
       <BrightnessContrast contrast={0.08} brightness={0.01} />
       <Vignette eskil={false} offset={0.3} darkness={0.4} />

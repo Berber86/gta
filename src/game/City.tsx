@@ -315,7 +315,7 @@ function Road({ scope }: { scope: WorldScope }) {
 
   const zc = zStart - roadLen / 2;
   const roadMat = (
-    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={arterial.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
+    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.48, 0.48)} roughnessMap={arterial.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
   );
   return (
     <group>
@@ -327,7 +327,7 @@ function Road({ scope }: { scope: WorldScope }) {
       {crossStreets.map((c) => (
         <mesh key={c} rotation-x={-Math.PI / 2} position={[0, 0.004, c]} receiveShadow>
           <planeGeometry args={[halfW * 2, CROSS_HALF * 2]} />
-          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={cross.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
+          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.48, 0.48)} roughnessMap={cross.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
         </mesh>
       ))}
       {/* Side avenues only render in full-city mode. */}
@@ -406,10 +406,10 @@ function Road({ scope }: { scope: WorldScope }) {
         <meshStandardMaterial
           color="#1f2124"
           transparent
-          opacity={weather === "rain" ? 0.34 : 0.14}
-          roughness={weather === "rain" ? 0.14 : 0.32}
-          metalness={0.04}
-          envMapIntensity={weather === "rain" ? 1.8 : 1.15}
+          opacity={weather === "rain" ? 0.34 : 0.2}
+          roughness={weather === "rain" ? 0.14 : 0.24}
+          metalness={0.05}
+          envMapIntensity={weather === "rain" ? 1.85 : 1.45}
           depthWrite={false}
           polygonOffset
           polygonOffsetFactor={-1}
@@ -609,8 +609,8 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
   const weather = useSettings((state) => state.preferences.weather);
   const facadeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
     map: f.map, emissiveMap: f.emissive, normalMap: f.normal, roughnessMap: f.roughness,
-    normalScale: new THREE.Vector2(0.7, 0.7), emissive: new THREE.Color("#ffb67a"),
-    emissiveIntensity: 0, roughness: 1, metalness: 0,
+    normalScale: new THREE.Vector2(0.8, 0.8), emissive: new THREE.Color("#ffb67a"),
+    emissiveIntensity: 0, roughness: 1, metalness: 0.12, envMapIntensity: 1.55,
   }), [f]);
   const emission = surfaceLighting(time, weather).windowEmission;
   useLayoutEffect(() => { facadeMaterial.emissiveIntensity = emission; }, [facadeMaterial, emission]);
@@ -665,14 +665,14 @@ function Palms({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
         arr.push({
           x: avenue + side * PALM_DEPTH,
           z,
-          h: 9 + height * 4.5,
+          h: scope === "district" ? 11.4 + height * 7.2 : 9 + height * 4.5,
           lean: (leanRoll - 0.5) * 0.16,
           rot: spin * Math.PI * 2,
           seed: seed * 100,
         });
       }
     }
-    // Frame the two district cross streets with matching palms at mid-block alley mouths.
+    // Frame the two district cross streets with matching tall palms at mid-block alley mouths.
     if (scope === "district") {
       const crossSpots: Array<[number, number]> = [
         [-28.8, 26.2], [28.8, 26.2], [-50.2, 26.2], [50.2, 26.2],
@@ -684,7 +684,7 @@ function Palms({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
         arr.push({
           x,
           z,
-          h: 9.5 + r() * 3.8,
+          h: 11.0 + r() * 4.5,
           lean: (r() - 0.5) * 0.12,
           rot: r() * Math.PI * 2,
           seed: r() * 100,
@@ -786,17 +786,18 @@ function Trees({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   return <>{sections.map((section) => (
     <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={qualityProfile(tier).tier === "high" ? 260 : 190}>
-      <TreeBatch items={section.items} section={section.section} tier={tier} />
+      <TreeBatch items={section.items} section={section.section} tier={tier} scope={scope} />
     </SectionGroup>
   ))}</>;
 }
 
 const TREE_CROWN = 3;
 
-function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: number; tier: QualityTier }) {
+function TreeBatch({ items, section, tier, scope }: { items: StreetTree[]; section: number; tier: QualityTier; scope: WorldScope }) {
   const foliage = useMemo(() => foliageTexture(), []);
   const bark = useMemo(() => barkTexture(), []);
   const canopy = useMemo(() => createCanopyMaterial(foliage), [foliage]);
+  const canopyDepth = useMemo(() => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), []);
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   useEffect(() => {
@@ -804,7 +805,10 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
     const sun = new THREE.Vector3(profile.sunDirection.x, profile.sunDirection.y, profile.sunDirection.z);
     updateCanopySun(canopy, sun, new THREE.Color(profile.sunColor), new THREE.Color(profile.skyHorizon));
   }, [canopy, time, weather]);
-  useEffect(() => () => canopy.dispose(), [canopy]);
+  useEffect(() => () => {
+    canopy.dispose();
+    canopyDepth.dispose();
+  }, [canopy, canopyDepth]);
   const quality = qualityProfile(tier);
   const CROWNS = quality.tier === "low" ? 2 : TREE_CROWN;
   const canopyMass = useMemo(() => createCanopyMassGeometry({
@@ -861,13 +865,20 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
     }
     if (blobs.current.instanceColor) blobs.current.instanceColor.needsUpdate = true;
   }, [items, section, CROWNS]);
+  const castCanopyShadow = scope === "district" || quality.tier === "high";
   return (
     <>
       <instancedMesh ref={trunks} args={[undefined, undefined, Math.max(1, items.length)]} castShadow>
         <cylinderGeometry args={[0.28, 0.45, 5.2, 8]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={blobs} args={[canopyMass, undefined, Math.max(1, items.length * TREE_CROWN)]} material={canopy} />
+      <instancedMesh
+        ref={blobs}
+        args={[canopyMass, undefined, Math.max(1, items.length * TREE_CROWN)]}
+        material={canopy}
+        castShadow={castCanopyShadow}
+        customDepthMaterial={canopyDepth}
+      />
       <instancedMesh ref={branches} args={[undefined, undefined, Math.max(1, items.length * 3)]} castShadow>
         <cylinderGeometry args={[0.1, 0.22, 3, 6]} />
         <meshStandardMaterial map={bark} roughness={1} />
@@ -1070,6 +1081,9 @@ const shrubMaterial = new THREE.MeshStandardMaterial({ color: "#405c36", roughne
 const ironFenceMat = new THREE.MeshStandardMaterial({ color: "#2b3033", roughness: 0.52, metalness: 0.72 });
 const patioUmbrellaMat = new THREE.MeshStandardMaterial({ color: "#b65a44", roughness: 0.9 });
 const patioTableMat = new THREE.MeshStandardMaterial({ color: "#dfd6c4", roughness: 0.65 });
+const stuccoWallMat = new THREE.MeshStandardMaterial({ color: "#efe4cd", roughness: 0.9 });
+const stuccoCapMat = new THREE.MeshStandardMaterial({ color: "#c7baa4", roughness: 0.85 });
+const deepHedgeMat = new THREE.MeshStandardMaterial({ color: "#2d4c27", roughness: 0.96 });
 
 function SidewalkFurniture({ scope }: { scope: WorldScope }) {
   const ad = useMemo(() => billboardTexture(["SUNSET", "CITY TRANSIT"], "#345a60", "#f5e8c8"), []);
@@ -1133,17 +1147,26 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
   </group>;
 }
 
-/** Wrought-iron gates, manicured hedges, and a sunny bistro patio beside Clock Square. */
+/** Wrought-iron gates, cream stucco perimeter garden walls with overflowing hedges, and Clock Square bistro patio. */
 function DistrictAlleyAndPatioDetails() {
   const gateAlleys = useMemo(() => [
-    { x: -28.6, z: 25.9, width: 4.4 },
-    { x: 28.6, z: 25.9, width: 4.4 },
-    { x: -50.2, z: 25.9, width: 4.4 },
-    { x: 50.2, z: 25.9, width: 4.4 },
-    { x: -28.6, z: -120.9, width: 4.4 },
-    { x: 28.6, z: -120.9, width: 4.4 },
-    { x: -50.2, z: -120.9, width: 4.4 },
-    { x: 50.2, z: -120.9, width: 4.4 },
+    { x: -28.3, z: 26.0, width: 5.2 },
+    { x: 27.1, z: 26.0, width: 6.4 },
+    { x: -50.0, z: 26.0, width: 5.4 },
+    { x: 49.6, z: 26.0, width: 5.8 },
+    { x: 27.1, z: -120.8, width: 6.4 },
+    { x: 50.0, z: -120.8, width: 5.6 },
+  ], []);
+  const stuccoWalls = useMemo(() => [
+    // North Gate north-east garden estate border closing the open gap at x in [26.3, 52.6]
+    { x: 39.45, z: 44.1, lenX: 26.3, lenZ: 0.44, height: 1.55, hedge: true },
+    // Solar Ave north-west L-shaped corner stucco wall + hedge border behind sidewalk
+    { x: -20.1, z: -120.8, lenX: 16.2, lenZ: 0.44, height: 1.4, hedge: true },
+    { x: -12.0, z: -117.8, lenX: 0.44, lenZ: 6.0, height: 1.4, hedge: true },
+    // Solar Ave south lot-seam perimeter walls
+    { x: -49.4, z: -139.0, lenX: 6.0, lenZ: 0.42, height: 1.5, hedge: true },
+    { x: -29.15, z: -139.0, lenX: 3.7, lenZ: 0.42, height: 1.5, hedge: false },
+    { x: 27.5, z: -139.0, lenX: 6.4, lenZ: 0.42, height: 1.5, hedge: true },
   ], []);
   const bistroTables = useMemo(() => [-49.5, -45.5, -41.5], []);
   return (
@@ -1153,13 +1176,70 @@ function DistrictAlleyAndPatioDetails() {
         <planeGeometry args={[5.8, 15.2]} />
         <meshStandardMaterial color="#b3a38c" roughness={0.9} />
       </mesh>
-      {/* Low cypress hedge border & wrought-iron courtyard fence */}
-      <mesh position={[-17.1, 0.45, -46]} material={shrubMaterial} castShadow>
-        <boxGeometry args={[0.7, 0.9, 14.4]} />
-      </mesh>
-      <mesh position={[-17.1, 0.45, -88.8]} material={shrubMaterial} castShadow>
-        <boxGeometry args={[0.7, 0.9, 4.4]} />
-      </mesh>
+      {/* Sunlit cream stucco plinths + wrought-iron rails + overflowing dark-green hedges beside Clock Square */}
+      {[
+        { z: -46, len: 14.4 },
+        { z: -88.8, len: 4.4 },
+      ].map((seg) => (
+        <group key={seg.z} position={[-17.1, 0, seg.z]}>
+          <mesh position={[0, 0.36, 0]} material={stuccoWallMat} castShadow receiveShadow>
+            <boxGeometry args={[0.42, 0.72, seg.len]} />
+          </mesh>
+          <mesh position={[0, 0.74, 0]} material={stuccoCapMat} castShadow>
+            <boxGeometry args={[0.5, 0.08, seg.len + 0.08]} />
+          </mesh>
+          <mesh position={[0, 1.38, 0]} material={ironFenceMat} castShadow>
+            <boxGeometry args={[0.05, 0.06, seg.len]} />
+          </mesh>
+          <mesh position={[0, 0.94, 0]} material={deepHedgeMat} castShadow>
+            <boxGeometry args={[0.68, 0.65, seg.len - 0.3]} />
+          </mesh>
+          {Array.from({ length: Math.max(2, Math.floor(seg.len / 2.2)) }, (_, k) => (
+            <mesh
+              key={k}
+              position={[0.18, 1.15, -seg.len / 2 + 1.1 + k * 2.2]}
+              material={k % 2 === 0 ? shrubMaterial : deepHedgeMat}
+              castShadow
+            >
+              <icosahedronGeometry args={[0.52, 1]} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      {/* Sunlit LA-style cream stucco garden walls & overflowing hedge foliage */}
+      {stuccoWalls.map((wall, idx) => {
+        const horiz = wall.lenX >= wall.lenZ;
+        const span = horiz ? wall.lenX : wall.lenZ;
+        const hedgeCount = wall.hedge ? Math.max(2, Math.floor(span / 2.6)) : 0;
+        return (
+          <group key={idx} position={[wall.x, 0, wall.z]}>
+            <mesh position={[0, wall.height / 2, 0]} material={stuccoWallMat} castShadow receiveShadow>
+              <boxGeometry args={[wall.lenX, wall.height, wall.lenZ]} />
+            </mesh>
+            <mesh position={[0, wall.height + 0.05, 0]} material={stuccoCapMat} castShadow>
+              <boxGeometry args={[wall.lenX + 0.1, 0.1, wall.lenZ + 0.1]} />
+            </mesh>
+            {Array.from({ length: hedgeCount }, (_, k) => {
+              const offset = -span / 2 + 1.3 + k * 2.6;
+              return (
+                <mesh
+                  key={k}
+                  position={[
+                    horiz ? offset : (k % 2 === 0 ? 0.18 : -0.18),
+                    wall.height + 0.28,
+                    horiz ? (k % 2 === 0 ? 0.18 : -0.18) : offset,
+                  ]}
+                  scale={[1.15, 0.85, 1.15]}
+                  material={k % 2 === 0 ? deepHedgeMat : shrubMaterial}
+                  castShadow
+                >
+                  <icosahedronGeometry args={[0.68, 1]} />
+                </mesh>
+              );
+            })}
+          </group>
+        );
+      })}
       {bistroTables.map((z) => (
         <group key={z} position={[-14.1, 0.035, z]}>
           <mesh position={[0, 0.72, 0]} material={patioTableMat} castShadow>
@@ -1190,8 +1270,8 @@ function DistrictAlleyAndPatioDetails() {
       {gateAlleys.map((g, idx) => (
         <group key={idx} position={[g.x, 0, g.z]}>
           {[-g.width / 2, g.width / 2].map((dx) => (
-            <mesh key={dx} position={[dx, 0.85, 0]} material={planterStone} castShadow>
-              <boxGeometry args={[0.36, 1.7, 0.36]} />
+            <mesh key={dx} position={[dx, 0.85, 0]} material={stuccoWallMat} castShadow>
+              <boxGeometry args={[0.38, 1.7, 0.38]} />
             </mesh>
           ))}
           <mesh position={[0, 1.38, 0]} material={ironFenceMat} castShadow>
@@ -1200,7 +1280,7 @@ function DistrictAlleyAndPatioDetails() {
           <mesh position={[0, 0.32, 0]} material={ironFenceMat}>
             <boxGeometry args={[g.width, 0.06, 0.06]} />
           </mesh>
-          {[-1.6, -1.0, -0.4, 0.4, 1.0, 1.6].map((px) => (
+          {[-2.2, -1.6, -1.0, -0.4, 0.4, 1.0, 1.6, 2.2].filter((px) => Math.abs(px) < g.width / 2 - 0.25).map((px) => (
             <mesh key={px} position={[px, 0.85, 0]} material={ironFenceMat}>
               <boxGeometry args={[0.04, 1.3, 0.04]} />
             </mesh>
