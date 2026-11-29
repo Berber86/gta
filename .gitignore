@@ -1,0 +1,6 @@
+node_modules/
+game/dist/
+preview/out/
+preview/*.png
+preview/package-lock.json
+*.zip
