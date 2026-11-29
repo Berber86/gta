@@ -187,3 +187,9 @@ test("road furniture layouts are deterministic and avoid crossings", () => {
   assert.notDeepEqual(debris, createSidewalkDebris(3));
   for (const piece of debris) assert.ok(CROSS_STREETS.every((z) => Math.abs(z - piece.z) >= 11));
 });
+
+test("sunset keeps compact district silhouettes crisp before warm skyline fog starts", () => {
+  assert.ok(ATMOSPHERES.sunset.fogNear >= 160);
+  assert.ok(ATMOSPHERES.sunset.fogFar > ATMOSPHERES.sunset.fogNear);
+});
+

@@ -20,8 +20,8 @@ const PAVEMENT_TOP = 0.15;
 
 const NEAR_POOL_BY_TIER = {
   high: { poolSize: 8, radius: 40 },
-  medium: { poolSize: 3, radius: 22 },
-  low: { poolSize: 0, radius: 0 },
+  medium: { poolSize: 6, radius: 34 },
+  low: { poolSize: 2, radius: 18 },
 } as const;
 
 function maxInstancesForKind(kind: MeshKind, maxPeople: number): number {

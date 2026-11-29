@@ -179,7 +179,7 @@ function Effects({ tier, bloom }: { tier: QualityTier; bloom: number }) {
   if (!quality.postprocessing) return null;
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
-      {quality.ao ? <N8AO aoRadius={1.05} intensity={1.45} distanceFalloff={0.95} quality="low" halfRes color="#1a1008" /> : <></>}
+      {quality.ao ? <N8AO aoRadius={1.22} intensity={1.65} distanceFalloff={0.95} quality="low" halfRes color="#1a1008" /> : <></>}
       <Bloom resolutionScale={0.5} intensity={bloom * 0.9 * quality.bloom} luminanceThreshold={1.04} luminanceSmoothing={0.26} mipmapBlur radius={0.7} />
       {/* EffectComposer forces gl.toneMapping = NoToneMapping; apply ACES Filmic here (ToneMappingMode.ACES_FILMIC = 6) so high tier matches medium/low. */}
       <ToneMapping mode={6} />

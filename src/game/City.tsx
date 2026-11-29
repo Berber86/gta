@@ -1110,25 +1110,31 @@ function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
   const poles = useRef<THREE.InstancedMesh>(null);
   const arms = useRef<THREE.InstancedMesh>(null);
   const housings = useRef<THREE.InstancedMesh>(null);
+  const visors = useRef<THREE.InstancedMesh>(null);
+  const pedBoxes = useRef<THREE.InstancedMesh>(null);
   const bulbs = useRef<THREE.InstancedMesh>(null);
   const phases = useRef<string[]>([]);
   const tint = useMemo(() => new THREE.Color(), []);
   const colors = useMemo(() => [new THREE.Color("#e22d22"), new THREE.Color("#f0a923"), new THREE.Color("#37db70")], []);
   useLayoutEffect(() => {
-    if (!poles.current || !arms.current || !housings.current || !bulbs.current) return;
+    if (!poles.current || !arms.current || !housings.current || !visors.current || !pedBoxes.current || !bulbs.current) return;
     const obj = new THREE.Object3D();
     lights.forEach((light, index) => {
       obj.rotation.set(0, 0, 0); obj.scale.set(1, 1, 1);
       obj.position.set(light.x, PAVEMENT_TOP + 3, light.z); obj.updateMatrix(); poles.current!.setMatrixAt(index, obj.matrix);
       obj.position.set(light.x - light.side * 3.2, PAVEMENT_TOP + 5.9, light.z); obj.updateMatrix(); arms.current!.setMatrixAt(index, obj.matrix);
       obj.position.set(light.x - light.side * 5.4, PAVEMENT_TOP + 5.2, light.z); obj.updateMatrix(); housings.current!.setMatrixAt(index, obj.matrix);
+      obj.position.set(light.x - light.side * 0.24, PAVEMENT_TOP + 2.45, light.z); obj.updateMatrix(); pedBoxes.current!.setMatrixAt(index, obj.matrix);
       for (let k = 0; k < 3; k++) {
         obj.position.set(light.x - light.side * 5.4, PAVEMENT_TOP + 5.58 - k * 0.38, light.z + light.side * 0.17);
         obj.updateMatrix(); bulbs.current!.setMatrixAt(index * 3 + k, obj.matrix);
         bulbs.current!.setColorAt(index * 3 + k, colors[k]);
+        // Black cylindrical sun-visor hood above each lens
+        obj.position.set(light.x - light.side * 5.4, PAVEMENT_TOP + 5.69 - k * 0.38, light.z + light.side * 0.22);
+        obj.updateMatrix(); visors.current!.setMatrixAt(index * 3 + k, obj.matrix);
       }
     });
-    for (const mesh of [poles.current, arms.current, housings.current, bulbs.current]) {
+    for (const mesh of [poles.current, arms.current, housings.current, visors.current, pedBoxes.current, bulbs.current]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
@@ -1154,18 +1160,24 @@ function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
   return <>
     <instancedMesh ref={poles} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow><cylinderGeometry args={[0.1, 0.14, 6, 8]} /></instancedMesh>
     <instancedMesh ref={arms} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow={high}><boxGeometry args={[6.4, 0.14, 0.14]} /></instancedMesh>
-    <instancedMesh ref={housings} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow={high}><boxGeometry args={[0.4, 1.2, 0.3]} /></instancedMesh>
-    <instancedMesh ref={bulbs} args={[undefined, undefined, Math.max(1, lights.length * 3)]}><sphereGeometry args={[0.12, 10, 10]} /><meshBasicMaterial toneMapped={false} /></instancedMesh>
+    <instancedMesh ref={housings} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow={high}><boxGeometry args={[0.44, 1.26, 0.32]} /></instancedMesh>
+    <instancedMesh ref={visors} args={[undefined, undefined, Math.max(1, lights.length * 3)]}><boxGeometry args={[0.32, 0.06, 0.22]} /><meshStandardMaterial color="#1f2326" roughness={0.55} metalness={0.4} /></instancedMesh>
+    <instancedMesh ref={pedBoxes} args={[undefined, undefined, Math.max(1, lights.length)]} castShadow={high}><boxGeometry args={[0.24, 0.42, 0.24]} /><meshStandardMaterial color="#2a2f33" roughness={0.62} metalness={0.45} /></instancedMesh>
+    <instancedMesh ref={bulbs} args={[undefined, undefined, Math.max(1, lights.length * 3)]}><sphereGeometry args={[0.115, 10, 10]} /><meshBasicMaterial toneMapped={false} /></instancedMesh>
   </>;
 }
 
 function StreetProps({ scope }: { scope: WorldScope }) {
   const high = useQuality().tier === "high";
   const hydrants = useRef<THREE.InstancedMesh>(null);
+  const hydrantBases = useRef<THREE.InstancedMesh>(null);
   const hydrantCaps = useRef<THREE.InstancedMesh>(null);
+  const hydrantBonnets = useRef<THREE.InstancedMesh>(null);
   const hydrantNozzles = useRef<THREE.InstancedMesh>(null);
   const bins = useRef<THREE.InstancedMesh>(null);
+  const binLids = useRef<THREE.InstancedMesh>(null);
   const cabinets = useRef<THREE.InstancedMesh>(null);
+  const cabinetPads = useRef<THREE.InstancedMesh>(null);
   const zStart = roadStartForScope(scope);
   const zEnd = roadEndForScope(scope);
   const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
@@ -1188,22 +1200,42 @@ function StreetProps({ scope }: { scope: WorldScope }) {
     return { hy, bn, cb };
   }, [zStart, zEnd, cross, scope]);
   useLayoutEffect(() => {
-    if (!hydrants.current || !hydrantCaps.current || !hydrantNozzles.current || !bins.current || !cabinets.current) return;
+    if (
+      !hydrants.current ||
+      !hydrantBases.current ||
+      !hydrantCaps.current ||
+      !hydrantBonnets.current ||
+      !hydrantNozzles.current ||
+      !bins.current ||
+      !binLids.current ||
+      !cabinets.current ||
+      !cabinetPads.current
+    ) return;
     const redHydrant = new THREE.Color("#cc3226");
     // Painted municipal yellow enamel with non-zero blue + dielectric material below prevents mobile green collapse.
     const yellowHydrant = new THREE.Color("#e4a82e");
     items.hy.forEach(({ x, z, yellow }, i) => {
+      const tint = yellow ? yellowHydrant : redHydrant;
       dummy.position.set(x, PAVEMENT_TOP + 0.36, z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       hydrants.current!.setMatrixAt(i, dummy.matrix);
-      hydrants.current!.setColorAt(i, yellow ? yellowHydrant : redHydrant);
+      hydrants.current!.setColorAt(i, tint);
+
+      dummy.position.set(x, PAVEMENT_TOP + 0.04, z);
+      dummy.updateMatrix();
+      hydrantBases.current!.setMatrixAt(i, dummy.matrix);
+      hydrantBases.current!.setColorAt(i, tint);
 
       dummy.position.set(x, PAVEMENT_TOP + 0.76, z);
       dummy.updateMatrix();
       hydrantCaps.current!.setMatrixAt(i, dummy.matrix);
-      hydrantCaps.current!.setColorAt(i, yellow ? yellowHydrant : redHydrant);
+      hydrantCaps.current!.setColorAt(i, tint);
+
+      dummy.position.set(x, PAVEMENT_TOP + 0.91, z);
+      dummy.updateMatrix();
+      hydrantBonnets.current!.setMatrixAt(i, dummy.matrix);
 
       dummy.position.set(x, PAVEMENT_TOP + 0.56, z);
       dummy.rotation.set(Math.PI / 2, 0, 0);
@@ -1211,26 +1243,39 @@ function StreetProps({ scope }: { scope: WorldScope }) {
       hydrantNozzles.current!.setMatrixAt(i, dummy.matrix);
     });
     items.bn.forEach(([x, z], i) => {
-      dummy.position.set(x, PAVEMENT_TOP + 0.55, z);
+      dummy.position.set(x, PAVEMENT_TOP + 0.48, z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       bins.current!.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(x, PAVEMENT_TOP + 1.03, z);
+      dummy.updateMatrix();
+      binLids.current!.setMatrixAt(i, dummy.matrix);
     });
     items.cb.forEach(([x, z], i) => {
-      dummy.position.set(x, PAVEMENT_TOP + 0.68, z);
+      dummy.position.set(x, PAVEMENT_TOP + 0.72, z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       cabinets.current!.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(x, PAVEMENT_TOP + 0.05, z);
+      dummy.updateMatrix();
+      cabinetPads.current!.setMatrixAt(i, dummy.matrix);
     });
     hydrants.current.instanceMatrix.needsUpdate = true;
     if (hydrants.current.instanceColor) hydrants.current.instanceColor.needsUpdate = true;
+    hydrantBases.current.instanceMatrix.needsUpdate = true;
+    if (hydrantBases.current.instanceColor) hydrantBases.current.instanceColor.needsUpdate = true;
     hydrantCaps.current.instanceMatrix.needsUpdate = true;
     if (hydrantCaps.current.instanceColor) hydrantCaps.current.instanceColor.needsUpdate = true;
+    hydrantBonnets.current.instanceMatrix.needsUpdate = true;
     hydrantNozzles.current.instanceMatrix.needsUpdate = true;
     bins.current.instanceMatrix.needsUpdate = true;
+    binLids.current.instanceMatrix.needsUpdate = true;
     cabinets.current.instanceMatrix.needsUpdate = true;
+    cabinetPads.current.instanceMatrix.needsUpdate = true;
   }, [items]);
 
   const lights = useMemo(() => cross.flatMap((c, intersection) => sideStreets.flatMap((avenue) => [
@@ -1244,21 +1289,37 @@ function StreetProps({ scope }: { scope: WorldScope }) {
         <cylinderGeometry args={[0.145, 0.195, 0.72, 10]} />
         <meshStandardMaterial color="#ffffff" roughness={0.48} metalness={0} />
       </instancedMesh>
+      <instancedMesh ref={hydrantBases} args={[undefined, undefined, Math.max(1, items.hy.length)]}>
+        <cylinderGeometry args={[0.23, 0.25, 0.08, 10]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.54} metalness={0} />
+      </instancedMesh>
       <instancedMesh ref={hydrantCaps} args={[undefined, undefined, Math.max(1, items.hy.length)]}>
         <sphereGeometry args={[0.155, 10, 8]} />
         <meshStandardMaterial color="#ffffff" roughness={0.44} metalness={0} />
+      </instancedMesh>
+      <instancedMesh ref={hydrantBonnets} args={[undefined, undefined, Math.max(1, items.hy.length)]}>
+        <cylinderGeometry args={[0.048, 0.06, 0.08, 6]} />
+        <meshStandardMaterial color="#d2c3a2" roughness={0.38} metalness={0.72} />
       </instancedMesh>
       <instancedMesh ref={hydrantNozzles} args={[undefined, undefined, Math.max(1, items.hy.length)]}>
         <cylinderGeometry args={[0.06, 0.06, 0.36, 8]} />
         <meshStandardMaterial color="#c8b48a" roughness={0.35} metalness={0.75} />
       </instancedMesh>
       <instancedMesh ref={bins} args={[undefined, undefined, Math.max(1, items.bn.length)]} castShadow={high}>
-        <cylinderGeometry args={[0.35, 0.32, 1.1, 10]} />
-        <meshStandardMaterial color="#2e4a35" roughness={0.7} metalness={0.4} />
+        <cylinderGeometry args={[0.34, 0.31, 0.96, 10]} />
+        <meshStandardMaterial color="#2e4a35" roughness={0.7} metalness={0.36} />
+      </instancedMesh>
+      <instancedMesh ref={binLids} args={[undefined, undefined, Math.max(1, items.bn.length)]} castShadow={high}>
+        <cylinderGeometry args={[0.24, 0.37, 0.16, 10]} />
+        <meshStandardMaterial color="#1f2d24" roughness={0.58} metalness={0.42} />
       </instancedMesh>
       <instancedMesh ref={cabinets} args={[undefined, undefined, Math.max(1, items.cb.length)]} castShadow receiveShadow>
-        <boxGeometry args={[0.56, 1.36, 0.88]} />
+        <boxGeometry args={[0.56, 1.32, 0.88]} />
         <meshStandardMaterial color="#586359" roughness={0.62} metalness={0.38} />
+      </instancedMesh>
+      <instancedMesh ref={cabinetPads} args={[undefined, undefined, Math.max(1, items.cb.length)]} receiveShadow>
+        <boxGeometry args={[0.68, 0.1, 1.02]} />
+        <meshStandardMaterial color="#9c9487" roughness={0.92} metalness={0} />
       </instancedMesh>
       <TrafficSignals lights={lights} />
     </>
@@ -1271,8 +1332,9 @@ const shelterGlass = new THREE.MeshStandardMaterial({ color: "#527079", roughnes
 const benchWood = new THREE.MeshStandardMaterial({ color: "#765c43", roughness: 0.88 });
 const planterStone = new THREE.MeshStandardMaterial({ color: "#b6afa2", map: stoneStuccoTexture(), roughness: 0.94 });
 const ironFenceMat = new THREE.MeshStandardMaterial({ color: "#2b3033", roughness: 0.52, metalness: 0.72 });
-const patioUmbrellaMat = new THREE.MeshStandardMaterial({ color: "#b65a44", roughness: 0.9 });
 const patioTableMat = new THREE.MeshStandardMaterial({ color: "#dfd6c4", roughness: 0.65 });
+const patioCupMat = new THREE.MeshStandardMaterial({ color: "#f3eee3", roughness: 0.35 });
+const patioFinialMat = new THREE.MeshStandardMaterial({ color: "#5d432e", roughness: 0.68 });
 const stuccoWallMat = new THREE.MeshStandardMaterial({ color: "#f1e7d3", map: stoneStuccoTexture(), roughness: 0.92 });
 const stuccoCapMat = new THREE.MeshStandardMaterial({ color: "#cfc3ad", map: stoneStuccoTexture(), roughness: 0.88 });
 const deepHedgeMat = new THREE.MeshStandardMaterial({ color: "#76915a", map: foliageTexture(), roughness: 0.96 });
@@ -1413,6 +1475,30 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
     { x: 27.5, z: -139.0, lenX: 6.4, lenZ: 0.42, height: 1.5, hedge: true },
   ], []);
   const bistroTables = useMemo(() => [-49.5, -45.5, -41.5], []);
+  const umbrellaMat = useMemo(() => {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext("2d")!;
+    // Alternating terracotta and warm cream sunshade panels matching 8 radial cone segments
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 === 0 ? "#b85842" : "#eadbc2";
+      ctx.fillRect((i * 256) / 8, 0, 256 / 8 + 1, 128);
+      ctx.fillStyle = "rgba(40, 22, 16, 0.22)";
+      ctx.fillRect((i * 256) / 8, 0, 2, 128);
+    }
+    ctx.fillStyle = "rgba(38, 22, 16, 0.18)";
+    ctx.fillRect(0, 114, 256, 4);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, side: THREE.DoubleSide });
+  }, []);
+  useEffect(() => () => {
+    umbrellaMat.map?.dispose();
+    umbrellaMat.dispose();
+  }, [umbrellaMat]);
   return (
     <group>
       {/* Bistro patio terrace tucked cleanly in the sunny pocket north of Clock Square */}
@@ -1496,9 +1582,22 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
           <mesh position={[0, 1.25, 0]} material={ironFenceMat}>
             <cylinderGeometry args={[0.03, 0.03, 2.35, 8]} />
           </mesh>
-          <mesh position={[0, 2.35, 0]} material={patioUmbrellaMat} castShadow>
+          <mesh position={[0, 2.35, 0]} material={umbrellaMat} castShadow>
             <coneGeometry args={[1.25, 0.48, 8]} />
           </mesh>
+          <mesh position={[0, 2.61, 0]} material={patioFinialMat}>
+            <sphereGeometry args={[0.055, 8, 6]} />
+          </mesh>
+          {[-0.22, 0.22].map((dzCup, ci) => (
+            <group key={dzCup} position={[ci === 0 ? 0.12 : -0.1, 0.755, dzCup]}>
+              <mesh material={patioCupMat}>
+                <cylinderGeometry args={[0.075, 0.055, 0.014, 10]} />
+              </mesh>
+              <mesh position={[0, 0.032, 0]} material={patioCupMat}>
+                <cylinderGeometry args={[0.036, 0.028, 0.052, 10]} />
+              </mesh>
+            </group>
+          ))}
           {[-0.78, 0.78].map((dz) => (
             <group key={dz} position={[0, 0, dz]}>
               <mesh position={[0, 0.44, 0]} material={ironFenceMat} castShadow={high}>

@@ -126,7 +126,7 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     ambientColor: "#ffd9b5",
     ambientIntensity: 0.055,
     fogColor: "#ffb884",
-    fogNear: 135,
+    fogNear: 165,
     fogFar: 980,
     backgroundColor: "#e8b391",
     skyTop: "#28467a",

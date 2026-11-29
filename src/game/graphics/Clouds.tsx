@@ -34,7 +34,7 @@ export const CLOUDS_PER_SLOT = 5;
 export function cloudCover(profile: AtmosphereProfile): CloudCover {
   const stormy = profile.cloudOpacity > 0.7;
   return {
-    band: stormy ? 16 : 9,
+    band: stormy ? 16 : 11,
     opacity: Math.min(0.95, profile.cloudOpacity * 1.45),
     color: profile.cloudColor,
     distance: 700,

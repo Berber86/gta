@@ -242,3 +242,17 @@ test("createNpcRig lightweight mode eliminates MeshPhysicalMaterial and shadow d
   assert.equal(shadowCount, 0, "lightweight NPC rig avoids expensive per-part shadow draws");
   lite.dispose();
 });
+
+test("createNpcRig keeps eyes recessed behind orbital plane without bright glare", () => {
+  const rig = createNpcRig(null);
+  let eyeGroups = 0;
+  rig.root.traverse((obj) => {
+    if (obj.children.length >= 6 && Math.abs(obj.position.x) > 0.02 && obj.position.z > 0.07) {
+      eyeGroups++;
+      assert.ok(obj.position.z <= 0.08, `eye group z (${obj.position.z}) stays naturally recessed`);
+    }
+  });
+  assert.equal(eyeGroups, 2);
+  rig.dispose();
+});
+

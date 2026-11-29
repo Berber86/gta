@@ -12,6 +12,7 @@ import {
   sideStreetsForScope,
   type WorldScope,
 } from "./world";
+import { PLAZA_SITES } from "./composition/districts";
 import { useSettings } from "./settings/store";
 import { displaySpeed } from "./settings/preferences";
 import { useNavigation } from "./navigation/store";
@@ -160,8 +161,10 @@ function VirtualJoystick() {
       <span className="absolute right-2 text-[9px] text-white/35 pointer-events-none">▶</span>
       <div
         ref={knobRef}
-        className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/85 border-2 border-amber-200/80 shadow-md pointer-events-none"
-      />
+        className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-b from-white/85 to-slate-200/75 border-2 border-amber-200/80 ring-2 ring-slate-950/35 shadow-md flex items-center justify-center pointer-events-none"
+      >
+        <span className="w-2.5 h-2.5 rounded-full bg-slate-900/45" />
+      </div>
     </div>
   );
 }
@@ -391,24 +394,55 @@ function MiniMap() {
   const sideStreets = sideStreetsForScope(worldScope);
   const crossStreets = crossStreetsForScope(worldScope);
   const landmarks = LANDMARKS.filter((l) => inWorldScopeXZ(l.x, l.z, worldScope, 0, 0));
+  const plazas = PLAZA_SITES.filter((p) => inWorldScopeXZ(p.x, p.z, worldScope, 0, 0));
   return <div className="hud-card hud-card--map !p-0 overflow-hidden !rounded-xl">
-    <div className="hud-map__title px-2 pt-1 text-[9px] uppercase tracking-[.18em] text-amber-200/90">
-      {worldScope === "district" ? "Квартал" : "Город"} · {playerMode === "walking" ? "пешком" : "свободная езда"}
+    <div className="hud-map__title px-2 pt-1 pb-0.5 flex items-center justify-between gap-2 text-[9px] uppercase tracking-[.18em] text-amber-200/95 bg-slate-950/45 border-b border-white/10">
+      <span>{worldScope === "district" ? "Квартал" : "Город"} · {playerMode === "walking" ? "пешком" : "свободная езда"}</span>
+      <span className="text-[8px] font-black text-emerald-300/90 tracking-widest">С</span>
     </div>
-    <svg className="hud-map__svg w-24 h-[68px] sm:w-28 sm:h-20" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
-      <rect x={-halfWidth} y={roadEnd} width={halfWidth * 2} height={roadStart - roadEnd} fill="#4a5a4d" />
-      {sideStreets.map((road) => <rect key={road} x={road - 7} y={roadEnd} width="14" height={roadStart - roadEnd} fill="#8f9890" />)}
-      {crossStreets.map((road) => <rect key={road} x={-halfWidth} y={road - 8} width={halfWidth * 2} height="16" fill="#8f9890" />)}
-      {route && <polyline points={route.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="#80e7df" strokeWidth="2.5" />}
+    <svg className="hud-map__svg w-24 h-[68px] sm:w-28 sm:h-20 block" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
+      <rect x={x - 140} y={z - 140} width="280" height="280" fill="#182524" />
+      <rect x={-halfWidth} y={roadEnd} width={halfWidth * 2} height={roadStart - roadEnd} fill="#2d3b35" />
+      {plazas.map((plaza) => (
+        <rect
+          key={plaza.id}
+          x={plaza.x - plaza.width / 2}
+          y={plaza.z - plaza.length / 2}
+          width={plaza.width}
+          height={plaza.length}
+          rx="2.5"
+          fill="#43694a"
+          stroke="#678f6c"
+          strokeWidth="0.9"
+        />
+      ))}
+      {sideStreets.map((road) => (
+        <g key={road}>
+          <rect x={road - 7} y={roadEnd} width="14" height={roadStart - roadEnd} fill="#66726c" />
+          <line x1={road} y1={roadEnd} x2={road} y2={roadStart} stroke="#d7b25c" strokeOpacity="0.45" strokeWidth="0.8" strokeDasharray="4 4" />
+        </g>
+      ))}
+      {crossStreets.map((road) => (
+        <g key={road}>
+          <rect x={-halfWidth} y={road - 8} width={halfWidth * 2} height="16" fill="#66726c" />
+          <line x1={-halfWidth} y1={road} x2={halfWidth} y2={road} stroke="#d7b25c" strokeOpacity="0.4" strokeWidth="0.8" strokeDasharray="4 4" />
+        </g>
+      ))}
+      {route && (
+        <>
+          <polyline points={route.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="#153738" strokeWidth="4.4" strokeLinecap="round" strokeLinejoin="round" />
+          <polyline points={route.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="#80e7df" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      )}
       {landmarks.map((landmark) => {
         const left = landmarkLabelOnLeft(landmark.x, x - 85, 170);
         return <g key={landmark.name}>
-          <circle cx={landmark.x} cy={landmark.z} r="4" fill="#efbd65" />
+          <circle cx={landmark.x} cy={landmark.z} r="4" fill="#efbd65" stroke="#172423" strokeWidth="1" />
           <text
             x={landmark.x + (left ? -6 : 6)}
             y={landmark.z + 2}
             fontSize="7"
-            fill="white"
+            fill="#f5f3ea"
             textAnchor={left ? "end" : "start"}
           >{landmark.name}</text>
         </g>;
@@ -419,7 +453,7 @@ function MiniMap() {
           <rect x="-2" y="-2.5" width="4" height="3.2" rx="0.8" fill="#1c2829" />
         </g>
       )}
-      <g transform={`translate(${x} ${z}) rotate(${-heading * 180 / Math.PI})`}><path d="M 0 -7 L 5 5 L 0 3 L -5 5 Z" fill="#fff" stroke="#1c2829" strokeWidth="1" /></g>
+      <g transform={`translate(${x} ${z}) rotate(${-heading * 180 / Math.PI})`}><path d="M 0 -7 L 5 5 L 0 3 L -5 5 Z" fill="#fff" stroke="#1c2829" strokeWidth="1.1" /></g>
     </svg>
   </div>;
 }

@@ -105,10 +105,10 @@ input:focus-visible,
    readable over a sunset sky. */
 .hud-card {
   padding: 5px 9px;
-  border: 1px solid rgba(255, 255, 255, .2);
+  border: 1px solid rgba(255, 255, 255, .24);
   border-radius: 12px;
-  background: rgba(15, 29, 29, .82);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+  background: rgba(11, 21, 22, .88);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .38);
   color: #fff;
 }
 

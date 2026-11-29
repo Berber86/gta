@@ -116,10 +116,10 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
   });
 
   const scleraMat = mat({
-    color: 0xf4f2ee,
-    roughness: 0.16,
-    clearcoat: 0.88,
-    clearcoatRoughness: 0.1,
+    color: 0xe6e2dc,
+    roughness: 0.28,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.22,
   });
 
   const irisMat = mat({
@@ -433,7 +433,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
 
   const buildEye = (side: -1 | 1): EyeRig => {
     const group = new THREE.Group();
-    group.position.set(side * 0.0275, 0.0115, 0.0815);
+    group.position.set(side * 0.0275, 0.0115, 0.079);
     group.rotation.y = side * 0.08;
     headGroup.add(group);
 
