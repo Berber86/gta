@@ -6,12 +6,13 @@ import { car, focusPosition, useGame } from "./store";
 import { visibleAtDistance } from "./performance/sections";
 import { findLeadVehicle, followingSpeed, isSpawnClear, limitFollowingMovement, recyclingTarget, type LeadVehicle } from "./cityLife/trafficFlow";
 import {
-  ROAD_START,
   CROSS_STREETS,
   SIDE_STREETS,
-  CITY_HALF_WIDTH,
   crossStreetsForScope,
+  halfWidthForScope,
   roadEndForScope,
+  roadStartForScope,
+  sideStreetsForScope,
   type WorldScope,
 } from "./world";
 import { signalClock, advanceTraffic, advanceCrossTraffic } from "./trafficSignals";
@@ -31,10 +32,19 @@ export interface NPC {
   archetype: VehicleArchetype;
 }
 
+interface TurnManeuver {
+  cx: number;
+  cz: number;
+  radius: number;
+  theta: number;
+  toCoord: number;
+  kind: "avenue-south" | "avenue-north" | "cross-east" | "cross-west";
+}
+
 const COLORS = ["#1b1f2a", "#c7c9cc", "#6b1d1d", "#1f3a63", "#2f2f2f", "#8a6d3b", "#e8e6e1", "#294d2a"];
 const LANES_SAME = [1.75, 5.25];
 const LANES_ON = [-1.75, -5.25];
-const DISTRICT_AVENUE_COUNT = 10;
+const DISTRICT_AVENUE_COUNT = 8;
 
 const r = rng(2024);
 // Traffic is recycled ahead of the player (see recyclingTarget), so the count can
@@ -71,23 +81,33 @@ const crossTraffic: NPC[] = CROSS_STREETS.map((z, i) => ({
 
 export const traffic: NPC[] = [...avenueTraffic, ...crossTraffic];
 
-const initialSnapshot = traffic.map((n) => ({ x: n.x, z: n.z, speed: n.speed }));
+const initialSnapshot = traffic.map((n) => ({
+  x: n.x,
+  z: n.z,
+  dir: n.dir,
+  speed: n.speed,
+}));
 
 function configureTrafficForScope(scope: WorldScope): NPC[] {
   const crossList = crossStreetsForScope(scope);
   const crossSet = new Set<number>(crossList);
-  const roadEnd = roadEndForScope(scope);
   const active: NPC[] = [];
 
   if (scope === "district") {
+    const southSlots = [16, -24, -64, -104];
+    const northSlots = [-108, -68, -28, 12];
+    let southIdx = 0;
+    let northIdx = 0;
     for (let i = 0; i < avenueTraffic.length; i++) {
       const npc = avenueTraffic[i];
       if (i < DISTRICT_AVENUE_COUNT) {
-        const span = ROAD_START - 12 - (roadEnd + 12);
-        const slot = (i + 0.5) / DISTRICT_AVENUE_COUNT;
-        npc.x = initialSnapshot[i].x;
-        npc.z = ROAD_START - 12 - slot * span;
-        npc.speed = npc.baseSpeed;
+        const same = i % 2 === 0;
+        const idx = same ? southIdx++ : northIdx++;
+        const lane = same ? (idx % 2 === 0 ? 1.75 : 5.25) : (idx % 2 === 0 ? -1.75 : -5.25);
+        npc.dir = same ? -1 : 1;
+        npc.x = lane;
+        npc.z = same ? southSlots[idx] : northSlots[idx];
+        npc.speed = Math.min(13.5, npc.baseSpeed);
         active.push(npc);
       } else {
         // Park unused cars far off-map so collision queries ignore them.
@@ -99,9 +119,10 @@ function configureTrafficForScope(scope: WorldScope): NPC[] {
       const npc = crossTraffic[i];
       const base = initialSnapshot[avenueTraffic.length + i];
       if (crossSet.has(CROSS_STREETS[i])) {
-        npc.x = base.x;
+        npc.dir = base.dir;
+        npc.x = base.dir === 1 ? -34 : 34;
         npc.z = base.z;
-        npc.speed = npc.baseSpeed;
+        npc.speed = Math.min(10.5, npc.baseSpeed);
         active.push(npc);
       } else {
         npc.z = -9999;
@@ -114,6 +135,7 @@ function configureTrafficForScope(scope: WorldScope): NPC[] {
   for (let i = 0; i < traffic.length; i++) {
     traffic[i].x = initialSnapshot[i].x;
     traffic[i].z = initialSnapshot[i].z;
+    traffic[i].dir = initialSnapshot[i].dir;
     traffic[i].speed = initialSnapshot[i].speed;
   }
   return traffic;
@@ -133,17 +155,55 @@ function parkedLeadFor(npc: NPC, parked: { x: number; z: number }): LeadVehicle 
   };
 }
 
+function evaluateTurn(turn: TurnManeuver): { x: number; z: number; yaw: number; steer: number } {
+  const { cx, cz, radius, theta, kind } = turn;
+  if (kind === "avenue-south") {
+    const x = cx + radius * Math.cos(theta);
+    const z = cz - radius * Math.sin(theta);
+    const vx = -Math.sin(theta);
+    const vz = -Math.cos(theta);
+    return { x, z, yaw: Math.atan2(vx, vz), steer: -0.34 };
+  }
+  if (kind === "avenue-north") {
+    const x = cx - radius * Math.cos(theta);
+    const z = cz + radius * Math.sin(theta);
+    const vx = Math.sin(theta);
+    const vz = Math.cos(theta);
+    return { x, z, yaw: Math.atan2(vx, vz), steer: -0.34 };
+  }
+  if (kind === "cross-east") {
+    const x = cx + radius * Math.sin(theta);
+    const z = cz + radius * Math.cos(theta);
+    const vx = Math.cos(theta);
+    const vz = -Math.sin(theta);
+    return { x, z, yaw: Math.atan2(vx, vz), steer: 0.38 };
+  }
+  const x = cx - radius * Math.sin(theta);
+  const z = cz - radius * Math.cos(theta);
+  const vx = -Math.cos(theta);
+  const vz = Math.sin(theta);
+  return { x, z, yaw: Math.atan2(vx, vz), steer: 0.38 };
+}
+
 function NpcCar({
   npc,
+  scope,
   activeList,
+  roadStart,
   roadEnd,
+  halfWidth,
+  sideStreets,
   crossList,
   detail,
   castShadow,
 }: {
   npc: NPC;
+  scope: WorldScope;
   activeList: readonly NPC[];
+  roadStart: number;
   roadEnd: number;
+  halfWidth: number;
+  sideStreets: readonly number[];
   crossList: readonly number[];
   detail: boolean;
   castShadow: boolean;
@@ -152,69 +212,152 @@ function NpcCar({
   const m = useRef<CarModelHandle>(null);
   const spin = useRef(0);
   const far = useRef(false);
+  const turn = useRef<TurnManeuver | null>(null);
   const [isFar, setFar] = useState(false);
 
   useFrame((_, rawDt) => {
     const state = useGame.getState();
     const dt = state.paused ? 0 : Math.min(rawDt, 0.05);
     const focus = focusPosition();
+    let yawOverride: number | null = null;
+    let wheelSteer = 0;
+
     if (dt > 0) {
-      const trafficLead = findLeadVehicle(npc, activeList);
-      const parkedLead = state.playerMode === "walking" ? parkedLeadFor(npc, car) : null;
-      const lead = !parkedLead || (trafficLead && trafficLead.distance < parkedLead.distance) ? trafficLead : parkedLead;
-      const desired = followingSpeed(npc, lead);
-      const next = npc.axis === "z"
-        ? advanceTraffic(signalClock.time, npc.z, npc.dir, npc.speed, desired, dt, crossList)
-        : advanceCrossTraffic(signalClock.time, npc.x, npc.dir, npc.speed, desired, dt, SIDE_STREETS, npc.intersection);
-      const limited = limitFollowingMovement(npc, next.z, next.speed, lead);
-      npc.speed = limited.speed;
-      const minimum = npc.axis === "z" ? roadEnd + 6 : -CITY_HALF_WIDTH + 6;
-      const maximum = npc.axis === "z" ? ROAD_START - 6 : CITY_HALF_WIDTH - 6;
-      let position = limited.position;
-      // Recycle far-behind cars ahead of the player so the road ahead is never
-      // empty; fall back to the old end-of-road wrap when that is not possible.
-      const playerPosition = npc.axis === "z" ? focus.z : focus.x;
-      const recycle = recyclingTarget({
-        position,
-        playerPosition,
-        head: maximum,
-        tail: minimum,
-        dir: npc.dir,
-        behind: 190,
-        ahead: 300,
-      });
-      const spawnOk = (target: number) =>
-        isSpawnClear(npc, target, activeList, focus) && isSpawnClear(npc, target, activeList, car);
-      if (recycle !== null && spawnOk(recycle)) {
-        position = recycle;
-      } else if (position > maximum || position < minimum) {
-        const spawn = position > maximum ? minimum : maximum;
-        if (spawnOk(spawn)) position = spawn;
-        else {
-          position = Math.max(minimum, Math.min(maximum, position));
-          npc.speed = 0;
+      if (turn.current) {
+        const t = turn.current;
+        const turnSpeed = 7.4;
+        npc.speed = turnSpeed;
+        t.theta += (turnSpeed / t.radius) * dt;
+        if (t.theta >= Math.PI) {
+          if (t.kind === "avenue-south" || t.kind === "avenue-north") {
+            npc.x = t.toCoord;
+            npc.z = t.cz;
+            npc.dir = t.kind === "avenue-south" ? 1 : -1;
+          } else {
+            npc.z = t.toCoord;
+            npc.x = t.cx;
+            npc.dir = t.kind === "cross-east" ? -1 : 1;
+          }
+          turn.current = null;
+        } else {
+          const pose = evaluateTurn(t);
+          npc.x = pose.x;
+          npc.z = pose.z;
+          yawOverride = pose.yaw;
+          wheelSteer = pose.steer;
+        }
+      } else {
+        const trafficLead = findLeadVehicle(npc, activeList);
+        const parkedLead = state.playerMode === "walking" ? parkedLeadFor(npc, car) : null;
+        const lead = !parkedLead || (trafficLead && trafficLead.distance < parkedLead.distance) ? trafficLead : parkedLead;
+        const desired = followingSpeed(npc, lead);
+        const next = npc.axis === "z"
+          ? advanceTraffic(signalClock.time, npc.z, npc.dir, npc.speed, desired, dt, crossList)
+          : advanceCrossTraffic(signalClock.time, npc.x, npc.dir, npc.speed, desired, dt, sideStreets, npc.intersection);
+        const limited = limitFollowingMovement(npc, next.z, next.speed, lead);
+        npc.speed = limited.speed;
+
+        if (scope === "district") {
+          if (npc.axis === "z") {
+            npc.z = limited.position;
+            if (npc.dir === -1 && npc.z <= -130.5) {
+              const toX = Math.abs(npc.x - 1.75) < 0.5 ? -5.25 : -1.75;
+              turn.current = {
+                cx: (npc.x + toX) / 2,
+                cz: -130.5,
+                radius: Math.abs(npc.x - toX) / 2,
+                theta: 0,
+                toCoord: toX,
+                kind: "avenue-south",
+              };
+            } else if (npc.dir === 1 && npc.z >= 35.5) {
+              const toX = Math.abs(npc.x + 1.75) < 0.5 ? 5.25 : 1.75;
+              turn.current = {
+                cx: (npc.x + toX) / 2,
+                cz: 35.5,
+                radius: Math.abs(npc.x - toX) / 2,
+                theta: 0,
+                toCoord: toX,
+                kind: "avenue-north",
+              };
+            }
+          } else {
+            npc.x = limited.position;
+            const cz = crossList[npc.intersection] ?? CROSS_STREETS[npc.intersection];
+            if (npc.dir === 1 && npc.x >= halfWidth - 15) {
+              turn.current = {
+                cx: halfWidth - 15,
+                cz,
+                radius: Math.abs(npc.z - cz),
+                theta: 0,
+                toCoord: cz - 2.4,
+                kind: "cross-east",
+              };
+            } else if (npc.dir === -1 && npc.x <= -halfWidth + 15) {
+              turn.current = {
+                cx: -halfWidth + 15,
+                cz,
+                radius: Math.abs(npc.z - cz),
+                theta: 0,
+                toCoord: cz + 2.4,
+                kind: "cross-west",
+              };
+            }
+          }
+        } else {
+          const minimum = npc.axis === "z" ? roadEnd + 6 : -halfWidth + 6;
+          const maximum = npc.axis === "z" ? roadStart - 6 : halfWidth - 6;
+          let position = limited.position;
+          const playerPosition = npc.axis === "z" ? focus.z : focus.x;
+          const recycle = recyclingTarget({
+            position,
+            playerPosition,
+            head: maximum,
+            tail: minimum,
+            dir: npc.dir,
+            behind: 190,
+            ahead: 300,
+          });
+          const spawnOk = (target: number) =>
+            isSpawnClear(npc, target, activeList, focus) && isSpawnClear(npc, target, activeList, car);
+          if (recycle !== null && spawnOk(recycle)) {
+            position = recycle;
+          } else if (position > maximum || position < minimum) {
+            const spawn = position > maximum ? minimum : maximum;
+            if (spawnOk(spawn)) position = spawn;
+            else {
+              position = Math.max(minimum, Math.min(maximum, position));
+              npc.speed = 0;
+            }
+          }
+          if (npc.axis === "z") npc.z = position;
+          else npc.x = position;
         }
       }
-      if (npc.axis === "z") npc.z = position;
-      else npc.x = position;
+    } else if (turn.current) {
+      const pose = evaluateTurn(turn.current);
+      yawOverride = pose.yaw;
+      wheelSteer = pose.steer;
     }
 
     spin.current += (npc.speed / 0.34) * dt;
     const grp = g.current;
     if (grp) {
       grp.position.set(npc.x, 0, npc.z);
-      grp.rotation.y = npc.axis === "z" ? (npc.dir === -1 ? Math.PI : 0) : npc.dir * Math.PI / 2;
+      grp.rotation.y = yawOverride !== null
+        ? yawOverride
+        : npc.axis === "z"
+          ? (npc.dir === -1 ? Math.PI : 0)
+          : npc.dir * Math.PI / 2;
       const distanceSquared = (npc.x - focus.x) ** 2 + (npc.z - focus.z) ** 2;
       grp.visible = visibleAtDistance(grp.visible, distanceSquared, 190, 210);
-      // Cars far away drop their lights, plate and exhausts: a few dozen pixels
-      // there, but several draw calls each across the whole street.
       const isFar = distanceSquared > 60 * 60;
       if (isFar !== far.current) {
         far.current = isFar;
         setFar(isFar);
       }
     }
-    if (grp?.visible) m.current?.setWheels(spin.current, 0);
+    if (grp?.visible) m.current?.setWheels(spin.current, wheelSteer);
   });
 
   return (
@@ -239,10 +382,11 @@ function SignalClock() {
 }
 
 export function Traffic({ scope = "full" }: { scope?: WorldScope }) {
-  // Traffic cars are the most numerous meshes in the scene, so the profile decides
-  // whether they carry ornaments and shadows at all.
   const quality = useQuality();
+  const roadStart = roadStartForScope(scope);
   const roadEnd = roadEndForScope(scope);
+  const halfWidth = halfWidthForScope(scope);
+  const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
   const crossList = useMemo(() => crossStreetsForScope(scope), [scope]);
   const activeList = useMemo(() => configureTrafficForScope(scope), [scope]);
 
@@ -257,8 +401,12 @@ export function Traffic({ scope = "full" }: { scope?: WorldScope }) {
         <NpcCar
           key={`${scope}-${i}`}
           npc={n}
+          scope={scope}
           activeList={activeList}
+          roadStart={roadStart}
           roadEnd={roadEnd}
+          halfWidth={halfWidth}
+          sideStreets={sideStreets}
           crossList={crossList}
           detail={quality.trafficDetails}
           castShadow={quality.trafficShadows}

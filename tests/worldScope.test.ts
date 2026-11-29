@@ -1,74 +1,119 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  CITY_HALF_WIDTH,
   CROSS_STREETS,
   DISTRICT_CROSS_STREETS,
+  DISTRICT_HALF_WIDTH,
   DISTRICT_ROAD_END,
+  DISTRICT_ROAD_START,
+  DISTRICT_SIDE_STREETS,
   ROAD_END,
   ROAD_START,
+  SIDE_STREETS,
   crossStreetsForScope,
+  halfWidthForScope,
   inWorldScope,
+  inWorldScopeXZ,
   isDriveable,
   roadEndForScope,
+  roadStartForScope,
+  sideStreetsForScope,
 } from "../src/game/world.ts";
-import { PLAYER_RADIUS, isWalkable, resolveWalkMove } from "../src/game/player/walkable.ts";
+import { PLAYER_RADIUS, groundHeightAt, isWalkable, resolveWalkMove } from "../src/game/player/walkable.ts";
 import { createPedestrians, createSidewalkSegments } from "../src/game/cityLife/pedestrians.ts";
-import { DESTINATIONS, destinationsForScope } from "../src/game/navigation/destinations.ts";
+import { DESTINATIONS, destinationsForScope, findDestination } from "../src/game/navigation/destinations.ts";
+import { findRoute, nearestRoadPoint } from "../src/game/navigation/routing.ts";
 import { useGame } from "../src/game/store.ts";
 
-test("scope helpers expose smaller district bounds while preserving full-city bounds", () => {
+test("scope helpers expose compact single-avenue district bounds while preserving full-city bounds", () => {
+  assert.equal(roadStartForScope("full"), ROAD_START);
+  assert.equal(roadStartForScope("district"), DISTRICT_ROAD_START);
   assert.equal(roadEndForScope("full"), ROAD_END);
   assert.equal(roadEndForScope("district"), DISTRICT_ROAD_END);
+  assert.equal(halfWidthForScope("full"), CITY_HALF_WIDTH);
+  assert.equal(halfWidthForScope("district"), DISTRICT_HALF_WIDTH);
+  assert.deepEqual(sideStreetsForScope("full"), SIDE_STREETS);
+  assert.deepEqual(sideStreetsForScope("district"), DISTRICT_SIDE_STREETS);
   assert.deepEqual(crossStreetsForScope("full"), CROSS_STREETS);
   assert.deepEqual(crossStreetsForScope("district"), DISTRICT_CROSS_STREETS);
   assert.equal(inWorldScope(-70, "district"), true);
-  assert.equal(inWorldScope(-195, "district"), false);
+  assert.equal(inWorldScope(-140, "district"), true);
+  assert.equal(inWorldScope(-155, "district"), false);
+  assert.equal(inWorldScopeXZ(40, -130, "district"), true);
+  assert.equal(inWorldScopeXZ(78, -130, "district"), false);
   assert.equal(inWorldScope(-500, "full"), true);
 });
 
-test("isDriveable respects district perimeter while keeping full city intact", () => {
+test("isDriveable respects compact district perimeter while keeping full city intact", () => {
   assert.equal(isDriveable(0, 0, "district"), true);
-  assert.equal(isDriveable(78, -130, "district"), true);
-  assert.equal(isDriveable(0, -155, "district"), true);
-  assert.equal(isDriveable(0, -165, "district"), false);
+  assert.equal(isDriveable(55, -130, "district"), true);
+  assert.equal(isDriveable(78, -130, "district"), false);
+  assert.equal(isDriveable(0, -140, "district"), true);
+  assert.equal(isDriveable(0, -155, "district"), false);
   assert.equal(isDriveable(0, -260, "district"), false);
+  assert.equal(isDriveable(78, -130, "full"), true);
   assert.equal(isDriveable(0, -260, "full"), true);
 });
 
-test("on-foot walkability clamps movement inside the district perimeter", () => {
+test("on-foot walkability clamps movement inside the district perimeter and respects district props", () => {
   assert.equal(isWalkable(8, -70, PLAYER_RADIUS, undefined, "district"), true);
-  assert.equal(isWalkable(8, -260, PLAYER_RADIUS, undefined, "district"), false);
+  assert.equal(isWalkable(8, -150, PLAYER_RADIUS, undefined, "district"), false);
+  assert.equal(isWalkable(85, -70, PLAYER_RADIUS, undefined, "district"), false);
   assert.equal(isWalkable(8, -260, PLAYER_RADIUS, undefined, "full"), true);
+  // District service fuel island blocks walking at (40, -140.4), whereas full city has a building at (38.4, -148.4)
+  assert.equal(isWalkable(40, -140.4, PLAYER_RADIUS, undefined, "district"), false);
+  assert.equal(isWalkable(38.4, -141, PLAYER_RADIUS, undefined, "full"), false);
 
   const clamped = resolveWalkMove(8, DISTRICT_ROAD_END + 3, 0, -20, PLAYER_RADIUS, undefined, "district");
   assert.ok(clamped.z >= DISTRICT_ROAD_END + 1.2 + PLAYER_RADIUS - 1e-6);
-  assert.ok(clamped.z <= ROAD_START);
+  assert.ok(clamped.z <= DISTRICT_ROAD_START - 1.2 - PLAYER_RADIUS + 1e-6);
+
+  // Cross-street sidewalks and driveway cutout have coherent elevations
+  assert.equal(groundHeightAt(20, -138.7), 0.15);
+  assert.equal(groundHeightAt(40, -138.7), 0);
 });
 
-test("district pedestrian population stays strictly inside district blocks", () => {
+test("district pedestrian population stays strictly on central avenue within district blocks", () => {
   const fullSegments = createSidewalkSegments("full");
   const districtSegments = createSidewalkSegments("district");
   assert.ok(districtSegments.length > 0 && districtSegments.length < fullSegments.length);
   for (const seg of districtSegments) {
+    assert.equal(seg.avenue, 0);
     assert.ok(seg.minZ >= DISTRICT_ROAD_END);
-    assert.ok(seg.maxZ <= ROAD_START);
+    assert.ok(seg.maxZ <= DISTRICT_ROAD_START);
   }
 
   const districtPeople = createPedestrians(48301, "district");
   const fullPeople = createPedestrians(48301, "full");
   assert.ok(districtPeople.length > 0 && districtPeople.length < fullPeople.length / 2);
   for (const person of districtPeople) {
+    assert.equal(person.segment.avenue, 0);
     assert.ok(person.segment.minZ >= DISTRICT_ROAD_END);
   }
 });
 
-test("destinationsForScope filters out landmarks beyond the active scope", () => {
+test("destinationsForScope and routing stay strictly inside compact district", () => {
   const districtDestinations = destinationsForScope("district");
   assert.deepEqual(
     districtDestinations.map((d) => d.id).sort(),
     ["clock-square", "north-gateway", "service"],
   );
   assert.equal(destinationsForScope("full").length, DESTINATIONS.length);
+
+  const svc = findDestination("service", "district");
+  assert.ok(svc);
+  assert.deepEqual({ x: svc.x, z: svc.z }, { x: 40, z: -130 });
+  assert.equal(isDriveable(svc.x, svc.z, "district"), true);
+
+  const route = findRoute({ x: 1.75, z: 0 }, svc, "district");
+  assert.ok(route);
+  for (const pt of route.points) {
+    assert.ok(Math.abs(pt.x) <= DISTRICT_HALF_WIDTH);
+    assert.ok(pt.z >= DISTRICT_ROAD_END && pt.z <= DISTRICT_ROAD_START);
+  }
+  const clampedRoad = nearestRoadPoint({ x: 75, z: -130 }, "district");
+  assert.deepEqual(clampedRoad, { x: DISTRICT_HALF_WIDTH, z: -130 });
 });
 
 test("useGame tracks worldScope defaults, selection, start and returnToMenu", () => {

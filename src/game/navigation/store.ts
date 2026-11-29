@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import { DESTINATIONS, findDestination } from "./destinations.ts";
+import type { WorldScope } from "../world.ts";
+import { destinationsForScope, findDestination } from "./destinations.ts";
 import { distance, findRoute } from "./routing.ts";
 import type { Point, Route } from "./types.ts";
 
@@ -29,9 +30,9 @@ interface NavigationState {
   route: Route | null;
   discovered: string[];
   arrival: string | null;
-  selectDestination: (id: string, origin: Point) => void;
+  selectDestination: (id: string, origin: Point, scope?: WorldScope) => void;
   clearRoute: () => void;
-  updatePosition: (position: Point) => void;
+  updatePosition: (position: Point, scope?: WorldScope) => void;
   dismissArrival: () => void;
 }
 
@@ -40,20 +41,21 @@ export const useNavigation = create<NavigationState>((set, get) => ({
   route: null,
   discovered: loadDiscoveries(),
   arrival: null,
-  selectDestination: (id, origin) => {
-    const destination = findDestination(id);
+  selectDestination: (id, origin, scope = "full") => {
+    const destination = findDestination(id, scope);
     if (!destination) return;
-    set({ destinationId: id, route: findRoute(origin, destination), arrival: null });
+    set({ destinationId: id, route: findRoute(origin, destination, scope), arrival: null });
   },
   clearRoute: () => set({ destinationId: null, route: null, arrival: null }),
-  updatePosition: (position) => {
+  updatePosition: (position, scope = "full") => {
     const state = get();
-    const newDiscoveries = DESTINATIONS.filter((destination) =>
+    const candidates = destinationsForScope(scope);
+    const newDiscoveries = candidates.filter((destination) =>
       distance(position, destination) <= ARRIVAL_RADIUS && !state.discovered.includes(destination.id),
     ).map((destination) => destination.id);
     const discovered = newDiscoveries.length ? [...state.discovered, ...newDiscoveries] : state.discovered;
     if (newDiscoveries.length) saveDiscoveries(discovered);
-    const destination = findDestination(state.destinationId);
+    const destination = findDestination(state.destinationId, scope);
     if (!destination) {
       if (newDiscoveries.length) set({ discovered });
       return;
@@ -62,7 +64,7 @@ export const useNavigation = create<NavigationState>((set, get) => ({
       set({ discovered, destinationId: null, route: null, arrival: destination.name });
       return;
     }
-    set({ discovered, route: findRoute(position, destination) });
+    set({ discovered, route: findRoute(position, destination, scope) });
   },
   dismissArrival: () => set({ arrival: null }),
 }));

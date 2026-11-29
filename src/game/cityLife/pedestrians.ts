@@ -1,9 +1,9 @@
 import {
   CROSS_HALF,
-  ROAD_START,
-  SIDE_STREETS,
   crossStreetsForScope,
   roadEndForScope,
+  roadStartForScope,
+  sideStreetsForScope,
   type WorldScope,
 } from "../world.ts";
 import { Random } from "../graphics/random.ts";
@@ -118,9 +118,11 @@ export function createOutfit(random: {
 /** Pavement sections exclude the cross streets and the finite map edges. */
 export function createSidewalkSegments(scope: WorldScope = "full"): SidewalkSegment[] {
   const intersections = [...crossStreetsForScope(scope)].sort((a, b) => b - a);
+  const roadStart = roadStartForScope(scope);
   const roadEnd = roadEndForScope(scope);
+  const sideStreets = sideStreetsForScope(scope);
   const ranges: Array<[number, number]> = [];
-  let top = ROAD_START - 2;
+  let top = roadStart - 2;
   for (const crossing of intersections) {
     const bottom = crossing + CROSS_HALF + 1.2;
     if (top - bottom >= 5) ranges.push([bottom, top]);
@@ -128,7 +130,7 @@ export function createSidewalkSegments(scope: WorldScope = "full"): SidewalkSegm
   }
   if (top - (roadEnd + 2) >= 5) ranges.push([roadEnd + 2, top]);
   const segments: SidewalkSegment[] = [];
-  for (const avenue of SIDE_STREETS) {
+  for (const avenue of sideStreets) {
     for (const side of [-1, 1] as const) {
       for (const [minZ, maxZ] of ranges) {
         // Pavement is 7–11 metres from each avenue centreline. Keep people

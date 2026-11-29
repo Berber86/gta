@@ -1,9 +1,9 @@
 import {
-  CITY_HALF_WIDTH,
-  ROAD_START,
-  SIDE_STREETS,
   crossStreetsForScope,
+  halfWidthForScope,
   roadEndForScope,
+  roadStartForScope,
+  sideStreetsForScope,
   type WorldScope,
 } from "../world";
 import { destinationsForScope } from "./destinations";
@@ -31,28 +31,31 @@ export function RouteMap({
   onSelect,
   scope = "full",
 }: RouteMapProps) {
+  const halfWidth = halfWidthForScope(scope);
+  const roadStart = roadStartForScope(scope);
   const roadEnd = roadEndForScope(scope);
+  const sideStreets = sideStreetsForScope(scope);
   const crossStreets = crossStreetsForScope(scope);
   const destinations = destinationsForScope(scope);
-  const width = CITY_HALF_WIDTH * 2;
-  const height = ROAD_START - roadEnd;
+  const width = halfWidth * 2;
+  const height = roadStart - roadEnd;
   const routePoints = route?.points.map((point) => `${point.x},${point.z}`).join(" ");
   return (
     <svg
       className="route-map"
-      viewBox={`${-CITY_HALF_WIDTH - 12} ${roadEnd - 12} ${width + 24} ${height + 24}`}
+      viewBox={`${-halfWidth - 12} ${roadEnd - 12} ${width + 24} ${height + 24}`}
       role="img"
       aria-label={scope === "district" ? "Карта квартала. Маркеры можно выбрать кнопками в списке справа." : "Карта города. Маркеры можно выбрать кнопками в списке справа."}
     >
       <rect
-        x={-CITY_HALF_WIDTH - 12}
+        x={-halfWidth - 12}
         y={roadEnd - 12}
         width={width + 24}
         height={height + 24}
         fill="#182b2b"
         rx="8"
       />
-      {SIDE_STREETS.map((x) => (
+      {sideStreets.map((x) => (
         <rect
           key={`avenue-${x}`}
           x={x - 7}
@@ -65,7 +68,7 @@ export function RouteMap({
       {crossStreets.map((z) => (
         <rect
           key={`cross-${z}`}
-          x={-CITY_HALF_WIDTH}
+          x={-halfWidth}
           y={z - 8}
           width={width}
           height="16"
@@ -113,7 +116,7 @@ export function RouteMap({
       <g transform={`translate(${player.x} ${player.z}) rotate(${-heading * 180 / Math.PI})`}>
         <path d="M 0 -9 L 6 7 L 0 4 L -6 7 Z" fill="#fff" stroke="#233535" strokeWidth="2" />
       </g>
-      <text x={-CITY_HALF_WIDTH + 5} y={roadEnd + 17} fontSize="9" fill="#d2d8cb">С</text>
+      <text x={-halfWidth + 5} y={roadEnd + 17} fontSize="9" fill="#d2d8cb">С</text>
     </svg>
   );
 }

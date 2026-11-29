@@ -3,11 +3,12 @@ import * as THREE from "three";
 import {
   ROAD_START,
   ROAD_END,
-  SIDE_STREETS,
-  CITY_HALF_WIDTH,
   crossStreetsForScope,
+  halfWidthForScope,
   inWorldScope,
   roadEndForScope,
+  roadStartForScope,
+  sideStreetsForScope,
   type WorldScope,
 } from "./world";
 import { outskirtsHeight, isOutskirtsBuildingSite, houseWindowBands, HOUSE_WINDOW_BANDS } from "./outskirts";
@@ -20,10 +21,8 @@ const dummy = new THREE.Object3D();
 const color = new THREE.Color();
 const palettes = ["#bcae97", "#c8bba5", "#afa79c", "#c6b196", "#a29d8e", "#d1c5b1"];
 
-
 /** Grid strips meet exactly on shared vertices, avoiding cracks at city edges. */
-function terrainGeometry(x0: number, x1: number, z0: number, z1: number) {
-  const nx = Math.round((x1 - x0) / 20), nz = Math.round((z1 - z0) / 20);
+function terrainGeometry(x0: number, x1: number, z0: number, z1: number, nx = Math.max(4, Math.round((x1 - x0) / 20)), nz = Math.max(4, Math.round((z1 - z0) / 20))) {
   const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
   const low = new THREE.Color("#777c60"), high = new THREE.Color("#858279");
   for (let z = 0; z <= nz; z++) for (let x = 0; x <= nx; x++) {
@@ -47,14 +46,27 @@ function terrainGeometry(x0: number, x1: number, z0: number, z1: number) {
 }
 
 function Hills({ scope }: { scope: WorldScope }) {
+  const halfW = halfWidthForScope(scope);
+  const zStart = roadStartForScope(scope);
   const zEnd = roadEndForScope(scope);
   const southStart = scope === "district" ? -900 : -1320;
-  const pieces = useMemo(() => [
-    terrainGeometry(-800, -CITY_HALF_WIDTH, zEnd, ROAD_START),
-    terrainGeometry(CITY_HALF_WIDTH, 800, zEnd, ROAD_START),
-    terrainGeometry(-800, 800, ROAD_START, 680),
-    terrainGeometry(-800, 800, southStart, zEnd),
-  ], [zEnd, southStart]);
+  const pieces = useMemo(() => {
+    const nxSide = Math.max(8, Math.round((800 - halfW) / 20));
+    const nxCenter = Math.max(4, Math.round((halfW * 2) / 20));
+    const nzNorth = Math.max(8, Math.round((680 - zStart) / 20));
+    const nzMid = Math.max(6, Math.round((zStart - zEnd) / 20));
+    const nzSouth = Math.max(8, Math.round((zEnd - southStart) / 20));
+    return [
+      terrainGeometry(-800, -halfW, zStart, 680, nxSide, nzNorth),
+      terrainGeometry(-halfW, halfW, zStart, 680, nxCenter, nzNorth),
+      terrainGeometry(halfW, 800, zStart, 680, nxSide, nzNorth),
+      terrainGeometry(-800, -halfW, zEnd, zStart, nxSide, nzMid),
+      terrainGeometry(halfW, 800, zEnd, zStart, nxSide, nzMid),
+      terrainGeometry(-800, -halfW, southStart, zEnd, nxSide, nzSouth),
+      terrainGeometry(-halfW, halfW, southStart, zEnd, nxCenter, nzSouth),
+      terrainGeometry(halfW, 800, southStart, zEnd, nxSide, nzSouth),
+    ];
+  }, [halfW, zStart, zEnd, southStart]);
   return <group>{pieces.map((geometry, i) => <mesh key={i} geometry={geometry} receiveShadow>
     <meshStandardMaterial vertexColors roughness={1} />
   </mesh>)}</group>;
@@ -68,7 +80,7 @@ function DistantNeighborhoods({ scope }: { scope: WorldScope }) {
     const add = (x: number, z: number) => {
       x += (r() - 0.5) * 12; z += (r() - 0.5) * 12;
       if (!isOutskirtsBuildingSite(x, z) || isSkylineReserved(x, z, 10)) return;
-      if (!inWorldScope(z, scope, 240)) return;
+      if (!inWorldScope(z, scope, 220)) return;
       out.push({ x, y: outskirtsHeight(x, z), z, w: 9 + r() * 8, d: 9 + r() * 7, h: 5 + r() * 9, palette: Math.floor(r() * palettes.length) });
     };
     for (const side of [-1, 1]) for (const x of [160, 205, 255, 310]) {
@@ -88,24 +100,23 @@ function HouseCell({ houses }: { houses: House[] }) {
   const bodies = useRef<THREE.InstancedMesh>(null);
   const roofs = useRef<THREE.InstancedMesh>(null);
   const windows = useRef<THREE.InstancedMesh>(null);
+  const bands = useMemo(() => houses.flatMap(houseWindowBands), [houses]);
   useLayoutEffect(() => {
     if (!bodies.current || !roofs.current || !windows.current) return;
     houses.forEach((h, i) => {
-      dummy.rotation.set(0, 0, 0); dummy.position.set(h.x, h.y + h.h / 2, h.z); dummy.scale.set(h.w, h.h, h.d); dummy.updateMatrix();
-      bodies.current!.setMatrixAt(i, dummy.matrix); bodies.current!.setColorAt(i, color.set(palettes[h.palette]));
-      dummy.position.set(h.x, h.y + h.h + 1, h.z); dummy.rotation.set(0, Math.PI / 4, 0);
-      dummy.scale.set(h.w * 0.72, 2, h.d * 0.72); dummy.updateMatrix(); roofs.current!.setMatrixAt(i, dummy.matrix);
-      houseWindowBands(h).forEach((band, k) => {
-        dummy.rotation.set(0, band.rotation, 0);
-        dummy.position.set(band.x, band.y, band.z);
-        dummy.scale.set(band.width, 0.95, 1);
-        dummy.updateMatrix();
-        windows.current!.setMatrixAt(i * HOUSE_WINDOW_BANDS + k, dummy.matrix);
-      });
+      dummy.rotation.set(0, 0, 0); dummy.position.set(h.x, h.y + h.h / 2, h.z);
+      dummy.scale.set(h.w, h.h, h.d); dummy.updateMatrix(); bodies.current!.setMatrixAt(i, dummy.matrix);
+      color.set(palettes[h.palette]); bodies.current!.setColorAt(i, color);
+      dummy.position.set(h.x, h.y + h.h + 1.1, h.z); dummy.rotation.set(0, Math.PI / 4, 0);
+      dummy.scale.set(h.w * 0.78, 2.2, h.d * 0.78); dummy.updateMatrix(); roofs.current!.setMatrixAt(i, dummy.matrix);
+    });
+    bands.forEach((band, i) => {
+      dummy.position.set(band.x, band.y, band.z); dummy.rotation.set(0, band.rotation, 0);
+      dummy.scale.set(band.width, 0.9, 1); dummy.updateMatrix(); windows.current!.setMatrixAt(i, dummy.matrix);
     });
     for (const mesh of [bodies.current, roofs.current, windows.current]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
     if (bodies.current.instanceColor) bodies.current.instanceColor.needsUpdate = true;
-  }, [houses]);
+  }, [houses, bands]);
   return <group>
     <instancedMesh ref={bodies} args={[undefined, undefined, houses.length]}><boxGeometry /><meshStandardMaterial roughness={0.9} /></instancedMesh>
     <instancedMesh ref={roofs} args={[undefined, undefined, houses.length]}><coneGeometry args={[1, 1, 4]} /><meshStandardMaterial color="#6d5e54" roughness={0.95} /></instancedMesh>
@@ -115,6 +126,10 @@ function HouseCell({ houses }: { houses: House[] }) {
 
 interface OutskirtsTree { x: number; z: number; y: number; size: number; shade: number }
 function OutskirtsTrees({ scope }: { scope: WorldScope }) {
+  const halfW = halfWidthForScope(scope);
+  const zStart = roadStartForScope(scope);
+  const zEnd = roadEndForScope(scope);
+  const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
   const trees = useMemo(() => {
     const r = rng(3141);
     const result: OutskirtsTree[] = [];
@@ -122,11 +137,22 @@ function OutskirtsTrees({ scope }: { scope: WorldScope }) {
       const x = (r() - 0.5) * 1100;
       const z = ROAD_END - 330 + r() * (ROAD_START - ROAD_END + 660);
       if (!isOutskirtsBuildingSite(x, z) || isSkylineReserved(x, z, 5) || r() < 0.24) continue;
-      if (!inWorldScope(z, scope, 260)) continue;
+      if (!inWorldScope(z, scope, 240)) continue;
       result.push({ x, z, y: outskirtsHeight(x, z), size: 0.7 + r() * 1.3, shade: r() });
     }
+    if (scope === "district") {
+      // Frame the compact district's outer green belt without intruding on road stubs or suburbs.
+      for (let i = 0; i < 110; i++) {
+        const side = i % 2 === 0 ? -1 : 1;
+        const x = side * (halfW + 14 + r() * 55);
+        const z = zEnd - 45 + r() * (zStart - zEnd + 90);
+        if (cross.some((cz) => Math.abs(z - cz) < 18)) continue;
+        if (Math.abs(x) < 20) continue;
+        result.push({ x, z, y: outskirtsHeight(x, z), size: 0.85 + r() * 1.15, shade: r() });
+      }
+    }
     return result;
-  }, [scope]);
+  }, [scope, halfW, zStart, zEnd, cross]);
   const cells = useMemo(() => groupByGrid(trees), [trees]);
   return <>{cells.map((cell) => <OutskirtsTreeCell key={cell.key} trees={cell.items} />)}</>;
 }
@@ -156,14 +182,17 @@ function OutskirtsTreeCell({ trees }: { trees: OutskirtsTree[] }) {
 }
 
 function RoadsBeyond({ scope }: { scope: WorldScope }) {
+  const halfW = halfWidthForScope(scope);
+  const zStart = roadStartForScope(scope);
   const zEnd = roadEndForScope(scope);
+  const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
   const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
   const tex = useMemo(() => { const t = asphaltTexture().clone(); t.repeat.set(2, 14); t.needsUpdate = true; return t; }, []);
   return <group>
-    {SIDE_STREETS.flatMap((x) => [ROAD_START + 50, zEnd - 50].map((z) => <mesh key={`${x}-${z}`} position={[x, 0.035, z]} rotation-x={-Math.PI / 2}>
+    {sideStreets.flatMap((x) => [zStart + 50, zEnd - 50].map((z) => <mesh key={`${x}-${z}`} position={[x, 0.035, z]} rotation-x={-Math.PI / 2}>
       <planeGeometry args={[14, 100]} /><meshStandardMaterial map={tex} roughness={0.9} />
     </mesh>))}
-    {cross.flatMap((z) => [-1, 1].map((side) => <mesh key={`${z}-${side}`} position={[side * (CITY_HALF_WIDTH + 45), 0.035, z]} rotation-x={-Math.PI / 2} rotation-z={Math.PI / 2}>
+    {cross.flatMap((z) => [-1, 1].map((side) => <mesh key={`${z}-${side}`} position={[side * (halfW + 45), 0.035, z]} rotation-x={-Math.PI / 2} rotation-z={Math.PI / 2}>
       <planeGeometry args={[14, 90]} /><meshStandardMaterial map={tex} roughness={0.9} />
     </mesh>))}
   </group>;
@@ -171,13 +200,16 @@ function RoadsBeyond({ scope }: { scope: WorldScope }) {
 
 /** Visible closures match the existing physical limits, rather than invisible walls. */
 function CityLimits({ scope }: { scope: WorldScope }) {
+  const halfW = halfWidthForScope(scope);
+  const zStart = roadStartForScope(scope);
   const zEnd = roadEndForScope(scope);
+  const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
   const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
   const sign = useMemo(() => billboardTexture(["ROAD CLOSED", "LOCAL ACCESS ONLY"], "#e9e0c9", "#9b3f25"), []);
   const barriers = useMemo(() => [
-    ...SIDE_STREETS.flatMap((x) => [{ x, z: ROAD_START - 0.5, yaw: 0 }, { x, z: zEnd + 0.5, yaw: Math.PI }]),
-    ...cross.flatMap((z) => [{ x: CITY_HALF_WIDTH - 0.5, z, yaw: Math.PI / 2 }, { x: -CITY_HALF_WIDTH + 0.5, z, yaw: -Math.PI / 2 }]),
-  ], [zEnd, cross]);
+    ...sideStreets.flatMap((x) => [{ x, z: zStart - 0.5, yaw: 0 }, { x, z: zEnd + 0.5, yaw: Math.PI }]),
+    ...cross.flatMap((z) => [{ x: halfW - 0.5, z, yaw: Math.PI / 2 }, { x: -halfW + 0.5, z, yaw: -Math.PI / 2 }]),
+  ], [halfW, zStart, zEnd, sideStreets, cross]);
   return <group>{barriers.map((b, i) => <group key={i} position={[b.x, 0, b.z]} rotation-y={b.yaw}>
     <mesh position={[0, 1, 0]}><boxGeometry args={[13.5, 0.36, 0.25]} /><meshStandardMaterial color="#e4dfd2" roughness={0.8} /></mesh>
     {[-5, -3, -1, 1, 3, 5].map((x) => <mesh key={x} position={[x, 1, 0.14]} rotation-z={-0.35}><planeGeometry args={[0.52, 0.37]} /><meshStandardMaterial color="#db7842" side={THREE.DoubleSide} /></mesh>)}

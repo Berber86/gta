@@ -22,7 +22,7 @@ export function MapPanel() {
       return destinations.find((d) => d.id === current)?.id ?? destinations[0]?.id ?? "";
     },
   );
-  const destination = destinations.find((d) => d.id === selectedId) ?? findDestination(selectedId) ?? destinations[0];
+  const destination = destinations.find((d) => d.id === selectedId) ?? findDestination(selectedId, worldScope) ?? destinations[0];
   const route = useNavigation((state) => state.route);
   const activeId = useNavigation((state) => state.destinationId);
   const discovered = useNavigation((state) => state.discovered);
@@ -32,11 +32,11 @@ export function MapPanel() {
   const focus = focusPosition();
   const position = { x: focus.x, z: focus.z };
   const parkedCar = playerMode === "walking" ? { x: car.x, z: car.z, heading: car.heading } : null;
-  const preview = destination ? findRoute(position, destination) : null;
+  const preview = destination ? findRoute(position, destination, worldScope) : null;
 
   const navigate = () => {
     if (!destination) return;
-    selectDestination(destination.id, { x: focus.x, z: focus.z });
+    selectDestination(destination.id, { x: focus.x, z: focus.z }, worldScope);
     close();
   };
   return (

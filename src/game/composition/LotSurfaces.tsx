@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { createLotSurfaces, parkingStalls, courtyardFences, backyardTrees, type LotSurface } from "./lotSurfaces";
 import { LOT_PATTERNS, lotRepeat } from "./lotTexturePatterns";
-import { inWorldScope, type WorldScope } from "../world";
+import { inWorldScopeXZ, type WorldScope } from "../world";
 
 function canvasTexture(kind: LotSurface["kind"], repeat: [number, number]): THREE.CanvasTexture {
   const size = 256;
@@ -32,7 +32,7 @@ const leafMat = new THREE.MeshStandardMaterial({ color: "#6d8250", roughness: 0.
  */
 export function LotSurfaces({ scope = "full" }: { scope?: WorldScope }) {
   const surfaces = useMemo(
-    () => createLotSurfaces().filter((s) => inWorldScope(s.z, scope, 24)),
+    () => createLotSurfaces().filter((s) => inWorldScopeXZ(s.x, s.z, scope, -1, 4)),
     [scope],
   );
   // Tile by real metres, not by eyeballed repeats, so pavement and lawn keep the
@@ -56,7 +56,7 @@ export function LotSurfaces({ scope = "full" }: { scope?: WorldScope }) {
 
   const stalls = useMemo(() => surfaces.flatMap(parkingStalls), [surfaces]);
   const fences = useMemo(
-    () => courtyardFences().filter((f) => inWorldScope(f.z, scope, 20)),
+    () => courtyardFences().filter((f) => inWorldScopeXZ(f.x, f.z, scope, -1, 0)),
     [scope],
   );
   const pickets = useMemo(() => {
@@ -82,7 +82,7 @@ export function LotSurfaces({ scope = "full" }: { scope?: WorldScope }) {
     return out;
   }, [fences]);
   const trees = useMemo(
-    () => backyardTrees().filter((t) => inWorldScope(t.z, scope, 16)),
+    () => backyardTrees().filter((t) => inWorldScopeXZ(t.x, t.z, scope, -2, -2)),
     [scope],
   );
   const stallMesh = useRef<THREE.InstancedMesh>(null);

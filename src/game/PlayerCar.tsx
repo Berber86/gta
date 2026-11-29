@@ -115,7 +115,7 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
       navigationTimer.current += dt;
       if (navigationTimer.current >= 0.5) {
         navigationTimer.current = 0;
-        useNavigation.getState().updatePosition({ x: car.x, z: car.z });
+        useNavigation.getState().updatePosition({ x: car.x, z: car.z }, st.worldScope);
       }
       const canExit = Math.abs(car.speed) <= EXIT_CAR_MAX_SPEED;
       speedTimer.current += dt;

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { focusPosition, useGame } from "../store";
-import { inWorldScope, isDriveable, type WorldScope } from "../world";
+import { inWorldScopeXZ, isDriveable, type WorldScope } from "../world";
 import { createRainParticles, createRippleSeeds, createStarParticles, rippleAge } from "./particles";
 import { createPuddles } from "./puddles";
 import type { WeatherMode } from "./atmosphere";
@@ -166,7 +166,7 @@ const instanceColor = new THREE.Color();
 
 function WetPatches({ scope }: { scope: WorldScope }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
-  const puddles = useMemo(() => createPuddles().filter((p) => inWorldScope(p.z, scope, 8)), [scope]);
+  const puddles = useMemo(() => createPuddles().filter((p) => inWorldScopeXZ(p.x, p.z, scope, -3, -3)), [scope]);
   const texture = useMemo(createPuddleTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {

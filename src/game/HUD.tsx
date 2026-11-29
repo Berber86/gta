@@ -3,13 +3,13 @@ import { useGame } from "./store";
 import { inputManager } from "./controls";
 import { walkInputManager, type WalkDigitalControl } from "./player/walkControls";
 import {
-  SIDE_STREETS,
-  ROAD_START,
-  CITY_HALF_WIDTH,
   LANDMARKS,
   crossStreetsForScope,
-  inWorldScope,
+  halfWidthForScope,
+  inWorldScopeXZ,
   roadEndForScope,
+  roadStartForScope,
+  sideStreetsForScope,
   type WorldScope,
 } from "./world";
 import { useSettings } from "./settings/store";
@@ -385,17 +385,20 @@ function MiniMap() {
   const carZ = useGame((s) => s.carMapZ);
   const carHeading = useGame((s) => s.carMapHeading);
   const route = useNavigation((s) => s.route);
+  const halfWidth = halfWidthForScope(worldScope);
+  const roadStart = roadStartForScope(worldScope);
   const roadEnd = roadEndForScope(worldScope);
+  const sideStreets = sideStreetsForScope(worldScope);
   const crossStreets = crossStreetsForScope(worldScope);
-  const landmarks = LANDMARKS.filter((l) => inWorldScope(l.z, worldScope, 0));
+  const landmarks = LANDMARKS.filter((l) => inWorldScopeXZ(l.x, l.z, worldScope, 0, 0));
   return <div className="hud-card hud-card--map !p-0 overflow-hidden !rounded-xl">
     <div className="px-2 pt-1 text-[9px] uppercase tracking-[.2em] text-amber-200/90">
       {worldScope === "district" ? "Квартал" : "Город"} · {playerMode === "walking" ? "пешком" : "свободная езда"}
     </div>
     <svg className="w-24 h-20 sm:w-32 sm:h-24" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
-      <rect x={-CITY_HALF_WIDTH} y={roadEnd} width={CITY_HALF_WIDTH * 2} height={ROAD_START - roadEnd} fill="#4a5a4d" />
-      {SIDE_STREETS.map((road) => <rect key={road} x={road - 7} y={roadEnd} width="14" height={ROAD_START - roadEnd} fill="#8f9890" />)}
-      {crossStreets.map((road) => <rect key={road} x={-CITY_HALF_WIDTH} y={road - 8} width={CITY_HALF_WIDTH * 2} height="16" fill="#8f9890" />)}
+      <rect x={-halfWidth} y={roadEnd} width={halfWidth * 2} height={roadStart - roadEnd} fill="#4a5a4d" />
+      {sideStreets.map((road) => <rect key={road} x={road - 7} y={roadEnd} width="14" height={roadStart - roadEnd} fill="#8f9890" />)}
+      {crossStreets.map((road) => <rect key={road} x={-halfWidth} y={road - 8} width={halfWidth * 2} height="16" fill="#8f9890" />)}
       {route && <polyline points={route.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="#80e7df" strokeWidth="2.5" />}
       {landmarks.map((landmark) => {
         const left = landmarkLabelOnLeft(landmark.x, x - 85, 170);
@@ -489,7 +492,7 @@ const WORLD_SCOPE_CHOICES: ReadonlyArray<{
     id: "district",
     title: "Один квартал",
     badge: "Высокий FPS",
-    description: "Компактный район: Часовая площадь, сервис, 2 перекрёстка, трафик и пешеходы.",
+    description: "Компактный квартал: бульвар, Часовая площадь, автосервис, трафик и пешеходы.",
   },
   {
     id: "full",

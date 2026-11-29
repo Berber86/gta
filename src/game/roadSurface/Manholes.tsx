@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { createManholes } from "./manholes";
-import { inWorldScope, type WorldScope } from "../world";
+import { inWorldScopeXZ, type WorldScope } from "../world";
 
 /** Cast-iron pattern is baked into one small texture shared across the city. */
 function manholeTexture(): THREE.CanvasTexture {
@@ -58,7 +58,7 @@ export function Manholes({ scope = "full" }: { scope?: WorldScope }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const apronRef = useRef<THREE.InstancedMesh>(null);
   const covers = useMemo(
-    () => createManholes().filter((cover) => inWorldScope(cover.z, scope, 10)),
+    () => createManholes().filter((cover) => inWorldScopeXZ(cover.x, cover.z, scope, -3, -3)),
     [scope],
   );
   const texture = useMemo(manholeTexture, []);
@@ -90,11 +90,11 @@ export function Manholes({ scope = "full" }: { scope?: WorldScope }) {
   }, [covers]);
   return (
     <>
-      <instancedMesh ref={apronRef} args={[undefined, undefined, covers.length]} receiveShadow>
+      <instancedMesh ref={apronRef} args={[undefined, undefined, Math.max(1, covers.length)]} receiveShadow>
         <planeGeometry />
         <meshStandardMaterial color="#8f8b82" roughness={0.94} polygonOffset polygonOffsetFactor={-1} />
       </instancedMesh>
-      <instancedMesh ref={ref} args={[undefined, undefined, covers.length]}>
+      <instancedMesh ref={ref} args={[undefined, undefined, Math.max(1, covers.length)]}>
         <planeGeometry />
         <meshStandardMaterial map={texture} transparent alphaTest={0.5} metalness={0.65} roughness={0.72} />
       </instancedMesh>

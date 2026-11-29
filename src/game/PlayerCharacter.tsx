@@ -181,7 +181,7 @@ export function PlayerCharacter() {
       navTimer.current += dt;
       if (navTimer.current >= 0.4) {
         navTimer.current = 0;
-        useNavigation.getState().updatePosition({ x: player.x, z: player.z });
+        useNavigation.getState().updatePosition({ x: player.x, z: player.z }, st.worldScope);
       }
 
       const canEnter = canEnterVehicle(player.x, player.z, car.x, car.z, car.heading);

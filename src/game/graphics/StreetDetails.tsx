@@ -4,14 +4,17 @@ import { createDrainLayout, createRoadArrows, createSidewalkDebris, createSpeedS
 import { createWarningSigns } from "../composition/utilityLines";
 import { arrowTexture, debrisTexture, drainTexture, speedSignTexture, warningSignTexture } from "./streetTextures";
 import { PAVEMENT_TOP } from "../composition/lotSurfaces";
-import { inWorldScope, type WorldScope } from "../world";
+import { inWorldScopeXZ, type WorldScope } from "../world";
 
 const dummy = new THREE.Object3D();
 const shade = new THREE.Color();
 
 function RoadArrows({ scope }: { scope: WorldScope }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const arrows = useMemo(() => createRoadArrows().filter((a) => inWorldScope(a.z, scope, 8)), [scope]);
+  const arrows = useMemo(
+    () => createRoadArrows().filter((a) => inWorldScopeXZ(a.x, a.z, scope, -10, -4)),
+    [scope],
+  );
   const texture = useMemo(() => arrowTexture(), []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
@@ -33,7 +36,7 @@ function RoadArrows({ scope }: { scope: WorldScope }) {
 
 function RoadDrains({ scope }: { scope: WorldScope }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const drains = useMemo(() => createDrainLayout().filter((d) => inWorldScope(d.z, scope, 8)), [scope]);
+  const drains = useMemo(() => createDrainLayout().filter((d) => inWorldScopeXZ(d.x, d.z, scope, -2, -2)), [scope]);
   const texture = useMemo(drainTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
@@ -56,7 +59,7 @@ function RoadDrains({ scope }: { scope: WorldScope }) {
 function SpeedSigns({ scope }: { scope: WorldScope }) {
   const posts = useRef<THREE.InstancedMesh>(null);
   const signs = useRef<THREE.InstancedMesh>(null);
-  const layout = useMemo(() => createSpeedSigns().filter((s) => inWorldScope(s.z, scope, 8)), [scope]);
+  const layout = useMemo(() => createSpeedSigns().filter((s) => inWorldScopeXZ(s.x, s.z, scope, -2, -2)), [scope]);
   const texture = useMemo(speedSignTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
@@ -90,7 +93,7 @@ function SpeedSigns({ scope }: { scope: WorldScope }) {
 
 function SidewalkDebris({ scope }: { scope: WorldScope }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const layout = useMemo(() => createSidewalkDebris().filter((d) => inWorldScope(d.z, scope, 8)), [scope]);
+  const layout = useMemo(() => createSidewalkDebris().filter((d) => inWorldScopeXZ(d.x, d.z, scope, -2, -2)), [scope]);
   const texture = useMemo(() => debrisTexture(), []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
@@ -116,7 +119,7 @@ function SidewalkDebris({ scope }: { scope: WorldScope }) {
 function WarningSigns({ scope }: { scope: WorldScope }) {
   const posts = useRef<THREE.InstancedMesh>(null);
   const signs = useRef<THREE.InstancedMesh>(null);
-  const layout = useMemo(() => createWarningSigns().filter((w) => inWorldScope(w.z, scope, 8)), [scope]);
+  const layout = useMemo(() => createWarningSigns().filter((w) => inWorldScopeXZ(w.x, w.z, scope, -2, -3)), [scope]);
   const texture = useMemo(warningSignTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {

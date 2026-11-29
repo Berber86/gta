@@ -1,11 +1,12 @@
 import {
-  CITY_HALF_WIDTH,
   CROSS_HALF,
   CROSS_STREETS,
   LANDMARKS,
   ROAD_END,
   ROAD_START,
+  halfWidthForScope,
   roadEndForScope,
+  roadStartForScope,
   SIDE_STREETS,
   type WorldScope,
 } from "../world.ts";
@@ -34,12 +35,14 @@ export interface BoxObstacle {
   maxX: number;
   minZ: number;
   maxZ: number;
+  onlyScope?: WorldScope;
 }
 
 export interface CircleObstacle {
   x: number;
   z: number;
   radius: number;
+  onlyScope?: WorldScope;
 }
 
 export interface VehiclePose {
@@ -48,8 +51,8 @@ export interface VehiclePose {
   heading: number;
 }
 
-function box(cx: number, cz: number, halfX: number, halfZ: number): BoxObstacle {
-  return { minX: cx - halfX, maxX: cx + halfX, minZ: cz - halfZ, maxZ: cz + halfZ };
+function box(cx: number, cz: number, halfX: number, halfZ: number, onlyScope?: WorldScope): BoxObstacle {
+  return { minX: cx - halfX, maxX: cx + halfX, minZ: cz - halfZ, maxZ: cz + halfZ, onlyScope };
 }
 
 function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: readonly CircleObstacle[] } {
@@ -57,7 +60,8 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
   const circles: CircleObstacle[] = [];
 
   for (const b of createBuildingLots()) {
-    boxes.push(box(b.x, b.z, b.d / 2, b.w / 2));
+    const isReplacedServiceTower = Math.abs(b.x - 38.4) < 2 && Math.abs(b.z + 148.4) < 2;
+    boxes.push(box(b.x, b.z, b.d / 2, b.w / 2, isReplacedServiceTower ? "full" : undefined));
   }
 
   // Solar Tower shaft (City.tsx Landmarks)
@@ -115,23 +119,39 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
     circles.push({ x: lamp.x, z: lamp.z, radius: 0.18 });
   }
 
+  // District Auto Service bay columns, fuel island, and rear garage on Solar Ave East
+  boxes.push(box(40, -140.4, 4.4, 0.75, "district"));
+  boxes.push(box(40, -145.6, 7.2, 2.2, "district"));
+
+  // District courtyard hedges, bistro tables, and alley gates
+  boxes.push(box(-17.1, -46, 0.36, 7.2, "district"));
+  boxes.push(box(-17.1, -88.8, 0.36, 2.2, "district"));
+  for (const z of [-49.5, -45.5, -41.5]) {
+    circles.push({ x: -14.1, z, radius: 0.56, onlyScope: "district" });
+  }
+  for (const x of [-28.6, 28.6, -50.2, 50.2]) {
+    for (const z of [25.9, -120.9]) {
+      boxes.push(box(x, z, 2.25, 0.25, "district"));
+    }
+  }
+
   return { boxes, circles };
 }
 
 const STATIC_OBSTACLES = buildStaticObstacles();
 const BLOCK_SPANS = createCityBlocks().map(([top, bottom]) => [Math.max(bottom, ROAD_END), Math.min(top, ROAD_START)] as const);
 
-const MIN_X = -CITY_HALF_WIDTH + 1.2;
-const MAX_X = CITY_HALF_WIDTH - 1.2;
-const MAX_Z = ROAD_START - 1.2;
-
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 
 function insideCityBounds(x: number, z: number, radius: number, scope: WorldScope = "full"): boolean {
+  const halfWidth = halfWidthForScope(scope);
+  const minX = -halfWidth + 1.2;
+  const maxX = halfWidth - 1.2;
   const minZ = roadEndForScope(scope) + 1.2;
-  return x >= MIN_X + radius && x <= MAX_X - radius && z >= minZ + radius && z <= MAX_Z - radius;
+  const maxZ = roadStartForScope(scope) - 1.2;
+  return x >= minX + radius && x <= maxX - radius && z >= minZ + radius && z <= maxZ - radius;
 }
 
 function circleIntersectsBox(cx: number, cz: number, radius: number, b: BoxObstacle): boolean {
@@ -175,10 +195,12 @@ export function isWalkable(
   if (!insideCityBounds(x, z, radius, scope)) return false;
 
   for (const b of STATIC_OBSTACLES.boxes) {
+    if (b.onlyScope && b.onlyScope !== scope) continue;
     if (z + radius <= b.minZ || z - radius >= b.maxZ) continue;
     if (circleIntersectsBox(x, z, radius, b)) return false;
   }
   for (const c of STATIC_OBSTACLES.circles) {
+    if (c.onlyScope && c.onlyScope !== scope) continue;
     const r = radius + c.radius;
     const dx = x - c.x;
     const dz = z - c.z;
@@ -196,12 +218,17 @@ function pushOut(
   vehicle?: VehiclePose | null,
   scope: WorldScope = "full",
 ): { x: number; z: number } {
+  const halfWidth = halfWidthForScope(scope);
+  const minX = -halfWidth + 1.2;
+  const maxX = halfWidth - 1.2;
   const minZ = roadEndForScope(scope) + 1.2;
-  let px = clamp(x, MIN_X + radius, MAX_X - radius);
-  let pz = clamp(z, minZ + radius, MAX_Z - radius);
+  const maxZ = roadStartForScope(scope) - 1.2;
+  let px = clamp(x, minX + radius, maxX - radius);
+  let pz = clamp(z, minZ + radius, maxZ - radius);
 
   for (let pass = 0; pass < 2; pass++) {
     for (const b of STATIC_OBSTACLES.boxes) {
+      if (b.onlyScope && b.onlyScope !== scope) continue;
       if (pz + radius <= b.minZ || pz - radius >= b.maxZ) continue;
       if (px + radius <= b.minX || px - radius >= b.maxX) continue;
       const nx = clamp(px, b.minX, b.maxX);
@@ -230,6 +257,7 @@ function pushOut(
     }
 
     for (const c of STATIC_OBSTACLES.circles) {
+      if (c.onlyScope && c.onlyScope !== scope) continue;
       const minD = radius + c.radius;
       const dx = px - c.x;
       const dz = pz - c.z;
@@ -274,8 +302,8 @@ function pushOut(
       }
     }
 
-    px = clamp(px, MIN_X + radius, MAX_X - radius);
-    pz = clamp(pz, minZ + radius, MAX_Z - radius);
+    px = clamp(px, minX + radius, maxX - radius);
+    pz = clamp(pz, minZ + radius, maxZ - radius);
   }
 
   return { x: px, z: pz };
@@ -315,6 +343,15 @@ export function groundHeightAt(x: number, z: number): number {
     return dist >= PAVEMENT_NEAR && dist <= PAVEMENT_FAR;
   });
   if (onPavementBand && BLOCK_SPANS.some(([minZ, maxZ]) => z >= minZ && z <= maxZ)) {
+    return PAVEMENT_TOP;
+  }
+
+  // Cross-street kerbside sidewalks between avenue edges (with driveway cutout at x in [35, 45], z < -138)
+  const inCrossSidewalkBand = CROSS_STREETS.some((cross) => {
+    const dist = Math.abs(z - cross);
+    return dist >= CROSS_HALF && dist <= CROSS_HALF + 1.45;
+  });
+  if (inCrossSidewalkBand && Math.abs(x) >= PAVEMENT_FAR - 0.1 && !(z < -138 && x >= 35 && x <= 45)) {
     return PAVEMENT_TOP;
   }
 

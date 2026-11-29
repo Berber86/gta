@@ -155,18 +155,32 @@ export function sidewalkTexture() {
   const size = 256;
   const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#9b958b";
+  ctx.fillStyle = "#aea79b";
   ctx.fillRect(0, 0, size, size);
-  const img = ctx.getImageData(0, 0, size, size);
   const r = rng(11);
+  // Subtle slab tint variation across the four concrete pavers per 2 m × 2 m tile.
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 2; col++) {
+      const shade = Math.round((r() - 0.5) * 14);
+      ctx.fillStyle = `rgb(${174 + shade},${167 + shade},${155 + shade})`;
+      ctx.fillRect(col * (size / 2), row * (size / 2), size / 2, size / 2);
+    }
+  }
+  const img = ctx.getImageData(0, 0, size, size);
   for (let i = 0; i < img.data.length; i += 4) {
-    const n = (r() - 0.5) * 30;
+    const n = (r() - 0.5) * 16;
     img.data[i] += n;
     img.data[i + 1] += n;
     img.data[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
-  ctx.strokeStyle = "rgba(60,55,50,0.55)";
+  // Fine brushed concrete aggregate & weathered flecks
+  for (let i = 0; i < 360; i++) {
+    ctx.fillStyle = r() > 0.5 ? "rgba(255,248,236,0.09)" : "rgba(62,56,48,0.1)";
+    ctx.fillRect(r() * size, r() * size, 1 + r() * 2, 1 + r() * 2);
+  }
+  // Crisp expansion joints with subtle highlight bevel
+  ctx.strokeStyle = "rgba(62,56,48,0.46)";
   ctx.lineWidth = 3;
   ctx.strokeRect(1.5, 1.5, size - 3, size - 3);
   ctx.beginPath();
@@ -174,6 +188,14 @@ export function sidewalkTexture() {
   ctx.lineTo(size / 2, size);
   ctx.moveTo(0, size / 2);
   ctx.lineTo(size, size / 2);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(246,240,228,0.22)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(size / 2 + 2.5, 0);
+  ctx.lineTo(size / 2 + 2.5, size);
+  ctx.moveTo(0, size / 2 + 2.5);
+  ctx.lineTo(size, size / 2 + 2.5);
   ctx.stroke();
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

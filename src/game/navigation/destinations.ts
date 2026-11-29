@@ -1,5 +1,5 @@
-import { inWorldScope, type WorldScope } from "../world.ts";
-import type { Destination } from "./types";
+import { inWorldScopeXZ, type WorldScope } from "../world.ts";
+import type { Destination } from "./types.ts";
 
 /** Destinations lie on the road, not inside the buildings they describe. */
 export const DESTINATIONS: readonly Destination[] = [
@@ -95,10 +95,24 @@ export const DESTINATIONS: readonly Destination[] = [
   },
 ];
 
-export function findDestination(id: string | null | undefined): Destination | undefined {
+const DISTRICT_SERVICE: Destination = {
+  id: "service",
+  name: "Городской сервис",
+  district: "Солнечная ул.",
+  description: "Остановитесь у автосервиса на Солнечной улице, чтобы бесплатно восстановить машину.",
+  category: "service",
+  x: 40,
+  z: -130,
+};
+
+export function findDestination(id: string | null | undefined, scope: WorldScope = "full"): Destination | undefined {
+  if (scope === "district" && id === "service") return DISTRICT_SERVICE;
   return DESTINATIONS.find((destination) => destination.id === id);
 }
 
 export function destinationsForScope(scope: WorldScope = "full"): readonly Destination[] {
-  return DESTINATIONS.filter((destination) => inWorldScope(destination.z, scope, 0));
+  if (scope === "full") return DESTINATIONS;
+  return DESTINATIONS
+    .map((destination) => (destination.id === "service" ? DISTRICT_SERVICE : destination))
+    .filter((destination) => inWorldScopeXZ(destination.x, destination.z, scope, -2, -2));
 }

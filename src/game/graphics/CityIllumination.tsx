@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { focusPosition } from "../store";
 import { closestStreetLights, createStreetLights, streetLightStrength } from "./streetLights";
 import { qualityProfile, type QualityTier } from "../performance/qualityProfile";
-import { inWorldScope, type WorldScope } from "../world";
+import { inWorldScopeXZ, type WorldScope } from "../world";
 
 const MAX_LIGHTS = 4;
 const RADIUS = 75;
@@ -24,7 +24,7 @@ export function CityIllumination({
   scope?: WorldScope;
 }) {
   const lights = useMemo(
-    () => createStreetLights().filter((l) => inWorldScope(l.z, scope, 6)),
+    () => createStreetLights().filter((l) => inWorldScopeXZ(l.x, l.z, scope, -2, -2)),
     [scope],
   );
   const pool = Math.min(MAX_LIGHTS, qualityProfile(tier).pointLights.streetLamps);
