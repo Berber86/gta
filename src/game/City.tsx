@@ -525,7 +525,7 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
 
 /* ----------------------------------------------------------------- trees */
 interface TreeItem { x: number; z: number; side: number; s: number; seed: number }
-function Trees() {
+function Trees({ tier }: { tier: QualityTier }) {
   const items = useMemo(() => {
     const r = rng(77);
     const arr: TreeItem[] = [];
@@ -537,18 +537,31 @@ function Trees() {
     return arr;
   }, []);
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
-  return <>{sections.map((section) => <TreeBatch key={section.section} items={section.items} section={section.section} />)}</>;
+  return <>{sections.map((section) => (
+    <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={qualityProfile(tier).tier === "high" ? 260 : 190}>
+      <TreeBatch items={section.items} section={section.section} tier={tier} />
+    </SectionGroup>
+  ))}</>;
 }
 
-function TreeBatch({ items, section }: { items: TreeItem[]; section: number }) {
+const TREE_CROWN = 3;   // icosahedron blobs per crown
+const TREE_CARDS = 10;  // leaf sprays per crown
+
+function TreeBatch({ items, section, tier }: { items: TreeItem[]; section: number; tier: QualityTier }) {
   const foliage = useMemo(() => foliageTexture(), []);
   const bark = useMemo(() => barkTexture(), []);
-  const CARDS = 22;
+  // A crown used to be 22 flat crossed cards scattered alone, which from the road
+  // read as a smudge on a stick. Three solid blobs give it a real silhouette and
+  // a rounded shadow; the cards on top of them break the outline and catch light.
+  const quality = qualityProfile(tier);
+  const CROWNS = quality.tier === "low" ? 2 : TREE_CROWN;
+  const CARDS = quality.tier === "high" ? TREE_CARDS : quality.tier === "medium" ? 7 : 4;
   const cards = useRef<THREE.InstancedMesh>(null);
+  const blobs = useRef<THREE.InstancedMesh>(null);
   const trunks = useRef<THREE.InstancedMesh>(null);
   const branches = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
-    if (!cards.current || !trunks.current || !branches.current) return;
+    if (!cards.current || !blobs.current || !trunks.current || !branches.current) return;
     const r = rng(5 + section * 137);
     items.forEach((t, i) => {
       dummy.position.set(t.x, 2.6 * t.s, t.z);
@@ -564,37 +577,62 @@ function TreeBatch({ items, section }: { items: TreeItem[]; section: number }) {
         dummy.updateMatrix();
         branches.current!.setMatrixAt(i * 3 + k, dummy.matrix);
       }
+      // The canopy leans over the roadway, like a street tree that grew around
+      // the traffic rather than beside it.
+      const leanX = -t.side * 1.3 * t.s;
+      for (let k = 0; k < CROWNS; k++) {
+        const a = (k / CROWNS) * Math.PI * 2 + t.seed;
+        const spread = k === 0 ? 0 : 1.15 * t.s;
+        dummy.position.set(t.x + leanX + Math.cos(a) * spread, (7.5 + (k === 0 ? 0.5 : 0)) * t.s, t.z + Math.sin(a) * spread);
+        dummy.rotation.set(r() * Math.PI, r() * Math.PI, r() * Math.PI);
+        const size = (k === 0 ? 2.55 : 1.95) * t.s * (0.92 + r() * 0.16);
+        dummy.scale.set(size, size * 0.86, size);
+        dummy.updateMatrix();
+        blobs.current!.setMatrixAt(i * CROWNS + k, dummy.matrix);
+        // Two green tones keep the blobs from merging into one flat mass.
+        const shade = k === 0 ? 0.9 : 0.78 + r() * 0.18;
+        blobs.current!.setColorAt(i * CROWNS + k, new THREE.Color(shade * 0.74, shade * 0.86, shade * 0.62));
+      }
       for (let k = 0; k < CARDS; k++) {
         const a = r() * Math.PI * 2;
-        const rad = Math.sqrt(r()) * 2.7 * t.s;
-        // lean canopy toward the road
-        const cx = t.x - t.side * 1.3 * t.s + Math.cos(a) * rad;
-        const cy = (7.6 + (r() - 0.5) * 2.6) * t.s;
+        const rad = (0.9 + Math.sqrt(r()) * 1.9) * t.s;
+        const cx = t.x + leanX + Math.cos(a) * rad;
+        const cy = (7.4 + (r() - 0.5) * 2.4) * t.s;
         const cz = t.z + Math.sin(a) * rad;
         dummy.position.set(cx, cy, cz);
         dummy.rotation.set((r() - 0.5) * 1.2, r() * Math.PI, (r() - 0.5) * 1.2);
-        const sc = (3.2 + r() * 2.2) * t.s;
+        const sc = (1.7 + r() * 1.3) * t.s;
         dummy.scale.set(sc, sc, sc);
         dummy.updateMatrix();
-        cards.current!.setMatrixAt(i * CARDS + k, dummy.matrix);
-        const tint = new THREE.Color().setHSL(0.26 + r() * 0.035, 0.15 + r() * 0.12, 0.66 + r() * 0.18);
-        cards.current!.setColorAt(i * CARDS + k, tint);
+        cards.current!.setMatrixAt(i * TREE_CARDS + k, dummy.matrix);
+        const tint = new THREE.Color().setHSL(0.25 + r() * 0.04, 0.28 + r() * 0.18, 0.42 + r() * 0.16);
+        cards.current!.setColorAt(i * TREE_CARDS + k, tint);
       }
     });
-    for (const mesh of [cards.current, trunks.current, branches.current]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
+    blobs.current.count = items.length * CROWNS;
+    cards.current.count = items.length * CARDS;
+    for (const mesh of [cards.current, blobs.current, trunks.current, branches.current]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
     if (cards.current.instanceColor) cards.current.instanceColor.needsUpdate = true;
-  }, [items, section]);
+    if (blobs.current.instanceColor) blobs.current.instanceColor.needsUpdate = true;
+  }, [items, section, CROWNS, CARDS]);
   return (
     <>
       <instancedMesh ref={trunks} args={[undefined, undefined, items.length]} castShadow>
         <cylinderGeometry args={[0.28, 0.45, 5.2, 8]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
+      <instancedMesh ref={blobs} args={[undefined, undefined, items.length * TREE_CROWN]} castShadow receiveShadow>
+        <icosahedronGeometry args={[1, 1]} />
+        <meshStandardMaterial map={foliage} roughness={0.92} color="#ffffff" />
+      </instancedMesh>
       <instancedMesh ref={branches} args={[undefined, undefined, items.length * 3]} castShadow>
         <cylinderGeometry args={[0.1, 0.22, 3, 6]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={cards} args={[undefined, undefined, items.length * CARDS]} castShadow>
+      <instancedMesh ref={cards} args={[undefined, undefined, items.length * TREE_CARDS]} castShadow>
         <planeGeometry args={[1, 1]} />
         <meshStandardMaterial map={foliage} alphaTest={0.42} side={THREE.DoubleSide} roughness={0.9} color="#cfd8c0" />
       </instancedMesh>
@@ -976,7 +1014,7 @@ export function City({ tier }: { tier: QualityTier }) {
       <Buildings />
       <Plazas />
       <Palms tier={tier} />
-      <Trees />
+      <Trees tier={tier} />
       <Lamps />
       <DistrictBanners />
       <StreetProps />
