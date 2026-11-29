@@ -2,15 +2,19 @@ import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CarModel, CarModelHandle } from "./CarModel";
-import { useGame } from "./store";
-import { ROAD_START, ROAD_END, CROSS_STREETS } from "./world";
-import { signalClock, advanceTraffic } from "./trafficSignals";
+import { car, useGame } from "./store";
+import { visibleAtDistance } from "./performance/sections";
+import { findLeadVehicle, followingSpeed, isSpawnClear, limitFollowingMovement } from "./cityLife/trafficFlow";
+import { ROAD_START, ROAD_END, CROSS_STREETS, SIDE_STREETS, CITY_HALF_WIDTH } from "./world";
+import { signalClock, advanceTraffic, advanceCrossTraffic } from "./trafficSignals";
 import { rng } from "./textures";
 
 export interface NPC {
   x: number;
   z: number;
-  dir: -1 | 1; // -1 = same direction as player (toward -Z)
+  dir: -1 | 1; // direction along the selected axis
+  axis: "x" | "z";
+  intersection: number;
   speed: number;
   baseSpeed: number;
   color: string;
@@ -21,12 +25,14 @@ const LANES_SAME = [1.75, 5.25];
 const LANES_ON = [-1.75, -5.25];
 
 const r = rng(2024);
-export const traffic: NPC[] = Array.from({ length: 18 }, (_, i) => {
+const avenueTraffic: NPC[] = Array.from({ length: 18 }, (_, i) => {
   const same = i % 2 === 0;
   const lanes = same ? LANES_SAME : LANES_ON;
   const sp = same ? 11 + r() * 5 : 13 + r() * 6;
   return {
-    x: [-78, 0, 78][i % 3] + lanes[Math.floor(r() * lanes.length)],
+    axis: "z",
+    intersection: -1,
+    x: SIDE_STREETS[i % 3] + lanes[Math.floor(r() * lanes.length)],
     z: -40 - i * 34 - r() * 15,
     dir: same ? -1 : 1,
     speed: sp,
@@ -35,6 +41,20 @@ export const traffic: NPC[] = Array.from({ length: 18 }, (_, i) => {
   };
 });
 
+// Cross-street cars take the opposing signal phase and cover all six districts.
+const crossTraffic: NPC[] = CROSS_STREETS.map((z, i) => ({
+  axis: "x",
+  intersection: i,
+  x: i % 2 ? 110 : -110,
+  z: z + (i % 2 ? -2.4 : 2.4),
+  dir: i % 2 ? -1 : 1,
+  speed: 10 + i % 3,
+  baseSpeed: 10 + i % 3,
+  color: COLORS[(i * 3 + 1) % COLORS.length],
+}));
+
+export const traffic: NPC[] = [...avenueTraffic, ...crossTraffic];
+
 function NpcCar({ npc }: { npc: NPC }) {
   const g = useRef<THREE.Group>(null);
   const m = useRef<CarModelHandle>(null);
@@ -42,28 +62,38 @@ function NpcCar({ npc }: { npc: NPC }) {
 
   useFrame((_, rawDt) => {
     const dt = useGame.getState().paused ? 0 : Math.min(rawDt, 0.05);
-    const next = advanceTraffic(signalClock.time, npc.z, npc.dir, npc.speed, npc.baseSpeed, dt, CROSS_STREETS);
-    npc.z = next.z;
-    npc.speed = next.speed;
-
-    // keep distance from same-lane cars ahead
-    for (const o of traffic) {
-      if (o === npc || o.dir !== npc.dir || o.x !== npc.x) continue;
-      const ahead = (o.z - npc.z) * npc.dir;
-      if (ahead > 0 && ahead < 9) npc.speed = Math.min(npc.speed, o.speed * 0.9);
+    if (dt > 0) {
+      const lead = findLeadVehicle(npc, traffic);
+      const desired = followingSpeed(npc, lead);
+      const next = npc.axis === "z"
+        ? advanceTraffic(signalClock.time, npc.z, npc.dir, npc.speed, desired, dt, CROSS_STREETS)
+        : advanceCrossTraffic(signalClock.time, npc.x, npc.dir, npc.speed, desired, dt, SIDE_STREETS, npc.intersection);
+      const limited = limitFollowingMovement(npc, next.z, next.speed, lead);
+      npc.speed = limited.speed;
+      const minimum = npc.axis === "z" ? ROAD_END + 6 : -CITY_HALF_WIDTH + 6;
+      const maximum = npc.axis === "z" ? ROAD_START - 6 : CITY_HALF_WIDTH - 6;
+      let position = limited.position;
+      if (position > maximum || position < minimum) {
+        const spawn = position > maximum ? minimum : maximum;
+        if (isSpawnClear(npc, spawn, traffic, car)) position = spawn;
+        else {
+          position = Math.max(minimum, Math.min(maximum, position));
+          npc.speed = 0;
+        }
+      }
+      if (npc.axis === "z") npc.z = position;
+      else npc.x = position;
     }
-
-    // Traffic stays within the finite city when the player turns around.
-    if (npc.z > ROAD_START - 6) npc.z = ROAD_END + 6;
-    if (npc.z < ROAD_END + 6) npc.z = ROAD_START - 6;
 
     spin.current += (npc.speed / 0.34) * dt;
     const grp = g.current;
     if (grp) {
       grp.position.set(npc.x, 0, npc.z);
-      grp.rotation.y = npc.dir === -1 ? Math.PI : 0;
+      grp.rotation.y = npc.axis === "z" ? (npc.dir === -1 ? Math.PI : 0) : npc.dir * Math.PI / 2;
+      const distanceSquared = (npc.x - car.x) ** 2 + (npc.z - car.z) ** 2;
+      grp.visible = visibleAtDistance(grp.visible, distanceSquared, 190, 210);
     }
-    m.current?.setWheels(spin.current, 0);
+    if (grp?.visible) m.current?.setWheels(spin.current, 0);
   });
 
   return (

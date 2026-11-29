@@ -84,8 +84,10 @@ export function PlayerCar({ sun, sunDirection }: { sun: React.RefObject<THREE.Di
         for (const t of traffic) {
           const dx = t.x - car.x;
           const dz = t.z - car.z;
-          if (Math.abs(dx) < 1.9 && Math.abs(dz) < 4.4) {
-            const rel = Math.abs(car.speed - (t.dir < 0 ? t.speed : -t.speed));
+          if (Math.abs(dx) < (t.axis === "x" ? 4.4 : 1.9) && Math.abs(dz) < (t.axis === "x" ? 1.9 : 4.4)) {
+            const playerVX = -Math.sin(car.heading) * car.speed;
+            const playerVZ = -Math.cos(car.heading) * car.speed;
+            const rel = Math.hypot(playerVX - (t.axis === "x" ? t.dir * t.speed : 0), playerVZ - (t.axis === "z" ? t.dir * t.speed : 0));
             st.addDamage(6 + rel * 0.7);
             recordImpact();
             car.speed *= 0.35;

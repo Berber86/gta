@@ -1,13 +1,14 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Sky, Environment, Lightformer, PerformanceMonitor, Clouds, Cloud } from "@react-three/drei";
-import { EffectComposer, Bloom, Vignette, SMAA, ChromaticAberration, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
+import { EffectComposer, Bloom, Vignette, SMAA, ChromaticAberration, BrightnessContrast, HueSaturation, N8AO, FXAA } from "@react-three/postprocessing";
 import { BlendFunction } from "postprocessing";
 import * as THREE from "three";
 import { City } from "./City";
 import { Outskirts } from "./Outskirts";
 import { PlayerCar } from "./PlayerCar";
 import { Traffic } from "./Traffic";
+import { Pedestrians } from "./cityLife/Pedestrians";
 import { useGame } from "./store";
 import { FpsSampler } from "./fps";
 import { useSettings } from "./settings/store";
@@ -18,6 +19,8 @@ import { WeatherEffects } from "./graphics/WeatherEffects";
 import { CityIllumination } from "./graphics/CityIllumination";
 import { NightSky } from "./graphics/NightSky";
 import { StreetDetails } from "./graphics/StreetDetails";
+import { initialPixelRatio, stepPixelRatio } from "./performance/quality";
+import { Diagnostics } from "./performance/Diagnostics";
 
 
 /** Measure frames rendered by the actual canvas, not a separate animation loop. */
@@ -39,7 +42,7 @@ function FrameRateMonitor() {
   return null;
 }
 
-function Lighting({ profile }: { profile: AtmosphereProfile }) {
+function Lighting({ profile, low }: { profile: AtmosphereProfile; low: boolean }) {
   const sun = useRef<THREE.DirectionalLight>(null);
   useLayoutEffect(() => {
     const l = sun.current;
@@ -53,11 +56,26 @@ function Lighting({ profile }: { profile: AtmosphereProfile }) {
     c.near = 5;
     c.far = 220;
     c.updateProjectionMatrix();
-    l.shadow.mapSize.set(2048, 2048);
+    const size = low ? 1024 : 2048;
+    if (l.shadow.mapSize.x !== size || l.shadow.mapSize.y !== size) {
+      l.shadow.map?.dispose();
+      l.shadow.map = null;
+      l.shadow.mapSize.set(size, size);
+    }
+    l.shadow.autoUpdate = !low;
     l.shadow.bias = -0.00025;
     l.shadow.normalBias = 0.025;
     l.shadow.needsUpdate = true;
-  }, []);
+  }, [low]);
+  const shadowTimer = useRef(0);
+  useFrame((_, delta) => {
+    if (!low || !sun.current) return;
+    shadowTimer.current += delta;
+    if (shadowTimer.current >= 1 / 20) {
+      sun.current.shadow.needsUpdate = true;
+      shadowTimer.current = 0;
+    }
+  });
   return (
     <>
       <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[profile.sunDirection.x * 70, profile.sunDirection.y * 70, profile.sunDirection.z * 70]} castShadow />
@@ -115,30 +133,31 @@ function Effects({ low, bloom }: { low: boolean; bloom: number }) {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {low ? <></> : <N8AO aoRadius={1.15} intensity={1.35} distanceFalloff={1.0} quality="low" halfRes color="#1a1008" />}
-      <Bloom intensity={low ? bloom * 0.7 : bloom} luminanceThreshold={1.1} luminanceSmoothing={0.2} mipmapBlur radius={0.65} />
+      <Bloom resolutionScale={low ? 0.35 : 0.5} intensity={low ? bloom * 0.7 : bloom} luminanceThreshold={1.1} luminanceSmoothing={0.2} mipmapBlur radius={0.65} />
       <HueSaturation saturation={0.04} />
       <BrightnessContrast contrast={0.07} brightness={0} />
-      <ChromaticAberration offset={new THREE.Vector2(0.0002, 0.0002)} radialModulation modulationOffset={0.45} blendFunction={BlendFunction.NORMAL} />
+      {low ? <></> : <ChromaticAberration offset={new THREE.Vector2(0.0002, 0.0002)} radialModulation modulationOffset={0.45} blendFunction={BlendFunction.NORMAL} />}
       <Vignette eskil={false} offset={0.3} darkness={0.4} />
-      <SMAA />
+      {low ? <FXAA /> : <SMAA />}
     </EffectComposer>
   );
 }
 
 export function Scene() {
-  const [dpr, setDpr] = useState(() => (navigator.maxTouchPoints > 0 ? 1 : Math.min(1.5, window.devicePixelRatio)));
-  const lowQ = useGame((s) => s.lowQuality);
+  const touch = navigator.maxTouchPoints > 0;
+  const maxDpr = initialPixelRatio(touch, window.devicePixelRatio);
+  const [dpr, setDpr] = useState(maxDpr);
+  const [adaptiveLow, setAdaptiveLow] = useState(touch);
   const graphics = useSettings((s) => s.preferences.graphics);
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
   const profile = useMemo(() => weatherLighting(getAtmosphere(timeOfDay), weather), [timeOfDay, weather]);
-  const low = graphics === "performance" || (graphics === "auto" && lowQ);
+  const low = graphics === "performance" || (graphics === "auto" && adaptiveLow);
   const sunDirection = normalizedDirection(profile.sunDirection);
-  const setLowQ = useGame((s) => s.setLowQuality);
   return (
     <Canvas
       shadows="soft"
-      dpr={graphics === "performance" ? 1 : graphics === "high" ? Math.min(1.5, window.devicePixelRatio) : dpr}
+      dpr={graphics === "performance" ? Math.min(maxDpr, 0.85) : graphics === "high" ? Math.min(1.5, window.devicePixelRatio) : dpr}
       camera={{ fov: 60, near: 0.3, far: 1600, position: [0, 3, 8] }}
       gl={{
         antialias: false,
@@ -152,19 +171,19 @@ export function Scene() {
     >
       <FrameRateMonitor />
       <PerformanceMonitor
+        bounds={() => [34, 55]}
         onDecline={() => {
-          if (useSettings.getState().preferences.graphics === "auto") {
-            setDpr(1);
-            setLowQ(true);
+          if (useSettings.getState().preferences.graphics === "auto" && !useGame.getState().paused) {
+            setAdaptiveLow(true);
+            setDpr((current) => stepPixelRatio(current, "down", maxDpr));
           }
         }}
         onIncline={() => {
-          if (useSettings.getState().preferences.graphics === "auto") {
-            setDpr(navigator.maxTouchPoints > 0 ? 1 : Math.min(1.5, window.devicePixelRatio));
-            setLowQ(false);
+          if (useSettings.getState().preferences.graphics === "auto" && !useGame.getState().paused) {
+            if (dpr < maxDpr) setDpr((current) => stepPixelRatio(current, "up", maxDpr));
+            else setAdaptiveLow(false);
           }
         }}
-        flipflops={2}
       />
       <color attach="background" args={[profile.backgroundColor]} />
       <fog attach="fog" args={[profile.fogColor, profile.fogNear, profile.fogFar]} />
@@ -175,16 +194,18 @@ export function Scene() {
       <Suspense fallback={null}>
         <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
         <SkyClouds profile={profile} />
-        <Lighting profile={profile} />
-        <CityIllumination intensity={profile.streetLights} low={low} />
+        <Lighting profile={profile} low={low} />
+        {profile.streetLights > 0 && <CityIllumination intensity={profile.streetLights} low={low} />}
         <WeatherEffects weather={weather} stars={profile.stars} low={low} night={timeOfDay === "night"} />
         <City />
         <StreetDetails />
         <Outskirts />
         <RouteOverlay />
         <Traffic />
+        <Pedestrians />
       </Suspense>
       <Effects low={low} bloom={profile.bloom} />
+      {new URLSearchParams(window.location.search).get("perf") === "1" && <Diagnostics />}
     </Canvas>
   );
 }

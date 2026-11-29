@@ -1,15 +1,19 @@
-import { useMemo, useLayoutEffect, useRef } from "react";
+import { useEffect, useMemo, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { buildBuildingGeometry } from "./buildingGeometry";
 import { ArchitectureDetails } from "./architecture/ArchitectureDetails";
 import { Storefronts } from "./storefronts/Storefronts";
+import { RoadWear } from "./roadSurface/RoadWear";
+import { Manholes } from "./roadSurface/Manholes";
+import { groupBySection } from "./performance/sections";
+import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
 import { useFrame } from "@react-three/fiber";
 import { signalClock, signalPhase } from "./trafficSignals";
 import { createStreetLights } from "./graphics/streetLights";
 import { useSettings } from "./settings/store";
 import { getAtmosphere } from "./graphics/atmosphere";
-import { asphaltTexture, asphaltRoughnessTexture, roadPatchTexture, sidewalkTexture, lotTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, roadNormalTexture, rng } from "./textures";
+import { sidewalkTexture, lotTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, rng } from "./textures";
 import { ROAD_START, ROAD_END, CROSS_STREETS, CROSS_HALF, CITY_HALF_WIDTH, LANDMARKS } from "./world";
 
 const ROAD_LEN = 760;
@@ -34,42 +38,11 @@ const BLOCKS: [number, number][] = (() => {
 /* ------------------------------------------------------------------ road */
 function Road() {
   const wet = useSettings((state) => state.preferences.weather === "rain");
-  const asphalt = useMemo(() => {
-    const t = asphaltTexture().clone();
-    t.repeat.set(2, ROAD_LEN / 7);
-    t.needsUpdate = true;
-    return t;
-  }, []);
-  const asphaltN = useMemo(() => {
-    const t = roadNormalTexture().clone();
-    t.repeat.set(6, ROAD_LEN / 2.3);
-    t.needsUpdate = true;
-    return t;
-  }, []);
-  const roughness = useMemo(() => {
-    const t = asphaltRoughnessTexture().clone();
-    t.repeat.set(2, ROAD_LEN / 7);
-    t.needsUpdate = true;
-    return t;
-  }, []);
-  const crossTex = useMemo(() => {
-    const t = asphaltTexture().clone();
-    t.repeat.set((CITY_HALF_WIDTH * 2) / 7, CROSS_HALF * 2 / 7);
-    t.needsUpdate = true;
-    return t;
-  }, []);
-  const crossNormal = useMemo(() => {
-    const t = roadNormalTexture().clone();
-    t.repeat.set(CITY_HALF_WIDTH * 2 / 2.3, CROSS_HALF * 2 / 2.3);
-    t.needsUpdate = true;
-    return t;
-  }, []);
-  const crossRoughness = useMemo(() => {
-    const t = asphaltRoughnessTexture().clone();
-    t.repeat.set(CITY_HALF_WIDTH * 2 / 7, CROSS_HALF * 2 / 7);
-    t.needsUpdate = true;
-    return t;
-  }, []);
+  // All maps have the same world-space repeat so aggregate, normals and
+  // roughness align. Cross streets use a subtly different asphalt mix.
+  const arterial = useMemo(() => createAsphaltMaps("arterial", 2, ROAD_LEN / 7), []);
+  const cross = useMemo(() => createAsphaltMaps("cross", CITY_HALF_WIDTH * 2 / 7, CROSS_HALF * 2 / 7), []);
+  useEffect(() => () => { disposeAsphaltMaps(arterial); disposeAsphaltMaps(cross); }, [arterial, cross]);
   const walkTiles = useMemo(() => BLOCKS.map(([a, b]) => {
     const t = sidewalkTexture().clone();
     t.repeat.set(2, (a - b) / 2);
@@ -132,7 +105,7 @@ function Road() {
 
   const zc = Z_START - ROAD_LEN / 2;
   const roadMat = (
-    <meshStandardMaterial map={asphalt} normalMap={asphaltN} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={roughness} roughness={wet ? 0.6 : 1} metalness={wet ? 0.12 : 0.04} envMapIntensity={0.75} />
+    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={arterial.roughness} roughness={wet ? 0.6 : 1} metalness={wet ? 0.12 : 0.04} envMapIntensity={0.75} />
   );
   return (
     <group>
@@ -144,7 +117,7 @@ function Road() {
       {CROSS.map((c) => (
         <mesh key={c} rotation-x={-Math.PI / 2} position={[0, 0.004, c]} receiveShadow>
           <planeGeometry args={[CITY_HALF_WIDTH * 2, CROSS_HALF * 2]} />
-          <meshStandardMaterial map={crossTex} normalMap={crossNormal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={crossRoughness} roughness={wet ? 0.6 : 1} metalness={wet ? 0.12 : 0.04} />
+          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={cross.roughness} roughness={wet ? 0.6 : 1} metalness={wet ? 0.12 : 0.04} />
         </mesh>
       ))}
       {/* Two parallel avenues connect all the cross streets. */}
@@ -261,37 +234,8 @@ function GroundLots() {
 /* Street-scale geometry makes the roadway read as a maintained, lived-in surface
    rather than one repeating texture. Instancing keeps the added draw calls low. */
 function StreetDetail() {
-  const patchTexture = useMemo(() => roadPatchTexture(), []);
-  const patches = useRef<THREE.InstancedMesh>(null);
-  const covers = useRef<THREE.InstancedMesh>(null);
-  const seams = useRef<THREE.InstancedMesh>(null);
   const drains = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
-    const r = rng(481);
-    for (let i = 0; i < 100; i++) {
-      const z = Z_START - 5 - i * 7.4;
-      dummy.position.set((r() - 0.5) * 11.5, 0.006, z);
-      dummy.rotation.set(-Math.PI / 2, 0, (r() - 0.5) * 0.18);
-      dummy.scale.set(0.5 + r() * 1.5, inCross(z, 3) ? 0.001 : 0.7 + r() * 2.5, 1);
-      dummy.updateMatrix();
-      patches.current!.setMatrixAt(i, dummy.matrix);
-    }
-    for (let i = 0; i < 28; i++) {
-      const z = 35 - i * 26;
-      dummy.position.set(i % 2 ? -4.8 : 4.8, 0.018, z);
-      dummy.rotation.set(-Math.PI / 2, 0, 0);
-      dummy.scale.setScalar(inCross(z, 4) ? 0.001 : 1);
-      dummy.updateMatrix();
-      covers.current!.setMatrixAt(i, dummy.matrix);
-    }
-    for (let i = 0; i < 76; i++) {
-      const z = 55 - i * 10;
-      dummy.position.set((r() - 0.5) * 4, 0.009, z);
-      dummy.rotation.set(-Math.PI / 2, 0, (r() - 0.5) * 0.025);
-      dummy.scale.set(0.25 + r() * 0.55, inCross(z, 4) ? 0.001 : 1, 1);
-      dummy.updateMatrix();
-      seams.current!.setMatrixAt(i, dummy.matrix);
-    }
     for (let i = 0; i < 40; i++) {
       const z = 45 - i * 18.5;
       dummy.position.set(i % 2 ? -6.72 : 6.72, 0.02, z);
@@ -300,24 +244,12 @@ function StreetDetail() {
       dummy.updateMatrix();
       drains.current!.setMatrixAt(i, dummy.matrix);
     }
-    for (const mesh of [patches.current, covers.current, seams.current, drains.current]) if (mesh) mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of [drains.current]) if (mesh) mesh.instanceMatrix.needsUpdate = true;
   }, []);
   return <group>
-    <instancedMesh ref={patches} args={[undefined, undefined, 100]}>
-      <planeGeometry args={[1, 1]} />
-      <meshStandardMaterial map={patchTexture} roughness={0.98} transparent opacity={0.5} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
-    </instancedMesh>
-    <instancedMesh ref={covers} args={[undefined, undefined, 28]}>
-      <ringGeometry args={[0.37, 0.46, 24]} />
-      <meshStandardMaterial color="#797b79" metalness={0.65} roughness={0.65} />
-    </instancedMesh>
     <instancedMesh ref={drains} args={[undefined, undefined, 40]}>
       <planeGeometry args={[0.45, 1.05]} />
       <meshStandardMaterial color="#303432" metalness={0.55} roughness={0.8} />
-    </instancedMesh>
-    <instancedMesh ref={seams} args={[undefined, undefined, 76]}>
-      <planeGeometry args={[13.5, 0.035]} />
-      <meshStandardMaterial color="#222426" roughness={1} />
     </instancedMesh>
   </group>;
 }
@@ -512,14 +444,11 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
 }
 
 /* ----------------------------------------------------------------- palms */
+interface PalmItem { x: number; z: number; h: number; lean: number; rot: number }
 function Palms() {
-  const frond = useMemo(() => frondTexture(), []);
-  const bark = useMemo(() => barkTexture(true), []);
-  const trunks = useRef<THREE.InstancedMesh>(null);
-  const fronds = useRef<THREE.InstancedMesh>(null);
   const items = useMemo(() => {
     const r = rng(31);
-    const arr: { x: number; z: number; h: number; lean: number; rot: number }[] = [];
+    const arr: PalmItem[] = [];
     for (const avenue of [-78, 0, 78]) for (const side of [-1, 1]) {
       const spacing = avenue === 0 ? 26 : 52;
       for (let z = Z_START - 6 + (side > 0 ? 0 : spacing / 2); z > Z_END; z -= spacing) {
@@ -529,12 +458,22 @@ function Palms() {
     }
     return arr;
   }, []);
-  const FR = 13;
+  const sections = useMemo(() => groupBySection(items), [items]);
+  return <>{sections.map((section) => <PalmBatch key={section.section} items={section.items} />)}</>;
+}
 
+function PalmBatch({ items }: { items: PalmItem[] }) {
+  const frond = useMemo(() => frondTexture(), []);
+  const bark = useMemo(() => barkTexture(true), []);
+  const trunks = useRef<THREE.InstancedMesh>(null);
+  const fronds = useRef<THREE.InstancedMesh>(null);
+  const crowns = useRef<THREE.InstancedMesh>(null);
+  const FR = 13;
   useLayoutEffect(() => {
     const t = trunks.current,
       f = fronds.current;
-    if (!t || !f) return;
+    const c = crowns.current;
+    if (!t || !f || !c) return;
     const m2 = new THREE.Matrix4();
     items.forEach((p, i) => {
       dummy.position.set(p.x, p.h / 2, p.z);
@@ -543,6 +482,9 @@ function Palms() {
       dummy.updateMatrix();
       t.setMatrixAt(i, dummy.matrix);
       const topX = p.x - Math.sin(p.lean) * p.h;
+      dummy.position.set(topX, p.h + 0.15, p.z);
+      dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      c.setMatrixAt(i, dummy.matrix);
       for (let k = 0; k < FR; k++) {
         const a = p.rot + (k / FR) * Math.PI * 2 + ((k % 2) * 0.2);
         const droop = 0.25 + ((k * 7) % 4) * 0.17;
@@ -557,8 +499,7 @@ function Palms() {
         f.setMatrixAt(i * FR + k, dummy.matrix);
       }
     });
-    t.instanceMatrix.needsUpdate = true;
-    f.instanceMatrix.needsUpdate = true;
+    for (const mesh of [t, f, c]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
   }, [items]);
 
   return (
@@ -569,25 +510,22 @@ function Palms() {
       </instancedMesh>
       <instancedMesh ref={fronds} args={[undefined, undefined, items.length * FR]} castShadow>
         <planeGeometry args={[4.6, 2.3]} />
-        <meshStandardMaterial map={frond} transparent alphaTest={0.4} side={THREE.DoubleSide} roughness={0.85} />
+        <meshStandardMaterial map={frond} alphaTest={0.4} side={THREE.DoubleSide} roughness={0.85} />
       </instancedMesh>
-      {items.map((p, i) => (
-        <mesh key={i} position={[p.x - Math.sin(p.lean) * p.h, p.h + 0.15, p.z]}>
-          <sphereGeometry args={[0.5, 8, 8]} />
-          <meshStandardMaterial color="#5a4a2a" roughness={1} />
-        </mesh>
-      ))}
+      <instancedMesh ref={crowns} args={[undefined, undefined, items.length]}>
+        <sphereGeometry args={[0.5, 8, 8]} />
+        <meshStandardMaterial color="#5a4a2a" roughness={1} />
+      </instancedMesh>
     </>
   );
 }
 
 /* ----------------------------------------------------------------- trees */
+interface TreeItem { x: number; z: number; side: number; s: number; seed: number }
 function Trees() {
-  const foliage = useMemo(() => foliageTexture(), []);
-  const bark = useMemo(() => barkTexture(), []);
   const items = useMemo(() => {
     const r = rng(77);
-    const arr: { x: number; z: number; side: number; s: number; seed: number }[] = [];
+    const arr: TreeItem[] = [];
     for (const avenue of [-78, 0, 78]) for (let z = Z_START - 20; z > Z_END; z -= avenue === 0 ? 44 : 88) {
       if (inCross(z, 8)) continue;
       const side = r() > 0.5 ? 1 : -1;
@@ -595,13 +533,20 @@ function Trees() {
     }
     return arr;
   }, []);
+  const sections = useMemo(() => groupBySection(items), [items]);
+  return <>{sections.map((section) => <TreeBatch key={section.section} items={section.items} section={section.section} />)}</>;
+}
+
+function TreeBatch({ items, section }: { items: TreeItem[]; section: number }) {
+  const foliage = useMemo(() => foliageTexture(), []);
+  const bark = useMemo(() => barkTexture(), []);
   const CARDS = 16;
   const cards = useRef<THREE.InstancedMesh>(null);
   const trunks = useRef<THREE.InstancedMesh>(null);
   const branches = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     if (!cards.current || !trunks.current || !branches.current) return;
-    const r = rng(5);
+    const r = rng(5 + section * 137);
     items.forEach((t, i) => {
       dummy.position.set(t.x, 2.6 * t.s, t.z);
       dummy.rotation.set(0, 0, 0);
@@ -631,10 +576,8 @@ function Trees() {
         cards.current!.setMatrixAt(i * CARDS + k, dummy.matrix);
       }
     });
-    cards.current.instanceMatrix.needsUpdate = true;
-    trunks.current.instanceMatrix.needsUpdate = true;
-    branches.current.instanceMatrix.needsUpdate = true;
-  }, [items]);
+    for (const mesh of [cards.current, trunks.current, branches.current]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
+  }, [items, section]);
   return (
     <>
       <instancedMesh ref={trunks} args={[undefined, undefined, items.length]} castShadow>
@@ -700,20 +643,59 @@ function Lamps() {
 }
 
 /* --------------------------------------------------------- street props */
-function SignalLamps({ side, intersection }: { side: number; intersection: number }) {
-  const materials = useRef<THREE.MeshStandardMaterial[]>([]);
-  useFrame(() => {
-    const phase = signalPhase(signalClock.time, intersection);
-    const active = phase === "red" ? 0 : phase === "yellow" ? 1 : 2;
-    materials.current.forEach((material, index) => {
-      if (material) material.emissiveIntensity = index === active ? 3 : 0.06;
+interface SignalFixture { x: number; z: number; side: number; intersection: number }
+
+/** Signals share four draws instead of hundreds of separate meshes/materials. */
+function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
+  const poles = useRef<THREE.InstancedMesh>(null);
+  const arms = useRef<THREE.InstancedMesh>(null);
+  const housings = useRef<THREE.InstancedMesh>(null);
+  const bulbs = useRef<THREE.InstancedMesh>(null);
+  const phases = useRef<string[]>([]);
+  const tint = useMemo(() => new THREE.Color(), []);
+  const colors = useMemo(() => [new THREE.Color("#e22d22"), new THREE.Color("#f0a923"), new THREE.Color("#37db70")], []);
+  useLayoutEffect(() => {
+    if (!poles.current || !arms.current || !housings.current || !bulbs.current) return;
+    const obj = new THREE.Object3D();
+    lights.forEach((light, index) => {
+      obj.rotation.set(0, 0, 0); obj.scale.set(1, 1, 1);
+      obj.position.set(light.x, 3, light.z); obj.updateMatrix(); poles.current!.setMatrixAt(index, obj.matrix);
+      obj.position.set(light.x - light.side * 3.2, 5.9, light.z); obj.updateMatrix(); arms.current!.setMatrixAt(index, obj.matrix);
+      obj.position.set(light.x - light.side * 5.4, 5.2, light.z); obj.updateMatrix(); housings.current!.setMatrixAt(index, obj.matrix);
+      for (let k = 0; k < 3; k++) {
+        obj.position.set(light.x - light.side * 5.4, 5.58 - k * 0.38, light.z + light.side * 0.17);
+        obj.updateMatrix(); bulbs.current!.setMatrixAt(index * 3 + k, obj.matrix);
+        bulbs.current!.setColorAt(index * 3 + k, colors[k]);
+      }
     });
+    for (const mesh of [poles.current, arms.current, housings.current, bulbs.current]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+    if (bulbs.current.instanceColor) bulbs.current.instanceColor.needsUpdate = true;
+    phases.current = [];
+  }, [lights, colors]);
+  useFrame(() => {
+    if (!bulbs.current) return;
+    let changed = false;
+    lights.forEach((light, index) => {
+      const phase = signalPhase(signalClock.time, light.intersection);
+      if (phases.current[index] === phase) return;
+      phases.current[index] = phase;
+      const active = phase === "red" ? 0 : phase === "yellow" ? 1 : 2;
+      for (let k = 0; k < 3; k++) {
+        tint.copy(colors[k]).multiplyScalar(k === active ? 2 : 0.12);
+        bulbs.current!.setColorAt(index * 3 + k, tint);
+      }
+      changed = true;
+    });
+    if (changed && bulbs.current.instanceColor) bulbs.current.instanceColor.needsUpdate = true;
   });
   return <>
-    {["#e22d22", "#f0a923", "#37db70"].map((col, k) => <mesh key={col} position={[0, 0.38 - k * 0.38, side > 0 ? 0.17 : -0.17]}>
-      <sphereGeometry args={[0.12, 10, 10]} />
-      <meshStandardMaterial ref={(material) => { if (material) materials.current[k] = material; }} color={col} emissive={col} emissiveIntensity={0.06} />
-    </mesh>)}
+    <instancedMesh ref={poles} args={[undefined, undefined, lights.length]} material={poleMat} castShadow><cylinderGeometry args={[0.1, 0.14, 6, 8]} /></instancedMesh>
+    <instancedMesh ref={arms} args={[undefined, undefined, lights.length]} material={poleMat} castShadow><boxGeometry args={[6.4, 0.14, 0.14]} /></instancedMesh>
+    <instancedMesh ref={housings} args={[undefined, undefined, lights.length]} material={poleMat} castShadow><boxGeometry args={[0.4, 1.2, 0.3]} /></instancedMesh>
+    <instancedMesh ref={bulbs} args={[undefined, undefined, lights.length * 3]}><sphereGeometry args={[0.12, 10, 10]} /><meshBasicMaterial toneMapped={false} /></instancedMesh>
   </>;
 }
 
@@ -753,10 +735,10 @@ function StreetProps() {
   }, [items]);
 
   // traffic lights at intersections
-  const lights = CROSS.flatMap((c, intersection) => [-78, 0, 78].flatMap((avenue) => [
+  const lights = useMemo(() => CROSS.flatMap((c, intersection) => [-78, 0, 78].flatMap((avenue) => [
     { x: avenue + 7.6, z: c + CROSS_HALF + 1, side: 1, intersection },
     { x: avenue - 7.6, z: c - CROSS_HALF - 1, side: -1, intersection },
-  ]));
+  ])), []);
 
   return (
     <>
@@ -768,22 +750,7 @@ function StreetProps() {
         <cylinderGeometry args={[0.35, 0.32, 1.1, 10]} />
         <meshStandardMaterial color="#2e4a35" roughness={0.7} metalness={0.4} />
       </instancedMesh>
-      {lights.map((l, i) => (
-        <group key={i} position={[l.x, 0, l.z]}>
-          <mesh position={[0, 3, 0]} material={poleMat} castShadow>
-            <cylinderGeometry args={[0.1, 0.14, 6, 8]} />
-          </mesh>
-          <mesh position={[-l.side * 3.2, 5.9, 0]} material={poleMat} castShadow>
-            <boxGeometry args={[6.4, 0.14, 0.14]} />
-          </mesh>
-          <group position={[-l.side * 5.4, 5.2, 0]}>
-            <mesh material={poleMat} castShadow>
-              <boxGeometry args={[0.4, 1.2, 0.3]} />
-            </mesh>
-            <SignalLamps side={l.side} intersection={l.intersection} />
-          </group>
-        </group>
-      ))}
+      <TrafficSignals lights={lights} />
     </>
   );
 }
@@ -997,6 +964,8 @@ export function City() {
       <Road />
       <GroundLots />
       <StreetDetail />
+      <RoadWear />
+      <Manholes />
       <Buildings />
       <Palms />
       <Trees />

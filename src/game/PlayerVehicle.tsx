@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import { CarModel, type CarModelHandle } from "./CarModel";
 import { contactShadowTexture } from "./textures";
+import { useSettings } from "./settings/store";
 
 /** Bundled locally so the hero vehicle does not depend on a third-party CDN. */
 const CAR_URL = `${import.meta.env.BASE_URL}models/ferrari.glb`;
@@ -22,7 +23,7 @@ class ErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode
   }
 }
 
-const Ferrari = forwardRef<CarModelHandle, { color: string }>(function Ferrari({ color }, ref) {
+const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean }>(function Ferrari({ color, headlights }, ref) {
   const { scene } = useGLTF(CAR_URL, DRACO_PATH) as unknown as { scene: THREE.Group };
   const group = useRef<THREE.Group>(null);
   const wheels = useRef<THREE.Object3D[]>([]);
@@ -89,7 +90,7 @@ const Ferrari = forwardRef<CarModelHandle, { color: string }>(function Ferrari({
         <meshBasicMaterial map={contact} transparent depthWrite={false} opacity={0.75} />
       </mesh>
       <primitive object={scene} />
-      {lights.map((l, i) => (
+      {headlights && lights.map((l, i) => (
         <group key={i}>
           <primitive object={l} />
           <primitive object={l.target} />
@@ -107,6 +108,7 @@ const Ferrari = forwardRef<CarModelHandle, { color: string }>(function Ferrari({
 });
 
 export const PlayerVehicle = forwardRef<CarModelHandle, { color: string }>(function PlayerVehicle({ color }, ref) {
+  const headlights = useSettings((state) => state.preferences.timeOfDay === "night" || state.preferences.weather === "rain");
   const real = useRef<CarModelHandle>(null);
   const fallback = useRef<CarModelHandle>(null);
   useImperativeHandle(ref, () => ({
@@ -118,13 +120,13 @@ export const PlayerVehicle = forwardRef<CarModelHandle, { color: string }>(funct
   }));
   const procedural = (
     <group rotation-y={Math.PI}>
-      <CarModel ref={fallback} color={color} headlights />
+      <CarModel ref={fallback} color={color} headlights={headlights} />
     </group>
   );
   return (
     <ErrorBoundary fallback={procedural}>
       <Suspense fallback={procedural}>
-        <Ferrari ref={real} color={color} />
+        <Ferrari ref={real} color={color} headlights={headlights} />
       </Suspense>
     </ErrorBoundary>
   );

@@ -32,9 +32,9 @@ export function CityIllumination({ intensity, low }: { intensity: number; low: b
     });
   });
   return <group>
-    {Array.from({ length: MAX_LIGHTS }, (_, index) => <pointLight
+    {Array.from({ length: low ? 2 : MAX_LIGHTS }, (_, index) => <pointLight
       key={index}
-      ref={(light) => { if (light) refs.current[index] = light; }}
+      ref={(light) => { if (light) refs.current[index] = light; else delete refs.current[index]; }}
       color="#ffd49a"
       intensity={0}
       distance={25}

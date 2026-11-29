@@ -78,3 +78,44 @@ export function advanceTraffic(
   if (stopDistance < Infinity && movement >= stopDistance) nextSpeed = 0;
   return { z: z + direction * movement, speed: nextSpeed };
 }
+
+/** Cross traffic is red during the avenue green and yellow phases. */
+export function crossStreetPhase(time: number, intersectionIndex: number): SignalPhase {
+  if (!Number.isFinite(time) || !Number.isFinite(intersectionIndex)) return "red";
+  const offset = Math.trunc(intersectionIndex) * SIGNAL_OFFSET;
+  const phase = ((time + offset) % SIGNAL_PERIOD + SIGNAL_PERIOD) % SIGNAL_PERIOD;
+  if (phase < GREEN_SECONDS + YELLOW_SECONDS) return "red";
+  if (phase < SIGNAL_PERIOD - YELLOW_SECONDS) return "green";
+  return "yellow";
+}
+
+/** Cross-street vehicles pass three avenues controlled by the same local phase. */
+export function advanceCrossTraffic(
+  time: number,
+  position: number,
+  direction: -1 | 1,
+  speed: number,
+  desiredSpeed: number,
+  dt: number,
+  avenues: readonly number[],
+  intersectionIndex: number,
+): TrafficStep {
+  if (![time, position, speed, desiredSpeed, dt, intersectionIndex].every(Number.isFinite) || dt <= 0) {
+    return { z: position, speed };
+  }
+  let target = Math.max(0, desiredSpeed);
+  let stopDistance = Infinity;
+  const phase = crossStreetPhase(time, intersectionIndex);
+  for (const avenue of avenues) {
+    const ahead = (avenue - position) * direction;
+    if (shouldStopForSignal(phase, ahead, speed)) {
+      target = Math.min(target, speedForSignal(ahead));
+      stopDistance = Math.min(stopDistance, Math.max(0, ahead - 11.5));
+    }
+  }
+  const response = target < speed ? 3 : 0.5;
+  let nextSpeed = target + (speed - target) * Math.exp(-response * dt);
+  const movement = Math.min(nextSpeed * dt, stopDistance);
+  if (movement >= stopDistance) nextSpeed = 0;
+  return { z: position + direction * movement, speed: nextSpeed };
+}

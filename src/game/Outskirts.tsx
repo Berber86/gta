@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { ROAD_START, ROAD_END, SIDE_STREETS, CROSS_STREETS, CITY_HALF_WIDTH } from "./world";
 import { outskirtsHeight, isOutskirtsBuildingSite } from "./outskirts";
 import { rng, asphaltTexture, billboardTexture } from "./textures";
+import { groupByGrid } from "./performance/sections";
 
 const dummy = new THREE.Object3D();
 const color = new THREE.Color();
@@ -64,6 +65,11 @@ function DistantNeighborhoods() {
     }
     return out;
   }, []);
+  const cells = useMemo(() => groupByGrid(houses), [houses]);
+  return <>{cells.map((cell) => <HouseCell key={cell.key} houses={cell.items} />)}</>;
+}
+
+function HouseCell({ houses }: { houses: House[] }) {
   const bodies = useRef<THREE.InstancedMesh>(null);
   const roofs = useRef<THREE.InstancedMesh>(null);
   const windows = useRef<THREE.InstancedMesh>(null);
@@ -77,7 +83,7 @@ function DistantNeighborhoods() {
       dummy.rotation.set(0, 0, 0); dummy.position.set(h.x, h.y + h.h * 0.55, h.z + h.d / 2 + 0.02);
       dummy.scale.set(h.w * 0.65, 1.2, 1); dummy.updateMatrix(); windows.current!.setMatrixAt(i, dummy.matrix);
     });
-    for (const mesh of [bodies.current, roofs.current, windows.current]) mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of [bodies.current, roofs.current, windows.current]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
     if (bodies.current.instanceColor) bodies.current.instanceColor.needsUpdate = true;
   }, [houses]);
   return <group>
@@ -87,10 +93,11 @@ function DistantNeighborhoods() {
   </group>;
 }
 
+interface OutskirtsTree { x: number; z: number; y: number; size: number; shade: number }
 function OutskirtsTrees() {
   const trees = useMemo(() => {
     const r = rng(3141);
-    const result: { x: number; z: number; y: number; size: number; shade: number }[] = [];
+    const result: OutskirtsTree[] = [];
     for (let i = 0; i < 1000; i++) {
       const x = (r() - 0.5) * 1100;
       const z = ROAD_END - 330 + r() * (ROAD_START - ROAD_END + 660);
@@ -99,6 +106,11 @@ function OutskirtsTrees() {
     }
     return result;
   }, []);
+  const cells = useMemo(() => groupByGrid(trees), [trees]);
+  return <>{cells.map((cell) => <OutskirtsTreeCell key={cell.key} trees={cell.items} />)}</>;
+}
+
+function OutskirtsTreeCell({ trees }: { trees: OutskirtsTree[] }) {
   const trunks = useRef<THREE.InstancedMesh>(null);
   const canopies = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
@@ -113,8 +125,7 @@ function OutskirtsTrees() {
       color.set(tree.shade > 0.6 ? "#788158" : tree.shade > 0.3 ? "#596d4e" : "#495f47");
       canopies.current!.setColorAt(i, color);
     });
-    trunks.current.instanceMatrix.needsUpdate = true;
-    canopies.current.instanceMatrix.needsUpdate = true;
+    for (const mesh of [trunks.current, canopies.current]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
     if (canopies.current.instanceColor) canopies.current.instanceColor.needsUpdate = true;
   }, [trees]);
   return <group>
