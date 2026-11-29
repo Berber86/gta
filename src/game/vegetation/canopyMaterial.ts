@@ -7,7 +7,7 @@ import * as THREE from "three";
  * This shader keeps the same geometry and cost class -- one instanced mesh, one
  * texture, no extra draw calls -- but makes the volume behave like leaves:
  *
- *  - procedural gaps let the sky through, so the silhouette is broken, not solid;
+ *  - noise clusters the leaves into clumps, so the crown is not a flat ball;
  *  - the upper hemisphere catches the sun, the underside picks up sky bounce;
  *  - a view-angle term darkens the rim, which gives the blob a rounded volume;
  *  - instance colour still tints neighbouring trees differently.
@@ -23,9 +23,11 @@ export function createCanopyMaterial(map: THREE.Texture) {
       uSunColor: { value: new THREE.Color("#ffd7a8") },
       uSkyColor: { value: new THREE.Color("#9fc3d8") },
       uShadeColor: { value: new THREE.Color("#2c3a22") },
-      uBaseColor: { value: new THREE.Color("#7e9a52") },
+      uBaseColor: { value: new THREE.Color("#c3d69a") },
       /** How much sky shows through gaps, 0..1. */
       uGapAmount: { value: 1 },
+      /** Extra tint, so one geometry can be shaded as two or three masses. */
+      uTint: { value: new THREE.Color(1, 1, 1) },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -40,13 +42,15 @@ export function createCanopyMaterial(map: THREE.Texture) {
         #else
           vColor = vec3(1.0);
         #endif
-        // Crowns are squashed vertically, so undo the scale before using the normal.
+        // Crowns are squashed and lumps are non-uniform, so the normal has to come
+        // from the inverse transpose of the instance scale -- dividing by the
+        // scale, as before, tilted every normal the wrong way on a squashed blob.
         vec3 scaled = vec3(
           length(instanceMatrix[0].xyz),
           length(instanceMatrix[1].xyz),
           length(instanceMatrix[2].xyz)
         );
-        vNormalW = normalize(mat3(modelMatrix) * (normal / scaled));
+        vNormalW = normalize(mat3(modelMatrix) * (normal / (scaled * scaled)));
         vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
         vPositionW = world.xyz;
         gl_Position = projectionMatrix * viewMatrix * world;
@@ -60,6 +64,7 @@ export function createCanopyMaterial(map: THREE.Texture) {
       uniform vec3 uShadeColor;
       uniform vec3 uBaseColor;
       uniform float uGapAmount;
+      uniform vec3 uTint;
       varying vec2 vUv;
       varying vec3 vNormalW;
       varying vec3 vPositionW;
@@ -89,25 +94,35 @@ export function createCanopyMaterial(map: THREE.Texture) {
         // Gaps: the closer we look at the rim, the more sky punches through, which
         // is what a real canopy does. Fade them out on the silhouette instead of
         // discarding, so the silhouette stays ragged rather than dissolving.
+        // A crown is a closed mass now, so the gaps never cut a hole in it: they
+        // only darken towards the shadow between leaf clumps. Discarding here is
+        // what turned the old alpha-cut cards into confetti, and on a solid mass it
+        // would turn the tree into a swarm of green flakes.
         float gap = smoothstep(0.30, 0.62, clump) * (1.0 - facing * 0.35) * uGapAmount;
-        if (gap < 0.09) discard;
 
-        vec3 leaf = texture2D(uMap, vUv).rgb;
+        // Lumps are a few metres across, so the leaf texture would repeat forty
+        // times on one crown. Pick it up at a scale where the blades are visible
+        // and let the noise carry the large variation.
+        vec3 leaf = texture2D(uMap, vUv * 2.0).rgb;
         // Tint from the instance colour (per-tree variation) and the shader base.
-        vec3 albedo = leaf * mix(uBaseColor * 1.55, vColor * 1.35, 0.55);
+        vec3 albedo = leaf * mix(uBaseColor * 1.55, vColor * 1.35, 0.55) * uTint;
 
         // Sun from above and behind: crowns are backlit at sunset.
         float sun = clamp(dot(n, normalize(uSunDirection)), 0.0, 1.0);
         // Sky bounce from above, warm shade underneath. This is what stops the
-        // underside from collapsing to black.
+        // underside from collapsing to black. The three terms have to land in
+        // linear light around 0.7-1.0 on a sunlit leaf: a crown lit by a factor of
+        // 0.3 reads as a black ball no matter how bright the map is.
         float up = n.y * 0.5 + 0.5;
-        vec3 light = uShadeColor
-          + uSkyColor * up * 0.55
-          + uSunColor * pow(sun, 1.4) * 0.85
-          + vec3(0.16, 0.15, 0.10);
+        vec3 light = uShadeColor * 1.6
+          + uSkyColor * up * 0.85
+          + uSunColor * pow(sun, 1.4) * 1.15
+          + vec3(0.22, 0.21, 0.15);
 
-        // Rim darkening keeps the volume readable against the sky.
-        light *= mix(0.62, 1.06, pow(facing, 0.6));
+        // Rim darkening keeps the volume readable against the sky, and a crown is
+        // darker towards its base: the light comes from above, not from the street.
+        light *= mix(0.74, 1.08, pow(facing, 0.6));
+        light *= mix(0.72, 1.05, smoothstep(-1.0, 0.55, n.y));
 
         vec3 color = albedo * light;
         // The gaps that survive the discard still carry a little sky, which reads

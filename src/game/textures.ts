@@ -365,16 +365,16 @@ export function facadeTexture(variant: number, anisotropy = 4): Facade {
   return f;
 }
 
-/** Irregular leaf clusters with fine twigs; alpha-cut cards cast dappled shadows. */
 /**
- * A leaf cluster wrapped around a crown blob.
+ * Leaf colour for a street-tree crown: opaque, tiled, and mid-toned.
  *
- * It used to be painted straight onto a transparent canvas, and the crown drew it
- * without an alpha test. Every pixel the brush did not reach stayed black, so a
- * crown was a black sphere with green smudges on it -- the "charred tree" from the
- * screenshots. The opaque undercoat below guarantees there is nothing black to
- * show through: gaps between leaves read as darker foliage and sky light, not as
- * holes. The canopy shader adds the sky showing through.
+ * It used to be painted onto a transparent canvas, and the crown drew it without
+ * an alpha test. Every pixel the brush did not reach stayed black, so a crown was
+ * a black sphere with green smudges on it -- the "charred tree" in the screenshots.
+ * The opaque undercoat guarantees there is nothing black to show through: gaps
+ * between leaf clusters read as darker foliage, and the canopy shader adds the
+ * shade. All of the detail is in colour, never in alpha, because an opaque
+ * undercoat plus an alpha test would cut nothing at all.
  */
 export function foliageTexture() {
   if (cache.foliage) return cache.foliage;
@@ -382,61 +382,76 @@ export function foliageTexture() {
   const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
   const r = rng(42);
-  ctx.fillStyle = "#4b5c34";
+  // Opaque, mottled base: nothing here is ever transparent, because a crown is a
+  // solid mass and a gap in the texture would show as a hole in the tree.
+  // Sunlit foliage is a mid tone, not a shadow: shade is the shader's job, and a
+  // dark map multiplied by a dark light term is what made every crown read as a
+  // black ball. Measured in linear light this base is around 0.22 green.
+  ctx.fillStyle = "#7d9a52";
   ctx.fillRect(0, 0, size, size);
-  // Uneven undercoat so the base is never a flat colour between leaves.
-  for (let blob = 0; blob < 90; blob++) {
+  for (let blob = 0; blob < 120; blob++) {
     const x = r() * size, y = r() * size;
-    const radius = 26 + r() * 70;
-    const light = 0.62 + r() * 0.5;
+    const radius = 30 + r() * 84;
+    const light = 0.72 + r() * 0.5;
     const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    g.addColorStop(0, `rgba(${Math.round(70 * light)},${Math.round(96 * light)},${Math.round(44 * light)},0.55)`);
-    g.addColorStop(1, "rgba(60,80,40,0)");
+    g.addColorStop(0, `rgba(${Math.round(132 * light)},${Math.round(164 * light)},${Math.round(84 * light)},0.55)`);
+    g.addColorStop(1, "rgba(110,136,70,0)");
     ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
   }
-  // Branchlets radiate through the cluster instead of a single solid green disc.
-  for (let branch = 0; branch < 30; branch++) {
-    const angle = r() * Math.PI * 2;
-    const startX = size / 2 + (r() - 0.5) * 90;
-    const startY = size / 2 + (r() - 0.5) * 90;
-    const length = 100 + r() * 130;
-    const endX = startX + Math.cos(angle) * length;
-    const endY = startY + Math.sin(angle) * length;
-    ctx.strokeStyle = "rgba(66,70,50,0.85)";
-    ctx.lineWidth = 1.5 + r() * 2;
-    ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(endX, endY); ctx.stroke();
-    for (let leaf = 0; leaf < 22; leaf++) {
-      const along = 0.15 + r() * 0.85;
-      const spread = (r() - 0.5) * (35 + 20 * along);
-      const x = startX + (endX - startX) * along - Math.sin(angle) * spread;
-      const y = startY + (endY - startY) * along + Math.cos(angle) * spread;
-      const lengthLeaf = 9 + r() * 12;
-      const leafAngle = angle + (r() - 0.5) * 2.2;
-      // Greatly varied leaf luminance, so the canopy has a readable texture from
-      // thirty metres instead of one flat tone.
-      const light = 0.55 + r() * 0.95;
-      ctx.fillStyle = `rgb(${Math.round(70 * light)},${Math.round(108 * light)},${Math.round(48 * light)})`;
+  // Leaf clusters: short fans of small pointed leaves, not single ellipses. A
+  // cluster of five reads as foliage at thirty metres where a lone ellipse reads
+  // as a smudge, and the pale leaf backs catch the sunset from above.
+  for (let cluster = 0; cluster < 260; cluster++) {
+    const cx = r() * size, cy = r() * size;
+    const count = 4 + Math.floor(r() * 5);
+    const baseAngle = r() * Math.PI * 2;
+    for (let leaf = 0; leaf < count; leaf++) {
+      const angle = baseAngle + (leaf / count - 0.5) * 1.9 + (r() - 0.5) * 0.4;
+      const length = 7 + r() * 13;
+      const width = length * (0.22 + r() * 0.14);
+      // Sun-facing leaves near the top of the cluster are lighter than the ones
+      // underneath, which is the only shading a flat texture can carry.
+      const light = 0.66 + r() * 0.62;
+      ctx.fillStyle = `rgb(${Math.round(126 * light)},${Math.round(158 * light)},${Math.round(78 * light)})`;
+      ctx.save();
+      ctx.translate(cx + Math.cos(angle) * r() * 10, cy + Math.sin(angle) * r() * 10);
+      ctx.rotate(angle);
       ctx.beginPath();
-      ctx.ellipse(x, y, lengthLeaf, lengthLeaf * (0.32 + r() * 0.15), leafAngle, 0, Math.PI * 2);
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(length * 0.45, -width, length, 0);
+      ctx.quadraticCurveTo(length * 0.45, width, 0, 0);
       ctx.fill();
-      if (r() > 0.55) {
-        ctx.strokeStyle = "rgba(214,220,158,0.30)"; ctx.lineWidth = 0.8;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(leafAngle) * lengthLeaf * 0.7, y + Math.sin(leafAngle) * lengthLeaf * 0.7); ctx.stroke();
-      }
+      ctx.restore();
     }
   }
-  // Sun-flecked highlights across the outer crown.
-  for (let i = 0; i < 130; i++) {
+  // A few twigs threading through, so the mass is not a sponge.
+  for (let twig = 0; twig < 46; twig++) {
     const x = r() * size, y = r() * size;
-    ctx.fillStyle = `rgba(196,206,132,${0.05 + r() * 0.16})`;
+    const angle = r() * Math.PI * 2;
+    const length = 60 + r() * 120;
+    ctx.strokeStyle = "rgba(96,84,56,0.42)";
+    ctx.lineWidth = 1.2 + r() * 1.6;
     ctx.beginPath();
-    ctx.ellipse(x, y, 2 + r() * 7, 1 + r() * 4, r() * Math.PI, 0, Math.PI * 2);
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(
+      x + Math.cos(angle + 0.6) * length * 0.5, y + Math.sin(angle + 0.6) * length * 0.5,
+      x + Math.cos(angle) * length, y + Math.sin(angle) * length,
+    );
+    ctx.stroke();
+  }
+  // Warm highlights from the low sun on the outer leaves.
+  for (let i = 0; i < 220; i++) {
+    const x = r() * size, y = r() * size;
+    ctx.fillStyle = `rgba(226,230,164,${0.06 + r() * 0.18})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 1.5 + r() * 5, 1 + r() * 3, r() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
   cache.foliage = t;
   return t;
 }
@@ -489,45 +504,120 @@ export function roadNormalTexture() {
   return t;
 }
 
+/**
+ * One palm frond, painted as a rachis with individual leaflets.
+ *
+ * The old blade was a single tapered ribbon with the leaflets drawn as a filled
+ * silhouette, so the alpha edge was one smooth curve: up close it was a green
+ * paddle, and the tip of that ribbon is what appeared in the screenshots as a
+ * dotted line detached from the crown. Leaflets here are separate shapes with
+ * real gaps between them, they shorten and steepen towards the tip, and the tip
+ * itself is solid, so nothing ever floats.
+ *
+ * The texture is drawn once and stretched along the blade, so the gaps are what
+ * gives the crown its ragged silhouette from the road.
+ */
 export function frondTexture() {
   if (cache.frond) return cache.frond;
-  const w = 512, h = 256;
+  const w = 1024, h = 256;
   const c = mkCanvas(w, h);
   const ctx = c.getContext("2d")!;
   const r = rng(5);
-  // Individual tapered leaflets leave irregular gaps instead of a flat green slab.
-  for (let i = 0; i < 48; i++) {
-    const t = (i + 0.5) / 48;
-    const x = 12 + t * (w - 48);
-    const envelope = Math.pow(Math.sin(Math.PI * t), 0.65);
+  ctx.clearRect(0, 0, w, h);
+  const midY = h / 2;
+
+  // Leaflets first, so the rachis covers their roots and there is no seam.
+  const leafletCount = 64;
+  for (let i = 0; i < leafletCount; i++) {
+    const t = (i + 0.5) / leafletCount;
+    const x = 10 + t * (w - 24);
+    // Long in the middle, short and steep at both ends, which is what a real
+    // frond does; the steep ends are what break the outline.
+    const envelope = Math.pow(Math.sin(Math.PI * Math.pow(t, 0.92)), 0.55);
+    const droop = 0.18 + t * 0.85;
     for (const dir of [-1, 1]) {
-      const length = (18 + 92 * envelope) * (0.9 + r() * 0.2);
-      const sweep = 15 + 22 * t + r() * 8;
-      const width = 3 + 3 * envelope + r() * 2;
-      const shade = 0.75 + r() * 0.5;
-      ctx.fillStyle = `rgb(${Math.round(54 * shade)},${Math.round(112 * shade)},${Math.round(43 * shade)})`;
+      const length = (12 + 104 * envelope) * (0.88 + r() * 0.2);
+      // Overlapping roots: a frond is not a comb. The middle leaflets are wide
+      // enough to touch their neighbours, which is what closes the blade the way
+      // a real one closes, and the ends stay thin so the outline breaks.
+      const baseHalf = 3.4 + 7.4 * envelope;
+      const tipX = x + length * (0.34 + 0.3 * (1 - envelope)) * (dir > 0 ? 1 : -1) * 0.35;
+      const tipY = midY + dir * length * (0.55 + droop * 0.5);
+      const shade = 0.72 + r() * 0.52;
+      const green = `rgb(${Math.round(58 * shade)},${Math.round(114 * shade)},${Math.round(46 * shade)})`;
+      ctx.fillStyle = green;
       ctx.beginPath();
-      ctx.moveTo(x - width, h / 2);
-      ctx.quadraticCurveTo(x + sweep * 0.4 - width, h / 2 + dir * length * 0.65, x + sweep, h / 2 + dir * length);
-      ctx.quadraticCurveTo(x + sweep * 0.6 + width, h / 2 + dir * length * 0.48, x + width, h / 2);
+      ctx.moveTo(x - baseHalf, midY);
+      ctx.quadraticCurveTo(x + 2, midY + dir * length * 0.34, tipX, tipY);
+      ctx.quadraticCurveTo(x + baseHalf * 1.7, midY + dir * length * 0.3, x + baseHalf, midY);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = "rgba(181,185,95,0.22)";
+      // Midrib on the leaflet: one light line, the cheapest way to make a flat
+      // shape read as a folded leaf from thirty metres.
+      ctx.strokeStyle = "rgba(186,196,104,0.26)";
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x, h / 2); ctx.lineTo(x + sweep * 0.85, h / 2 + dir * length * 0.85); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, midY);
+      ctx.quadraticCurveTo(x + (tipX - x) * 0.5, midY + dir * length * 0.2, tipX, tipY);
+      ctx.stroke();
     }
   }
-  const sg = ctx.createLinearGradient(0, 0, w, 0);
-  sg.addColorStop(0, "#8a7a3e");
-  sg.addColorStop(1, "#5c6a2a");
-  ctx.strokeStyle = sg;
-  ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w - 6, h / 2); ctx.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  cache.frond = t;
-  return t;
+
+  // Solid spine: a strip of leaf either side of the rachis running the whole
+  // length. Leaflet gaps and the rachis line are both thinner than one texel once
+  // the blade is thirty metres away, and without this the frond mips down to a
+  // dotted rail hanging off the crown instead of a shrinking blade.
+  ctx.fillStyle = "#4f6a2c";
+  ctx.beginPath();
+  ctx.moveTo(0, midY - 11);
+  ctx.lineTo(w, midY - 6);
+  ctx.lineTo(w, midY + 6);
+  ctx.lineTo(0, midY + 11);
+  ctx.closePath();
+  ctx.fill();
+
+  // Solid tip: the blade geometry narrows to a point at its far end, and any
+  // alpha there survives sampling as a dotted line drifting away from the crown.
+  // A wedge that is wide enough to survive the coarsest mip the blade will ever
+  // be drawn at keeps the tip attached all the way out to the horizon.
+  const tipGradient = ctx.createLinearGradient(w * 0.82, 0, w, 0);
+  tipGradient.addColorStop(0, "rgba(88,112,50,0)");
+  tipGradient.addColorStop(1, "rgba(88,112,50,1)");
+  ctx.fillStyle = tipGradient;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.82, midY);
+  ctx.lineTo(w, midY - 40);
+  ctx.lineTo(w, midY + 40);
+  ctx.closePath();
+  ctx.fill();
+
+  // Rachis: tapered from the crown to the tip, and stopped short of the very end
+  // so the last leaflets carry the tip instead of a bare stem.
+  const rachis = ctx.createLinearGradient(0, 0, w, 0);
+  rachis.addColorStop(0, "#8f8445");
+  rachis.addColorStop(0.75, "#6b7a35");
+  rachis.addColorStop(1, "#5f6f30");
+  ctx.strokeStyle = rachis;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 40; i++) {
+    const t = i / 40;
+    ctx.lineWidth = 7.5 * (1 - t) + 1.6;
+    ctx.beginPath();
+    ctx.moveTo(t * (w - 30), midY + Math.sin(t * 3) * 1.5);
+    ctx.lineTo((t + 1 / 40) * (w - 30), midY + Math.sin((t + 1 / 40) * 3) * 1.5);
+    ctx.stroke();
+  }
+
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  // A blade is a sliver of leaflet and gap: the sharpest filtering the device
+  // offers keeps it from dissolving into the dotted line that used to hang off
+  // every palm once mipmaps kicked in.
+  texture.anisotropy = 16;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  cache.frond = texture;
+  return texture;
 }
 
 export function billboardTexture(lines: string[], bg = "#f3efe6", fg = "#c62828") {

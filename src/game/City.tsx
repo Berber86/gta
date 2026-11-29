@@ -19,6 +19,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
 import { createCanopyMaterial, updateCanopySun } from "./vegetation/canopyMaterial";
+import { createCanopyMassGeometry } from "./vegetation/palmGeometry";
 import { signalClock, signalPhase } from "./trafficSignals";
 import { createStreetLights } from "./graphics/streetLights";
 import { useSettings } from "./settings/store";
@@ -568,7 +569,7 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
         <meshStandardMaterial vertexColors roughness={0.95} />
       </instancedMesh>
       <instancedMesh ref={frondMesh} args={[frondGeometry, undefined, items.length * PALM_FRONDS]} castShadow>
-        <meshStandardMaterial map={frond} alphaTest={0.42} side={THREE.DoubleSide} roughness={0.82} />
+        <meshStandardMaterial map={frond} alphaTest={0.5} side={THREE.DoubleSide} roughness={0.82} />
       </instancedMesh>
     </>
   );
@@ -585,8 +586,13 @@ function Trees({ tier }: { tier: QualityTier }) {
   ))}</>;
 }
 
-const TREE_CROWN = 3;   // icosahedron blobs per crown
-const TREE_CARDS = 10;  // leaf sprays per crown
+/**
+ * Three masses per crown, sized and seeded differently. The old crown was three
+ * identical icosahedrons plus ten alpha-cut cards, and the cards are what the
+ * screenshots showed as green sheets hanging in the air: a plane has no
+ * silhouette edge-on and is a flat rectangle from below.
+ */
+const TREE_CROWN = 3;
 
 function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: number; tier: QualityTier }) {
   const foliage = useMemo(() => foliageTexture(), []);
@@ -602,18 +608,25 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
     updateCanopySun(canopy, sun, new THREE.Color(profile.sunColor), new THREE.Color(profile.skyHorizon));
   }, [canopy, time, weather]);
   useEffect(() => () => canopy.dispose(), [canopy]);
-  // A crown used to be 22 flat crossed cards scattered alone, which from the road
-  // read as a smudge on a stick. Three solid blobs give it a real silhouette and
-  // a rounded shadow; the cards on top of them break the outline and catch light.
+  // A crown is three lumpy masses. It used to be three identical icosahedrons
+  // plus ten alpha-cut cards, and the cards were the rectangles in the screenshots.
   const quality = qualityProfile(tier);
   const CROWNS = quality.tier === "low" ? 2 : TREE_CROWN;
-  const CARDS = quality.tier === "high" ? TREE_CARDS : quality.tier === "medium" ? 7 : 4;
-  const cards = useRef<THREE.InstancedMesh>(null);
+  // One lumpy mass, instanced three times per tree with a different seed and tint
+  // baked into the instance matrix and colour, so a crown is never a smooth ball.
+  const canopyMass = useMemo(() => createCanopyMassGeometry({
+    radius: 1,
+    lumpiness: quality.tier === "low" ? 0.2 : 0.26,
+    widthSegments: quality.tier === "low" ? 9 : 14,
+    heightSegments: quality.tier === "low" ? 7 : 10,
+    seed: 3.7,
+  }), [quality.tier]);
+  useEffect(() => () => canopyMass.dispose(), [canopyMass]);
   const blobs = useRef<THREE.InstancedMesh>(null);
   const trunks = useRef<THREE.InstancedMesh>(null);
   const branches = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
-    if (!cards.current || !blobs.current || !trunks.current || !branches.current) return;
+    if (!blobs.current || !trunks.current || !branches.current) return;
     const r = rng(5 + section * 137);
     items.forEach((t, i) => {
       // The pavement slab is a 0.15 m box, so a trunk standing on y = 0 sinks its
@@ -626,8 +639,10 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
       trunks.current!.setMatrixAt(i, dummy.matrix);
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * Math.PI * 2 + t.seed;
-        dummy.position.set(t.x + Math.cos(a) * 0.9 * t.s, base + 5.6 * t.s, t.z + Math.sin(a) * 0.9 * t.s);
-        dummy.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
+        dummy.position.set(t.x + Math.cos(a) * 1.05 * t.s, base + 4.9 * t.s, t.z + Math.sin(a) * 1.05 * t.s);
+        // Branches fan out more than up, which is what makes the fork visible under
+        // the crown instead of hiding it inside the mass.
+        dummy.rotation.set(Math.sin(a) * 0.85, 0, -Math.cos(a) * 0.85);
         dummy.scale.set(t.s, t.s, t.s);
         dummy.updateMatrix();
         branches.current!.setMatrixAt(i * 3 + k, dummy.matrix);
@@ -637,58 +652,46 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
       const leanX = -t.side * 1.3 * t.s;
       for (let k = 0; k < CROWNS; k++) {
         const a = (k / CROWNS) * Math.PI * 2 + t.seed;
-        const spread = k === 0 ? 0 : 1.15 * t.s;
-        dummy.position.set(t.x + leanX + Math.cos(a) * spread, base + (7.5 + (k === 0 ? 0.5 : 0)) * t.s, t.z + Math.sin(a) * spread);
-        dummy.rotation.set(r() * Math.PI, r() * Math.PI, r() * Math.PI);
-        const size = (k === 0 ? 2.55 : 1.95) * t.s * (0.92 + r() * 0.16);
-        dummy.scale.set(size, size * 0.86, size);
+        // The first mass is the body of the crown; the others hang off it at an
+        // offset and at two thirds the size, which is what makes a lumpy profile
+        // instead of one big ball.
+        // The masses start where the branches end, not above them: a crown that
+        // floats over bare sticks reads as a lollipop, not a tree.
+        const spread = k === 0 ? 0 : 1.4 * t.s;
+        dummy.position.set(
+          t.x + leanX + Math.cos(a) * spread,
+          base + (6.5 + (k === 0 ? 0.75 : -0.15)) * t.s,
+          t.z + Math.sin(a) * spread,
+        );
+        // Random rotation around the vertical only: the lumps must stay upright
+        // enough for the shading to read the top of the crown as lit.
+        dummy.rotation.set((r() - 0.5) * 0.35, r() * Math.PI * 2, (r() - 0.5) * 0.35);
+        const size = (k === 0 ? 3.05 : 2.05) * t.s * (0.94 + r() * 0.14);
+        dummy.scale.set(size, size * 0.82, size);
         dummy.updateMatrix();
         blobs.current!.setMatrixAt(i * CROWNS + k, dummy.matrix);
-        // Two green tones keep the blobs from merging into one flat mass.
-        const shade = k === 0 ? 0.9 : 0.78 + r() * 0.18;
-        blobs.current!.setColorAt(i * CROWNS + k, new THREE.Color(shade * 0.74, shade * 0.86, shade * 0.62));
-      }
-      for (let k = 0; k < CARDS; k++) {
-        const a = r() * Math.PI * 2;
-        const rad = (0.9 + Math.sqrt(r()) * 1.9) * t.s;
-        const cx = t.x + leanX + Math.cos(a) * rad;
-        const cy = base + (7.4 + (r() - 0.5) * 2.4) * t.s;
-        const cz = t.z + Math.sin(a) * rad;
-        dummy.position.set(cx, cy, cz);
-        dummy.rotation.set((r() - 0.5) * 1.2, r() * Math.PI, (r() - 0.5) * 1.2);
-        const sc = (1.7 + r() * 1.3) * t.s;
-        dummy.scale.set(sc, sc, sc);
-        dummy.updateMatrix();
-        cards.current!.setMatrixAt(i * TREE_CARDS + k, dummy.matrix);
-        const tint = new THREE.Color().setHSL(0.25 + r() * 0.04, 0.28 + r() * 0.18, 0.42 + r() * 0.16);
-        cards.current!.setColorAt(i * TREE_CARDS + k, tint);
+        // Two green tones keep the lumps from merging into one flat mass.
+        const shade = k === 0 ? 1 : 0.8 + r() * 0.2;
+        blobs.current!.setColorAt(i * CROWNS + k, new THREE.Color(shade * 0.78, shade * 0.9, shade * 0.66));
       }
     });
     blobs.current.count = items.length * CROWNS;
-    cards.current.count = items.length * CARDS;
-    for (const mesh of [cards.current, blobs.current, trunks.current, branches.current]) {
+    for (const mesh of [blobs.current, trunks.current, branches.current]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
-    if (cards.current.instanceColor) cards.current.instanceColor.needsUpdate = true;
     if (blobs.current.instanceColor) blobs.current.instanceColor.needsUpdate = true;
-  }, [items, section, CROWNS, CARDS]);
+  }, [items, section, CROWNS]);
   return (
     <>
       <instancedMesh ref={trunks} args={[undefined, undefined, items.length]} castShadow>
         <cylinderGeometry args={[0.28, 0.45, 5.2, 8]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={blobs} args={[undefined, undefined, items.length * TREE_CROWN]} material={canopy}>
-        <icosahedronGeometry args={[1, 1]} />
-      </instancedMesh>
+      <instancedMesh ref={blobs} args={[canopyMass, undefined, items.length * TREE_CROWN]} material={canopy} />
       <instancedMesh ref={branches} args={[undefined, undefined, items.length * 3]} castShadow>
         <cylinderGeometry args={[0.1, 0.22, 3, 6]} />
         <meshStandardMaterial map={bark} roughness={1} />
-      </instancedMesh>
-      <instancedMesh ref={cards} args={[undefined, undefined, items.length * TREE_CARDS]} castShadow>
-        <planeGeometry args={[1, 1]} />
-        <meshStandardMaterial map={foliage} alphaTest={0.42} side={THREE.DoubleSide} roughness={0.9} color="#cfd8c0" />
       </instancedMesh>
     </>
   );
