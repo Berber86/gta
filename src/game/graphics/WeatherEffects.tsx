@@ -1,0 +1,241 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import * as THREE from "three";
+import { car, useGame } from "../store";
+import { isDriveable } from "../world";
+import { createRainParticles, createRippleSeeds, createStarParticles, rippleAge } from "./particles";
+import { createPuddles } from "./puddles";
+import type { WeatherMode } from "./atmosphere";
+
+const RAIN_VERTEX = `
+  attribute float aSpeed;
+  attribute float aTip;
+  attribute float aLength;
+  uniform float uTime;
+  uniform float uHeight;
+  uniform float uWind;
+  varying float vFade;
+
+  void main() {
+    float y = mod(position.y - uTime * aSpeed + uHeight * 100.0, uHeight);
+    vec3 p = vec3(position.x + y * uWind, y + aTip * aLength, position.z);
+    vFade = smoothstep(0.0, 2.0, y) * (1.0 - smoothstep(uHeight - 3.0, uHeight, y));
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }
+`;
+
+const RAIN_FRAGMENT = `
+  uniform vec3 uColor;
+  uniform float uOpacity;
+  varying float vFade;
+
+  void main() {
+    gl_FragColor = vec4(uColor, uOpacity * vFade);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+const STAR_VERTEX = `
+  attribute float aSize;
+  attribute float aBrightness;
+  uniform float uPixelRatio;
+  varying float vBrightness;
+
+  void main() {
+    vBrightness = aBrightness;
+    gl_PointSize = aSize * uPixelRatio;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const STAR_FRAGMENT = `
+  uniform float uOpacity;
+  varying float vBrightness;
+
+  void main() {
+    float radius = length(gl_PointCoord - vec2(0.5));
+    float alpha = (1.0 - smoothstep(0.15, 0.5, radius)) * vBrightness * uOpacity;
+    if (alpha < 0.01) discard;
+    gl_FragColor = vec4(0.84, 0.91, 1.0, alpha);
+    #include <colorspace_fragment>
+  }
+`;
+
+function Rain({ low, night }: { low: boolean; night: boolean }) {
+  const group = useRef<THREE.Group>(null);
+  const material = useRef<THREE.ShaderMaterial>(null);
+  const { camera } = useThree();
+  const data = useMemo(() => createRainParticles(low ? 600 : 1500, 38, 26), [low]);
+  const geometry = useMemo(() => {
+    const result = new THREE.BufferGeometry();
+    result.setAttribute("position", new THREE.BufferAttribute(data.positions, 3));
+    result.setAttribute("aSpeed", new THREE.BufferAttribute(data.speeds, 1));
+    result.setAttribute("aTip", new THREE.BufferAttribute(data.tips, 1));
+    result.setAttribute("aLength", new THREE.BufferAttribute(data.lengths, 1));
+    return result;
+  }, [data]);
+  const uniforms = useMemo(() => ({
+    uTime: { value: 0 },
+    uHeight: { value: data.height },
+    uWind: { value: 0.12 },
+    uColor: { value: new THREE.Color(night ? "#9ab1c1" : "#c5d5dc") },
+    uOpacity: { value: night ? 0.38 : 0.5 },
+  }), [data.height, night]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useFrame((_, delta) => {
+    if (group.current) group.current.position.set(camera.position.x, 0, camera.position.z);
+    if (material.current && !useGame.getState().paused) {
+      material.current.uniforms.uTime.value += Math.min(delta, 0.05);
+    }
+  });
+  return <group ref={group}>
+    <lineSegments geometry={geometry} frustumCulled={false}>
+      <shaderMaterial
+        ref={material}
+        vertexShader={RAIN_VERTEX}
+        fragmentShader={RAIN_FRAGMENT}
+        uniforms={uniforms}
+        transparent
+        depthWrite={false}
+      />
+    </lineSegments>
+  </group>;
+}
+
+function Stars({ opacity }: { opacity: number }) {
+  const group = useRef<THREE.Group>(null);
+  const { camera, gl } = useThree();
+  const data = useMemo(() => createStarParticles(420, 550), []);
+  const geometry = useMemo(() => {
+    const result = new THREE.BufferGeometry();
+    result.setAttribute("position", new THREE.BufferAttribute(data.positions, 3));
+    result.setAttribute("aSize", new THREE.BufferAttribute(data.sizes, 1));
+    result.setAttribute("aBrightness", new THREE.BufferAttribute(data.brightness, 1));
+    return result;
+  }, [data]);
+  const uniforms = useMemo(() => ({
+    uOpacity: { value: opacity },
+    uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
+  }), [gl, opacity]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  useFrame(() => {
+    if (group.current) group.current.position.set(camera.position.x, 0, camera.position.z);
+  });
+  if (opacity <= 0) return null;
+  return <group ref={group}>
+    <points geometry={geometry} frustumCulled={false}>
+      <shaderMaterial
+        vertexShader={STAR_VERTEX}
+        fragmentShader={STAR_FRAGMENT}
+        uniforms={uniforms}
+        transparent
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </points>
+  </group>;
+}
+
+function createPuddleTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Unable to create puddle texture");
+  const gradient = context.createRadialGradient(64, 64, 9, 64, 64, 61);
+  gradient.addColorStop(0, "rgba(145,166,176,.75)");
+  gradient.addColorStop(0.55, "rgba(102,127,143,.52)");
+  gradient.addColorStop(1, "rgba(102,127,143,0)");
+  context.fillStyle = gradient;
+  context.beginPath();
+  context.moveTo(6, 62);
+  context.bezierCurveTo(12, 30, 38, 17, 64, 10);
+  context.bezierCurveTo(95, 4, 126, 32, 119, 64);
+  context.bezierCurveTo(114, 88, 91, 117, 63, 115);
+  context.bezierCurveTo(29, 114, 3, 91, 6, 62);
+  context.fill();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+const transform = new THREE.Object3D();
+const instanceColor = new THREE.Color();
+
+function WetPatches() {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  const puddles = useMemo(() => createPuddles(), []);
+  const texture = useMemo(createPuddleTexture, []);
+  useEffect(() => () => texture.dispose(), [texture]);
+  useLayoutEffect(() => {
+    if (!mesh.current) return;
+    puddles.forEach((puddle, i) => {
+      transform.position.set(puddle.x, 0.021, puddle.z);
+      transform.rotation.set(-Math.PI / 2, 0, puddle.angle);
+      transform.scale.set(puddle.width, puddle.length, 1);
+      transform.updateMatrix();
+      mesh.current!.setMatrixAt(i, transform.matrix);
+      instanceColor.setScalar(puddle.brightness);
+      mesh.current!.setColorAt(i, instanceColor);
+    });
+    mesh.current.instanceMatrix.needsUpdate = true;
+    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
+  }, [puddles]);
+  return <instancedMesh ref={mesh} args={[undefined, undefined, puddles.length]}>
+    <planeGeometry />
+    <meshStandardMaterial
+      map={texture}
+      color="#b6c6cb"
+      transparent
+      opacity={0.55}
+      roughness={0.2}
+      metalness={0.25}
+      envMapIntensity={1.2}
+      depthWrite={false}
+      polygonOffset
+      polygonOffsetFactor={-1}
+    />
+  </instancedMesh>;
+}
+
+function Ripples({ low }: { low: boolean }) {
+  const group = useRef<THREE.Group>(null);
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  const elapsed = useRef(0);
+  const seeds = useMemo(() => createRippleSeeds(low ? 15 : 32, 18), [low]);
+  useFrame((_, delta) => {
+    if (!group.current || !mesh.current) return;
+    if (!useGame.getState().paused) elapsed.current += Math.min(delta, 0.05);
+    group.current.position.set(car.x, 0, car.z);
+    seeds.forEach((seed, i) => {
+      const age = rippleAge(elapsed.current, seed);
+      const visible = isDriveable(car.x + seed.x, car.z + seed.z) && age < 0.85;
+      const scale = visible ? seed.radius * (0.35 + age) : 0.0001;
+      transform.position.set(seed.x, 0.035, seed.z);
+      transform.rotation.set(-Math.PI / 2, 0, 0);
+      transform.scale.set(scale, scale, 1);
+      transform.updateMatrix();
+      mesh.current!.setMatrixAt(i, transform.matrix);
+    });
+    mesh.current.instanceMatrix.needsUpdate = true;
+  });
+  return <group ref={group}>
+    <instancedMesh ref={mesh} args={[undefined, undefined, seeds.length]} frustumCulled={false}>
+      <ringGeometry args={[0.88, 1, 20]} />
+      <meshBasicMaterial color="#b6cdd2" transparent opacity={0.42} depthWrite={false} />
+    </instancedMesh>
+  </group>;
+}
+
+export function WeatherEffects({ weather, stars, low, night }: { weather: WeatherMode; stars: number; low: boolean; night: boolean }) {
+  return <>
+    {stars > 0 && <Stars opacity={stars} />}
+    {weather === "rain" && <>
+      <WetPatches />
+      <Rain low={low} night={night} />
+      <Ripples low={low} />
+    </>}
+  </>;
+}

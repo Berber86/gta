@@ -1,0 +1,247 @@
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import { useGame } from "../store";
+import { PLAZA_SITES, type PlazaSite } from "./districts";
+
+const stone = new THREE.MeshStandardMaterial({ color: "#c1b39a", roughness: 0.88 });
+const darkStone = new THREE.MeshStandardMaterial({ color: "#817970", roughness: 0.94 });
+const metal = new THREE.MeshStandardMaterial({ color: "#605a4d", roughness: 0.5, metalness: 0.58 });
+const bronze = new THREE.MeshStandardMaterial({ color: "#9e7950", roughness: 0.45, metalness: 0.66 });
+const planting = new THREE.MeshStandardMaterial({ color: "#566b4d", roughness: 1 });
+const soil = new THREE.MeshStandardMaterial({ color: "#514a3d", roughness: 1 });
+
+function makePaving(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Unable to create plaza paving");
+  ctx.fillStyle = "#b7aa95";
+  ctx.fillRect(0, 0, 256, 256);
+  // Different-size paving pieces, with continuous mortar lines at tile seams.
+  for (let row = 0; row < 8; row++) {
+    const y = row * 32;
+    ctx.fillStyle = row % 2 ? "rgba(87,76,64,.06)" : "rgba(244,230,206,.08)";
+    ctx.fillRect(0, y, 256, 30);
+    ctx.fillStyle = "rgba(64,58,50,.38)";
+    ctx.fillRect(0, y, 256, 2);
+    for (let col = -1; col < 5; col++) {
+      const x = col * 64 + (row % 2) * 32;
+      ctx.fillRect(x, y, 2, 32);
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(6, 8);
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function makeClockFace(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Unable to create clock face");
+  ctx.fillStyle = "#eee5d0";
+  ctx.beginPath();
+  ctx.arc(128, 128, 119, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#765c3e";
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  for (let i = 0; i < 12; i++) {
+    const angle = i * Math.PI / 6;
+    ctx.beginPath();
+    ctx.moveTo(128 + Math.sin(angle) * 86, 128 - Math.cos(angle) * 86);
+    ctx.lineTo(128 + Math.sin(angle) * 101, 128 - Math.cos(angle) * 101);
+    ctx.lineWidth = i % 3 === 0 ? 6 : 3;
+    ctx.stroke();
+  }
+  ctx.strokeStyle = "#383b37";
+  ctx.lineCap = "round";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(83, 99);
+  ctx.lineTo(128, 128);
+  ctx.lineTo(186, 83);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(128, 128, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#383b37";
+  ctx.fill();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function plazaSign(site: PlazaSite): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Unable to create plaza sign");
+  const names = { clock: "CLOCK SQUARE", garden: "SCULPTURE GARDEN", fountain: "FOUNTAIN SQUARE" };
+  ctx.fillStyle = "#405647";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#c8b68f";
+  ctx.lineWidth = 4;
+  ctx.strokeRect(6, 6, 500, 116);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#f4e9d6";
+  ctx.font = "bold 40px sans-serif";
+  ctx.fillText(names[site.id], 256, 47, 460);
+  ctx.font = "20px sans-serif";
+  ctx.fillText("SUNSET CITY", 256, 90);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function SquareBase({ site, texture }: { site: PlazaSite; texture: THREE.Texture }) {
+  const sign = useMemo(() => plazaSign(site), [site]);
+  useEffect(() => () => sign.dispose(), [sign]);
+  const streetSide = -Math.sign(site.x);
+  const signX = streetSide * (site.width / 2 - 0.6);
+  return <>
+    <mesh position={[0, 0.035, 0]} rotation-x={-Math.PI / 2} receiveShadow>
+      <planeGeometry args={[site.width, site.length]} />
+      <meshStandardMaterial map={texture} roughness={0.95} />
+    </mesh>
+    {/* Low curb keeps the plaza legible as a place rather than an empty lot. */}
+    {[-1, 1].map((side) => <mesh key={side} position={[0, 0.12, side * (site.length / 2 - 0.15)]} material={darkStone}>
+      <boxGeometry args={[site.width, 0.24, 0.3]} />
+    </mesh>)}
+    <group position={[signX, 0, site.length / 2 - 3.1]}>
+      <mesh position={[0, 1.05, 0]} material={metal}><boxGeometry args={[0.14, 2.1, 0.14]} /></mesh>
+      <mesh position={[0, 2.15, 0]} material={metal}><boxGeometry args={[0.18, 0.75, 3.25]} /></mesh>
+      <mesh position={[streetSide * 0.1, 2.15, 0]} rotation-y={streetSide * Math.PI / 2}>
+        <planeGeometry args={[3.1, 0.67]} /><meshStandardMaterial map={sign} roughness={0.8} />
+      </mesh>
+    </group>
+    <PlazaFurniture site={site} />
+  </>;
+}
+
+/** Frames repeat within each square, but are instanced to keep draw calls down. */
+function PlazaFurniture({ site }: { site: PlazaSite }) {
+  const pots = useRef<THREE.InstancedMesh>(null);
+  const dirt = useRef<THREE.InstancedMesh>(null);
+  const shrubs = useRef<THREE.InstancedMesh>(null);
+  const seats = useRef<THREE.InstancedMesh>(null);
+  const legs = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    if (!pots.current || !dirt.current || !shrubs.current || !seats.current || !legs.current) return;
+    const object = new THREE.Object3D();
+    let i = 0;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const x = sx * (site.width / 2 - 3);
+      const z = sz * (site.length / 2 - 4);
+      object.position.set(x, 0.24, z); object.updateMatrix(); pots.current.setMatrixAt(i, object.matrix);
+      object.position.set(x, 0.5, z); object.updateMatrix(); dirt.current.setMatrixAt(i, object.matrix);
+      object.position.set(x, 1.25, z); object.updateMatrix(); shrubs.current.setMatrixAt(i, object.matrix);
+      i++;
+    }
+    for (const [seatIndex, side] of [-1, 1].entries()) {
+      const x = side * 7.5;
+      const z = -site.length / 2 + 5;
+      object.position.set(x, 0.55, z); object.updateMatrix(); seats.current.setMatrixAt(seatIndex, object.matrix);
+      for (const [legIndex, offset] of [-0.9, 0.9].entries()) {
+        object.position.set(x + offset, 0.28, z); object.updateMatrix();
+        legs.current.setMatrixAt(seatIndex * 2 + legIndex, object.matrix);
+      }
+    }
+    for (const mesh of [pots.current, dirt.current, shrubs.current, seats.current, legs.current]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }, [site]);
+  return <>
+    <instancedMesh ref={pots} args={[undefined, undefined, 4]} material={stone}><boxGeometry args={[2.7, 0.48, 2.7]} /></instancedMesh>
+    <instancedMesh ref={dirt} args={[undefined, undefined, 4]} material={soil}><boxGeometry args={[2.35, 0.08, 2.35]} /></instancedMesh>
+    <instancedMesh ref={shrubs} args={[undefined, undefined, 4]} material={planting}><icosahedronGeometry args={[0.95, 1]} /></instancedMesh>
+    <instancedMesh ref={seats} args={[undefined, undefined, 2]} material={metal}><boxGeometry args={[2.5, 0.16, 0.75]} /></instancedMesh>
+    <instancedMesh ref={legs} args={[undefined, undefined, 4]} material={metal}><boxGeometry args={[0.14, 0.55, 0.55]} /></instancedMesh>
+  </>;
+}
+
+function ClockTower({ face }: { face: THREE.Texture }) {
+  return <>
+    <mesh position={[0, 0.25, 0]} material={darkStone} receiveShadow><boxGeometry args={[8, 0.5, 8]} /></mesh>
+    <mesh position={[0, 8.6, 0]} material={stone} castShadow receiveShadow><boxGeometry args={[4.4, 16.7, 4.4]} /></mesh>
+    {[-1, 1].map((side) => <mesh key={side} position={[side * 2.24, 8.5, 0]} material={darkStone}>
+      <boxGeometry args={[0.1, 14.6, 0.2]} />
+    </mesh>)}
+    <mesh position={[0, 17.1, 0]} material={darkStone} castShadow><boxGeometry args={[5.2, 0.8, 5.2]} /></mesh>
+    <mesh position={[0, 19.3, 0]} material={stone} castShadow><boxGeometry args={[4.2, 3.6, 4.2]} /></mesh>
+    {[-1, 1].map((side) => <mesh key={side} position={[side * 2.12, 19.3, 0]} rotation-y={side * Math.PI / 2}>
+      <planeGeometry args={[3, 3]} /><meshStandardMaterial map={face} roughness={0.76} transparent alphaTest={0.5} />
+    </mesh>)}
+    <mesh position={[0, 21.3, 0]} material={darkStone} castShadow><boxGeometry args={[5, 0.45, 5]} /></mesh>
+    <mesh position={[0, 23.3, 0]} material={bronze} castShadow><coneGeometry args={[2.7, 3.8, 4]} /></mesh>
+    <mesh position={[0, 25.5, 0]} material={bronze}><sphereGeometry args={[0.5, 10, 8]} /></mesh>
+  </>;
+}
+
+function SculptureGarden() {
+  return <>
+    <mesh position={[0, 0.18, 0]} material={darkStone}><cylinderGeometry args={[4.8, 5, 0.36, 32]} /></mesh>
+    <mesh position={[0, 0.45, 0]} material={stone}><cylinderGeometry args={[4, 4.5, 0.4, 32]} /></mesh>
+    <mesh position={[0, 1.1, 0]} material={darkStone}><boxGeometry args={[3, 1.2, 3]} /></mesh>
+    <mesh position={[0, 7.3, 0]} rotation-z={0.22} material={bronze} castShadow>
+      <torusGeometry args={[3.6, 0.34, 10, 48]} />
+    </mesh>
+    <mesh position={[0, 7.3, 0]} rotation-y={Math.PI / 2} rotation-z={-0.27} material={bronze} castShadow>
+      <torusGeometry args={[3.6, 0.28, 10, 48]} />
+    </mesh>
+    <mesh position={[0, 7.3, 0]} material={stone}><sphereGeometry args={[1.25, 16, 12]} /></mesh>
+    {[-1, 1].map((side) => <group key={side} position={[side * 7, 0, 5]}>
+      <mesh position={[0, 0.3, 0]} material={stone}><boxGeometry args={[3, 0.6, 6]} /></mesh>
+      <mesh position={[0, 0.64, 0]} material={soil}><boxGeometry args={[2.7, 0.1, 5.7]} /></mesh>
+      {[-1.7, 0, 1.7].map((z) => <mesh key={z} position={[0, 1.15, z]} material={planting}><icosahedronGeometry args={[0.65, 1]} /></mesh>)}
+    </group>)}
+  </>;
+}
+
+function Fountain() {
+  const stream = useRef<THREE.Group>(null);
+  const time = useRef(0);
+  useFrame((_, delta) => {
+    if (useGame.getState().paused) return;
+    time.current += Math.min(delta, 0.05);
+    if (stream.current) stream.current.rotation.y = time.current * 0.18;
+  });
+  return <>
+    <mesh position={[0, 0.3, 0]} material={stone} castShadow receiveShadow><cylinderGeometry args={[6.1, 6.4, 0.6, 32]} /></mesh>
+    <mesh position={[0, 0.61, 0]}><cylinderGeometry args={[5.5, 5.5, 0.06, 32]} /><meshStandardMaterial color="#618c98" metalness={0.2} roughness={0.22} /></mesh>
+    <mesh position={[0, 1.3, 0]} material={stone} castShadow><cylinderGeometry args={[0.65, 1.3, 1.5, 12]} /></mesh>
+    <mesh position={[0, 2.15, 0]} material={stone}><cylinderGeometry args={[2.9, 2.3, 0.35, 24]} /></mesh>
+    <mesh position={[0, 2.7, 0]} material={bronze} castShadow><cylinderGeometry args={[0.25, 0.55, 1, 12]} /></mesh>
+    <group ref={stream}>
+      {[0, 1, 2, 3, 4, 5].map((i) => {
+        const angle = i * Math.PI / 3;
+        return <mesh key={i} position={[Math.cos(angle) * 1.55, 2.0, Math.sin(angle) * 1.55]} rotation-z={Math.cos(angle) * 0.5} rotation-x={-Math.sin(angle) * 0.5}>
+          <cylinderGeometry args={[0.045, 0.075, 1.9, 5]} />
+          <meshBasicMaterial color="#c5e4e4" transparent opacity={0.5} depthWrite={false} />
+        </mesh>;
+      })}
+    </group>
+    <mesh position={[0, 4.15, 0]}><cylinderGeometry args={[0.04, 0.1, 2.1, 6]} /><meshBasicMaterial color="#c5e4e4" transparent opacity={0.55} depthWrite={false} /></mesh>
+  </>;
+}
+
+export function Plazas() {
+  const paving = useMemo(makePaving, []);
+  const clock = useMemo(makeClockFace, []);
+  useEffect(() => () => { paving.dispose(); clock.dispose(); }, [paving, clock]);
+  return <>
+    {PLAZA_SITES.map((site) => <group key={site.id} position={[site.x, 0, site.z]}>
+      <SquareBase site={site} texture={paving} />
+      {site.id === "clock" && <ClockTower face={clock} />}
+      {site.id === "garden" && <SculptureGarden />}
+      {site.id === "fountain" && <Fountain />}
+    </group>)}
+  </>;
+}

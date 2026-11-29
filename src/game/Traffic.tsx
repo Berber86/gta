@@ -1,0 +1,122 @@
+import { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import { CarModel, CarModelHandle } from "./CarModel";
+import { car, useGame } from "./store";
+import { visibleAtDistance } from "./performance/sections";
+import { findLeadVehicle, followingSpeed, isSpawnClear, limitFollowingMovement } from "./cityLife/trafficFlow";
+import { ROAD_START, ROAD_END, CROSS_STREETS, SIDE_STREETS, CITY_HALF_WIDTH } from "./world";
+import { signalClock, advanceTraffic, advanceCrossTraffic } from "./trafficSignals";
+import { rng } from "./textures";
+
+export interface NPC {
+  x: number;
+  z: number;
+  dir: -1 | 1; // direction along the selected axis
+  axis: "x" | "z";
+  intersection: number;
+  speed: number;
+  baseSpeed: number;
+  color: string;
+}
+
+const COLORS = ["#1b1f2a", "#c7c9cc", "#6b1d1d", "#1f3a63", "#2f2f2f", "#8a6d3b", "#e8e6e1", "#294d2a"];
+const LANES_SAME = [1.75, 5.25];
+const LANES_ON = [-1.75, -5.25];
+
+const r = rng(2024);
+const avenueTraffic: NPC[] = Array.from({ length: 18 }, (_, i) => {
+  const same = i % 2 === 0;
+  const lanes = same ? LANES_SAME : LANES_ON;
+  const sp = same ? 11 + r() * 5 : 13 + r() * 6;
+  return {
+    axis: "z",
+    intersection: -1,
+    x: SIDE_STREETS[i % 3] + lanes[Math.floor(r() * lanes.length)],
+    z: -40 - i * 34 - r() * 15,
+    dir: same ? -1 : 1,
+    speed: sp,
+    baseSpeed: sp,
+    color: COLORS[Math.floor(r() * COLORS.length)],
+  };
+});
+
+// Cross-street cars take the opposing signal phase and cover all six districts.
+const crossTraffic: NPC[] = CROSS_STREETS.map((z, i) => ({
+  axis: "x",
+  intersection: i,
+  x: i % 2 ? 110 : -110,
+  z: z + (i % 2 ? -2.4 : 2.4),
+  dir: i % 2 ? -1 : 1,
+  speed: 10 + i % 3,
+  baseSpeed: 10 + i % 3,
+  color: COLORS[(i * 3 + 1) % COLORS.length],
+}));
+
+export const traffic: NPC[] = [...avenueTraffic, ...crossTraffic];
+
+function NpcCar({ npc }: { npc: NPC }) {
+  const g = useRef<THREE.Group>(null);
+  const m = useRef<CarModelHandle>(null);
+  const spin = useRef(0);
+
+  useFrame((_, rawDt) => {
+    const dt = useGame.getState().paused ? 0 : Math.min(rawDt, 0.05);
+    if (dt > 0) {
+      const lead = findLeadVehicle(npc, traffic);
+      const desired = followingSpeed(npc, lead);
+      const next = npc.axis === "z"
+        ? advanceTraffic(signalClock.time, npc.z, npc.dir, npc.speed, desired, dt, CROSS_STREETS)
+        : advanceCrossTraffic(signalClock.time, npc.x, npc.dir, npc.speed, desired, dt, SIDE_STREETS, npc.intersection);
+      const limited = limitFollowingMovement(npc, next.z, next.speed, lead);
+      npc.speed = limited.speed;
+      const minimum = npc.axis === "z" ? ROAD_END + 6 : -CITY_HALF_WIDTH + 6;
+      const maximum = npc.axis === "z" ? ROAD_START - 6 : CITY_HALF_WIDTH - 6;
+      let position = limited.position;
+      if (position > maximum || position < minimum) {
+        const spawn = position > maximum ? minimum : maximum;
+        if (isSpawnClear(npc, spawn, traffic, car)) position = spawn;
+        else {
+          position = Math.max(minimum, Math.min(maximum, position));
+          npc.speed = 0;
+        }
+      }
+      if (npc.axis === "z") npc.z = position;
+      else npc.x = position;
+    }
+
+    spin.current += (npc.speed / 0.34) * dt;
+    const grp = g.current;
+    if (grp) {
+      grp.position.set(npc.x, 0, npc.z);
+      grp.rotation.y = npc.axis === "z" ? (npc.dir === -1 ? Math.PI : 0) : npc.dir * Math.PI / 2;
+      const distanceSquared = (npc.x - car.x) ** 2 + (npc.z - car.z) ** 2;
+      grp.visible = visibleAtDistance(grp.visible, distanceSquared, 190, 210);
+    }
+    if (grp?.visible) m.current?.setWheels(spin.current, 0);
+  });
+
+  return (
+    <group ref={g}>
+      <CarModel ref={m} color={npc.color} castShadow />
+    </group>
+  );
+}
+
+function SignalClock() {
+  useFrame((_, delta) => {
+    if (!useGame.getState().paused) signalClock.time += Math.min(delta, 0.05);
+  });
+  return null;
+}
+
+export function Traffic() {
+  return (
+    <>
+      <SignalClock />
+      {traffic.map((n, i) => (
+        <NpcCar key={i} npc={n} />
+      ))}
+    </>
+  );
+}
