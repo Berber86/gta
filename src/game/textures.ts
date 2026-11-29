@@ -576,18 +576,48 @@ export function billboardTexture(lines: string[], bg = "#f3efe6", fg = "#c62828"
   return t;
 }
 
+/**
+ * Soft shadow under a car. The old one was a circular gradient painted on a square
+ * canvas, which left a visible square of dark tint around a car on a bright road;
+ * this is an elongated pool that follows the body, with a darker core under the
+ * sills and a long soft falloff ahead and behind.
+ */
 export function contactShadowTexture() {
   if (cache.contact) return cache.contact;
-  const s = 128;
-  const c = mkCanvas(s, s);
+  const w = 128, h = 256;
+  const c = mkCanvas(w, h);
   const ctx = c.getContext("2d")!;
-  const g = ctx.createRadialGradient(s / 2, s / 2, s * 0.1, s / 2, s / 2, s / 2);
-  g.addColorStop(0, "rgba(0,0,0,0.85)");
-  g.addColorStop(0.6, "rgba(0,0,0,0.4)");
-  g.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, s, s);
+  ctx.clearRect(0, 0, w, h);
+  // Body-following core: one circular gradient, stretched along the car's length.
+  // Drawn in a local space centred on the canvas, or the stretch would pull the
+  // pool off the middle and leave a bright band at one end.
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(1, h / w);
+  const radius = w / 2;
+  const core = ctx.createRadialGradient(0, 0, 4, 0, 0, radius);
+  core.addColorStop(0, "rgba(0,0,0,0.92)");
+  core.addColorStop(0.55, "rgba(0,0,0,0.72)");
+  core.addColorStop(0.85, "rgba(0,0,0,0.28)");
+  core.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  // A band under the sills: real contact is darkest along the wheels, not at the
+  // centre of a symmetric pool.
+  const sills = ctx.createLinearGradient(0, 0, w, 0);
+  sills.addColorStop(0, "rgba(0,0,0,0)");
+  sills.addColorStop(0.5, "rgba(0,0,0,0.35)");
+  sills.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.save();
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = sills;
+  ctx.fillRect(0, h * 0.18, w, h * 0.64);
+  ctx.restore();
   const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
   cache.contact = t;
   return t;
 }

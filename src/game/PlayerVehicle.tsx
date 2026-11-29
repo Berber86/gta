@@ -85,9 +85,12 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
 
   return (
     <group ref={group} rotation-y={MODEL_YAW}>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.015, 0]} scale={[2.8, 5.6, 1]}>
+      {/* The body is 2.26 m wide and 4.4 m long with the sills at 0.25 m, so a
+          plane pressed to the road is hidden by the shell. Sits just proud of the
+          asphalt and follows the footprint with a margin for the soft falloff. */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]} scale={[2.9, 5.2, 1]} renderOrder={1}>
         <planeGeometry />
-        <meshBasicMaterial map={contact} transparent depthWrite={false} opacity={0.75} />
+        <meshBasicMaterial map={contact} transparent depthWrite={false} opacity={0.85} toneMapped={false} polygonOffset polygonOffsetFactor={-2} />
       </mesh>
       <primitive object={scene} />
       {headlights && lights.map((l, i) => (

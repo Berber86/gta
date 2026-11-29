@@ -240,10 +240,19 @@ export function starOpacity(profile: AtmosphereProfile): number {
   return Math.max(0, Math.min(1, profile.stars * (profile.id === "night" ? 1 : 0)));
 }
 
-/** Long shadows come from low sunlight, so the shadow frustum has to grow. */
+/**
+ * Long shadows come from low sunlight, so the shadow frustum has to grow.
+ *
+ * The frustum used to be up to 128 m across and pinned to the world origin. That
+ * is a 62 mm shadow texel on the high tier and 125 mm on medium/low -- coarser
+ * than a wheel -- and the player drove out of it after a couple of hundred metres,
+ * so the car lost its shadow entirely. The rig now follows the car, and a 40 m
+ * half-extent covers everything that can be seen close by: the car, the pavement
+ * furniture and the shopfronts it casts onto.
+ */
 export function shadowExtent(profile: AtmosphereProfile): number {
   const elevation = Math.max(MIN_SHADOW_ELEVATION, normalizedDirection(profile.sunDirection).y);
-  const stretch = 1 + (1 - elevation) * 0.55;
+  const stretch = 1 + (1 - elevation) * 0.5;
   // Capped: a wider frustum would cost more shadow resolution than it returns.
-  return Math.round(Math.min(64, 46 * stretch));
+  return Math.round(Math.min(42, 30 * stretch));
 }

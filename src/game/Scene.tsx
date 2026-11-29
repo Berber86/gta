@@ -9,6 +9,7 @@ import { PlayerCar } from "./PlayerCar";
 import { Traffic } from "./Traffic";
 import { Pedestrians } from "./cityLife/Pedestrians";
 import { useGame } from "./store";
+import { car as playerCarState } from "./store";
 import { FpsSampler } from "./fps";
 import { useSettings } from "./settings/store";
 import { RouteOverlay } from "./navigation/RouteOverlay";
@@ -55,6 +56,31 @@ function RendererSize({ onSize }: { onSize: (size: { width: number; height: numb
   return null;
 }
 
+/**
+ * The shadow frustum is only 80 m across, so it has to travel with the player:
+ * a fixed rig left the car unlit-shadowed and the kerb shadows coarse. The light
+ * and its target move together, snapped to a texel-sized grid so the shadow edges
+ * do not crawl while driving.
+ */
+function ShadowFollow({ target, profile }: { target: React.RefObject<THREE.DirectionalLight | null>; profile: AtmosphereProfile }) {
+  const extent = shadowExtent(profile);
+  const mapSize = 2048;
+  const texel = (extent * 2) / mapSize;
+  useFrame(() => {
+    const light = target.current;
+    if (!light) return;
+    // Snap the anchor to the texel grid in light space; without this the whole
+    // shadow map shimmers as the car creeps forward.
+    const anchorX = Math.round(playerCarState.x / texel) * texel;
+    const anchorZ = Math.round(playerCarState.z / texel) * texel;
+    const direction = shadowDirection(profile.sunDirection);
+    light.position.set(anchorX + direction.x * 70, direction.y * 70, anchorZ + direction.z * 70);
+    light.target.position.set(anchorX, 0, anchorZ);
+    light.target.updateMatrixWorld();
+  }, -2);
+  return null;
+}
+
 function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: QualityTier }) {
   const sun = useRef<THREE.DirectionalLight>(null);
   const quality = qualityProfile(tier);
@@ -79,11 +105,12 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
   return (
     <>
       <ShadowController target={sun} tier={tier} />
+      <ShadowFollow target={sun} profile={profile} />
       <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[shadowDirection(profile.sunDirection).x * 70, shadowDirection(profile.sunDirection).y * 70, shadowDirection(profile.sunDirection).z * 70]} castShadow />
       <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
       <SkyFill profile={profile} />
       <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
-      <PlayerCar sun={sun} sunDirection={shadowDirection(profile.sunDirection)} headlights={quality.pointLights.headlights} />
+      <PlayerCar headlights={quality.pointLights.headlights} />
     </>
   );
 }

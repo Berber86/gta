@@ -58,6 +58,8 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     // it carries the sunset look.
     bloom: 0.85,
     ao: false,
+    // Half resolution over a tight 80 m frustum is a ~64 mm texel: enough for a
+    // kerb and a wheel, which is what the reference frames show.
     shadowScale: 0.5,
     shadowUpdatesPerSecond: 30,
     palmFronds: 11,
@@ -71,7 +73,10 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     tier: "low",
     bloom: 0.55,
     ao: false,
-    shadowScale: 0.25,
+    // A quarter of the high map over the same frustum was a 160 mm texel, so every
+    // shadow in the street was a soft blob. Medium resolution keeps the kerb line
+    // readable; the update rate, not the texel, is what a phone can afford to cut.
+    shadowScale: 0.5,
     shadowUpdatesPerSecond: 12,
     // A crown of nine fronds still reads as a palm in silhouette.
     palmFronds: 9,

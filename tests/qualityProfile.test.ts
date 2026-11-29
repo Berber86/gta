@@ -20,7 +20,11 @@ test("profiles get monotonically cheaper from high to low", () => {
   assert.ok(low.palmFronds < medium.palmFronds && medium.palmFronds < high.palmFronds);
   assert.ok(low.clouds <= medium.clouds && medium.clouds <= high.clouds);
   assert.ok(low.pedestrians < medium.pedestrians && medium.pedestrians < high.pedestrians);
-  assert.ok(low.shadowScale < medium.shadowScale && medium.shadowScale < high.shadowScale);
+  // Shadow resolution floors at half of the high map: below that a shadow texel is
+  // wider than a kerb, and every shadow in the street turns into a soft blob. The
+  // low tier saves on the update rate instead, so the scale is not strictly ordered.
+  assert.ok(low.shadowScale <= medium.shadowScale && medium.shadowScale < high.shadowScale);
+  assert.ok(low.shadowUpdatesPerSecond < medium.shadowUpdatesPerSecond);
   assert.ok(low.pointLights.streetLamps < medium.pointLights.streetLamps);
   assert.equal(high.ao, true);
   assert.equal(low.ao, false);
@@ -71,7 +75,10 @@ test("shadow map sizes stay powers of two and shrink with the tier", () => {
   const medium = shadowMapSize(qualityProfile("medium"));
   const low = shadowMapSize(qualityProfile("low"));
   assert.equal(high, 2048);
-  assert.ok(medium < high && low < medium);
+  assert.ok(medium < high);
+  // The floor is deliberate: see the note on shadowScale.
+  assert.ok(low <= medium);
+  assert.ok(low >= 1024);
   for (const size of [high, medium, low]) {
     assert.equal(Math.log2(size) % 1, 0);
     assert.ok(size >= 256 && size <= 2048);
