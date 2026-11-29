@@ -236,7 +236,19 @@ function heightToNormal(height: HTMLCanvasElement, strength = 2.5) {
  */
 export function facadeTexture(variant: number, anisotropy = 4): Facade {
   const key = `facade${variant}`;
-  if (cache[key]) return cache[key];
+  const cached = cache[key];
+  // The anisotropy comes from the device, and a texture's sampler state is
+  // mutable: raise it on the cached maps instead of building a second facade for
+  // the same variant, which would double the facade atlas on a phone.
+  if (cached) {
+    if (anisotropy > cached.map.anisotropy) {
+      for (const texture of [cached.map, cached.emissive, cached.normal, cached.roughness]) {
+        texture.anisotropy = anisotropy;
+        texture.needsUpdate = true;
+      }
+    }
+    return cached;
+  }
   const st = FACADE_STYLES[variant % FACADE_STYLES.length];
   // Tile only upper-storey windows; actual storefronts are separate geometry at street level.
   const floors = 4;

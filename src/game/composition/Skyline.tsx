@@ -1,54 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { groupByGrid } from "../performance/sections";
-import { createSkyline, type SkylineBuilding } from "./skyline";
-
-interface WindowBand {
-  x: number;
-  y: number;
-  z: number;
-  width: number;
-  facing: -1 | 1;
-  /** Yaw that turns the plane onto this wall. */
-  rotation: number;
-  shade: number;
-}
-
-/**
- * Window bands on the street face and on both flanks. The skyline closes the
- * boulevard, so its front wall is the first thing visible down the road; bands on
- * one face only left the towers flanking the axis as blank slabs.
- */
-function skylineBands(buildings: readonly SkylineBuilding[]): WindowBand[] {
-  const bands: WindowBand[] = [];
-  for (const building of buildings) {
-    for (let y = 6; y < building.height - 3; y += 5.4) {
-      // Street face.
-      bands.push({
-        x: building.x,
-        y: building.y + y,
-        z: building.z + building.facing * (building.depth / 2 + 0.025),
-        width: building.width * 0.8,
-        facing: building.facing,
-        rotation: building.facing < 0 ? Math.PI : 0,
-        shade: building.shade,
-      });
-      // Both flanks, so the rows read as towers from the side as well.
-      for (const side of [-1, 1] as const) {
-        bands.push({
-          x: building.x + side * (building.width / 2 + 0.025),
-          y: building.y + y,
-          z: building.z,
-          width: building.depth * 0.78,
-          facing: building.facing,
-          rotation: side > 0 ? Math.PI / 2 : -Math.PI / 2,
-          shade: building.shade,
-        });
-      }
-    }
-  }
-  return bands;
-}
+import { createSkyline, skylineBands, type SkylineBuilding } from "./skyline";
 
 function SkylineCell({ buildings }: { buildings: SkylineBuilding[] }) {
   const bodies = useRef<THREE.InstancedMesh>(null);

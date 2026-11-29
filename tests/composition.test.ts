@@ -15,7 +15,7 @@ import {
   REAR_BLOCK_WALL,
   STREET_WALL,
 } from "../src/game/composition/districts.ts";
-import { createSkyline, isSkylineReserved, skylineClearsRoads } from "../src/game/composition/skyline.ts";
+import { createSkyline, isSkylineReserved, skylineBands, skylineClearsRoads } from "../src/game/composition/skyline.ts";
 import { CROSS_HALF, CROSS_STREETS, LANDMARKS, ROAD_END, ROAD_START, SIDE_STREETS, isDriveable } from "../src/game/world.ts";
 import { DESTINATIONS } from "../src/game/navigation/destinations.ts";
 import { findRoute } from "../src/game/navigation/routing.ts";
@@ -163,17 +163,47 @@ test("each intersection has its own street label", () => {
 
 test("skyline frames both exits without obstructing road extensions", () => {
   const skyline = createSkyline();
-  assert.equal(skyline.length, 24);
+  // Four rows deep at each end of the boulevard, with the columns that fit
+  // between the cross-street sightlines.
+  assert.equal(skyline.length, 2 * 4 * 6);
   assert.deepEqual(skyline, createSkyline());
   assert.notDeepEqual(skyline, createSkyline(1));
   assert.ok(skyline.some((building) => building.z > ROAD_START));
   assert.ok(skyline.some((building) => building.z < ROAD_END));
   for (const building of skyline) {
     assert.ok(skylineClearsRoads(building));
-    assert.ok(building.height >= 32);
+    assert.ok(building.height >= 30);
     assert.ok(building.roofHeight > 0);
     assert.ok(isSkylineReserved(building.x, building.z));
     assert.equal(building.facing, building.z > ROAD_START ? -1 : 1);
+  }
+});
+
+test("skyline is a deck, not a picket fence: rows rise and windows keep their rhythm", () => {
+  const skyline = createSkyline();
+  const rowHeights = (row: number) => {
+    const rowZ = [...new Set(skyline.filter((b) => b.facing === 1).map((b) => Math.round(b.z)))].sort((a, b) => a - b);
+    // Rows run away from the camera, so row 0 is the nearest.
+    const z = rowZ[rowZ.length - 1 - row];
+    return skyline.filter((b) => Math.round(b.z) === z).map((b) => b.height);
+  };
+  // Each row behind the first has to stand above the one in front of it, or it is
+  // hidden behind it and the deck stays one row deep on screen.
+  for (let row = 1; row < 4; row++) {
+    const front = rowHeights(row - 1), back = rowHeights(row);
+    assert.ok(Math.min(...back) > Math.max(...front), `row ${row}: ${Math.min(...back)} vs ${Math.max(...front)}`);
+  }
+
+  // A window band is a window, not a ribbon across the whole facade: the widest
+  // tower is 96 m of frontage and used to get a single 77 m band.
+  const bands = skylineBands(skyline);
+  const widest = skyline.reduce((best, b) => (b.width > best.width ? b : best), skyline[0]);
+  assert.ok(bands.every((band) => band.width <= 2.4), "no band may span more than one bay");
+  assert.ok(bands.filter((band) => band.facing === widest.facing).length > skyline.length * 4);
+  // Every band sits on a wall, not floating off the roof or through the middle.
+  for (const band of bands) {
+    const owner = skyline.find((b) => band.y >= b.y + 5 && band.y <= b.y + b.height - 2);
+    assert.ok(owner, `band at ${band.y}`);
   }
 });
 

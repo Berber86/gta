@@ -416,6 +416,11 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
   const weather = useSettings((state) => state.preferences.weather);
   const facadeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
     map: f.map, emissiveMap: f.emissive, normalMap: f.normal, roughnessMap: f.roughness,
+    // A facade tile is 7.2 m wide and is seen at a grazing angle down the avenue,
+    // where the window band is a sliver. With one tap per pixel the mip selector
+    // picks the level for the steepest direction and the whole wall turns into a
+    // flat wash: that is the "stretched" far building. Anisotropy is what keeps
+    // the windows readable on a wall two hundred metres away.
     normalScale: new THREE.Vector2(0.7, 0.7), emissive: new THREE.Color("#ffb67a"),
     emissiveIntensity: 0, roughness: 1, metalness: 0,
   }), [f]);
