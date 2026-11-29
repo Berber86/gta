@@ -3,6 +3,8 @@ import * as THREE from "three";
 import type { BuildingInput } from "../architecture/design";
 import { batchStorefronts, type ShopMaterial, type StoreBoxBatch, type StorePanelBatch } from "./layout";
 import { createStoreTextures } from "./textures";
+import { surfaceLighting } from "../graphics/surfaceLighting";
+import { useSettings } from "../settings/store";
 
 interface MaterialDefinition {
   color: string;
@@ -43,6 +45,9 @@ function BoxBatch({ batch }: { batch: StoreBoxBatch }) {
 }
 
 function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture: THREE.Texture }) {
+  const time = useSettings((state) => state.preferences.timeOfDay);
+  const weather = useSettings((state) => state.preferences.weather);
+  const emission = surfaceLighting(time, weather).shopEmission;
   const mesh = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     if (!mesh.current) return;
@@ -59,7 +64,7 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture: THREE
   }, [batch]);
   return <instancedMesh ref={mesh} args={[undefined, undefined, batch.panels.length]}>
     <planeGeometry />
-    <meshStandardMaterial map={texture} roughness={batch.kind === "window" ? 0.42 : 0.85} metalness={batch.kind === "window" ? 0.1 : 0} />
+    <meshStandardMaterial map={texture} roughness={batch.kind === "window" ? 0.42 : 0.85} metalness={0} emissive={batch.kind === "window" ? "#ffe3bf" : "#000000"} emissiveMap={batch.kind === "window" ? texture : null} emissiveIntensity={emission} />
   </instancedMesh>;
 }
 
