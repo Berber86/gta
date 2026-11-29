@@ -47,28 +47,27 @@ function Headlight({ x }: { x: number }) {
   );
 }
 
-function Wheel({ castShadow }: { castShadow: boolean }) {
+function Wheel({ castShadow, side }: { castShadow: boolean; side: number }) {
   return (
     <group>
       <mesh rotation-z={Math.PI / 2} material={sharedMats.rubber} castShadow={castShadow}>
         <cylinderGeometry args={[0.345, 0.345, 0.25, 28]} />
       </mesh>
-      {/* rim dish */}
-      <mesh rotation-z={Math.PI / 2} material={sharedMats.rim}>
-        <cylinderGeometry args={[0.24, 0.24, 0.255, 20]} />
+      {/* Recessed dark wheel well and a metallic outer lip keep the spokes visible. */}
+      <mesh position={[side * 0.13, 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.trim}>
+        <cylinderGeometry args={[0.245, 0.245, 0.012, 24]} />
       </mesh>
-      {/* spokes */}
-      {[0, 1, 2, 3, 4].map((i) => (
-        <mesh key={i} rotation-x={(i / 5) * Math.PI * 2} material={sharedMats.chrome}>
-          <boxGeometry args={[0.27, 0.42, 0.06]} />
-        </mesh>
-      ))}
-      <mesh rotation-z={Math.PI / 2} material={sharedMats.trim}>
-        <cylinderGeometry args={[0.17, 0.17, 0.26, 16]} />
+      <mesh position={[side * 0.145, 0, 0]} rotation-y={Math.PI / 2} material={sharedMats.rim}>
+        <torusGeometry args={[0.225, 0.018, 6, 24]} />
       </mesh>
-      {/* brake disc */}
-      <mesh rotation-z={Math.PI / 2} material={sharedMats.chrome}>
-        <cylinderGeometry args={[0.2, 0.2, 0.2, 16]} />
+      {[0, 1, 2, 3, 4].map((i) => {
+        const a = (i / 5) * Math.PI * 2;
+        return <mesh key={i} position={[side * 0.15, Math.cos(a) * 0.11, Math.sin(a) * 0.11]} rotation-x={a} material={sharedMats.rim}>
+          <boxGeometry args={[0.025, 0.21, 0.035]} />
+        </mesh>;
+      })}
+      <mesh position={[side * 0.16, 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.chrome}>
+        <cylinderGeometry args={[0.055, 0.055, 0.03, 16]} />
       </mesh>
     </group>
   );
@@ -223,7 +222,7 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ co
       )}
       {WHEEL_POS.map((p, i) => (
         <group key={i} position={p} ref={(el) => el && (wheels.current[i] = el)}>
-          <Wheel castShadow={castShadow} />
+          <Wheel castShadow={castShadow} side={Math.sign(p[0])} />
         </group>
       ))}
     </group>

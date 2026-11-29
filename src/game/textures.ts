@@ -120,6 +120,34 @@ export function roadPatchTexture() {
   return texture;
 }
 
+/** Subtle dry grass and soil for the open lots between blocks. */
+export function lotTexture() {
+  if (cache.lot) return cache.lot;
+  const size = 256;
+  const c = mkCanvas(size, size);
+  const ctx = c.getContext("2d")!;
+  const r = rng(3801);
+  ctx.fillStyle = "#77795e";
+  ctx.fillRect(0, 0, size, size);
+  const img = ctx.getImageData(0, 0, size, size);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (r() - 0.5) * 28;
+    img.data[i] += n; img.data[i + 1] += n; img.data[i + 2] += n * 0.75;
+  }
+  ctx.putImageData(img, 0, 0);
+  for (let i = 0; i < 850; i++) {
+    const x = r() * size, y = r() * size;
+    ctx.fillStyle = r() > 0.5 ? "rgba(51,76,40,.25)" : "rgba(175,160,117,.2)";
+    ctx.fillRect(x, y, 1 + r() * 2, 1 + r() * 4);
+  }
+  const texture = new THREE.CanvasTexture(c);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  cache.lot = texture;
+  return texture;
+}
+
 export function sidewalkTexture() {
   if (cache.sidewalk) return cache.sidewalk;
   const size = 256;
@@ -266,7 +294,7 @@ export function facadeTexture(variant: number): Facade {
   const bayW = w / bays;
 
   for (let f = 0; f < floors; f++) {
-    const top = h - (f + 1) * floorH; // floor 0 = bottom (storefront)
+    const top = h - (f + 1) * floorH;
     for (let b = 0; b < bays; b++) {
       for (let s = 0; s < 2; s++) {
         // two windows per bay
@@ -282,9 +310,12 @@ export function facadeTexture(variant: number): Facade {
         hctx.fillRect(px - 8, py + wh + 4, ww + 16, 8);
         ctx.fillStyle = "rgba(0,0,0,0.25)";
         ctx.fillRect(px - 8, py + wh + 4, ww + 16, 8);
+        // A dark reveal and a lighter frame give the glass depth even at a distance.
+        ctx.fillStyle = "rgba(20,24,27,0.35)";
+        ctx.fillRect(px - 8, py - 8, ww + 16, wh + 16);
         ctx.fillStyle = st.frame;
         ctx.fillRect(px - 4, py - 4, ww + 8, wh + 8);
-        const lit = r() < st.litChance;
+        const lit = r() < st.litChance * 0.35;
         const g = ctx.createLinearGradient(px, py, px + ww, py + wh);
         g.addColorStop(0, lit ? "#ffe0b0" : "#4d5d6e");
         g.addColorStop(0.5, lit ? "#f0c080" : st.glass);
@@ -293,11 +324,24 @@ export function facadeTexture(variant: number): Facade {
         ctx.fillRect(px, py, ww, wh);
         rctx.fillStyle = "#303030";
         rctx.fillRect(px, py, ww, wh);
-        // curtains / blinds in some
+        // Curtains and blinds vary by window; subtle diagonal reflection suggests sky.
         if (!lit && r() < 0.4) {
-          ctx.fillStyle = "rgba(220,210,190,0.55)";
-          ctx.fillRect(px, py, ww, wh * (0.3 + r() * 0.5));
+          const blindHeight = wh * (0.25 + r() * 0.55);
+          ctx.fillStyle = "rgba(198,194,181,0.38)";
+          ctx.fillRect(px, py, ww, blindHeight);
+          ctx.fillStyle = "rgba(45,54,57,0.16)";
+          for (let y = py + 4; y < py + blindHeight; y += 7) ctx.fillRect(px, y, ww, 1);
         }
+        if (!lit) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(px, py, ww, wh); ctx.clip();
+          ctx.fillStyle = "rgba(190,217,224,0.12)";
+          ctx.beginPath(); ctx.moveTo(px - 5, py + wh * 0.2); ctx.lineTo(px + ww, py - 6);
+          ctx.lineTo(px + ww, py + wh * 0.15); ctx.lineTo(px - 5, py + wh * 0.42); ctx.fill();
+          ctx.restore();
+        }
+        ctx.fillStyle = "rgba(220,211,195,0.36)";
+        ctx.fillRect(px - 4, py - 4, ww + 8, 2);
         ctx.fillStyle = st.frame;
         ctx.fillRect(px + ww / 2 - 2, py, 4, wh);
         ctx.fillRect(px, py + wh * 0.45, ww, 3);

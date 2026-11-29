@@ -6,6 +6,10 @@ import { PlayerVehicle } from "./PlayerVehicle";
 import { car, input, useGame, SUN_DIR } from "./store";
 import { traffic } from "./Traffic";
 import { isDriveable } from "./world";
+import { useNavigation } from "./navigation/store";
+import { useSettings } from "./settings/store";
+import { cameraDistance } from "./settings/preferences";
+import { recordDriving, recordImpact } from "./telemetry/store";
 
 const MAX_SPEED = 52; // m/s (~187 km/h)
 
@@ -19,6 +23,8 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
   const { camera } = useThree();
   const speedTimer = useRef(0);
   const shake = useRef(0);
+  const navigationTimer = useRef(0);
+  const vehicleColor = useSettings((s) => s.preferences.vehicleColor);
 
   useEffect(() => {
     camera.position.set(car.x, 3, car.z + 8);
@@ -27,7 +33,8 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const st = useGame.getState();
-    const playing = st.phase === "playing";
+    const playing = st.phase === "playing" && !st.paused;
+    const preferences = useSettings.getState().preferences;
 
     // ---- input smoothing
     const steerIn = input.left ? 1 : input.right ? -1 : input.steer;
@@ -48,7 +55,7 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
       // ---- steering
       const speedAbs = Math.abs(car.speed);
       const grip = THREE.MathUtils.clamp(speedAbs * 0.09, 0, 1.5) * (1 - 0.55 * (speedAbs / MAX_SPEED));
-      car.heading += steerIn * grip * dt * Math.sign(car.speed || 1);
+      car.heading += steerIn * grip * preferences.steering * dt * Math.sign(car.speed || 1);
       // Heading remains where the player steers; no lane auto-centering.
       car.heading = THREE.MathUtils.euclideanModulo(car.heading + Math.PI, Math.PI * 2) - Math.PI;
 
@@ -63,6 +70,7 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
         if (isDriveable(car.x, nextZ)) car.z = nextZ;
         if (Math.abs(car.speed) > 3 && car.hitCooldown <= 0) {
           st.addDamage(Math.min(4, Math.abs(car.speed) * 0.12));
+          recordImpact();
           shake.current = 0.25;
           car.hitCooldown = 0.5;
         }
@@ -78,6 +86,7 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
           if (Math.abs(dx) < 1.9 && Math.abs(dz) < 4.4) {
             const rel = Math.abs(car.speed - (t.dir < 0 ? t.speed : -t.speed));
             st.addDamage(6 + rel * 0.7);
+            recordImpact();
             car.speed *= 0.35;
             const pushedX = car.x - Math.sign(dx || 1) * 0.6;
             if (isDriveable(pushedX, car.z)) car.x = pushedX;
@@ -90,12 +99,18 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
         }
       }
 
+      recordDriving({ x: car.x, z: car.z }, Math.abs(car.speed) * 3.6, dt);
+      navigationTimer.current += dt;
+      if (navigationTimer.current >= 0.5) {
+        navigationTimer.current = 0;
+        useNavigation.getState().updatePosition({ x: car.x, z: car.z });
+      }
       speedTimer.current += dt;
       if (speedTimer.current > 0.12) {
         speedTimer.current = 0;
         st.updateDriving(Math.round(Math.abs(car.speed) * 3.6), car.x, car.z, car.heading);
       }
-    } else {
+    } else if (st.phase === "menu") {
       car.speed = THREE.MathUtils.damp(car.speed, 0, 2, dt);
       car.x += -Math.sin(car.heading) * car.speed * dt;
       car.z += -Math.cos(car.heading) * car.speed * dt;
@@ -118,7 +133,7 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
     const fwdX = -Math.sin(car.heading);
     const fwdZ = -Math.cos(car.heading);
     const speedF = Math.min(Math.abs(car.speed) / MAX_SPEED, 1);
-    const dist = 7.2 + speedF * 2.2;
+    const dist = cameraDistance(preferences.camera) + speedF * 2.2;
     camTarget.set(car.x - fwdX * dist, 2.7 + speedF * 0.4, car.z - fwdZ * dist);
     shake.current = Math.max(0, shake.current - dt * 2);
     const k = 1 - Math.exp(-dt * 4.5);
@@ -148,7 +163,7 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
 
   return (
     <group ref={root}>
-      <PlayerVehicle ref={model} color="#f2f2f0" />
+      <PlayerVehicle ref={model} color={vehicleColor} />
     </group>
   );
 }

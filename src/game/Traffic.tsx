@@ -2,7 +2,9 @@ import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CarModel, CarModelHandle } from "./CarModel";
-import { ROAD_START, ROAD_END } from "./world";
+import { useGame } from "./store";
+import { ROAD_START, ROAD_END, CROSS_STREETS } from "./world";
+import { signalClock, advanceTraffic } from "./trafficSignals";
 import { rng } from "./textures";
 
 export interface NPC {
@@ -39,9 +41,10 @@ function NpcCar({ npc }: { npc: NPC }) {
   const spin = useRef(0);
 
   useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 0.05);
-    npc.speed = THREE.MathUtils.damp(npc.speed, npc.baseSpeed, 0.5, dt);
-    npc.z += npc.dir * npc.speed * dt;
+    const dt = useGame.getState().paused ? 0 : Math.min(rawDt, 0.05);
+    const next = advanceTraffic(signalClock.time, npc.z, npc.dir, npc.speed, npc.baseSpeed, dt, CROSS_STREETS);
+    npc.z = next.z;
+    npc.speed = next.speed;
 
     // keep distance from same-lane cars ahead
     for (const o of traffic) {
@@ -70,9 +73,17 @@ function NpcCar({ npc }: { npc: NPC }) {
   );
 }
 
+function SignalClock() {
+  useFrame((_, delta) => {
+    if (!useGame.getState().paused) signalClock.time += Math.min(delta, 0.05);
+  });
+  return null;
+}
+
 export function Traffic() {
   return (
     <>
+      <SignalClock />
       {traffic.map((n, i) => (
         <NpcCar key={i} npc={n} />
       ))}
