@@ -3,7 +3,8 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { CarModelHandle } from "./CarModel";
 import { PlayerVehicle } from "./PlayerVehicle";
-import { car, input, useGame } from "./store";
+import { car, input, playerFocus, useGame } from "./store";
+import { canExitPlayerCar } from "./onFoot";
 import { traffic } from "./Traffic";
 import { isDriveable } from "./world";
 import { useNavigation } from "./navigation/store";
@@ -14,12 +15,13 @@ import { recordDriving, recordImpact } from "./telemetry/store";
 const MAX_SPEED = 52; // m/s (~187 km/h)
 
 const camTarget = new THREE.Vector3();
-const lookTarget = new THREE.Vector3();
+const desiredLook = new THREE.Vector3();
+export const sharedCameraLook = new THREE.Vector3(1.75, 1.1, -8);
 
 /**
  * The shadow rig lives in Scene (ShadowFollow); this component only drives the
- * camera and the input. It used to move the sun as well, which fought the rig and
- * made the shadow edges crawl.
+ * camera and the input while in driving mode, and keeps our parked vehicle in
+ * the world while exploring on foot.
  */
 export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
   const model = useRef<CarModelHandle>(null);
@@ -28,6 +30,7 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
   const speedTimer = useRef(0);
   const shake = useRef(0);
   const navigationTimer = useRef(0);
+  const prevCanExit = useRef(true);
   const vehicleColor = useSettings((s) => s.preferences.vehicleColor);
 
   useEffect(() => {
@@ -37,8 +40,37 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const st = useGame.getState();
+    const onFoot = st.mode === "walking";
     const playing = st.phase === "playing" && !st.paused;
     const preferences = useSettings.getState().preferences;
+
+    if (onFoot) {
+      // Unoccupied car engages parking brake and stays parked where we left it.
+      if (playing && Math.abs(car.speed) > 0.01) {
+        car.speed = THREE.MathUtils.damp(car.speed, 0, 8, dt);
+        if (Math.abs(car.speed) < 0.03) car.speed = 0;
+        const nextX = car.x - Math.sin(car.heading) * car.speed * dt;
+        const nextZ = car.z - Math.cos(car.heading) * car.speed * dt;
+        if (isDriveable(nextX, nextZ)) {
+          car.x = nextX;
+          car.z = nextZ;
+        } else {
+          car.speed = 0;
+        }
+      }
+      car.steerVis = THREE.MathUtils.damp(car.steerVis, 0, 8, dt);
+      car.wheelSpin += (car.speed / 0.34) * dt;
+      const g = root.current;
+      if (g) {
+        g.position.set(car.x, 0, car.z);
+        g.rotation.y = car.heading;
+        g.rotation.z = THREE.MathUtils.damp(g.rotation.z, 0, 6, dt);
+        g.rotation.x = THREE.MathUtils.damp(g.rotation.x, 0, 6, dt);
+      }
+      model.current?.setWheels(car.wheelSpin, car.steerVis);
+      model.current?.setBrake(false);
+      return;
+    }
 
     // ---- input smoothing
     const steerIn = input.left ? 1 : input.right ? -1 : input.steer;
@@ -105,21 +137,30 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
         }
       }
 
+      playerFocus.x = car.x;
+      playerFocus.z = car.z;
+      playerFocus.heading = car.heading;
+
       recordDriving({ x: car.x, z: car.z }, Math.abs(car.speed) * 3.6, dt);
       navigationTimer.current += dt;
       if (navigationTimer.current >= 0.5) {
         navigationTimer.current = 0;
         useNavigation.getState().updatePosition({ x: car.x, z: car.z });
       }
+      const canExit = canExitPlayerCar(car);
       speedTimer.current += dt;
-      if (speedTimer.current > 0.12) {
+      if (speedTimer.current > 0.12 || canExit !== prevCanExit.current) {
         speedTimer.current = 0;
-        st.updateDriving(Math.round(Math.abs(car.speed) * 3.6), car.x, car.z, car.heading);
+        prevCanExit.current = canExit;
+        st.updateDriving(Math.round(Math.abs(car.speed) * 3.6), car.x, car.z, car.heading, canExit);
       }
     } else if (st.phase === "menu") {
       car.speed = THREE.MathUtils.damp(car.speed, 0, 2, dt);
       car.x += -Math.sin(car.heading) * car.speed * dt;
       car.z += -Math.cos(car.heading) * car.speed * dt;
+      playerFocus.x = car.x;
+      playerFocus.z = car.z;
+      playerFocus.heading = car.heading;
     }
 
     // ---- visuals
@@ -148,17 +189,15 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
       camera.position.x += (Math.random() - 0.5) * shake.current * 0.3;
       camera.position.y += (Math.random() - 0.5) * shake.current * 0.2;
     }
-    lookTarget.set(car.x + fwdX * 8, 1.1, car.z + fwdZ * 8);
-    camera.lookAt(lookTarget);
+    desiredLook.set(car.x + fwdX * 8, 1.1, car.z + fwdZ * 8);
+    sharedCameraLook.lerp(desiredLook, 1 - Math.exp(-dt * 10));
+    camera.lookAt(sharedCameraLook);
     const cam = camera as THREE.PerspectiveCamera;
     const targetFov = 58 + speedF * 18;
     if (Math.abs(cam.fov - targetFov) > 0.05) {
       cam.fov = THREE.MathUtils.damp(cam.fov, targetFov, 3, dt);
       cam.updateProjectionMatrix();
     }
-
-    // The shadow rig (ShadowFollow in Scene) is the only thing moving the sun; a
-    // second mover here made the shadow edges crawl against each other.
   });
 
   return (

@@ -131,6 +131,14 @@ input:focus-visible,
   white-space: nowrap;
 }
 
+.game-hud__look {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: auto;
+  touch-action: none;
+}
+
 .game-hud__touch {
   position: absolute;
   inset-inline: var(--hud-inset-left) var(--hud-inset-right);
@@ -153,6 +161,74 @@ input:focus-visible,
   display: flex;
   align-items: flex-end;
   gap: 10px;
+}
+
+.game-hud__touch-right--stack {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.hud-joystick {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 124px;
+  height: 124px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, .24);
+  background: radial-gradient(circle at 50% 50%, rgba(16, 30, 31, .52), rgba(8, 16, 17, .68));
+  backdrop-filter: blur(8px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .42), inset 0 0 18px rgba(255, 255, 255, .05);
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.hud-joystick.is-active {
+  border-color: rgba(255, 209, 102, .62);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .5), inset 0 0 22px rgba(255, 209, 102, .12);
+}
+
+.hud-joystick__knob {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, .6);
+  background: radial-gradient(circle at 35% 32%, rgba(255, 248, 232, .95), rgba(232, 189, 112, .85));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .45);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.hud-joystick:not(.is-active) .hud-joystick__knob {
+  border-color: rgba(255, 255, 255, .36);
+  background: radial-gradient(circle at 35% 32%, rgba(255, 255, 255, .86), rgba(188, 202, 198, .66));
+  transition: transform .14s cubic-bezier(.22, 1, .36, 1);
+}
+
+.hud-joystick__tick {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .28);
+  pointer-events: none;
+}
+
+.hud-joystick__tick--n { top: 8px; left: calc(50% - 2px); }
+.hud-joystick__tick--s { bottom: 8px; left: calc(50% - 2px); }
+.hud-joystick__tick--e { right: 8px; top: calc(50% - 2px); }
+.hud-joystick__tick--w { left: 8px; top: calc(50% - 2px); }
+
+@media (min-width: 640px) {
+  .hud-joystick {
+    width: 138px;
+    height: 138px;
+  }
+
+  .hud-joystick__knob {
+    width: 56px;
+    height: 56px;
+  }
 }
 
 .game-hud-actions button,
@@ -513,7 +589,7 @@ input:focus-visible,
 /* Route guidance and trip statistics */
 .navigation-banner {
   position: absolute;
-  z-index: 5;
+  z-index: 18;
   /* Below the top row: the HUD row is one card tall (~92 px with the inset), and
      the banner used to start at 58 px, straight through the minimap and the
      damage bar. */

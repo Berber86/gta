@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { car, useGame } from "../store";
+import { car, playerFocus, useGame } from "../store";
 import { DESTINATIONS, findDestination } from "../navigation/destinations";
 import { useNavigation } from "../navigation/store";
 import { formatDistance, findRoute } from "../navigation/routing";
@@ -14,6 +14,7 @@ const CATEGORY_LABELS = {
 
 export function MapPanel() {
   const close = useCallback(() => useGame.getState().setMapOpen(false), []);
+  const mode = useGame((state) => state.mode);
   const [selectedId, setSelectedId] = useState(() => useNavigation.getState().destinationId ?? DESTINATIONS[0].id);
   const destination = findDestination(selectedId) ?? DESTINATIONS[0];
   const route = useNavigation((state) => state.route);
@@ -21,20 +22,27 @@ export function MapPanel() {
   const discovered = useNavigation((state) => state.discovered);
   const selectDestination = useNavigation((state) => state.selectDestination);
   const clearRoute = useNavigation((state) => state.clearRoute);
-  const position = { x: car.x, z: car.z };
+  const position = { x: playerFocus.x, z: playerFocus.z };
   const preview = findRoute(position, destination);
+  const parkedCar = mode === "walking" ? { x: car.x, z: car.z, heading: car.heading } : null;
 
   const navigate = () => {
-    selectDestination(destination.id, { x: car.x, z: car.z });
+    selectDestination(destination.id, { x: playerFocus.x, z: playerFocus.z });
     close();
   };
   return (
-    <Modal title="Карта города" subtitle="Исследование · свободная езда" onClose={close} className="map-modal">
+    <Modal
+      title="Карта города"
+      subtitle={mode === "walking" ? "Исследование · пешком" : "Исследование · свободная езда"}
+      onClose={close}
+      className="map-modal"
+    >
       <div className="map-layout">
         <div className="map-layout__map">
           <RouteMap
             player={position}
-            heading={car.heading}
+            heading={playerFocus.heading}
+            parkedCar={parkedCar}
             route={activeId === selectedId ? route : preview}
             selectedId={selectedId}
             discovered={discovered}

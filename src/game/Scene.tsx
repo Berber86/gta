@@ -6,10 +6,10 @@ import * as THREE from "three";
 import { City } from "./City";
 import { Outskirts } from "./Outskirts";
 import { PlayerCar } from "./PlayerCar";
+import { PlayerPedestrian } from "./PlayerPedestrian";
 import { Traffic } from "./Traffic";
 import { Pedestrians } from "./cityLife/Pedestrians";
-import { useGame } from "./store";
-import { car as playerCarState } from "./store";
+import { useGame, playerFocus } from "./store";
 import { FpsSampler } from "./fps";
 import { useSettings } from "./settings/store";
 import { RouteOverlay } from "./navigation/RouteOverlay";
@@ -70,9 +70,9 @@ function ShadowFollow({ target, profile }: { target: React.RefObject<THREE.Direc
     const light = target.current;
     if (!light) return;
     // Snap the anchor to the texel grid in light space; without this the whole
-    // shadow map shimmers as the car creeps forward.
-    const anchorX = Math.round(playerCarState.x / texel) * texel;
-    const anchorZ = Math.round(playerCarState.z / texel) * texel;
+    // shadow map shimmers as the player moves.
+    const anchorX = Math.round(playerFocus.x / texel) * texel;
+    const anchorZ = Math.round(playerFocus.z / texel) * texel;
     const direction = shadowDirection(profile.sunDirection);
     light.position.set(anchorX + direction.x * 70, direction.y * 70, anchorZ + direction.z * 70);
     light.target.position.set(anchorX, 0, anchorZ);
@@ -263,6 +263,7 @@ export function Scene() {
         <StreetDetails />
         <Outskirts />
         <RouteOverlay />
+        <PlayerPedestrian />
         <Traffic />
         <Pedestrians />
       </Suspense>
