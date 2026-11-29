@@ -74,6 +74,8 @@ export const PAVEMENT_NEAR = 7;
 export const PAVEMENT_FAR = 11.3;
 /** Centre of a pavement strip, measured from the avenue centre. */
 export const PAVEMENT_MID = (PAVEMENT_NEAR + PAVEMENT_FAR) / 2;
+/** Top face of a paving slab, in metres above the road. */
+export const PAVEMENT_TOP = 0.15;
 
 export function createPavements(): PavementStrip[] {
   const strips: PavementStrip[] = [];

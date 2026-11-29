@@ -42,10 +42,11 @@ export interface FrondDetail {
 }
 
 export const FROND_DETAIL: Record<"low" | "medium" | "high", FrondDetail> = {
-  high: { segments: 9, columns: COLUMNS, length: 5.8, width: 0.86, trunk: { radial: 12, rings: 10 } },
-  medium: { segments: 6, columns: SIMPLE_COLUMNS, length: 5.6, width: 0.94, trunk: { radial: 8, rings: 6 } },
-  // Narrower and shorter: at nine fronds a wide blade closes the crown silhouette.
-  low: { segments: 4, columns: SIMPLE_COLUMNS, length: 5.2, width: 0.82, trunk: { radial: 6, rings: 4 } },
+  // Long and relatively narrow blades read as a spreading palm crown; shorter,
+  // wider ones close into a dense clump.
+  high: { segments: 9, columns: COLUMNS, length: 5.9, width: 0.78, trunk: { radial: 12, rings: 10 } },
+  medium: { segments: 6, columns: SIMPLE_COLUMNS, length: 5.8, width: 0.8, trunk: { radial: 8, rings: 6 } },
+  low: { segments: 4, columns: SIMPLE_COLUMNS, length: 5.6, width: 0.76, trunk: { radial: 6, rings: 4 } },
 };
 
 export function frondDetail(tier: "low" | "medium" | "high"): FrondDetail {
@@ -262,12 +263,14 @@ export interface FrondPose {
 export function palmFrondPoses(count = 19, rotation = 0, seed = 0): FrondPose[] {
   const total = Math.max(6, Math.min(40, Math.floor(finite(count, 19))));
   const poses: FrondPose[] = [];
-  // Three rings, uneven counts, so the crown never looks like a rigid star.
+  // Rings are ordered from raised to hanging, and their shares are cumulative
+  // sums. A crown must always spend its last quarter on drooping fronds: that is
+  // what reads as a palm in silhouette instead of a vertical tuft.
   const rings = [
-    { share: 0.28, pitch: 0.92, scale: 0.72 },
-    { share: 0.34, pitch: 0.34, scale: 0.98 },
-    { share: 0.2, pitch: -0.24, scale: 1.06 },
-    { share: 0.18, pitch: -0.86, scale: 0.92 },
+    { share: 0.26, pitch: 0.92, scale: 0.72 },
+    { share: 0.3, pitch: 0.28, scale: 1.0 },
+    { share: 0.24, pitch: -0.3, scale: 1.08 },
+    { share: 0.2, pitch: -0.92, scale: 0.95 },
   ];
   let index = 0;
   for (const ring of rings) {

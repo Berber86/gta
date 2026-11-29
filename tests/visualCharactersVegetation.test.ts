@@ -110,6 +110,24 @@ test("frond poses form several rings and stay deterministic", () => {
   assert.equal(palmFrondPoses(9999).length, 40);
 });
 
+test("every drawn palm crown keeps a ring of drooping fronds", () => {
+  // The drawn frond counts per tier, not the full nineteen: a crown that spends
+  // all of its blades above the horizontal reads as an artichoke, not a palm.
+  for (const count of [8, 9, 11, 12, 19]) {
+    const poses = palmFrondPoses(count, 0.4, 21);
+    assert.equal(poses.length, count);
+    const drooping = poses.filter((pose) => pose.pitch < 0);
+    assert.ok(
+      drooping.length >= Math.floor(count / 4),
+      `${count} fronds left only ${drooping.length} hanging, which closes the crown into a tuft`,
+    );
+    assert.ok(poses.some((pose) => pose.pitch > 0.6), "a crown still needs blades reaching up");
+    // The hanging ring is the longest: it has to carry the silhouette outwards.
+    const lowest = drooping.reduce((best, pose) => Math.min(best, pose.pitch), 0);
+    assert.ok(lowest < -0.7, "the lowest ring must hang, not just tilt");
+  }
+});
+
 test("leaning palm trunk is rooted on the ground and crown meets its tip", () => {
   for (const lean of [-0.2, 0, 0.2]) {
     const height = 11, x = 10;

@@ -7,9 +7,10 @@ import { RoadWear } from "./roadSurface/RoadWear";
 import { Manholes } from "./roadSurface/Manholes";
 import { groupBySection } from "./performance/sections";
 import { createBuildingLots, createCityBlocks, CROSS_STREET_NAMES } from "./composition/districts";
+import { BUS_STOPS, streetPlanters, streetTrees, type StreetTree } from "./composition/streetTrees";
 import { Plazas } from "./composition/Plazas";
 import { LotSurfaces } from "./composition/LotSurfaces";
-import { createPavements, PAVEMENT_NEAR } from "./composition/lotSurfaces";
+import { createPavements, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
@@ -531,7 +532,12 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
       dummy.updateMatrix();
       c.setMatrixAt(i, dummy.matrix);
 
-      const poses = palmFrondPoses(PALM_FRONDS, p.rot, p.seed);
+      // Poses are generated for the crown that is actually drawn, not for the
+      // full nineteen and then cut: the ring shares are cumulative, so a prefix
+      // of the full list held only dead-straight and raised fronds. On the medium
+      // and low tiers that turned every palm into a vertical tuft with nothing
+      // hanging down.
+      const poses = palmFrondPoses(fronds, p.rot, p.seed);
       poses.forEach((frondPose, k) => {
         dummy.position.set(pose.topX, pose.topY + 0.12, p.z);
         // Rotate around the crown's own axes: y = heading, z = lift.
@@ -565,18 +571,8 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
 }
 
 /* ----------------------------------------------------------------- trees */
-interface TreeItem { x: number; z: number; side: number; s: number; seed: number }
 function Trees({ tier }: { tier: QualityTier }) {
-  const items = useMemo(() => {
-    const r = rng(77);
-    const arr: TreeItem[] = [];
-    for (const avenue of [-78, 0, 78]) for (let z = Z_START - 20; z > Z_END; z -= avenue === 0 ? 44 : 88) {
-      if (inCross(z, 8)) continue;
-      const side = r() > 0.5 ? 1 : -1;
-      arr.push({ x: avenue + side * 9.6, side, z, s: 0.9 + r() * 0.5, seed: r() * 100 });
-    }
-    return arr;
-  }, []);
+  const items = useMemo(() => streetTrees(77), []);
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   return <>{sections.map((section) => (
     <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={qualityProfile(tier).tier === "high" ? 260 : 190}>
@@ -588,7 +584,7 @@ function Trees({ tier }: { tier: QualityTier }) {
 const TREE_CROWN = 3;   // icosahedron blobs per crown
 const TREE_CARDS = 10;  // leaf sprays per crown
 
-function TreeBatch({ items, section, tier }: { items: TreeItem[]; section: number; tier: QualityTier }) {
+function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: number; tier: QualityTier }) {
   const foliage = useMemo(() => foliageTexture(), []);
   const bark = useMemo(() => barkTexture(), []);
   // A crown used to be 22 flat crossed cards scattered alone, which from the road
@@ -605,14 +601,17 @@ function TreeBatch({ items, section, tier }: { items: TreeItem[]; section: numbe
     if (!cards.current || !blobs.current || !trunks.current || !branches.current) return;
     const r = rng(5 + section * 137);
     items.forEach((t, i) => {
-      dummy.position.set(t.x, 2.6 * t.s, t.z);
+      // The pavement slab is a 0.15 m box, so a trunk standing on y = 0 sinks its
+      // base into the stone; from the road that reads as a tree without roots.
+      const base = PAVEMENT_TOP;
+      dummy.position.set(t.x, base + 2.6 * t.s, t.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(t.s, t.s, t.s);
       dummy.updateMatrix();
       trunks.current!.setMatrixAt(i, dummy.matrix);
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * Math.PI * 2 + t.seed;
-        dummy.position.set(t.x + Math.cos(a) * 0.9 * t.s, 5.6 * t.s, t.z + Math.sin(a) * 0.9 * t.s);
+        dummy.position.set(t.x + Math.cos(a) * 0.9 * t.s, base + 5.6 * t.s, t.z + Math.sin(a) * 0.9 * t.s);
         dummy.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
         dummy.scale.set(t.s, t.s, t.s);
         dummy.updateMatrix();
@@ -624,7 +623,7 @@ function TreeBatch({ items, section, tier }: { items: TreeItem[]; section: numbe
       for (let k = 0; k < CROWNS; k++) {
         const a = (k / CROWNS) * Math.PI * 2 + t.seed;
         const spread = k === 0 ? 0 : 1.15 * t.s;
-        dummy.position.set(t.x + leanX + Math.cos(a) * spread, (7.5 + (k === 0 ? 0.5 : 0)) * t.s, t.z + Math.sin(a) * spread);
+        dummy.position.set(t.x + leanX + Math.cos(a) * spread, base + (7.5 + (k === 0 ? 0.5 : 0)) * t.s, t.z + Math.sin(a) * spread);
         dummy.rotation.set(r() * Math.PI, r() * Math.PI, r() * Math.PI);
         const size = (k === 0 ? 2.55 : 1.95) * t.s * (0.92 + r() * 0.16);
         dummy.scale.set(size, size * 0.86, size);
@@ -638,7 +637,7 @@ function TreeBatch({ items, section, tier }: { items: TreeItem[]; section: numbe
         const a = r() * Math.PI * 2;
         const rad = (0.9 + Math.sqrt(r()) * 1.9) * t.s;
         const cx = t.x + leanX + Math.cos(a) * rad;
-        const cy = (7.4 + (r() - 0.5) * 2.4) * t.s;
+        const cy = base + (7.4 + (r() - 0.5) * 2.4) * t.s;
         const cz = t.z + Math.sin(a) * rad;
         dummy.position.set(cx, cy, cz);
         dummy.rotation.set((r() - 0.5) * 1.2, r() * Math.PI, (r() - 0.5) * 1.2);
@@ -851,21 +850,9 @@ const shrubMaterial = new THREE.MeshStandardMaterial({ color: "#405c36", roughne
 function SidewalkFurniture() {
   const ad = useMemo(() => billboardTexture(["SUNSET", "CITY TRANSIT"], "#345a60", "#f5e8c8"), []);
   // The shelters sit fully on the pavement, clear of intersection crosswalks.
-  const stops = [
-    { side: 1, z: -38 }, { side: -1, z: -105 },
-    { side: 1, z: -202 }, { side: -1, z: -310 },
-    { side: 1, z: -450 }, { side: -1, z: -560 },
-  ];
-  const planters = useMemo(() => {
-    const r = rng(883);
-    const result: { x: number; z: number; size: number }[] = [];
-    for (let z = 18; z > Z_END + 20; z -= 31) {
-      if (inCross(z, 8) || stops.some((stop) => Math.abs(stop.z - z) < 7)) continue;
-      const side = r() > 0.5 ? 1 : -1;
-      result.push({ x: side * 10.25, z: z + r() * 3, size: 0.8 + r() * 0.3 });
-    }
-    return result;
-  }, []);
+  // The same list drives the tree row, so a stop never shares its slab with a tree.
+  const stops = BUS_STOPS;
+  const planters = useMemo(() => streetPlanters(883), []);
   const pots = useRef<THREE.InstancedMesh>(null);
   const shrubs = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
