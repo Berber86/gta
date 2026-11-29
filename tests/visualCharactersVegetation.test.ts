@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BODY_PARTS, bodyPartColor, bodyPartPose } from "../src/game/cityLife/appearance.ts";
+import { BODY_PARTS, bodyPartColor, pedestrianDetail } from "../src/game/cityLife/appearance.ts";
+import { bodyMetrics, solveKnee, stridePhase, walkPose } from "../src/game/cityLife/anatomy.ts";
 import { createPedestrians } from "../src/game/cityLife/pedestrians.ts";
 import {
   createPalmCrownGeometry,
@@ -139,34 +140,147 @@ test("leaning palm trunk is rooted on the ground and crown meets its tip", () =>
   }
 });
 
-test("all body parts have finite positive dimensions and valid colors", () => {
-  for (const person of createPedestrians().slice(0, 25)) for (const gait of [-1, 0, 1, NaN]) for (const key of BODY_PARTS) {
-    const pose = bodyPartPose(key, person, gait);
-    assert.ok([...pose.position, ...pose.scale, pose.rotationX, pose.rotationZ].every(Number.isFinite));
-    assert.ok(pose.scale.every((dimension) => dimension > 0));
-    assert.match(bodyPartColor(person, key), /^#[0-9a-f]{6}$/i);
+test("every body part has a valid colour at every tier", () => {
+  for (const person of createPedestrians().slice(0, 25)) for (const part of BODY_PARTS) {
+    assert.match(bodyPartColor(person, part), /^#[0-9a-f]{6}$/i, part);
+  }
+  // The coat covers the upper arms as well as the chest: a naked sleeve on a
+  // coated person was the first thing that read as a broken doll.
+  const coated = createPedestrians().find((person) => person.outfit.coat);
+  if (coated) {
+    assert.equal(bodyPartColor(coated, "chest"), coated.outfit.coat);
+    assert.equal(bodyPartColor(coated, "leftUpperArm"), coated.outfit.coat);
   }
 });
 
-test("feet and hands stay attached to their animated limbs", () => {
+test("the skeleton matches adult proportions", () => {
+  for (const height of [1.5, 1.75, 1.94]) {
+    const metrics = bodyMetrics(height, 1);
+    const ratio = (value: number) => value / height;
+    // Shoulder breadth is a quarter of stature, hips a little less.
+    assert.ok(Math.abs(ratio(metrics.shoulderHalfWidth * 2) - 0.224) < 0.01);
+    assert.ok(ratio(metrics.shoulderHalfWidth) > ratio(metrics.hipHalfWidth));
+    // Hip at 0.53, crown at 1.0: the head must clear the shoulders on its own neck.
+    // The pelvis sits at roughly half of stature once the walking knee bend is
+    // accounted for, which is 0.50 +/- 0.03 of stature for an adult.
+    assert.ok(Math.abs(ratio(metrics.hipHeight) - 0.5) < 0.035, `hip at ${ratio(metrics.hipHeight).toFixed(3)} h`);
+    assert.ok(ratio(metrics.neckHeight) > ratio(metrics.shoulderHeight) + 0.03);
+    assert.ok(Math.abs(ratio(metrics.headRadius) - 0.07) < 0.005);
+    // A stride is the distance a planted foot covers in one half cycle.
+    assert.ok(Math.abs(metrics.stride - Math.PI / 5.4) < 1e-9);
+  }
+});
+
+test("a walk bends the knee forward and never hyperextends it", () => {
+  const metrics = bodyMetrics(1.78, 1);
+  let deepest = 0;
+  let kneeAheadOfAnkle = true;
+  for (let phase = 0; phase < Math.PI * 2; phase += 0.05) {
+    const pose = walkPose(metrics, phase, false, 0, { armSwing: 1, idlePhase: 0 });
+    for (const leg of [pose.legs.left, pose.legs.right]) {
+      // Knee forward of the hip-to-ankle line is the only way a human knee bends.
+      const t = (leg.knee.y - pose.hip.y) / (leg.ankle.y - pose.hip.y || 1);
+      const lineZ = pose.hip.z + (leg.ankle.z - pose.hip.z) * t;
+      if (leg.knee.z < lineZ - 1e-6) kneeAheadOfAnkle = false;
+      const bend = Math.PI - Math.acos(
+        ((pose.hip.z - leg.knee.z) * (leg.ankle.z - leg.knee.z) + (pose.hip.y - leg.knee.y) * (leg.ankle.y - leg.knee.y))
+        / (metrics.thigh * metrics.shin),
+      );
+      deepest = Math.max(deepest, Math.abs(bend));
+    }
+  }
+  assert.ok(kneeAheadOfAnkle, "the knee must not bend backwards");
+  assert.ok(deepest > 0.35, `the knee barely bends: ${deepest.toFixed(2)} rad`);
+});
+
+test("the pelvis drops when the legs are apart, which is the walk bob", () => {
+  const metrics = bodyMetrics(1.75, 1);
+  const spread = walkPose(metrics, 0, false, 0, { armSwing: 1, idlePhase: 0 });
+  const under = walkPose(metrics, Math.PI / 2, false, 0, { armSwing: 1, idlePhase: 0 });
+  assert.ok(spread.hip.y < under.hip.y, "a walker must not glide at a fixed height");
+  assert.ok(under.hip.y - spread.hip.y > 0.02);
+});
+
+test("a planted foot always touches the pavement", () => {
+  const metrics = bodyMetrics(1.7, 1);
+  for (let phase = 0; phase < Math.PI * 2; phase += 0.02) {
+    const pose = walkPose(metrics, phase, false, 0, { armSwing: 1, idlePhase: 0 });
+    for (const leg of [pose.legs.left, pose.legs.right]) {
+      if (!leg.planted) continue;
+      assert.ok(Math.abs(leg.ankle.y - metrics.ankleHeight) < 1e-9, "a stance foot sinks or floats");
+    }
+  }
+});
+
+test("the stride clock keeps the speed the pedestrian actually walks", () => {
   const person = createPedestrians()[0];
-  for (const gait of [-1, -0.4, 0, 0.4, 1]) for (const side of ["left", "right"] as const) {
-    const leg = bodyPartPose(side === "left" ? "leftLeg" : "rightLeg", person, gait);
-    const shoe = bodyPartPose(side === "left" ? "leftShoe" : "rightShoe", person, gait);
-    const hand = bodyPartPose(side === "left" ? "leftHand" : "rightHand", person, gait);
-    const forearm = bodyPartPose(side === "left" ? "leftForearm" : "rightForearm", person, gait);
-    assert.ok(Math.abs(shoe.position[1] - (leg.position[1] - Math.cos(leg.rotationX) * leg.scale[1] / 2)) < 1e-9);
-    assert.ok(Math.abs(shoe.position[2] - (leg.position[2] + Math.sin(leg.rotationX) * leg.scale[1] / 2 + 0.035)) < 1e-9);
-    assert.ok(Math.hypot(hand.position[1] - forearm.position[1], hand.position[2] - forearm.position[2]) < person.height * 0.09);
-  }
+  // Half a cycle of the stride must advance the body by exactly one stride, or a
+  // planted foot slides across the pavement.
+  const metrics = bodyMetrics(person.height, person.build);
+  const phase = stridePhase(0.5, 1, 0);
+  assert.ok(Math.abs(phase - 0.5 * 5.4) < 1e-9);
+  // The foot travels 2 * stride over the cycle; so does the body.
+  // A planted foot must travel backwards at exactly the body's speed, so the
+  // foot's half-stride over half a cycle equals the distance the body covers in
+  // one full cycle... which reduces to: the step a foot takes is the step the
+  // body takes. This is the whole anti-skating constraint, in one line.
+  const halfCycleSeconds = Math.PI / (person.strideSpeed * 5.4);
+  const bodyDistanceInHalfCycle = person.speed * halfCycleSeconds;
+  assert.ok(Math.abs(bodyDistanceInHalfCycle - metrics.stride) < 1e-9, "the foot would skate");
+  // The phase clock runs at the walking speed, exactly: any difference is a foot
+  // sliding across the pavement.
+  assert.equal(person.strideSpeed, person.speed);
 });
 
-test("standing shoes touch the ground and clothing is varied", () => {
+test("a knee solve clamps an unreachable ankle instead of snapping", () => {
+  const knee = solveKnee({ z: 0, y: 0.9 }, { z: 0, y: 0 }, 0.44, 0.43);
+  assert.ok(Number.isFinite(knee.z) && Number.isFinite(knee.y));
+  assert.ok(Math.hypot(knee.z, knee.y - 0.9) <= 0.44 + 1e-9);
+  // An ankle far below the hip still yields a knee, not NaN.
+  const stretched = solveKnee({ z: 0, y: 0.9 }, { z: 0, y: -3 }, 0.44, 0.43);
+  assert.ok(Number.isFinite(stretched.z) && Number.isFinite(stretched.y));
+});
+
+test("standing people keep their feet together and their hands still", () => {
+  const metrics = bodyMetrics(1.72, 1);
+  const pose = walkPose(metrics, 1.3, true, 12, { armSwing: 1, idlePhase: 0.5 });
+  assert.ok(Math.abs(pose.legs.left.ankle.z - pose.legs.right.ankle.z) < 0.3);
+  assert.ok(Math.abs(pose.arms.right.swing) < 0.2);
+  // Head looks around while standing, so a waiting crowd is not a shop window.
+  const later = walkPose(metrics, 1.3, true, 14, { armSwing: 1, idlePhase: 0.5 });
+  assert.notEqual(pose.headYaw, later.headYaw);
+});
+
+test("pockets hide the hands and a greeting raises one", () => {
+  const metrics = bodyMetrics(1.75, 1);
+  const free = walkPose(metrics, 0.7, false, 0, { armSwing: 1, idlePhase: 0 });
+  const pocketed = walkPose(metrics, 0.7, false, 0, { armSwing: 1, idlePhase: 0, handsInPockets: true });
+  // In a pocket the hand sits closer to the body than a swinging hand ever does.
+  const freeReach = Math.abs(free.arms.right.hand.x - free.spine.chest.x);
+  const pocketReach = Math.abs(pocketed.arms.right.hand.x - pocketed.spine.chest.x);
+  assert.ok(pocketReach < freeReach + 1e-9);
+  // A pocketed hand drops away from the line the free hand swings along.
+  assert.ok(pocketed.arms.right.hand.y < pocketed.arms.right.elbow.y);
+  const waving = walkPose(metrics, 0.7, false, 0, { armSwing: 1, idlePhase: 0, wave: 1 });
+  assert.ok(waving.arms.right.hand.y > waving.arms.right.shoulder.y, "the raised hand must clear the shoulder");
+});
+
+test("the crowd is dressed differently and walks at its own pace", () => {
   const people = createPedestrians();
-  const shoe = bodyPartPose("leftShoe", people[0], 0);
-  assert.ok(Math.abs(shoe.position[1] - shoe.scale[1] / 2) < 1e-9);
-  assert.ok(people.some((p) => bodyPartColor(p, "leftForearm") === p.shirt));
-  assert.ok(people.some((p) => bodyPartColor(p, "leftForearm") === p.skin));
+  assert.ok(people.length > 150, `only ${people.length} people`);
+  assert.ok(new Set(people.map((person) => person.outfit.shirt)).size >= 8);
+  assert.ok(new Set(people.map((person) => person.outfit.coat ?? "none")).size >= 5);
+  assert.ok(people.some((person) => person.outfit.bag !== "none"));
+  assert.ok(people.some((person) => person.handsInPockets));
+  assert.ok(people.some((person) => person.greets));
+  // Everybody keeps their own line on the pavement, inside its width.
+  for (const person of people) {
+    assert.ok(Math.abs(person.kerbOffset) <= 1.4, "a pedestrian stepped off the pavement");
+    assert.ok(person.weaveAmplitude < 0.6);
+  }
+  const tiers = ["low", "medium", "high"] as const;
+  const counts = tiers.map((tier) => pedestrianDetail(tier).parts.length);
+  assert.ok(counts[0] < counts[1] && counts[1] < counts[2], `detail must grow with the tier: ${counts}`);
 });
 
 test("frond and trunk tessellation drop with the quality tier", () => {

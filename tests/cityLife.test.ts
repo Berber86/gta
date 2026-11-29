@@ -50,9 +50,12 @@ test("every pedestrian remains on a sidewalk even after long periods", () => {
     for (const time of [0, 1, 12, 30, 120, 1000, 10000]) {
       const point = pedestrianPosition(person, time);
       assert.ok(point.z >= person.segment.minZ - 1e-9 && point.z <= person.segment.maxZ + 1e-9);
-      assert.equal(point.x, person.segment.x);
+      // People keep their own line inside the pavement, but never leave it.
+      assert.ok(Math.abs(point.x - person.segment.x) <= 1.9, `x ${point.x} for ${person.segment.x}`);
       assert.ok(point.direction === -1 || point.direction === 1);
-      assert.ok(point.gait >= -1 && point.gait <= 1);
+      // Gait is now a stride phase in radians, not a sine of it.
+      assert.ok(point.gait >= 0 && point.gait < Math.PI * 2 + 1e-9);
+      assert.ok(Number.isFinite(point.walkingTime));
     }
   }
 });
@@ -91,8 +94,10 @@ test("paused pedestrians keep their position and do not animate limbs", () => {
   const second = pedestrianPosition(person, 6.8);
   assert.equal(first.waiting, true);
   assert.equal(first.z, second.z);
-  assert.equal(first.gait, 0);
-  assert.equal(second.gait, 0);
+  // A waiting person is not frozen: the rig holds the legs in a relaxed stance and
+  // animates the head, so the phase they stopped on is kept rather than zeroed.
+  assert.equal(first.gait, second.gait);
+  assert.equal(first.walkingTime, second.walkingTime);
 });
 
 test("nearest population is limited, sorted and excludes distant people", () => {

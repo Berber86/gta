@@ -1,5 +1,6 @@
 import { CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
 import { Random } from "../graphics/random.ts";
+import { stridePhase } from "./anatomy.ts";
 
 export interface SidewalkSegment {
   avenue: number;
@@ -7,6 +8,26 @@ export interface SidewalkSegment {
   x: number;
   minZ: number;
   maxZ: number;
+}
+
+/** What a person wears. Enough variety that forty of them do not read as a unit. */
+export interface Outfit {
+  /** Long-sleeved top, always worn. */
+  shirt: string;
+  /** A jacket over it, or null on a warm evening. */
+  coat: string | null;
+  trousers: string;
+  shoes: string;
+  skin: string;
+  hair: string;
+  /** A bag on one shoulder: the single most humanising prop at fifty metres. */
+  bag: "none" | "tote" | "backpack" | "shoulder";
+  /** Loose or fitted; rides on top of the body build. */
+  fit: number;
+  /** Hair is a cap on the skull, a bob, a ponytail or a bald crown. */
+  hairStyle: "crop" | "bob" | "ponytail" | "bald";
+  /** Share of the torso covered by the coat, 0..1. */
+  coatLength: number;
 }
 
 export interface Pedestrian {
@@ -21,6 +42,22 @@ export interface Pedestrian {
   trousers: string;
   skin: string;
   hair: string;
+  outfit: Outfit;
+  /** Mirrors the way this person actually walks, so the feet do not skate. */
+  strideSpeed: number;
+  /** Distance from the kerb, inside the seven to eleven metre pavement band. */
+  kerbOffset: number;
+  /** How far this person drifts across the pavement, and how fast. */
+  weaveAmplitude: number;
+  weaveRate: number;
+  /** Arms: a stroll, a normal walk or a brisk one. */
+  armSwing: number;
+  /** Hands in the pockets instead of swinging. */
+  handsInPockets: boolean;
+  /** This person greets the player when the car is close. */
+  greets: boolean;
+  /** Unique offset for the idle clock, so nobody breathes in unison. */
+  idlePhase: number;
   gaitOffset: number;
   walkSeconds: number;
   pauseSeconds: number;
@@ -31,14 +68,45 @@ export interface PedestrianPosition {
   x: number;
   z: number;
   direction: -1 | 1;
+  /** Leg phase in radians from `stridePhase`, not a sine of it. */
   gait: number;
+  /** Seconds of walking accumulated, the clock the rig animates against. */
+  walkingTime: number;
   waiting: boolean;
 }
 
-const SHIRTS = ["#966453", "#405a69", "#d0c2a9", "#6c795d", "#6b5261", "#b28b58", "#788b8c", "#363f49"];
-const TROUSERS = ["#414953", "#303d4b", "#786e5e", "#4b5148", "#30343a", "#756456"];
-const SKINS = ["#d6ad8c", "#b98766", "#8b604d", "#674735", "#e1bea1"];
-const HAIR = ["#292621", "#564638", "#332d2b", "#867060", "#ae8b60"];
+const SHIRTS = ["#966453", "#405a69", "#d0c2a9", "#6c795d", "#6b5261", "#b28b58", "#788b8c", "#363f49", "#7a3b34", "#2f4b3f", "#c8b393", "#4a4458"];
+const COATS = ["#2f3a44", "#5d4a3c", "#7c2f30", "#33383d", "#465243", "#8a7a5f", "#2b3340", "#a8a08f"];
+const TROUSERS = ["#414953", "#303d4b", "#786e5e", "#4b5148", "#30343a", "#756456", "#8d8a80", "#2a3542"];
+const SKINS = ["#d6ad8c", "#b98766", "#8b604d", "#674735", "#e1bea1", "#c49a76", "#5c3d2c"];
+const HAIR = ["#292621", "#564638", "#332d2b", "#867060", "#ae8b60", "#1d1a17", "#6e5a4a"];
+const SHOES = ["#261f1c", "#3a3632", "#574b40", "#7a7368", "#1a2226"];
+
+/** A wardrobe drawn once per person; the seed makes it reproducible. */
+export function createOutfit(random: {
+  next(): number;
+  pick<T>(items: readonly T[]): T | undefined;
+  chance(probability: number): boolean;
+  range(low: number, high: number): number;
+}): Outfit {
+  // A third of the crowd wears a jacket, and every jacket is over its own shirt.
+  // On a warm evening most of those are short; an overcoat is the exception.
+  const coat = random.chance(0.34) ? random.pick(COATS)! : null;
+  const picks = ["none", "tote", "backpack", "shoulder"] as const;
+  return {
+    shirt: random.pick(SHIRTS)!,
+    coat,
+    trousers: random.pick(TROUSERS)!,
+    shoes: random.pick(SHOES)!,
+    skin: random.pick(SKINS)!,
+    hair: random.pick(HAIR)!,
+    bag: random.pick(picks)!,
+    fit: random.range(0.9, 1.12),
+    hairStyle: random.pick(["crop", "bob", "ponytail", "bald"] as const)!,
+    // A jacket ends at the hip; one coat in five is long enough to cover a knee.
+    coatLength: coat ? (random.chance(0.2) ? random.range(0.6, 0.95) : random.range(0.12, 0.42)) : 0,
+  };
+}
 
 /** Pavement sections exclude the cross streets and the finite map edges. */
 export function createSidewalkSegments(): SidewalkSegment[] {
@@ -70,21 +138,44 @@ export function createPedestrians(seed = 48301): Pedestrian[] {
   const people: Pedestrian[] = [];
   for (const segment of createSidewalkSegments()) {
     const length = segment.maxZ - segment.minZ;
-    const count = Math.max(1, Math.min(3, Math.floor(length / 42)));
+    // A crowd of six to ten per block, not a token pair: an empty pavement was
+    // half of why the street felt like a model.
+    const count = Math.max(4, Math.min(11, Math.round(length / 16)));
     for (let i = 0; i < count; i++) {
-      const initialDistance = length * (i + 0.25 + random.range(0, 0.5)) / count;
+      const initialDistance = length * (i + 0.2 + random.range(0, 0.6)) / count;
+      const outfit = createOutfit(random);
+      // Walking speed and stride must agree or the foot skates: the rig turns a
+      // stride phase of 5.4 radians per metre travelled, so the phase clock has to
+      // run at the same speed the person walks. A slow person takes slower steps
+      // with the same geometry, not shorter ones.
+      const speed = random.range(0.95, 1.6);
+      // Age and temperament show in the step length, never in a mismatch between
+      // the step and the ground: the stride is only a scale on the same clock.
+      const strideSpeed = speed;
       people.push({
         id: people.length,
         segment,
         initialDistance,
         direction: random.chance(0.5) ? 1 : -1,
-        speed: random.range(0.85, 1.45),
-        height: random.range(1.52, 1.91),
-        build: random.range(0.88, 1.13),
-        shirt: random.pick(SHIRTS)!,
-        trousers: random.pick(TROUSERS)!,
-        skin: random.pick(SKINS)!,
-        hair: random.pick(HAIR)!,
+        speed,
+        height: random.range(1.5, 1.94),
+        build: random.range(0.86, 1.16),
+        shirt: outfit.shirt,
+        trousers: outfit.trousers,
+        skin: outfit.skin,
+        hair: outfit.hair,
+        outfit,
+        strideSpeed,
+        // The pavement runs from 7 to 11.3 m off the centreline; nobody walks
+        // in a perfect file, so each person keeps their own line inside it.
+        kerbOffset: random.range(8.1, 10.4) - 9.1,
+        weaveAmplitude: random.range(0.15, 0.45),
+        weaveRate: random.range(0.12, 0.3),
+        armSwing: random.range(0.55, 1.25),
+        handsInPockets: random.chance(0.3),
+        // One person in six looks up and waves when the car passes.
+        greets: random.chance(0.17),
+        idlePhase: random.range(0, Math.PI * 2),
         gaitOffset: random.range(0, Math.PI * 2),
         walkSeconds: random.range(14, 28),
         pauseSeconds: random.range(1.2, 3.5),
@@ -123,7 +214,7 @@ export function walkingSchedule(elapsed: number, walkSeconds: number, pauseSecon
 export function pedestrianPosition(person: Pedestrian, elapsed: number): PedestrianPosition {
   const length = person.segment.maxZ - person.segment.minZ;
   if (!Number.isFinite(length) || length <= 0 || !Number.isFinite(elapsed)) {
-    return { x: person.segment.x, z: person.segment.minZ, direction: person.direction, gait: 0, waiting: false };
+    return { x: person.segment.x, z: person.segment.minZ, direction: person.direction, gait: 0, walkingTime: 0, waiting: false };
   }
   const schedule = walkingSchedule(Math.max(0, elapsed), person.walkSeconds, person.pauseSeconds, person.scheduleOffset);
   const initial = person.direction === 1 ? person.initialDistance : 2 * length - person.initialDistance;
@@ -132,11 +223,16 @@ export function pedestrianPosition(person: Pedestrian, elapsed: number): Pedestr
   const phase = ((travel % period) + period) % period;
   const forward = phase < length;
   const distance = forward ? phase : period - phase;
+  // A slow drift across the pavement stops the crowd reading as a single-file
+  // queue, and it never takes anyone off the kerb because the amplitude is
+  // smaller than the pavement is wide.
+  const weave = Math.sin(schedule.walkingTime * person.weaveRate + person.gaitOffset) * person.weaveAmplitude;
   return {
-    x: person.segment.x,
+    x: person.segment.x + person.kerbOffset + weave,
     z: person.segment.minZ + distance,
     direction: forward ? 1 : -1,
-    gait: schedule.waiting ? 0 : Math.sin(schedule.walkingTime * person.speed * 5.4 + person.gaitOffset),
+    gait: stridePhase(schedule.walkingTime, person.strideSpeed, person.gaitOffset),
+    walkingTime: schedule.walkingTime,
     waiting: schedule.waiting,
   };
 }
