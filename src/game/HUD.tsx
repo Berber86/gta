@@ -123,6 +123,12 @@ function Speedo() {
   );
 }
 
+/** Landmark labels flip to the left of their dot near the map edge instead of
+ * being cut off by the frame. */
+function landmarkLabelOnLeft(landmarkX: number, viewX: number, viewWidth: number): boolean {
+  return landmarkX - viewX > viewWidth * 0.62;
+}
+
 function MiniMap() {
   const x = useGame((s) => s.mapX);
   const z = useGame((s) => s.mapZ);
@@ -135,7 +141,19 @@ function MiniMap() {
       {SIDE_STREETS.map((road) => <rect key={road} x={road - 7} y={ROAD_END} width="14" height={ROAD_START - ROAD_END} fill="#8f9890" />)}
       {CROSS_STREETS.map((road) => <rect key={road} x={-CITY_HALF_WIDTH} y={road - 8} width={CITY_HALF_WIDTH * 2} height="16" fill="#8f9890" />)}
       {route && <polyline points={route.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="#80e7df" strokeWidth="2.5" />}
-      {LANDMARKS.map((landmark) => <g key={landmark.name}><circle cx={landmark.x} cy={landmark.z} r="4" fill="#efbd65" /><text x={landmark.x + 6} y={landmark.z + 2} fontSize="7" fill="white">{landmark.name}</text></g>)}
+      {LANDMARKS.map((landmark) => {
+        const left = landmarkLabelOnLeft(landmark.x, x - 85, 170);
+        return <g key={landmark.name}>
+          <circle cx={landmark.x} cy={landmark.z} r="4" fill="#efbd65" />
+          <text
+            x={landmark.x + (left ? -6 : 6)}
+            y={landmark.z + 2}
+            fontSize="7"
+            fill="white"
+            textAnchor={left ? "end" : "start"}
+          >{landmark.name}</text>
+        </g>;
+      })}
       <g transform={`translate(${x} ${z}) rotate(${-heading * 180 / Math.PI})`}><path d="M 0 -7 L 5 5 L 0 3 L -5 5 Z" fill="#fff" stroke="#1c2829" strokeWidth="1" /></g>
     </svg>
   </div>;

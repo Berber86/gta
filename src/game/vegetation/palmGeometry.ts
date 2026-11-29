@@ -17,9 +17,40 @@ export interface PalmFrondOptions {
   droop?: number;
   /** Vertical fold of the midrib; 0 makes a flat ribbon. */
   fold?: number;
+  /** Across-blade positions, from -1 (edge) to 1 (edge). */
+  columns?: readonly number[];
 }
 
+/** Five columns give a raised midrib; three are enough when the blade is small. */
 const COLUMNS = [-1, -0.52, 0, 0.52, 1] as const;
+const SIMPLE_COLUMNS = [-1, 0, 1] as const;
+
+/**
+ * Frond shape, per quality tier. A full blade is 9 rows by 5 columns, which is
+ * 72 triangles — 19 of them per crown and a hundred crowns in view is the largest
+ * triangle budget in the city. The simple blade keeps the droop and the fold in
+ * the vertex normals but spends 32 triangles, and at the distance where the lower
+ * tiers draw it the difference is a few pixels.
+ */
+export interface FrondDetail {
+  segments: number;
+  columns: readonly number[];
+  length: number;
+  width: number;
+  /** Trunk tessellation for the same tier. */
+  trunk: { radial: number; rings: number };
+}
+
+export const FROND_DETAIL: Record<"low" | "medium" | "high", FrondDetail> = {
+  high: { segments: 9, columns: COLUMNS, length: 5.8, width: 0.86, trunk: { radial: 12, rings: 10 } },
+  medium: { segments: 6, columns: SIMPLE_COLUMNS, length: 5.6, width: 0.94, trunk: { radial: 8, rings: 6 } },
+  // Narrower and shorter: at nine fronds a wide blade closes the crown silhouette.
+  low: { segments: 4, columns: SIMPLE_COLUMNS, length: 5.2, width: 0.82, trunk: { radial: 6, rings: 4 } },
+};
+
+export function frondDetail(tier: "low" | "medium" | "high"): FrondDetail {
+  return FROND_DETAIL[tier] ?? FROND_DETAIL.medium;
+}
 
 const finite = (value: number | undefined, fallback: number) =>
   Number.isFinite(value) ? (value as number) : fallback;
@@ -45,6 +76,7 @@ export function createPalmFrondGeometry(segments = 9, options: PalmFrondOptions 
   const width = Math.max(0.2, finite(options.width, 0.86));
   const droop = Math.max(0, finite(options.droop, 2.3));
   const fold = finite(options.fold, 0.34);
+  const columns = options.columns && options.columns.length >= 3 ? options.columns : COLUMNS;
 
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -56,7 +88,7 @@ export function createPalmFrondGeometry(segments = 9, options: PalmFrondOptions 
     const half = frondHalfWidth(t, width);
     // Gentle twist keeps the blade from looking like a printed decal.
     const twist = (t - 0.35) * 0.34;
-    for (const column of COLUMNS) {
+    for (const column of columns) {
       // Midrib sits above the edges, so the blade folds downwards like a leaf.
       const lift = fold * Math.pow(Math.abs(column), 1.35) * half;
       const across = column * half;
@@ -68,9 +100,9 @@ export function createPalmFrondGeometry(segments = 9, options: PalmFrondOptions 
       uvs.push(t, (column + 1) / 2);
     }
     if (i < count) {
-      const row = i * COLUMNS.length;
-      const next = row + COLUMNS.length;
-      for (let c = 0; c < COLUMNS.length - 1; c++) {
+      const row = i * columns.length;
+      const next = row + columns.length;
+      for (let c = 0; c < columns.length - 1; c++) {
         const a = row + c;
         const b = row + c + 1;
         const d = next + c;

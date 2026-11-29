@@ -6,6 +6,7 @@ import {
   createPalmCrownGeometry,
   createPalmFrondGeometry,
   createPalmTrunkGeometry,
+  frondDetail,
   frondHalfWidth,
   frondSpine,
   palmFrondPoses,
@@ -148,4 +149,34 @@ test("standing shoes touch the ground and clothing is varied", () => {
   assert.ok(Math.abs(shoe.position[1] - shoe.scale[1] / 2) < 1e-9);
   assert.ok(people.some((p) => bodyPartColor(p, "leftForearm") === p.shirt));
   assert.ok(people.some((p) => bodyPartColor(p, "leftForearm") === p.skin));
+});
+
+test("frond and trunk tessellation drop with the quality tier", () => {
+  const detail = (tier: "low" | "medium" | "high") => {
+    const d = frondDetail(tier);
+    const frond = createPalmFrondGeometry(d.segments, { columns: d.columns, length: d.length, width: d.width });
+    const trunk = createPalmTrunkGeometry(d.trunk.radial, d.trunk.rings);
+    const triangles = { frond: frond.index!.count / 3, trunk: trunk.index!.count / 3, vertices: frond.getAttribute("position").count };
+    frond.dispose();
+    trunk.dispose();
+    return triangles;
+  };
+  const high = detail("high"), medium = detail("medium"), low = detail("low");
+  // The full blade keeps its five columns and nine rows (72 triangles).
+  assert.equal(high.frond, 72);
+  assert.ok(medium.frond < high.frond / 2);
+  assert.ok(low.frond < medium.frond);
+  assert.ok(medium.trunk < high.trunk && low.trunk < medium.trunk);
+  // A whole crown must get cheaper too, not just a single blade.
+  const crown = (tier: "low" | "medium" | "high", fronds: number) => fronds * detail(tier).frond + detail(tier).trunk;
+  assert.ok(crown("medium", 11) < crown("high", 19) / 3);
+  // 192 against 360 triangles per palm: roughly half, on top of fewer fronds.
+  assert.ok(crown("low", 9) < crown("medium", 11) / 1.8);
+  // Even the cheapest blade keeps a midrib column, so it still folds.
+  assert.equal(frondDetail("low").columns.length, 3);
+  assert.equal(frondDetail("medium").columns.length, 3);
+  assert.equal(frondDetail("high").columns.length, 5);
+  assert.equal(frondDetail("low").segments < frondDetail("high").segments, true);
+  // An unknown tier must not throw or return an empty profile.
+  assert.deepEqual(frondDetail("unknown" as "low"), frondDetail("medium"));
 });

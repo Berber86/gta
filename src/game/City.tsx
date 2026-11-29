@@ -13,7 +13,7 @@ import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
 import { useFrame, useThree } from "@react-three/fiber";
-import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
+import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
 import { signalClock, signalPhase } from "./trafficSignals";
 import { createStreetLights } from "./graphics/streetLights";
@@ -453,14 +453,22 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
   const fronds = Math.min(PALM_FRONDS, qualityProfile(tier).palmFronds);
   const frond = useMemo(() => frondTexture(), []);
   const bark = useMemo(() => barkTexture(true), []);
-  const frondGeometry = useMemo(() => createPalmFrondGeometry(9), []);
-  const trunkGeometry = useMemo(() => createPalmTrunkGeometry(), []);
+  // Blade and trunk tessellation follow the tier: a full blade costs 72
+  // triangles, a simple one 24, and at four times fewer fronds on a phone the
+  // saved triangles are the largest single win in the scene.
+  const detail = useMemo(() => frondDetail(tier), [tier]);
+  const frondGeometry = useMemo(() => createPalmFrondGeometry(detail.segments, {
+    columns: detail.columns,
+    length: detail.length,
+    width: detail.width,
+  }), [detail]);
+  const trunkGeometry = useMemo(() => createPalmTrunkGeometry(detail.trunk.radial, detail.trunk.rings), [detail]);
   const crownGeometry = useMemo(() => createPalmCrownGeometry(), []);
   useEffect(() => () => {
     frondGeometry.dispose();
     trunkGeometry.dispose();
     crownGeometry.dispose();
-  }, [frondGeometry, trunkGeometry, crownGeometry]);
+  }, [detail, frondGeometry, trunkGeometry, crownGeometry]);
   const trunks = useRef<THREE.InstancedMesh>(null);
   const frondMesh = useRef<THREE.InstancedMesh>(null);
   const crowns = useRef<THREE.InstancedMesh>(null);

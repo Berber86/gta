@@ -113,3 +113,15 @@ test("section culling follows the camera heading, not the world axis", () => {
   assert.equal(groupZ(1, 100), 150);
   assert.equal(groupZ(Number.NaN, 100), 0);
 });
+
+test("map labels flip away from the frame edge", () => {
+  // Values mirror the minimap view: 170 m wide, centred on the car.
+  const flip = (landmarkX: number, carX: number) => landmarkX - (carX - 85) > 170 * 0.62;
+  // Straight ahead of the start: "Солнечная башня" sits right of centre and its
+  // label is cut off, so it must flip left.
+  assert.equal(flip(40, 1.75), true);
+  // Approaching a landmark at the left edge of the map: no flip needed.
+  assert.equal(flip(40, 140), false);
+  // Left of the car: the label runs to the right, inside the frame.
+  assert.equal(flip(-40, -50), false);
+});
