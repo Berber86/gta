@@ -20,6 +20,10 @@ import { CityIllumination } from "./graphics/CityIllumination";
 import { SkyDome } from "./graphics/SkyDome";
 import { StreetDetails } from "./graphics/StreetDetails";
 import { requestedPixelRatio } from "./performance/quality";
+import { PIXEL_BUDGETS, DynamicResolution, pixelRatioFor } from "./performance/dynamicResolution";
+import { qualityProfile, resolveTier, startingTier, stepDown, stepUp, type QualityTier } from "./performance/qualityProfile";
+import { ShadowController } from "./performance/ShadowController";
+import { QualityContext } from "./performance/QualityContext";
 import { ResolutionController } from "./performance/ResolutionController";
 import { Diagnostics } from "./performance/Diagnostics";
 
@@ -43,8 +47,82 @@ function FrameRateMonitor() {
   return null;
 }
 
-function Lighting({ profile, low }: { profile: AtmosphereProfile; low: boolean }) {
+/** Keeps the React state in sync with the canvas size so the pixel budget is real. */
+function RendererSize({ onSize }: { onSize: (size: { width: number; height: number }) => void }) {
+  const size = useThree((state) => state.size);
+  useEffect(() => { onSize({ width: size.width, height: size.height }); }, [onSize, size.width, size.height]);
+  return null;
+}
+
+/** Feeds measured frame time into the dynamic resolution controller. */
+function DynamicResolutionDriver({
+  controller,
+  onRatio,
+}: {
+  controller: React.RefObject<DynamicResolution | null>;
+  onRatio: (ratio: number) => void;
+}) {
+  useFrame((_, delta) => {
+    if (useGame.getState().paused) return;
+    const next = controller.current?.update(delta) ?? null;
+    if (next !== null) onRatio(next);
+  }, 3);
+  return null;
+}
+
+/**
+ * Auto mode steps one tier at a time and only after a sustained miss, so the
+ * picture degrades gradually instead of flipping between two looks.
+ */
+function AdaptiveQuality({
+  tier,
+  onTier,
+  graphics,
+  ratio,
+  maxRatio,
+}: {
+  tier: QualityTier;
+  onTier: (tier: QualityTier) => void;
+  graphics: "auto" | "high" | "performance";
+  /** Current drawing-buffer ratio and the ceiling it may climb back to. */
+  ratio: number;
+  maxRatio: number;
+}) {
+  const lastChange = useRef(0);
+  const changed = (now: number) => {
+    // A cooldown keeps a tier from flapping while the frame settles.
+    if (now - lastChange.current < 15_000) return false;
+    lastChange.current = now;
+    return true;
+  };
+  return (
+    <PerformanceMonitor
+      bounds={() => (tier === "high" ? [40, 56] : [26, 40])}
+      flipflops={2}
+      onDecline={() => {
+        if (graphics !== "auto" || useGame.getState().paused) return;
+        const next = stepDown(tier);
+        if (next === tier || !changed(performance.now())) return;
+        onTier(next);
+        useGame.getState().setLowQuality(next === "low");
+      }}
+      onIncline={() => {
+        if (graphics !== "auto" || useGame.getState().paused) return;
+        // Only climb back when the pixel budget is not already the bottleneck;
+        // otherwise the two controllers would take turns undoing each other.
+        if (ratio < maxRatio * 0.98) return;
+        const next = stepUp(tier);
+        if (next === tier || !changed(performance.now())) return;
+        onTier(next);
+        useGame.getState().setLowQuality(next === "low");
+      }}
+    />
+  );
+}
+
+function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: QualityTier }) {
   const sun = useRef<THREE.DirectionalLight>(null);
+  const quality = qualityProfile(tier);
   // The shadow frustum depends on the preset, so it has to follow both props.
   useLayoutEffect(() => {
     const l = sun.current;
@@ -59,33 +137,18 @@ function Lighting({ profile, low }: { profile: AtmosphereProfile; low: boolean }
     c.near = 5;
     c.far = 260;
     c.updateProjectionMatrix();
-    const size = low ? 1024 : 2048;
-    if (l.shadow.mapSize.x !== size || l.shadow.mapSize.y !== size) {
-      l.shadow.map?.dispose();
-      l.shadow.map = null;
-      l.shadow.mapSize.set(size, size);
-    }
-    l.shadow.autoUpdate = !low;
     l.shadow.bias = -0.0004;
     l.shadow.normalBias = 0.035;
     l.shadow.needsUpdate = true;
-  }, [low, profile]);
-  const shadowTimer = useRef(0);
-  useFrame((_, delta) => {
-    if (!low || !sun.current) return;
-    shadowTimer.current += delta;
-    if (shadowTimer.current >= 1 / 20) {
-      sun.current.shadow.needsUpdate = true;
-      shadowTimer.current = 0;
-    }
-  });
+  }, [profile]);
   return (
     <>
+      <ShadowController target={sun} tier={tier} />
       <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[shadowDirection(profile.sunDirection).x * 70, shadowDirection(profile.sunDirection).y * 70, shadowDirection(profile.sunDirection).z * 70]} castShadow />
       <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
       <SkyFill profile={profile} />
       <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
-      <PlayerCar sun={sun} sunDirection={shadowDirection(profile.sunDirection)} />
+      <PlayerCar sun={sun} sunDirection={shadowDirection(profile.sunDirection)} headlights={quality.pointLights.headlights} />
     </>
   );
 }
@@ -117,9 +180,10 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
  * Clouds are the same five volumes in every preset; only their vertical extent,
  * opacity and colour change. Low profile drops puffs and flattens the deck.
  */
-function SkyClouds({ profile, low }: { profile: AtmosphereProfile; low: boolean }) {
+function SkyClouds({ profile, tier }: { profile: AtmosphereProfile; tier: QualityTier }) {
   const height = Math.max(2.5, profile.cloudHeight);
-  const puffs: Array<[number, number, number, number, number, number]> = low
+  const count = qualityProfile(tier).clouds;
+  const puffs: Array<[number, number, number, number, number, number]> = count <= 2
     ? [
         [1, 8, 130, 60, 0.9, -380],
         [4, 8, 150, 70, 0.8, -700],
@@ -133,7 +197,7 @@ function SkyClouds({ profile, low }: { profile: AtmosphereProfile; low: boolean 
       ];
   return (
     <Clouds material={THREE.MeshBasicMaterial} limit={200}>
-      {puffs.map(([seed, segments, width, volume, opacity, z], index) => (
+      {puffs.slice(0, count).map(([seed, segments, width, volume, opacity, z], index) => (
         <Cloud
           key={seed}
           seed={seed}
@@ -181,11 +245,12 @@ function Exposure({ value }: { value: number }) {
   return null;
 }
 
-function Effects({ low, bloom }: { low: boolean; bloom: number }) {
+function Effects({ tier, bloom }: { tier: QualityTier; bloom: number }) {
+  const quality = qualityProfile(tier);
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
-      {low ? <></> : <N8AO aoRadius={1.15} intensity={1.35} distanceFalloff={1.0} quality="low" halfRes color="#1a1008" />}
-      <Bloom resolutionScale={low ? 0.35 : 0.5} intensity={low ? bloom * 0.5 : bloom * 0.7} luminanceThreshold={1.3} luminanceSmoothing={0.2} mipmapBlur radius={0.65} />
+      {quality.ao ? <N8AO aoRadius={1.15} intensity={1.35} distanceFalloff={1.0} quality="low" halfRes color="#1a1008" /> : <></>}
+      <Bloom resolutionScale={quality.tier === "high" ? 0.5 : 0.35} intensity={bloom * 0.7 * quality.bloom} luminanceThreshold={1.3} luminanceSmoothing={0.2} mipmapBlur radius={0.65} />
       <HueSaturation saturation={0.04} />
       <BrightnessContrast contrast={0.07} brightness={0} />
       <Vignette eskil={false} offset={0.3} darkness={0.4} />
@@ -194,32 +259,58 @@ function Effects({ low, bloom }: { low: boolean; bloom: number }) {
   );
 }
 
+/**
+ * Resolution and quality are decided here:
+ * - a quality tier (low/medium/high) drives effects, shadows, foliage density
+ *   and point-light budgets,
+ * - the frame keeps a pixel budget so a dense phone screen does not render 9x
+ *   the pixels of a desktop canvas,
+ * - a dynamic controller lowers the ratio when frame time is too high, which is
+ *   the only thing that reliably rescues an already-overloaded device.
+ */
 export function Scene() {
-  const touch = navigator.maxTouchPoints > 0;
-  const [deviceRatio, setDeviceRatio] = useState(() => window.devicePixelRatio);
+  const touch = useMemo(() => (typeof navigator === "undefined" ? false : navigator.maxTouchPoints > 0), []);
+  const [deviceRatio, setDeviceRatio] = useState(() => (typeof window === "undefined" ? 1 : window.devicePixelRatio));
   useEffect(() => {
     const update = () => setDeviceRatio(window.devicePixelRatio);
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, []);
-  const [adaptiveLow, setAdaptiveLow] = useState(touch);
   const graphics = useSettings((s) => s.preferences.graphics);
   const resolution = useSettings((s) => s.preferences.resolution);
-  const pixelRatio = requestedPixelRatio(resolution, deviceRatio);
+  const [autoTier, setAutoTier] = useState<QualityTier>(() => startingTier(touch));
+  const tier = resolveTier(graphics, touch, autoTier);
+  const requested = requestedPixelRatio(resolution, deviceRatio);
+
+  // Budget and GPU clamp: never allocate past what the framebuffer allows.
   const [fitted, setFitted] = useState<{ requested: number; value: number } | null>(null);
-  const onResolutionFit = useCallback((requested: number, value: number) => {
-    setFitted((old) => old?.requested === requested && old.value === value ? old : { requested, value });
+  const onResolutionFit = useCallback((requestedRatio: number, value: number) => {
+    setFitted((old) => old?.requested === requestedRatio && old.value === value ? old : { requested: requestedRatio, value });
   }, []);
-  const actualRatio = fitted?.requested === pixelRatio ? fitted.value : pixelRatio;
+  const clamped = fitted?.requested === requested ? fitted.value : requested;
+  const [size, setSize] = useState({ width: 1280, height: 720 });
+  const [ratio, setRatio] = useState(() => pixelRatioFor(clamped, size.width, size.height, {
+    maxPixels: PIXEL_BUDGETS[tier],
+    minRatio: 0.5,
+    maxRatio: clamped,
+  }));
+  const dynamic = useRef<DynamicResolution | null>(null);
+
+  useEffect(() => {
+    const budget = { maxPixels: PIXEL_BUDGETS[tier], minRatio: 0.5, maxRatio: clamped };
+    const next = pixelRatioFor(clamped, size.width, size.height, budget);
+    dynamic.current = new DynamicResolution(next, budget);
+    setRatio(next);
+  }, [clamped, size.width, size.height, tier]);
+
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
   const profile = useMemo(() => weatherLighting(getAtmosphere(timeOfDay), weather), [timeOfDay, weather]);
-  const low = graphics === "performance" || (graphics === "auto" && adaptiveLow);
   const sunDirection = normalizedDirection(profile.sunDirection);
   return (
     <Canvas
       shadows="soft"
-      dpr={actualRatio}
+      dpr={ratio}
       camera={{ fov: 60, near: 0.3, far: 1600, position: [0, 3, 8] }}
       gl={{
         antialias: false,
@@ -231,21 +322,12 @@ export function Scene() {
       }}
       style={{ position: "absolute", inset: 0, touchAction: "none" }}
     >
-      <ResolutionController requested={pixelRatio} onFit={onResolutionFit} />
+      <QualityContext.Provider value={tier}>
+      <RendererSize onSize={setSize} />
+      <DynamicResolutionDriver controller={dynamic} onRatio={setRatio} />
+      <AdaptiveQuality tier={tier} onTier={setAutoTier} graphics={graphics} ratio={ratio} maxRatio={clamped} />
+      <ResolutionController requested={requested} onFit={onResolutionFit} />
       <FrameRateMonitor />
-      <PerformanceMonitor
-        bounds={() => [34, 55]}
-        onDecline={() => {
-          if (useSettings.getState().preferences.graphics === "auto" && !useGame.getState().paused) {
-            setAdaptiveLow(true);
-          }
-        }}
-        onIncline={() => {
-          if (useSettings.getState().preferences.graphics === "auto" && !useGame.getState().paused) {
-            setAdaptiveLow(false);
-          }
-        }}
-      />
       <color attach="background" args={[profile.backgroundColor]} />
       <fog attach="fog" args={[profile.fogColor, profile.fogNear, profile.fogFar]} />
       <Exposure value={profile.exposure} />
@@ -262,19 +344,20 @@ export function Scene() {
       />
       <Suspense fallback={null}>
         <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
-        <SkyClouds profile={profile} low={low} />
-        <Lighting profile={profile} low={low} />
-        {profile.streetLights > 0 && <CityIllumination intensity={profile.streetLights} low={low} />}
-        <WeatherEffects weather={weather} stars={starOpacity(profile)} low={low} night={timeOfDay === "night"} />
-        <City />
+        <SkyClouds profile={profile} tier={tier} />
+        <Lighting profile={profile} tier={tier} />
+        {profile.streetLights > 0 && <CityIllumination intensity={profile.streetLights} tier={tier} />}
+        <WeatherEffects weather={weather} stars={starOpacity(profile)} low={tier === "low"} night={timeOfDay === "night"} />
+        <City tier={tier} />
         <StreetDetails />
         <Outskirts />
         <RouteOverlay />
         <Traffic />
         <Pedestrians />
       </Suspense>
-      <Effects low={low} bloom={profile.bloom} />
-      {new URLSearchParams(window.location.search).get("perf") === "1" && <Diagnostics />}
+      <Effects tier={tier} bloom={profile.bloom} />
+      {new URLSearchParams(window.location.search).get("perf") === "1" && <Diagnostics tier={tier} />}
+      </QualityContext.Provider>
     </Canvas>
   );
 }

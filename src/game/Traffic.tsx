@@ -8,6 +8,7 @@ import { findLeadVehicle, followingSpeed, isSpawnClear, limitFollowingMovement }
 import { ROAD_START, ROAD_END, CROSS_STREETS, SIDE_STREETS, CITY_HALF_WIDTH } from "./world";
 import { signalClock, advanceTraffic, advanceCrossTraffic } from "./trafficSignals";
 import { rng } from "./textures";
+import { useQuality } from "./performance/QualityContext";
 
 export interface NPC {
   x: number;
@@ -55,7 +56,7 @@ const crossTraffic: NPC[] = CROSS_STREETS.map((z, i) => ({
 
 export const traffic: NPC[] = [...avenueTraffic, ...crossTraffic];
 
-function NpcCar({ npc }: { npc: NPC }) {
+function NpcCar({ npc, detail, castShadow }: { npc: NPC; detail: boolean; castShadow: boolean }) {
   const g = useRef<THREE.Group>(null);
   const m = useRef<CarModelHandle>(null);
   const spin = useRef(0);
@@ -98,7 +99,7 @@ function NpcCar({ npc }: { npc: NPC }) {
 
   return (
     <group ref={g}>
-      <CarModel ref={m} color={npc.color} castShadow />
+      <CarModel ref={m} color={npc.color} castShadow={castShadow} detail={detail} />
     </group>
   );
 }
@@ -111,11 +112,14 @@ function SignalClock() {
 }
 
 export function Traffic() {
+  // Traffic cars are the most numerous meshes in the scene, so the profile decides
+  // whether they carry ornaments and shadows at all.
+  const quality = useQuality();
   return (
     <>
       <SignalClock />
       {traffic.map((n, i) => (
-        <NpcCar key={i} npc={n} />
+        <NpcCar key={i} npc={n} detail={quality.trafficDetails} castShadow={quality.trafficShadows} />
       ))}
     </>
   );

@@ -3,26 +3,32 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { car } from "../store";
 import { closestStreetLights, createStreetLights, streetLightStrength } from "./streetLights";
+import { qualityProfile, type QualityTier } from "../performance/qualityProfile";
 
 const MAX_LIGHTS = 4;
 const RADIUS = 75;
 
-/** A small reusable pool illuminates only the nearest fixtures; no city-wide point-light cost. */
-export function CityIllumination({ intensity, low }: { intensity: number; low: boolean }) {
+/**
+ * A small reusable pool illuminates only the nearest fixtures; no city-wide
+ * point-light cost. The pool size comes from the quality profile, because every
+ * additional dynamic light is paid for by every material in the scene.
+ */
+export function CityIllumination({ intensity, tier }: { intensity: number; tier: QualityTier }) {
   const lights = useMemo(createStreetLights, []);
+  const pool = Math.min(MAX_LIGHTS, qualityProfile(tier).pointLights.streetLamps);
   const refs = useRef<THREE.PointLight[]>([]);
   const timer = useRef(0);
-  const candidates = useRef(closestStreetLights(lights, car.x, car.z, MAX_LIGHTS, RADIUS));
+  const candidates = useRef(closestStreetLights(lights, car.x, car.z, Math.max(1, pool), RADIUS));
   useFrame((_, delta) => {
     timer.current += delta;
     if (timer.current >= 0.3) {
       timer.current = 0;
-      candidates.current = closestStreetLights(lights, car.x, car.z, low ? 2 : MAX_LIGHTS, RADIUS);
+      candidates.current = closestStreetLights(lights, car.x, car.z, Math.max(1, pool), RADIUS);
     }
     refs.current.forEach((light, index) => {
       if (!light) return;
       const candidate = candidates.current[index];
-      if (!candidate || intensity <= 0 || (low && index >= 2)) {
+      if (!candidate || intensity <= 0 || index >= pool) {
         light.intensity = 0;
         return;
       }
@@ -32,7 +38,7 @@ export function CityIllumination({ intensity, low }: { intensity: number; low: b
     });
   });
   return <group>
-    {Array.from({ length: low ? 2 : MAX_LIGHTS }, (_, index) => <pointLight
+    {Array.from({ length: Math.max(1, pool) }, (_, index) => <pointLight
       key={index}
       ref={(light) => { if (light) refs.current[index] = light; else delete refs.current[index]; }}
       color="#ffd49a"

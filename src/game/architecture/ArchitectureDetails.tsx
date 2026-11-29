@@ -1,6 +1,8 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { batchArchitecture, type ArchitectureBatch, type ArchitecturalMaterial, type BuildingInput } from "./design";
+import { SectionGroup, groupZ } from "../performance/Culling";
+import { useQuality } from "../performance/QualityContext";
 
 const MATERIALS: Record<ArchitecturalMaterial, { color: string; roughness: number; metalness: number }> = {
   "light-stone": { color: "#b6aa98", roughness: 0.9, metalness: 0.02 },
@@ -32,8 +34,18 @@ function Batch({ batch }: { batch: ArchitectureBatch }) {
   </instancedMesh>;
 }
 
-/** Each material/section is one instanced mesh, not a mesh for every ornament. */
+/**
+ * Each material/section is one instanced mesh, not a mesh for every ornament.
+ * Wider sections mean fewer instanced meshes; a tier can coarsen the section so
+ * a phone issues fewer draw calls. Sections behind the car are skipped.
+ */
 export function ArchitectureDetails({ buildings }: { buildings: readonly BuildingInput[] }) {
-  const batches = useMemo(() => batchArchitecture(buildings), [buildings]);
-  return <>{batches.map((batch) => <Batch key={batch.key} batch={batch} />)}</>;
+  const quality = useQuality();
+  const sectionSize = quality.tier === "high" ? 100 : 220;
+  const batches = useMemo(() => batchArchitecture(buildings, sectionSize), [buildings, sectionSize]);
+  return <>{batches.map((batch) => (
+    <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)}>
+      <Batch batch={batch} />
+    </SectionGroup>
+  ))}</>;
 }

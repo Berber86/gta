@@ -107,8 +107,10 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
   );
 });
 
-export const PlayerVehicle = forwardRef<CarModelHandle, { color: string }>(function PlayerVehicle({ color }, ref) {
-  const headlights = useSettings((state) => state.preferences.timeOfDay === "night" || state.preferences.weather === "rain");
+export const PlayerVehicle = forwardRef<CarModelHandle, { color: string; allowHeadlights?: boolean }>(function PlayerVehicle({ color, allowHeadlights = true }, ref) {
+  // Headlight spot lights are a real cost, so the quality profile can disable them
+  // even when it is dark or raining.
+  const headlights = allowHeadlights && useSettings((state) => state.preferences.timeOfDay === "night" || state.preferences.weather === "rain");
   const real = useRef<CarModelHandle>(null);
   const fallback = useRef<CarModelHandle>(null);
   useImperativeHandle(ref, () => ({

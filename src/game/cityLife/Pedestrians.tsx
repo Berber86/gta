@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { car, useGame } from "../store";
 import { BODY_PARTS, bodyPartColor, bodyPartPose, type BodyPart } from "./appearance";
 import { createPedestrians, nearestPedestrians, pedestrianPosition, type Pedestrian } from "./pedestrians";
+import { useQuality } from "../performance/QualityContext";
 
 const MAX_VISIBLE = 40;
 const VISIBILITY_RADIUS = 115;
@@ -13,6 +14,8 @@ const color = new THREE.Color();
 const worldMatrix = new THREE.Matrix4();
 
 export function Pedestrians() {
+  const quality = useQuality();
+  const maxVisible = Math.min(MAX_VISIBLE, quality.pedestrians);
   const people = useMemo(() => createPedestrians(), []);
   const meshes = useRef<Partial<Record<BodyPart, THREE.InstancedMesh>>>({});
   const elapsed = useRef(0);
@@ -29,7 +32,7 @@ export function Pedestrians() {
     refresh.current += delta;
     if (refresh.current >= 0.4) {
       refresh.current = 0;
-      visible.current = nearestPedestrians(people, elapsed.current, car.x, car.z, VISIBILITY_RADIUS, MAX_VISIBLE);
+      visible.current = nearestPedestrians(people, elapsed.current, car.x, car.z, VISIBILITY_RADIUS, maxVisible);
     }
     visible.current.forEach((person, index) => {
       const pos = pedestrianPosition(person, elapsed.current);
@@ -62,7 +65,7 @@ export function Pedestrians() {
     {BODY_PARTS.map((key) => <instancedMesh
       key={key}
       ref={(mesh) => { if (mesh) meshes.current[key] = mesh; else delete meshes.current[key]; }}
-      args={[undefined, undefined, MAX_VISIBLE]}
+      args={[undefined, undefined, maxVisible]}
       frustumCulled={false}
     >
       {key === "torso" ? <cylinderGeometry args={[0.5, 0.4, 1, 8]} /> :

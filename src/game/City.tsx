@@ -22,6 +22,8 @@ import { getAtmosphere, weatherLighting } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
 import { sidewalkTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, rng } from "./textures";
 import { ROAD_START, ROAD_END, CROSS_STREETS, CROSS_HALF, CITY_HALF_WIDTH, LANDMARKS } from "./world";
+import { qualityProfile, type QualityTier } from "./performance/qualityProfile";
+import { SectionGroup, groupZ } from "./performance/Culling";
 
 const ROAD_LEN = 760;
 const Z_START = ROAD_START;
@@ -386,25 +388,31 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
       group.push(b); sections.set(section, group);
     }
     return [...sections.entries()].map(([key, buildings]) => ({
-      key, ...buildBuildingGeometry(buildings, f.tileW, f.tileH),
+      key,
+      z: groupZ(key, 100),
+      ...buildBuildingGeometry(buildings, f.tileW, f.tileH),
     }));
   }, [f, list]);
   return (
     <>
       <BuildingDetails list={list} variant={variant} />
-      {batches.map((batch) => <group key={batch.key}>
+      {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={360}>
         <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow />
         <mesh geometry={batch.roofs} material={roofMat} receiveShadow />
-      </group>)}
+      </SectionGroup>)}
     </>
   );
 }
 
 /* ----------------------------------------------------------------- palms */
 interface PalmItem { x: number; z: number; h: number; lean: number; rot: number; seed: number }
+/** Maximum fronds per crown; each quality tier draws a prefix of this list. */
 const PALM_FRONDS = 19;
+/** Short runs of palms so each instanced batch can actually be culled. */
+const PALM_SECTION = 45;
 
-function Palms() {
+function Palms({ tier }: { tier: QualityTier }) {
+  const quality = qualityProfile(tier);
   const items = useMemo(() => {
     const r = rng(31);
     const arr: PalmItem[] = [];
@@ -424,8 +432,16 @@ function Palms() {
     }
     return arr;
   }, []);
-  const sections = useMemo(() => groupBySection(items), [items]);
-  return <>{sections.map((section) => <PalmBatch key={section.section} items={section.items} />)}</>;
+  const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
+  // A section of a hundred metres did not cull: only a third of the palms were in
+  // frame while seven of eight sections overlapped the frustum. Fronds are the
+  // most expensive geometry in the scene, so palms are cut into short runs that
+  // really do leave the frustum.
+  return <>{sections.map((section) => (
+    <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={quality.tier === "high" ? 300 : 210}>
+      <PalmBatch items={section.items} tier={tier} />
+    </SectionGroup>
+  ))}</>;
 }
 
 /**
@@ -433,7 +449,8 @@ function Palms() {
  * Fronds share one folded blade geometry and are rotated through three rings, so
  * a crown costs 17 instances instead of 17 draw calls.
  */
-function PalmBatch({ items }: { items: PalmItem[] }) {
+function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
+  const fronds = Math.min(PALM_FRONDS, qualityProfile(tier).palmFronds);
   const frond = useMemo(() => frondTexture(), []);
   const bark = useMemo(() => barkTexture(true), []);
   const frondGeometry = useMemo(() => createPalmFrondGeometry(9), []);
@@ -445,11 +462,11 @@ function PalmBatch({ items }: { items: PalmItem[] }) {
     crownGeometry.dispose();
   }, [frondGeometry, trunkGeometry, crownGeometry]);
   const trunks = useRef<THREE.InstancedMesh>(null);
-  const fronds = useRef<THREE.InstancedMesh>(null);
+  const frondMesh = useRef<THREE.InstancedMesh>(null);
   const crowns = useRef<THREE.InstancedMesh>(null);
 
   useLayoutEffect(() => {
-    const t = trunks.current, f = fronds.current, c = crowns.current;
+    const t = trunks.current, f = frondMesh.current, c = crowns.current;
     if (!t || !f || !c) return;
     items.forEach((p, i) => {
       const pose = palmTrunkPose(p.x, p.z, p.h, p.lean);
@@ -472,14 +489,16 @@ function PalmBatch({ items }: { items: PalmItem[] }) {
         dummy.rotation.set(0, frondPose.angle, frondPose.pitch);
         dummy.scale.set(frondPose.scale * (0.9 + p.h / 90), 1, frondPose.scale);
         dummy.updateMatrix();
-        f.setMatrixAt(i * PALM_FRONDS + k, dummy.matrix);
+        f.setMatrixAt(i * fronds + k, dummy.matrix);
       });
     });
     for (const mesh of [t, c]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
     f.instanceMatrix.needsUpdate = true;
     f.computeBoundingSphere();
-    f.count = items.length * PALM_FRONDS;
-  }, [items]);
+    // The instance buffer keeps its capacity; only the drawn prefix shrinks, so a
+    // tier change does not reallocate geometry.
+    f.count = items.length * fronds;
+  }, [items, fronds]);
 
   return (
     <>
@@ -489,7 +508,7 @@ function PalmBatch({ items }: { items: PalmItem[] }) {
       <instancedMesh ref={crowns} args={[crownGeometry, undefined, items.length]} castShadow>
         <meshStandardMaterial vertexColors roughness={0.95} />
       </instancedMesh>
-      <instancedMesh ref={fronds} args={[frondGeometry, undefined, items.length * PALM_FRONDS]} castShadow>
+      <instancedMesh ref={frondMesh} args={[frondGeometry, undefined, items.length * PALM_FRONDS]} castShadow>
         <meshStandardMaterial map={frond} alphaTest={0.42} side={THREE.DoubleSide} roughness={0.82} />
       </instancedMesh>
     </>
@@ -509,7 +528,7 @@ function Trees() {
     }
     return arr;
   }, []);
-  const sections = useMemo(() => groupBySection(items), [items]);
+  const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   return <>{sections.map((section) => <TreeBatch key={section.section} items={section.items} section={section.section} />)}</>;
 }
 
@@ -938,7 +957,7 @@ function PowerLines() {
   );
 }
 
-export function City() {
+export function City({ tier }: { tier: QualityTier }) {
   return (
     <group>
       <Road />
@@ -948,7 +967,7 @@ export function City() {
       <Manholes />
       <Buildings />
       <Plazas />
-      <Palms />
+      <Palms tier={tier} />
       <Trees />
       <Lamps />
       <DistrictBanners />

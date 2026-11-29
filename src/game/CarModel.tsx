@@ -13,6 +13,12 @@ interface Props {
   color: string;
   headlights?: boolean;
   castShadow?: boolean;
+  /**
+   * Small ornaments (mirrors, handles, eight trim strips, six wheel details).
+   * Traffic cars are seen from 10+ metres away where these are sub-pixel, and
+   * they cost one draw call each: 24 mesh calls per car before instancing.
+   */
+  detail?: boolean;
 }
 
 const WHEEL_POS: [number, number, number][] = [
@@ -47,12 +53,13 @@ function Headlight({ x }: { x: number }) {
   );
 }
 
-function Wheel({ castShadow, side }: { castShadow: boolean; side: number }) {
+function Wheel({ castShadow, side, detail = true }: { castShadow: boolean; side: number; detail?: boolean }) {
   return (
     <group>
       <mesh rotation-z={Math.PI / 2} material={sharedMats.rubber} castShadow={castShadow}>
         <cylinderGeometry args={[0.345, 0.345, 0.25, 28]} />
       </mesh>
+      {detail && <>
       {/* Recessed dark wheel well and a metallic outer lip keep the spokes visible. */}
       <mesh position={[side * 0.13, 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.trim}>
         <cylinderGeometry args={[0.245, 0.245, 0.012, 24]} />
@@ -69,11 +76,12 @@ function Wheel({ castShadow, side }: { castShadow: boolean; side: number }) {
       <mesh position={[side * 0.16, 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.chrome}>
         <cylinderGeometry args={[0.055, 0.055, 0.03, 16]} />
       </mesh>
+      </>}
     </group>
   );
 }
 
-export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ color, headlights = false, castShadow = true }, ref) {
+export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ color, headlights = false, castShadow = true, detail = true }, ref) {
   const group = useRef<THREE.Group>(null);
   const wheels = useRef<THREE.Group[]>([]);
   const tail = useRef<THREE.MeshStandardMaterial>(null);
@@ -140,6 +148,7 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ co
           </mesh>
         </group>
       ))}
+      {detail && <>
       {/* glass bottom chrome trim */}
       <mesh position={[0, 1.02, -0.15]} material={sharedMats.chrome}>
         <boxGeometry args={[1.76, 0.025, 2.7]} />
@@ -188,6 +197,7 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ co
           </mesh>
         </group>
       ))}
+      </>}
       {/* headlights */}
       {[-0.66, 0.66].map((x) => (
         <group key={x} position={[x, 0.7, 2.47]}>
@@ -222,7 +232,7 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ co
       )}
       {WHEEL_POS.map((p, i) => (
         <group key={i} position={p} ref={(el) => el && (wheels.current[i] = el)}>
-          <Wheel castShadow={castShadow} side={Math.sign(p[0])} />
+          <Wheel castShadow={castShadow} side={Math.sign(p[0])} detail={detail} />
         </group>
       ))}
     </group>

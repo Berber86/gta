@@ -18,7 +18,15 @@ const tmpV = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 
-export function PlayerCar({ sun, sunDirection }: { sun: React.RefObject<THREE.DirectionalLight | null>; sunDirection: Direction3 }) {
+export function PlayerCar({
+  sun,
+  sunDirection,
+  headlights = true,
+}: {
+  sun: React.RefObject<THREE.DirectionalLight | null>;
+  sunDirection: Direction3;
+  headlights?: boolean;
+}) {
   const model = useRef<CarModelHandle>(null);
   const root = useRef<THREE.Group>(null);
   const { camera } = useThree();
@@ -166,7 +174,7 @@ export function PlayerCar({ sun, sunDirection }: { sun: React.RefObject<THREE.Di
 
   return (
     <group ref={root}>
-      <PlayerVehicle ref={model} color={vehicleColor} />
+      <PlayerVehicle ref={model} color={vehicleColor} allowHeadlights={headlights} />
     </group>
   );
 }
