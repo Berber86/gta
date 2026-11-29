@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, Clouds, Cloud } from "@react-three/drei";
+import { Environment, Lightformer } from "@react-three/drei";
 import { EffectComposer, Bloom, Vignette, SMAA, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
 import * as THREE from "three";
 import { City } from "./City";
@@ -21,6 +21,7 @@ import { SkyDome } from "./graphics/SkyDome";
 import { StreetDetails } from "./graphics/StreetDetails";
 import { requestedPixelRatio } from "./performance/quality";
 import { PIXEL_BUDGETS, pixelRatioFor } from "./performance/dynamicResolution";
+import { CLOUDS_PER_SLOT, CloudCover } from "./graphics/Clouds";
 import { qualityProfile, resolveTier, type QualityTier } from "./performance/qualityProfile";
 import { ShadowController } from "./performance/ShadowController";
 import { QualityContext } from "./performance/QualityContext";
@@ -110,45 +111,7 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
   );
 }
 
-/**
- * Clouds are the same five volumes in every preset; only their vertical extent,
- * opacity and colour change. Low profile drops puffs and flattens the deck.
- */
-function SkyClouds({ profile, tier }: { profile: AtmosphereProfile; tier: QualityTier }) {
-  const height = Math.max(2.5, profile.cloudHeight);
-  const count = qualityProfile(tier).clouds;
-  const puffs: Array<[number, number, number, number, number, number]> = count <= 2
-    ? [
-        [1, 8, 130, 60, 0.9, -380],
-        [4, 8, 150, 70, 0.8, -700],
-      ]
-    : [
-        [1, 14, 120, 50, 1, -420],
-        [2, 12, 90, 40, 0.9, -520],
-        [3, 10, 70, 35, 0.85, -300],
-        [4, 12, 120, 50, 1, -800],
-        [5, 10, 80, 40, 0.85, -150],
-      ];
-  return (
-    <Clouds material={THREE.MeshBasicMaterial} limit={200}>
-      {puffs.slice(0, count).map(([seed, segments, width, volume, opacity, z], index) => (
-        <Cloud
-          key={seed}
-          seed={seed}
-          segments={segments}
-          bounds={[width, height, 30]}
-          volume={volume}
-          color={profile.cloudColor}
-          opacity={profile.cloudOpacity * opacity}
-          speed={0.05}
-          fade={400}
-          position={[index % 2 ? 120 : -80, 110 + index * 6, z]}
-        />
-      ))}
-    </Clouds>
-  );
-}
-
+/** Cloud deck: sheets placed by elevation angle, one instanced draw per cell. */
 /**
  * Fill light bounced from the sky, opposite the sun. Without it the shaded
  * facades and the side of the car facing the camera collapse to near black at
@@ -265,7 +228,7 @@ export function Scene() {
       />
       <Suspense fallback={null}>
         <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
-        <SkyClouds profile={profile} tier={tier} />
+        <CloudCover profile={profile} count={qualityProfile(tier).clouds * CLOUDS_PER_SLOT} />
         <Lighting profile={profile} tier={tier} />
         {profile.streetLights > 0 && <CityIllumination intensity={profile.streetLights} tier={tier} />}
         <WeatherEffects weather={weather} stars={starOpacity(profile)} low={tier === "low"} night={timeOfDay === "night"} />

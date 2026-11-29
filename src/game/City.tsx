@@ -18,6 +18,7 @@ import { usesOriginalRoof } from "./architecture/design";
 import { useFrame, useThree } from "@react-three/fiber";
 import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
+import { createCanopyMaterial, updateCanopySun } from "./vegetation/canopyMaterial";
 import { signalClock, signalPhase } from "./trafficSignals";
 import { createStreetLights } from "./graphics/streetLights";
 import { useSettings } from "./settings/store";
@@ -588,6 +589,17 @@ const TREE_CARDS = 10;  // leaf sprays per crown
 function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: number; tier: QualityTier }) {
   const foliage = useMemo(() => foliageTexture(), []);
   const bark = useMemo(() => barkTexture(), []);
+  // The crown is a shader, not a stock material: gaps to the sky, backlight and a
+  // rounded volume, for less than the lit material it replaces.
+  const canopy = useMemo(() => createCanopyMaterial(foliage), [foliage]);
+  const time = useSettings((state) => state.preferences.timeOfDay);
+  const weather = useSettings((state) => state.preferences.weather);
+  useEffect(() => {
+    const profile = weatherLighting(getAtmosphere(time), weather);
+    const sun = new THREE.Vector3(profile.sunDirection.x, profile.sunDirection.y, profile.sunDirection.z);
+    updateCanopySun(canopy, sun, new THREE.Color(profile.sunColor), new THREE.Color(profile.skyHorizon));
+  }, [canopy, time, weather]);
+  useEffect(() => () => canopy.dispose(), [canopy]);
   // A crown used to be 22 flat crossed cards scattered alone, which from the road
   // read as a smudge on a stick. Three solid blobs give it a real silhouette and
   // a rounded shadow; the cards on top of them break the outline and catch light.
@@ -665,9 +677,8 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
         <cylinderGeometry args={[0.28, 0.45, 5.2, 8]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={blobs} args={[undefined, undefined, items.length * TREE_CROWN]} castShadow receiveShadow>
+      <instancedMesh ref={blobs} args={[undefined, undefined, items.length * TREE_CROWN]} material={canopy}>
         <icosahedronGeometry args={[1, 1]} />
-        <meshStandardMaterial map={foliage} roughness={0.92} color="#ffffff" />
       </instancedMesh>
       <instancedMesh ref={branches} args={[undefined, undefined, items.length * 3]} castShadow>
         <cylinderGeometry args={[0.1, 0.22, 3, 6]} />

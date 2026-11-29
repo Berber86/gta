@@ -383,12 +383,35 @@ export function facadeTexture(variant: number): Facade {
 }
 
 /** Irregular leaf clusters with fine twigs; alpha-cut cards cast dappled shadows. */
+/**
+ * A leaf cluster wrapped around a crown blob.
+ *
+ * It used to be painted straight onto a transparent canvas, and the crown drew it
+ * without an alpha test. Every pixel the brush did not reach stayed black, so a
+ * crown was a black sphere with green smudges on it -- the "charred tree" from the
+ * screenshots. The opaque undercoat below guarantees there is nothing black to
+ * show through: gaps between leaves read as darker foliage and sky light, not as
+ * holes. The canopy shader adds the sky showing through.
+ */
 export function foliageTexture() {
   if (cache.foliage) return cache.foliage;
   const size = 512;
   const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
   const r = rng(42);
+  ctx.fillStyle = "#4b5c34";
+  ctx.fillRect(0, 0, size, size);
+  // Uneven undercoat so the base is never a flat colour between leaves.
+  for (let blob = 0; blob < 90; blob++) {
+    const x = r() * size, y = r() * size;
+    const radius = 26 + r() * 70;
+    const light = 0.62 + r() * 0.5;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    g.addColorStop(0, `rgba(${Math.round(70 * light)},${Math.round(96 * light)},${Math.round(44 * light)},0.55)`);
+    g.addColorStop(1, "rgba(60,80,40,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+  }
   // Branchlets radiate through the cluster instead of a single solid green disc.
   for (let branch = 0; branch < 30; branch++) {
     const angle = r() * Math.PI * 2;
@@ -397,7 +420,7 @@ export function foliageTexture() {
     const length = 100 + r() * 130;
     const endX = startX + Math.cos(angle) * length;
     const endY = startY + Math.sin(angle) * length;
-    ctx.strokeStyle = "#424632";
+    ctx.strokeStyle = "rgba(66,70,50,0.85)";
     ctx.lineWidth = 1.5 + r() * 2;
     ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(endX, endY); ctx.stroke();
     for (let leaf = 0; leaf < 22; leaf++) {
@@ -407,16 +430,26 @@ export function foliageTexture() {
       const y = startY + (endY - startY) * along + Math.cos(angle) * spread;
       const lengthLeaf = 9 + r() * 12;
       const leafAngle = angle + (r() - 0.5) * 2.2;
-      const light = 0.65 + r() * 0.65;
-      ctx.fillStyle = `rgb(${Math.round(53 * light)},${Math.round(91 * light)},${Math.round(38 * light)})`;
+      // Greatly varied leaf luminance, so the canopy has a readable texture from
+      // thirty metres instead of one flat tone.
+      const light = 0.55 + r() * 0.95;
+      ctx.fillStyle = `rgb(${Math.round(70 * light)},${Math.round(108 * light)},${Math.round(48 * light)})`;
       ctx.beginPath();
       ctx.ellipse(x, y, lengthLeaf, lengthLeaf * (0.32 + r() * 0.15), leafAngle, 0, Math.PI * 2);
       ctx.fill();
-      if (r() > 0.5) {
-        ctx.strokeStyle = "rgba(205,210,145,0.22)"; ctx.lineWidth = 0.7;
+      if (r() > 0.55) {
+        ctx.strokeStyle = "rgba(214,220,158,0.30)"; ctx.lineWidth = 0.8;
         ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(leafAngle) * lengthLeaf * 0.7, y + Math.sin(leafAngle) * lengthLeaf * 0.7); ctx.stroke();
       }
     }
+  }
+  // Sun-flecked highlights across the outer crown.
+  for (let i = 0; i < 130; i++) {
+    const x = r() * size, y = r() * size;
+    ctx.fillStyle = `rgba(196,206,132,${0.05 + r() * 0.16})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 2 + r() * 7, 1 + r() * 4, r() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
