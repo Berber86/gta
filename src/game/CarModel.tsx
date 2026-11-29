@@ -1,7 +1,7 @@
 import { useMemo, useRef, forwardRef, useImperativeHandle } from "react";
 import * as THREE from "three";
 import { contactShadowTexture } from "./textures";
-import { getCarBody, getCarGlass } from "./carGeometry";
+import { getCarBody, getCarGlass, getCarTrim } from "./carGeometry";
 
 export interface CarModelHandle {
   setWheels: (spin: number, steer: number) => void;
@@ -35,7 +35,9 @@ const WHEEL_POS: [number, number, number][] = [
 ];
 
 const sharedMats = {
-  glass: new THREE.MeshPhysicalMaterial({ color: "#070a0e", metalness: 0.95, roughness: 0.04, clearcoat: 1, envMapIntensity: 2.2 }),
+  // The same glass as the hero car: low metalness, so it takes its colour from the
+  // sky instead of being a black mirror that goes opaque at sunset.
+  glass: new THREE.MeshPhysicalMaterial({ color: "#1a2126", metalness: 0.15, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 2, transparent: true, opacity: 0.62 }),
   trim: new THREE.MeshStandardMaterial({ color: "#0f1012", roughness: 0.55, metalness: 0.3 }),
   chrome: new THREE.MeshStandardMaterial({ color: "#e4e6ea", roughness: 0.15, metalness: 1 }),
   rubber: new THREE.MeshStandardMaterial({ color: "#0a0a0a", roughness: 0.95 }),
@@ -96,18 +98,22 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ co
     () =>
       new THREE.MeshPhysicalMaterial({
         color,
+        // The same measured paint recipe as the hero car (carMaterials.ts): a
+        // tinted base with a little flake, under a coat that carries the sky.
         metalness: 0.25,
-        roughness: 0.38,
+        roughness: 0.32,
         clearcoat: 1,
         clearcoatRoughness: 0.05,
-        envMapIntensity: 1.1,
-        sheen: 0.2,
-        sheenColor: new THREE.Color(color),
+        envMapIntensity: 1.2,
+        sheen: 0.15,
+        sheenRoughness: 0.6,
+        sheenColor: new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.25),
       }),
     [color]
   );
   const body = useMemo(() => getCarBody(), []);
   const glass = useMemo(() => getCarGlass(), []);
+  const shutLines = useMemo(() => getCarTrim(), []);
   const contact = useMemo(() => contactShadowTexture(), []);
 
   useImperativeHandle(ref, () => ({
@@ -133,6 +139,9 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ co
         <meshBasicMaterial map={contact} transparent depthWrite={false} opacity={0.95} />
       </mesh>
       <mesh geometry={body} material={paint} castShadow={castShadow} receiveShadow />
+      {/* Door, bonnet and boot cuts: an extrusion has no texture to paint them on,
+          and without them the shell reads as one moulded piece. */}
+      <mesh geometry={shutLines} material={sharedMats.trim} />
       <mesh geometry={glass} material={sharedMats.glass} castShadow={castShadow} />
       {/* roof panel + pillars */}
       <mesh position={[0, 1.485, -0.03]} material={paint} castShadow={castShadow}>
