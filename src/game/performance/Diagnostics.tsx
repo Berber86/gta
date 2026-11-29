@@ -23,7 +23,15 @@ export function Diagnostics() {
     gl.info.reset();
     if (document.hidden) { metrics.reset(); return; }
     const report = metrics.add(delta, sample);
-    if (report) console.info("[GTA render diagnostics]", { ...report, pixelRatio: gl.getPixelRatio() });
+    if (report) console.info("[GTA render diagnostics]", {
+      ...report,
+      pixelRatio: gl.getPixelRatio(),
+      bufferWidth: gl.domElement.width,
+      bufferHeight: gl.domElement.height,
+      cssWidth: gl.domElement.clientWidth,
+      cssHeight: gl.domElement.clientHeight,
+      devicePixelRatio: window.devicePixelRatio,
+    });
   }, 2);
   return null;
 }

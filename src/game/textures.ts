@@ -320,24 +320,24 @@ export function facadeTexture(variant: number): Facade {
         ctx.fillRect(px - 8, py - 8, ww + 16, wh + 16);
         ctx.fillStyle = st.frame;
         ctx.fillRect(px - 4, py - 4, ww + 8, wh + 8);
-        const lit = r() < st.litChance * 0.35;
+        const lit = r() < st.litChance;
         const g = ctx.createLinearGradient(px, py, px + ww, py + wh);
-        g.addColorStop(0, lit ? "#ffe0b0" : "#4d5d6e");
-        g.addColorStop(0.5, lit ? "#f0c080" : st.glass);
-        g.addColorStop(1, lit ? "#ffd090" : "#3a4855");
+        g.addColorStop(0, "#4d5d6e");
+        g.addColorStop(0.5, st.glass);
+        g.addColorStop(1, "#3a4855");
         ctx.fillStyle = g;
         ctx.fillRect(px, py, ww, wh);
         rctx.fillStyle = "#303030";
         rctx.fillRect(px, py, ww, wh);
         // Curtains and blinds vary by window; subtle diagonal reflection suggests sky.
-        if (!lit && r() < 0.4) {
+        if (r() < 0.4) {
           const blindHeight = wh * (0.25 + r() * 0.55);
           ctx.fillStyle = "rgba(198,194,181,0.38)";
           ctx.fillRect(px, py, ww, blindHeight);
           ctx.fillStyle = "rgba(45,54,57,0.16)";
           for (let y = py + 4; y < py + blindHeight; y += 7) ctx.fillRect(px, y, ww, 1);
         }
-        if (!lit) {
+        {
           ctx.save();
           ctx.beginPath(); ctx.rect(px, py, ww, wh); ctx.clip();
           ctx.fillStyle = "rgba(190,217,224,0.12)";
@@ -475,38 +475,38 @@ export function roadNormalTexture() {
 
 export function frondTexture() {
   if (cache.frond) return cache.frond;
-  const w = 256,
-    h = 128;
+  const w = 512, h = 256;
   const c = mkCanvas(w, h);
   const ctx = c.getContext("2d")!;
-  ctx.clearRect(0, 0, w, h);
   const r = rng(5);
-  // leaflets: dense, slightly drooping, varying greens
-  for (let i = 0; i < 60; i++) {
-    const t = i / 60;
-    const x = 8 + t * (w - 24);
-    const len = 22 + Math.sin(Math.pow(t, 0.8) * Math.PI) * 38;
-    const shade = 0.6 + r() * 0.6;
-    ctx.strokeStyle = `rgb(${Math.round(50 * shade)},${Math.round(110 * shade)},${Math.round(40 * shade)})`;
-    ctx.lineWidth = 4.5 + r() * 2.5;
-    ctx.lineCap = "round";
+  // Individual tapered leaflets leave irregular gaps instead of a flat green slab.
+  for (let i = 0; i < 48; i++) {
+    const t = (i + 0.5) / 48;
+    const x = 12 + t * (w - 48);
+    const envelope = Math.pow(Math.sin(Math.PI * t), 0.65);
     for (const dir of [-1, 1]) {
+      const length = (18 + 92 * envelope) * (0.9 + r() * 0.2);
+      const sweep = 15 + 22 * t + r() * 8;
+      const width = 3 + 3 * envelope + r() * 2;
+      const shade = 0.75 + r() * 0.5;
+      ctx.fillStyle = `rgb(${Math.round(54 * shade)},${Math.round(112 * shade)},${Math.round(43 * shade)})`;
       ctx.beginPath();
-      ctx.moveTo(x, h / 2);
-      ctx.quadraticCurveTo(x + 10 + t * 8, h / 2 + dir * len * 0.55, x + 16 + t * 14, h / 2 + dir * len);
-      ctx.stroke();
+      ctx.moveTo(x - width, h / 2);
+      ctx.quadraticCurveTo(x + sweep * 0.4 - width, h / 2 + dir * length * 0.65, x + sweep, h / 2 + dir * length);
+      ctx.quadraticCurveTo(x + sweep * 0.6 + width, h / 2 + dir * length * 0.48, x + width, h / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(181,185,95,0.22)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, h / 2); ctx.lineTo(x + sweep * 0.85, h / 2 + dir * length * 0.85); ctx.stroke();
     }
   }
-  // stem
   const sg = ctx.createLinearGradient(0, 0, w, 0);
   sg.addColorStop(0, "#8a7a3e");
   sg.addColorStop(1, "#5c6a2a");
   ctx.strokeStyle = sg;
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(0, h / 2);
-  ctx.lineTo(w - 6, h / 2);
-  ctx.stroke();
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w - 6, h / 2); ctx.stroke();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;

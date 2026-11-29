@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { groupByGrid, groupBySection, visibleAtDistance } from "../src/game/performance/sections.ts";
-import { initialPixelRatio, stepPixelRatio } from "../src/game/performance/quality.ts";
+import { requestedPixelRatio, fitPixelRatio, supportedAnisotropy, RESOLUTION_LIMITS } from "../src/game/performance/quality.ts";
 import { RenderMetrics } from "../src/game/performance/metrics.ts";
 
 test("instance sections keep every valid object exactly once", () => {
@@ -32,17 +32,42 @@ test("visibility uses hysteresis to avoid flicker at the range limit", () => {
   assert.equal(visibleAtDistance(true, 0, 200, 190), false);
 });
 
-test("adaptive resolution stays bounded and can recover", () => {
-  assert.equal(initialPixelRatio(true, 3), 1);
-  assert.equal(initialPixelRatio(false, 3), 1.5);
-  assert.equal(initialPixelRatio(false, NaN), 1);
-  let ratio = 1;
-  for (let i = 0; i < 10; i++) ratio = stepPixelRatio(ratio, "down", 1);
-  assert.equal(ratio, 0.7);
-  for (let i = 0; i < 10; i++) ratio = stepPixelRatio(ratio, "up", 1);
-  assert.equal(ratio, 1);
-  assert.equal(stepPixelRatio(1, "up", 1), 1);
-  assert.equal(stepPixelRatio(NaN, "down", 1), 0.9);
+test("resolution options are explicit and respect the physical display density", () => {
+  assert.deepEqual(RESOLUTION_LIMITS, { balanced: 1.25, sharp: 1.75, maximum: 2.5 });
+  assert.equal(requestedPixelRatio("sharp", 3), 1.75);
+  assert.equal(requestedPixelRatio("maximum", 3), 2.5);
+  assert.equal(requestedPixelRatio("balanced", 3), 1.25);
+  assert.equal(requestedPixelRatio("sharp", 1), 1);
+  assert.equal(requestedPixelRatio("sharp", NaN), 1);
+  assert.equal(requestedPixelRatio("sharp", Infinity), 1);
+});
+
+test("render ratio fits every GPU limit and recalculates on rotation", () => {
+  const limits = { maxTextureSize: 4096, maxRenderbufferSize: 4096, maxViewportWidth: 3000, maxViewportHeight: 2000 };
+  const landscape = fitPixelRatio(2.5, 1800, 900, limits);
+  const portrait = fitPixelRatio(2.5, 900, 1800, limits);
+  assert.equal(landscape, 1.666);
+  assert.equal(portrait, 1.111);
+  assert.ok(landscape * 1800 <= 3000);
+  assert.ok(portrait * 1800 <= 2000);
+});
+
+test("fit never enlarges the requested resolution or exceeds known framebuffer limits", () => {
+  const limits = { maxTextureSize: 2048, maxRenderbufferSize: 4096, maxViewportWidth: 4096, maxViewportHeight: 4096 };
+  assert.equal(fitPixelRatio(1, 1000, 500, limits), 1);
+  assert.equal(fitPixelRatio(2, 1500, 500, limits), 1.365);
+  assert.equal(fitPixelRatio(1.75, 0, 0, limits), 1.75);
+  assert.equal(fitPixelRatio(NaN, 0, 0, limits), 1);
+  assert.ok(fitPixelRatio(2, 1e9, 100, limits) * 1e9 <= 2048);
+});
+
+test("anisotropy respects hardware limits", () => {
+  assert.equal(supportedAnisotropy(16), 8);
+  assert.equal(supportedAnisotropy(4), 4);
+  assert.equal(supportedAnisotropy(1), 1);
+  assert.equal(supportedAnisotropy(0), 1);
+  assert.equal(supportedAnisotropy(NaN), 1);
+  assert.equal(supportedAnisotropy(16, 2), 2);
 });
 
 test("diagnostics average render calls and triangles over a full interval", () => {

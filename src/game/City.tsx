@@ -11,11 +11,14 @@ import { Plazas } from "./composition/Plazas";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
+import { createPalmFrondGeometry, palmTrunkPose } from "./vegetation/palmGeometry";
+import { supportedAnisotropy } from "./performance/quality";
 import { signalClock, signalPhase } from "./trafficSignals";
 import { createStreetLights } from "./graphics/streetLights";
 import { useSettings } from "./settings/store";
-import { getAtmosphere } from "./graphics/atmosphere";
+import { getAtmosphere, weatherLighting } from "./graphics/atmosphere";
+import { surfaceLighting } from "./graphics/surfaceLighting";
 import { sidewalkTexture, lotTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, rng } from "./textures";
 import { ROAD_START, ROAD_END, CROSS_STREETS, CROSS_HALF, CITY_HALF_WIDTH, LANDMARKS } from "./world";
 
@@ -35,11 +38,15 @@ const BLOCKS = createCityBlocks();
 
 /* ------------------------------------------------------------------ road */
 function Road() {
-  const wet = useSettings((state) => state.preferences.weather === "rain");
+  const weather = useSettings((state) => state.preferences.weather);
+  const time = useSettings((state) => state.preferences.timeOfDay);
+  const surface = surfaceLighting(time, weather);
+  const gl = useThree((state) => state.gl);
+  const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
   // All maps have the same world-space repeat so aggregate, normals and
   // roughness align. Cross streets use a subtly different asphalt mix.
-  const arterial = useMemo(() => createAsphaltMaps("arterial", 2, ROAD_LEN / 7), []);
-  const cross = useMemo(() => createAsphaltMaps("cross", CITY_HALF_WIDTH * 2 / 7, CROSS_HALF * 2 / 7), []);
+  const arterial = useMemo(() => createAsphaltMaps("arterial", 2, ROAD_LEN / 7, anisotropy), [anisotropy]);
+  const cross = useMemo(() => createAsphaltMaps("cross", CITY_HALF_WIDTH * 2 / 7, CROSS_HALF * 2 / 7, anisotropy), [anisotropy]);
   useEffect(() => () => { disposeAsphaltMaps(arterial); disposeAsphaltMaps(cross); }, [arterial, cross]);
   const walkTiles = useMemo(() => BLOCKS.map(([a, b]) => {
     const t = sidewalkTexture().clone();
@@ -103,7 +110,7 @@ function Road() {
 
   const zc = Z_START - ROAD_LEN / 2;
   const roadMat = (
-    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={arterial.roughness} roughness={wet ? 0.6 : 1} metalness={wet ? 0.12 : 0.04} envMapIntensity={0.75} />
+    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={arterial.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
   );
   return (
     <group>
@@ -115,7 +122,7 @@ function Road() {
       {CROSS.map((c) => (
         <mesh key={c} rotation-x={-Math.PI / 2} position={[0, 0.004, c]} receiveShadow>
           <planeGeometry args={[CITY_HALF_WIDTH * 2, CROSS_HALF * 2]} />
-          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={cross.roughness} roughness={wet ? 0.6 : 1} metalness={wet ? 0.12 : 0.04} />
+          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={cross.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
         </mesh>
       ))}
       {/* Two parallel avenues connect all the cross streets. */}
@@ -382,11 +389,16 @@ function BuildingDetails({ list, variant }: { list: B[]; variant: number }) {
 
 function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
   const f = useMemo(() => facadeTexture(variant), [variant]);
+  const time = useSettings((state) => state.preferences.timeOfDay);
+  const weather = useSettings((state) => state.preferences.weather);
   const facadeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
     map: f.map, emissiveMap: f.emissive, normalMap: f.normal, roughnessMap: f.roughness,
     normalScale: new THREE.Vector2(0.7, 0.7), emissive: new THREE.Color("#ffb67a"),
-    emissiveIntensity: 0.2, roughness: 1, metalness: 0.05,
+    emissiveIntensity: 0, roughness: 1, metalness: 0,
   }), [f]);
+  const emission = surfaceLighting(time, weather).windowEmission;
+  useLayoutEffect(() => { facadeMaterial.emissiveIntensity = emission; }, [facadeMaterial, emission]);
+  useEffect(() => () => facadeMaterial.dispose(), [facadeMaterial]);
   // Batch in short sections so the renderer can still cull off-screen city blocks.
   const batches = useMemo(() => {
     const sections = new Map<number, B[]>();
@@ -432,6 +444,8 @@ function Palms() {
 function PalmBatch({ items }: { items: PalmItem[] }) {
   const frond = useMemo(() => frondTexture(), []);
   const bark = useMemo(() => barkTexture(true), []);
+  const frondGeometry = useMemo(() => createPalmFrondGeometry(), []);
+  useEffect(() => () => frondGeometry.dispose(), [frondGeometry]);
   const trunks = useRef<THREE.InstancedMesh>(null);
   const fronds = useRef<THREE.InstancedMesh>(null);
   const crowns = useRef<THREE.InstancedMesh>(null);
@@ -441,28 +455,24 @@ function PalmBatch({ items }: { items: PalmItem[] }) {
       f = fronds.current;
     const c = crowns.current;
     if (!t || !f || !c) return;
-    const m2 = new THREE.Matrix4();
     items.forEach((p, i) => {
-      dummy.position.set(p.x, p.h / 2, p.z);
+      const pose = palmTrunkPose(p.x, p.z, p.h, p.lean);
+      dummy.position.set(pose.centerX, pose.centerY, p.z);
       dummy.rotation.set(0, 0, p.lean);
       dummy.scale.set(1, p.h / 8, 1);
       dummy.updateMatrix();
       t.setMatrixAt(i, dummy.matrix);
-      const topX = p.x - Math.sin(p.lean) * p.h;
-      dummy.position.set(topX, p.h + 0.15, p.z);
+      dummy.position.set(pose.topX, pose.topY + 0.15, p.z);
       dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
       c.setMatrixAt(i, dummy.matrix);
       for (let k = 0; k < FR; k++) {
         const a = p.rot + (k / FR) * Math.PI * 2 + ((k % 2) * 0.2);
-        const droop = 0.25 + ((k * 7) % 4) * 0.17;
-        dummy.position.set(topX, p.h + 0.3, p.z);
-        dummy.rotation.set(0, a, 0);
-        dummy.scale.set(1, 1, 1);
+        const tilt = -0.10 + (k % 3) * 0.12;
+        dummy.position.set(pose.topX, pose.topY + 0.2, p.z);
+        dummy.rotation.set(0, a, tilt);
+        const length = 0.88 + (k % 4) * 0.07;
+        dummy.scale.set(length, 1, 0.9 + (k % 3) * 0.08);
         dummy.updateMatrix();
-        m2.makeRotationZ(-droop).multiply(new THREE.Matrix4().makeTranslation(2.3, 0, 0));
-        dummy.matrix.multiply(m2);
-        // Fronds extend in a horizontal radial fan, rather than standing upright.
-        dummy.matrix.multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
         f.setMatrixAt(i * FR + k, dummy.matrix);
       }
     });
@@ -475,8 +485,7 @@ function PalmBatch({ items }: { items: PalmItem[] }) {
         <cylinderGeometry args={[0.17, 0.32, 8, 9]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={fronds} args={[undefined, undefined, items.length * FR]} castShadow>
-        <planeGeometry args={[4.6, 2.3]} />
+      <instancedMesh ref={fronds} args={[frondGeometry, undefined, items.length * FR]} castShadow>
         <meshStandardMaterial map={frond} alphaTest={0.4} side={THREE.DoubleSide} roughness={0.85} />
       </instancedMesh>
       <instancedMesh ref={crowns} args={[undefined, undefined, items.length]}>
@@ -507,7 +516,7 @@ function Trees() {
 function TreeBatch({ items, section }: { items: TreeItem[]; section: number }) {
   const foliage = useMemo(() => foliageTexture(), []);
   const bark = useMemo(() => barkTexture(), []);
-  const CARDS = 16;
+  const CARDS = 22;
   const cards = useRef<THREE.InstancedMesh>(null);
   const trunks = useRef<THREE.InstancedMesh>(null);
   const branches = useRef<THREE.InstancedMesh>(null);
@@ -541,9 +550,12 @@ function TreeBatch({ items, section }: { items: TreeItem[]; section: number }) {
         dummy.scale.set(sc, sc, sc);
         dummy.updateMatrix();
         cards.current!.setMatrixAt(i * CARDS + k, dummy.matrix);
+        const tint = new THREE.Color().setHSL(0.26 + r() * 0.035, 0.15 + r() * 0.12, 0.66 + r() * 0.18);
+        cards.current!.setColorAt(i * CARDS + k, tint);
       }
     });
     for (const mesh of [cards.current, trunks.current, branches.current]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
+    if (cards.current.instanceColor) cards.current.instanceColor.needsUpdate = true;
   }, [items, section]);
   return (
     <>
@@ -571,7 +583,8 @@ function Lamps() {
   const heads = useRef<THREE.InstancedMesh>(null);
   const items = useMemo(createStreetLights, []);
   const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
-  const lampIntensity = getAtmosphere(timeOfDay).streetLights;
+  const weather = useSettings((state) => state.preferences.weather);
+  const lampIntensity = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
   useLayoutEffect(() => {
     if (!poles.current || !arms.current || !heads.current) return;
     items.forEach((l, i) => {

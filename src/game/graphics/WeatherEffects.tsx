@@ -191,7 +191,7 @@ function WetPatches() {
       transparent
       opacity={0.55}
       roughness={0.2}
-      metalness={0.25}
+      metalness={0}
       envMapIntensity={1.2}
       depthWrite={false}
       polygonOffset

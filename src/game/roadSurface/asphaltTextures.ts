@@ -7,7 +7,7 @@ export interface AsphaltMaps {
   roughness: THREE.CanvasTexture;
 }
 
-function texture(pixels: AsphaltPixels, data: Uint8ClampedArray, srgb: boolean): THREE.CanvasTexture {
+function texture(pixels: AsphaltPixels, data: Uint8ClampedArray, srgb: boolean, anisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = pixels.size;
   const context = canvas.getContext("2d");
@@ -17,17 +17,17 @@ function texture(pixels: AsphaltPixels, data: Uint8ClampedArray, srgb: boolean):
   context.putImageData(image, 0, 0);
   const result = new THREE.CanvasTexture(canvas);
   result.wrapS = result.wrapT = THREE.RepeatWrapping;
-  result.anisotropy = 4;
+  result.anisotropy = anisotropy;
   if (srgb) result.colorSpace = THREE.SRGBColorSpace;
   return result;
 }
 
-export function createAsphaltMaps(kind: "arterial" | "cross", repeatX: number, repeatY: number): AsphaltMaps {
+export function createAsphaltMaps(kind: "arterial" | "cross", repeatX: number, repeatY: number, anisotropy = 4): AsphaltMaps {
   const pixels = generateAsphaltPixels(256, kind === "arterial" ? ARTERIAL_ASPHALT : CROSS_ASPHALT);
   const maps = {
-    color: texture(pixels, pixels.color, true),
-    normal: texture(pixels, pixels.normal, false),
-    roughness: texture(pixels, pixels.roughness, false),
+    color: texture(pixels, pixels.color, true, anisotropy),
+    normal: texture(pixels, pixels.normal, false, anisotropy),
+    roughness: texture(pixels, pixels.roughness, false, anisotropy),
   };
   for (const map of Object.values(maps)) {
     map.repeat.set(repeatX, repeatY);

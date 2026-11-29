@@ -3,6 +3,7 @@ import { useGame } from "../store";
 import { useSettings } from "../settings/store";
 import { VEHICLE_COLORS, type CameraMode, type GraphicsMode, type SpeedUnit } from "../settings/preferences";
 import { Modal } from "./Modal";
+import type { ResolutionMode } from "../performance/quality";
 import { TIME_OPTIONS, type TimeOfDay, type WeatherMode } from "../graphics/atmosphere";
 
 export function SettingsPanel() {
@@ -26,6 +27,15 @@ export function SettingsPanel() {
               <option value="performance">Производительность</option>
             </select>
           </label>
+          <label className="settings-row">
+            <span>Чёткость</span>
+            <select value={preferences.resolution} onChange={(event) => setPreference("resolution", event.target.value as ResolutionMode)}>
+              <option value="balanced">Сбалансированная</option>
+              <option value="sharp">Чёткая</option>
+              <option value="maximum">Максимальная</option>
+            </select>
+          </label>
+          <p className="weather-description">Более высокая чёткость увеличивает нагрузку. Разрешение больше не снижается автоматически при низком FPS.</p>
           <label className="settings-row">
             <span>Время суток</span>
             <select value={preferences.timeOfDay} onChange={(event) => setPreference("timeOfDay", event.target.value as TimeOfDay)}>

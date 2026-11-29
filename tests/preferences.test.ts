@@ -19,6 +19,7 @@ test("valid preferences survive sanitization", () => {
     timeOfDay: "night",
     weather: "rain",
     graphics: "performance",
+    resolution: "maximum",
     camera: "far",
     unit: "mph",
     steering: 1.2,
@@ -58,4 +59,21 @@ test("speed units are converted and rounded", () => {
 test("camera presets have increasing distance", () => {
   assert.ok(cameraDistance("near") < cameraDistance("standard"));
   assert.ok(cameraDistance("standard") < cameraDistance("far"));
+});
+
+
+test("old saved preferences get the sharp resolution default", () => {
+  const settings = sanitizePreferences({ graphics: "performance", weather: "rain" });
+  assert.equal(settings.resolution, "sharp");
+  assert.equal(settings.graphics, "performance");
+  assert.equal(settings.weather, "rain");
+});
+
+test("resolution settings accept only the supported values", () => {
+  for (const resolution of ["balanced", "sharp", "maximum"] as const) {
+    assert.equal(sanitizePreferences({ resolution }).resolution, resolution);
+  }
+  for (const resolution of ["native", "", null, NaN, 100, {}, false]) {
+    assert.equal(sanitizePreferences({ resolution }).resolution, DEFAULT_PREFERENCES.resolution);
+  }
 });

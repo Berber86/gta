@@ -1,4 +1,5 @@
 import type { TimeOfDay, WeatherMode } from "../graphics/atmosphere";
+import type { ResolutionMode } from "../performance/quality";
 
 export type GraphicsMode = "auto" | "high" | "performance";
 export type CameraMode = "near" | "standard" | "far";
@@ -6,6 +7,7 @@ export type SpeedUnit = "kmh" | "mph";
 
 export interface Preferences {
   graphics: GraphicsMode;
+  resolution: ResolutionMode;
   camera: CameraMode;
   unit: SpeedUnit;
   steering: number;
@@ -27,6 +29,7 @@ export const VEHICLE_COLORS = [
 
 export const DEFAULT_PREFERENCES: Preferences = {
   graphics: "auto",
+  resolution: "sharp",
   camera: "standard",
   unit: "kmh",
   steering: 1,
@@ -49,6 +52,7 @@ export function sanitizePreferences(value: unknown): Preferences {
     : DEFAULT_PREFERENCES.steering;
   return {
     graphics: includes(["auto", "high", "performance"] as const, input.graphics) ? input.graphics : DEFAULT_PREFERENCES.graphics,
+    resolution: includes(["balanced", "sharp", "maximum"] as const, input.resolution) ? input.resolution : DEFAULT_PREFERENCES.resolution,
     camera: includes(["near", "standard", "far"] as const, input.camera) ? input.camera : DEFAULT_PREFERENCES.camera,
     unit: includes(["kmh", "mph"] as const, input.unit) ? input.unit : DEFAULT_PREFERENCES.unit,
     steering,
