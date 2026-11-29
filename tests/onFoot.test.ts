@@ -27,6 +27,7 @@ import {
 import { bodyMetrics } from "../src/game/cityLife/anatomy.ts";
 import { createBuildingLots, PLAZA_SITES } from "../src/game/composition/districts.ts";
 import { createLotSurfaces, parkedCars, PAVEMENT_TOP } from "../src/game/composition/lotSurfaces.ts";
+import { createUtilityPoles } from "../src/game/composition/utilityLines.ts";
 import { CITY_HALF_WIDTH, CROSS_STREETS, LANDMARKS, ROAD_END, ROAD_START, SIDE_STREETS } from "../src/game/world.ts";
 import { car, player, useGame, walkInput } from "../src/game/store.ts";
 
@@ -55,6 +56,9 @@ test("streets, sidewalks and plaza walkways are walkable while buildings and pro
   }
   for (const parked of parkedCars(createLotSurfaces()).slice(0, 10)) {
     assert.equal(isWalkable(parked.x, parked.z), false, "parked car interior must block");
+  }
+  for (const pole of createUtilityPoles().slice(0, 10)) {
+    assert.equal(isWalkable(pole.x, pole.z), false, "utility pole trunk must block walking");
   }
 
   // City boundaries

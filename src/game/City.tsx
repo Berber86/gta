@@ -172,9 +172,14 @@ function Pavements({ scope }: { scope: WorldScope }) {
             <boxGeometry args={[strip.width, 0.15, strip.length]} />
             <meshStandardMaterial map={tiles[index]} roughness={0.88} />
           </mesh>
-          <mesh position={[strip.x - strip.side * (strip.width / 2 - 0.05), 0.07, strip.z]}>
+          <mesh position={[strip.x - strip.side * (strip.width / 2 - 0.05), 0.075, strip.z]} receiveShadow>
             <boxGeometry args={[0.1, 0.15, strip.length]} />
             <primitive object={curbMaterial} attach="material" />
+          </mesh>
+          {/* Grounding contact shadow strip where storefront facades meet the sidewalk */}
+          <mesh position={[strip.x + strip.side * (strip.width / 2 - 0.12), 0.1515, strip.z]} rotation-x={-Math.PI / 2}>
+            <planeGeometry args={[0.24, strip.length]} />
+            <meshBasicMaterial color="#181614" transparent opacity={0.18} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
           </mesh>
         </group>
       ))}
@@ -184,7 +189,7 @@ function Pavements({ scope }: { scope: WorldScope }) {
             <boxGeometry args={[item.width, 0.15, 1.44]} />
             <meshStandardMaterial map={crossTiles[index]} roughness={0.88} />
           </mesh>
-          <mesh position={[item.x, 0.07, item.z - item.sz * 0.67]}>
+          <mesh position={[item.x, 0.075, item.z - item.sz * 0.67]} receiveShadow>
             <boxGeometry args={[item.width, 0.15, 0.1]} />
             <primitive object={curbMaterial} attach="material" />
           </mesh>
@@ -1614,10 +1619,40 @@ function Landmarks() {
 }
 
 /* ---------------------------------------------------- painted curb zones */
+function paintedCurbTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Unable to create curb texture");
+  ctx.fillStyle = "#e8e6e0";
+  ctx.fillRect(0, 0, 128, 256);
+  // Subtle concrete aggregate + weathered paint variations
+  for (let i = 0; i < 650; i++) {
+    const x = (i * 53) % 128;
+    const y = (i * 97) % 256;
+    ctx.fillStyle = i % 3 === 0 ? "rgba(255,255,255,0.12)" : "rgba(48,44,40,0.16)";
+    ctx.fillRect(x, y, 2, 3);
+  }
+  // Vertical expansion joint seams across curb segments
+  ctx.fillStyle = "rgba(38,34,30,0.42)";
+  for (const sy of [64, 192]) {
+    ctx.fillRect(0, sy, 128, 3);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 3);
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function CurbZones({ scope }: { scope: WorldScope }) {
   const zones = useMemo(() => createCurbZones().filter((z) => inWorldScopeXZ(z.x, z.z, scope, -2, -2)), [scope]);
   const redZones = useMemo(() => zones.filter((z) => z.kind === "red"), [zones]);
   const yellowZones = useMemo(() => zones.filter((z) => z.kind === "yellow"), [zones]);
+  const curbMap = useMemo(() => paintedCurbTexture(), []);
+  useEffect(() => () => curbMap.dispose(), [curbMap]);
   const redRef = useRef<THREE.InstancedMesh>(null);
   const yellowRef = useRef<THREE.InstancedMesh>(null);
 
@@ -1625,9 +1660,12 @@ function CurbZones({ scope }: { scope: WorldScope }) {
     const place = (mesh: THREE.InstancedMesh | null, list: typeof redZones) => {
       if (!mesh) return;
       list.forEach((zone, i) => {
-        dummy.position.set(zone.x, 0.081, zone.z);
+        const nearestAv = Math.round(zone.x / 78) * 78;
+        const sideSign = zone.x - nearestAv >= 0 ? 1 : -1;
+        // Seated flush on the concrete sidewalk curb edge (7.001..7.121) at y=[0, 0.151]
+        dummy.position.set(zone.x + sideSign * 0.011, 0.0755, zone.z);
         dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(0.165, 0.162, zone.length);
+        dummy.scale.set(0.12, 0.151, zone.length);
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
       });
@@ -1640,20 +1678,19 @@ function CurbZones({ scope }: { scope: WorldScope }) {
 
   return (
     <>
-      <instancedMesh ref={redRef} args={[undefined, undefined, Math.max(1, redZones.length)]}>
+      <instancedMesh ref={redRef} args={[undefined, undefined, Math.max(1, redZones.length)]} receiveShadow>
         <boxGeometry />
-        <meshStandardMaterial color="#b93328" roughness={0.78} />
+        <meshStandardMaterial color="#b93529" map={curbMap} roughness={0.86} />
       </instancedMesh>
-      <instancedMesh ref={yellowRef} args={[undefined, undefined, Math.max(1, yellowZones.length)]}>
+      <instancedMesh ref={yellowRef} args={[undefined, undefined, Math.max(1, yellowZones.length)]} receiveShadow>
         <boxGeometry />
-        <meshStandardMaterial color="#d49c26" roughness={0.78} />
+        <meshStandardMaterial color="#d49b28" map={curbMap} roughness={0.86} />
       </instancedMesh>
     </>
   );
 }
 
 /* ----------------------------------------------------------- power lines */
-const timberMat = new THREE.MeshStandardMaterial({ color: "#4e3e30", roughness: 0.94 });
 const insulatorMat = new THREE.MeshStandardMaterial({ color: "#ced9dc", roughness: 0.25, metalness: 0.15 });
 const transformerMat = new THREE.MeshStandardMaterial({ color: "#687075", roughness: 0.65, metalness: 0.45 });
 
@@ -1661,7 +1698,14 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
   const high = useQuality().tier === "high";
   const poles = useMemo(() => createUtilityPoles().filter((p) => inWorldScopeXZ(p.x, p.z, scope, -2, -2)), [scope]);
   const transformers = useMemo(() => poles.filter((p) => p.hasTransformer), [poles]);
+  const timberTex = useMemo(() => barkTexture(false), []);
+  const timberMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#765d49", map: timberTex, roughness: 0.94 }),
+    [timberTex],
+  );
+  useEffect(() => () => timberMat.dispose(), [timberMat]);
   const poleRef = useRef<THREE.InstancedMesh>(null);
+  const collarRef = useRef<THREE.InstancedMesh>(null);
   const armRef = useRef<THREE.InstancedMesh>(null);
   const braceRef = useRef<THREE.InstancedMesh>(null);
   const insRef = useRef<THREE.InstancedMesh>(null);
@@ -1680,13 +1724,19 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
   useEffect(() => () => wireGeo.dispose(), [wireGeo]);
 
   useLayoutEffect(() => {
-    if (!poleRef.current || !armRef.current || !braceRef.current || !insRef.current || !txRef.current) return;
+    if (!poleRef.current || !collarRef.current || !armRef.current || !braceRef.current || !insRef.current || !txRef.current) return;
     poles.forEach((p, i) => {
       dummy.position.set(p.x, PAVEMENT_TOP + p.height * 0.5, p.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, p.height, 1);
       dummy.updateMatrix();
       poleRef.current!.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(p.x, PAVEMENT_TOP + 0.05, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      collarRef.current!.setMatrixAt(i, dummy.matrix);
 
       dummy.position.set(p.x, PAVEMENT_TOP + p.height - 0.42, p.z);
       dummy.scale.set(1.85, 0.11, 0.11);
@@ -1717,7 +1767,7 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
       dummy.updateMatrix();
       txRef.current!.setMatrixAt(i, dummy.matrix);
     });
-    for (const m of [poleRef.current, armRef.current, braceRef.current, insRef.current, txRef.current]) {
+    for (const m of [poleRef.current, collarRef.current, armRef.current, braceRef.current, insRef.current, txRef.current]) {
       m.instanceMatrix.needsUpdate = true;
       m.computeBoundingSphere();
     }
@@ -1725,8 +1775,11 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
 
   return (
     <>
-      <instancedMesh ref={poleRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={timberMat} castShadow>
+      <instancedMesh ref={poleRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={timberMat} castShadow receiveShadow>
         <cylinderGeometry args={[0.11, 0.17, 1, 8]} />
+      </instancedMesh>
+      <instancedMesh ref={collarRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={poleMat} receiveShadow>
+        <cylinderGeometry args={[0.185, 0.21, 0.1, 8]} />
       </instancedMesh>
       <instancedMesh ref={armRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={timberMat} castShadow={high}>
         <boxGeometry />

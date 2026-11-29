@@ -38,10 +38,32 @@ function safeCameraDistance(px: number, pz: number, camYaw: number, horiz: numbe
   return horiz * 0.32;
 }
 
+function createBoardingRingTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, 256, 256);
+  const g = ctx.createRadialGradient(128, 128, 92, 128, 128, 124);
+  g.addColorStop(0.0, "rgba(255,255,255,0)");
+  g.addColorStop(0.55, "rgba(255,255,255,0.22)");
+  g.addColorStop(0.76, "rgba(255,255,255,0.92)");
+  g.addColorStop(0.88, "rgba(255,255,255,0.38)");
+  g.addColorStop(1.0, "rgba(255,255,255,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 256, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export function PlayerCharacter() {
   const root = useRef<THREE.Group>(null);
   const carRing = useRef<THREE.Group>(null);
   const carRingMat = useRef<THREE.MeshBasicMaterial>(null);
+  const ringTex = useMemo(() => createBoardingRingTexture(), []);
+  useLayoutEffect(() => () => ringTex?.dispose(), [ringTex]);
   const { camera } = useThree();
   const quality = useQuality();
   const lightweight = quality.tier !== "high";
@@ -86,8 +108,8 @@ export function PlayerCharacter() {
         const pulse = 1 + Math.sin(clock.elapsedTime * 3.5) * 0.03;
         carRing.current.scale.set(pulse, 1, pulse);
         if (carRingMat.current) {
-          carRingMat.current.color.set(st.canEnterCar ? "#78ebe0" : "#f2c879");
-          carRingMat.current.opacity = st.canEnterCar ? 0.72 : 0.28;
+          carRingMat.current.color.set(st.canEnterCar ? "#8fe3d5" : "#e8c47d");
+          carRingMat.current.opacity = st.canEnterCar ? 0.36 : 0.16;
         }
       }
     }
@@ -246,8 +268,17 @@ export function PlayerCharacter() {
       </group>
       <group ref={carRing} visible={false}>
         <mesh rotation-x={-Math.PI / 2}>
-          <ringGeometry args={[2.65, 2.86, 36]} />
-          <meshBasicMaterial ref={carRingMat} color="#78ebe0" transparent opacity={0.4} depthWrite={false} />
+          <planeGeometry args={[5.9, 5.9]} />
+          <meshBasicMaterial
+            ref={carRingMat}
+            map={ringTex}
+            color="#8fe3d5"
+            transparent
+            opacity={0.32}
+            depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-3}
+          />
         </mesh>
       </group>
     </>

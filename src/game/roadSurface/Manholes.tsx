@@ -3,24 +3,42 @@ import * as THREE from "three";
 import { createManholes } from "./manholes";
 import { inWorldScopeXZ, type WorldScope } from "../world";
 
-/** Concrete collar slab surrounding each manhole cover (matches sunlit street reference). */
+/** Concrete collar slab surrounding each manhole cover (weathered asphalt-blended stone). */
 function apronTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Unable to create manhole apron texture");
-  ctx.fillStyle = "#a39f96";
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.strokeStyle = "rgba(62,59,54,0.52)";
+  ctx.clearRect(0, 0, 128, 128);
+
+  // Softly weathered concrete collar with feathered perimeter against asphalt
+  ctx.fillStyle = "#7a7871";
+  ctx.fillRect(6, 6, 116, 116);
+  ctx.strokeStyle = "rgba(44,43,40,0.62)";
   ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 124, 124);
-  ctx.strokeStyle = "rgba(240,236,226,0.28)";
+  ctx.strokeRect(8, 8, 112, 112);
+  ctx.strokeStyle = "rgba(182,178,168,0.28)";
   ctx.lineWidth = 2;
-  ctx.strokeRect(6, 6, 116, 116);
-  for (let i = 0; i < 240; i++) {
-    const x = ((i * 73) % 120) + 4;
-    const y = ((i * 41) % 120) + 4;
-    ctx.fillStyle = i % 2 ? "rgba(255,250,240,0.12)" : "rgba(50,48,44,0.12)";
+  ctx.strokeRect(12, 12, 104, 104);
+
+  // Hairline diagonal concrete collar relief joints
+  ctx.strokeStyle = "rgba(38,37,35,0.34)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(8, 8);
+  ctx.lineTo(28, 28);
+  ctx.moveTo(120, 8);
+  ctx.lineTo(100, 28);
+  ctx.moveTo(8, 120);
+  ctx.lineTo(28, 100);
+  ctx.moveTo(120, 120);
+  ctx.lineTo(100, 100);
+  ctx.stroke();
+
+  for (let i = 0; i < 320; i++) {
+    const x = ((i * 73) % 112) + 8;
+    const y = ((i * 41) % 112) + 8;
+    ctx.fillStyle = i % 2 ? "rgba(210,206,196,0.14)" : "rgba(36,35,32,0.16)";
     ctx.fillRect(x, y, 2, 2);
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -98,13 +116,13 @@ export function Manholes({ scope = "full" }: { scope?: WorldScope }) {
     const object = new THREE.Object3D();
     const color = new THREE.Color();
     covers.forEach((cover, index) => {
-      object.position.set(cover.x, 0.015, cover.z);
+      object.position.set(cover.x, 0.010, cover.z);
       object.rotation.set(-Math.PI / 2, 0, 0);
-      object.scale.set(cover.radius * 3.7, cover.radius * 3.7, 1);
+      object.scale.set(cover.radius * 3.15, cover.radius * 3.15, 1);
       object.updateMatrix();
       apronRef.current!.setMatrixAt(index, object.matrix);
 
-      object.position.set(cover.x, 0.019, cover.z);
+      object.position.set(cover.x, 0.017, cover.z);
       object.rotation.set(-Math.PI / 2, 0, cover.rotation);
       object.scale.set(cover.radius * 2, cover.radius * 2, 1);
       object.updateMatrix();
@@ -122,11 +140,11 @@ export function Manholes({ scope = "full" }: { scope?: WorldScope }) {
     <>
       <instancedMesh ref={apronRef} args={[undefined, undefined, Math.max(1, covers.length)]} receiveShadow>
         <planeGeometry />
-        <meshStandardMaterial map={apronTex} roughness={0.92} polygonOffset polygonOffsetFactor={-1} />
+        <meshStandardMaterial map={apronTex} transparent alphaTest={0.05} roughness={0.93} polygonOffset polygonOffsetFactor={-1} />
       </instancedMesh>
-      <instancedMesh ref={ref} args={[undefined, undefined, Math.max(1, covers.length)]}>
+      <instancedMesh ref={ref} args={[undefined, undefined, Math.max(1, covers.length)]} receiveShadow>
         <planeGeometry />
-        <meshStandardMaterial map={texture} transparent alphaTest={0.5} metalness={0.68} roughness={0.62} />
+        <meshStandardMaterial map={texture} transparent alphaTest={0.5} metalness={0.68} roughness={0.56} polygonOffset polygonOffsetFactor={-4} />
       </instancedMesh>
     </>
   );

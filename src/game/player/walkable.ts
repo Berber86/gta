@@ -16,6 +16,7 @@ import {
   BODY_HALF_WIDTH,
   courtyardFences,
   createLotSurfaces,
+  PALM_DEPTH,
   parkedCars,
   PAVEMENT_FAR,
   PAVEMENT_NEAR,
@@ -23,6 +24,8 @@ import {
 } from "../composition/lotSurfaces.ts";
 import { BUS_STOPS, streetPlanters, streetTrees } from "../composition/streetTrees.ts";
 import { createStreetLights } from "../graphics/streetLights.ts";
+import { createUtilityPoles, createWarningSigns } from "../composition/utilityLines.ts";
+import { createSpeedSigns } from "../graphics/streetDetails.ts";
 
 export const PLAYER_RADIUS = 0.34;
 export const PLAYER_CAR_HALF_WIDTH = 1.08;
@@ -117,6 +120,22 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
   }
   for (const lamp of createStreetLights()) {
     circles.push({ x: lamp.x, z: lamp.z, radius: 0.18 });
+  }
+  for (const pole of createUtilityPoles()) {
+    circles.push({ x: pole.x, z: pole.z, radius: 0.21 });
+  }
+  for (const sign of [...createSpeedSigns(), ...createWarningSigns()]) {
+    circles.push({ x: sign.x, z: sign.z, radius: 0.11 });
+  }
+  for (const avenue of SIDE_STREETS) {
+    for (const side of [-1, 1] as const) {
+      const spacing = avenue === 0 ? 24 : 44;
+      for (let z = ROAD_START - 6 + (side > 0 ? 0 : spacing / 2); z > ROAD_END + 2; z -= spacing) {
+        if (CROSS_STREETS.some((c) => Math.abs(z - c) < CROSS_HALF + 4)) continue;
+        if (avenue === 0 && BUS_STOPS.some((s) => s.side === side && Math.abs(s.z - z) < 3.8)) continue;
+        circles.push({ x: avenue + side * PALM_DEPTH, z, radius: 0.34 });
+      }
+    }
   }
 
   // District Auto Service bay columns, fuel island, and rear garage on Solar Ave East

@@ -14,6 +14,8 @@ import {
 } from "../src/game/composition/utilityLines.ts";
 import { createSpeedSigns } from "../src/game/graphics/streetDetails.ts";
 import { createStreetLights } from "../src/game/graphics/streetLights.ts";
+import { createDistrictBanners } from "../src/game/composition/districtSigns.ts";
+import { streetTrees } from "../src/game/composition/streetTrees.ts";
 import { PALM_DEPTH, PAVEMENT_NEAR, PAVEMENT_TOP } from "../src/game/composition/lotSurfaces.ts";
 import { CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../src/game/world.ts";
 import { soundEngine } from "../src/game/audio/soundEngine.ts";
@@ -129,6 +131,14 @@ test("curb zones and crossing warning signs align with avenues and crosswalks", 
   for (const s of [...signs, ...speedSigns]) {
     for (const obstacle of [...poles, ...lamps, ...palms]) {
       assert.ok(Math.hypot(s.x - obstacle.x, s.z - obstacle.z) >= 2.2, `sign at (${s.x},${s.z}) clears (${obstacle.x},${obstacle.z})`);
+    }
+  }
+  const trees = streetTrees(77);
+  for (const b of createDistrictBanners()) {
+    const innerX = b.x - b.side * 1.48;
+    assert.ok(Math.abs(innerX) < Math.abs(b.x), "district banner hangs inward over curb lane");
+    for (const tree of trees) {
+      assert.ok(Math.hypot(innerX - tree.x, b.z - tree.z) >= 2.8, `banner ${b.id} clears tree canopy`);
     }
   }
 });

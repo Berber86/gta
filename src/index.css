@@ -77,7 +77,7 @@ input:focus-visible,
   left: var(--hud-inset-left);
   right: var(--hud-inset-right);
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: flex-start;
   gap: 8px;
 }
@@ -85,18 +85,20 @@ input:focus-visible,
 /* The map is the widest element; it takes the corner first. */
 .game-hud__top > .hud-card--map {
   order: 1;
+  flex: 0 0 auto;
 }
-/* Then the readout, then the buttons: pushing the buttons inwards rather than
-   letting either side reach the notch. */
+/* Then the readout, then the buttons: keeping FPS cleanly inline instead of wrapping. */
 .game-hud__top > .hud-card {
   order: 2;
   margin-left: auto;
 }
 .game-hud__top > .game-hud-actions {
   order: 3;
+  flex: 0 0 auto;
 }
 .game-hud__top > .hud-fps {
   order: 4;
+  flex: 0 0 auto;
 }
 
 /* A card, not a floating widget: the dark plate is what makes a white number
@@ -118,14 +120,14 @@ input:focus-visible,
 }
 
 .hud-fps {
-  align-self: center;
-  padding: 4px 7px;
+  align-self: flex-start;
+  padding: 6px 8px;
   border: 1px solid rgba(255, 255, 255, .15);
-  border-radius: 7px;
-  background: rgba(8, 14, 14, .72);
-  color: rgba(255, 255, 255, .9);
+  border-radius: 9px;
+  background: rgba(8, 14, 14, .74);
+  color: rgba(255, 255, 255, .92);
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: .04em;
   white-space: nowrap;
@@ -141,7 +143,7 @@ input:focus-visible,
 
 .game-hud__touch {
   position: absolute;
-  inset-inline: var(--hud-inset-left) var(--hud-inset-right);
+  inset-inline: var(--hud-inset-left) max(14px, var(--hud-inset-right));
   bottom: var(--hud-inset-bottom);
   z-index: 15;
 }
@@ -702,6 +704,60 @@ input:focus-visible,
   .game-hud-actions span,
   .hud-key-hint {
     display: none;
+  }
+}
+
+@media (max-height: 540px), (pointer: coarse) {
+  .game-hud__top {
+    gap: 5px;
+  }
+
+  .hud-card--map .hud-map__title {
+    font-size: 7.5px;
+    letter-spacing: .12em;
+    padding-top: 2px;
+  }
+
+  .hud-card--map .hud-map__svg {
+    width: 88px;
+    height: 60px;
+  }
+
+  .hud-status-card {
+    padding: 3px 7px;
+    gap: 6px;
+  }
+
+  .hud-status-card__dial {
+    width: 44px;
+    height: 44px;
+  }
+
+  .hud-status-card__speed {
+    font-size: 15px;
+  }
+
+  .hud-status-card__meta {
+    min-width: 62px;
+  }
+
+  .game-hud-actions {
+    gap: 4px;
+  }
+
+  .game-hud-actions button {
+    padding: 6px 9px;
+    font-size: 10px;
+  }
+
+  .hud-fps {
+    padding: 5px 6px;
+    font-size: 10px;
+  }
+
+  .navigation-banner {
+    top: max(74px, calc(env(safe-area-inset-top) + 68px));
+    width: min(240px, 34vw);
   }
 }
 

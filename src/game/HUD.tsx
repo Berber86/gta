@@ -320,8 +320,8 @@ function StatusCard({ damage }: { damage: number }) {
   const distToCar = Math.hypot(carMapX - mapX, carMapZ - mapZ);
 
   return (
-    <div className="hud-card flex items-center gap-2 sm:gap-3">
-      <div className="relative w-16 h-16 sm:w-20 sm:h-20 shrink-0">
+    <div className="hud-card hud-status-card flex items-center gap-2 sm:gap-3">
+      <div className="hud-status-card__dial relative w-12 h-12 sm:w-16 sm:h-16 shrink-0">
         <svg viewBox="0 0 90 90" className="w-full h-full -rotate-[135deg]" aria-hidden>
           <circle cx="45" cy="45" r={r} fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="6" strokeDasharray={`${c * 0.75} ${c}`} strokeLinecap="round" />
           <circle
@@ -337,15 +337,15 @@ function StatusCard({ damage }: { damage: number }) {
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-xl sm:text-2xl font-black tabular-nums text-white drop-shadow leading-none">{displaySpeed(speed, unit)}</span>
-          <span className="text-[9px] uppercase tracking-widest text-white/60">{unit === "mph" ? "миль/ч" : "км/ч"}</span>
+          <span className="hud-status-card__speed text-base sm:text-xl font-black tabular-nums text-white drop-shadow leading-none">{displaySpeed(speed, unit)}</span>
+          <span className="text-[8px] uppercase tracking-widest text-white/60">{unit === "mph" ? "миль/ч" : "км/ч"}</span>
         </div>
       </div>
       {walking ? (
-        <div className="flex flex-col gap-1 min-w-[78px]">
+        <div className="hud-status-card__meta flex flex-col gap-0.5 min-w-[68px]">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[9px] uppercase tracking-[.15em] text-teal-200/80">Пешком</span>
-            <span className="text-[10px] font-bold tabular-nums text-white/80">{speed > 15 ? "Бег" : speed > 1 ? "Шаг" : "Стоит"}</span>
+            <span className="text-[9px] uppercase tracking-[.12em] text-teal-200/80">Пешком</span>
+            <span className="text-[10px] font-bold tabular-nums text-white/85">{speed > 15 ? "Бег" : speed > 1 ? "Шаг" : "Стоит"}</span>
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[9px] uppercase tracking-[.12em] text-white/60">Авто</span>
@@ -355,12 +355,12 @@ function StatusCard({ damage }: { damage: number }) {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-1 min-w-[74px]">
+        <div className="hud-status-card__meta flex flex-col gap-1 min-w-[70px]">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[9px] uppercase tracking-[.15em] text-white/60">Повреждения</span>
-            <span className="text-[10px] font-bold tabular-nums text-white/80">{Math.round(damage)}%</span>
+            <span className="text-[9px] uppercase tracking-[.12em] text-white/60">Урон</span>
+            <span className="text-[10px] font-bold tabular-nums text-white/85">{Math.round(damage)}%</span>
           </div>
-          <div className="h-2 rounded-full bg-white/15 overflow-hidden">
+          <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
             <div className="h-full rounded-full transition-[width]" style={{ width: `${damage}%`, background: damage > 70 ? "#ff604c" : "#e8bd70" }} />
           </div>
         </div>
@@ -392,10 +392,10 @@ function MiniMap() {
   const crossStreets = crossStreetsForScope(worldScope);
   const landmarks = LANDMARKS.filter((l) => inWorldScopeXZ(l.x, l.z, worldScope, 0, 0));
   return <div className="hud-card hud-card--map !p-0 overflow-hidden !rounded-xl">
-    <div className="px-2 pt-1 text-[9px] uppercase tracking-[.2em] text-amber-200/90">
+    <div className="hud-map__title px-2 pt-1 text-[9px] uppercase tracking-[.18em] text-amber-200/90">
       {worldScope === "district" ? "Квартал" : "Город"} · {playerMode === "walking" ? "пешком" : "свободная езда"}
     </div>
-    <svg className="w-24 h-20 sm:w-32 sm:h-24" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
+    <svg className="hud-map__svg w-24 h-[68px] sm:w-28 sm:h-20" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
       <rect x={-halfWidth} y={roadEnd} width={halfWidth * 2} height={roadStart - roadEnd} fill="#4a5a4d" />
       {sideStreets.map((road) => <rect key={road} x={road - 7} y={roadEnd} width="14" height={roadStart - roadEnd} fill="#8f9890" />)}
       {crossStreets.map((road) => <rect key={road} x={-halfWidth} y={road - 8} width={halfWidth * 2} height="16" fill="#8f9890" />)}
