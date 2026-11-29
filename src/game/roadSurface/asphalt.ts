@@ -20,8 +20,8 @@ export interface AsphaltPixels {
 export const ARTERIAL_ASPHALT: AsphaltRecipe = {
   seed: 7281,
   base: [61, 62, 63],
-  aggregate: 20,
-  blotches: 13,
+  aggregate: 38,
+  blotches: 26,
   roughness: 210,
   normalStrength: 1.5,
 };
@@ -29,8 +29,8 @@ export const ARTERIAL_ASPHALT: AsphaltRecipe = {
 export const CROSS_ASPHALT: AsphaltRecipe = {
   seed: 1179,
   base: [67, 65, 62],
-  aggregate: 23,
-  blotches: 16,
+  aggregate: 40,
+  blotches: 28,
   roughness: 221,
   normalStrength: 1.7,
 };
@@ -95,6 +95,61 @@ export function generateAsphaltPixels(size: number, recipe: AsphaltRecipe): Asph
     const rough = clampByte(recipe.roughness + broad * 0.55 + grain * 13 - pebble * 0.25);
     roughness[index] = roughness[index + 1] = roughness[index + 2] = rough;
     roughness[index + 3] = 255;
+  }
+
+  // Tar seams and patched repairs: high-contrast structures at the 0.2-1 m
+  // scale that keep reading as surface detail after minification.
+  const dips = new Float32Array(size * size);
+  const seams = Math.max(2, Math.round(size / 48));
+  for (let s = 0; s < seams; s++) {
+    let x = random.next() * size;
+    let y = random.next() * size;
+    let angle = random.next() * Math.PI * 2;
+    const steps = Math.round(size * (0.5 + random.next() * 1.1));
+    const halfWidth = 0.8 + random.next() * 1.4;
+    for (let step = 0; step < steps; step++) {
+      angle += (random.next() - 0.5) * 0.42;
+      x += Math.cos(angle);
+      y += Math.sin(angle);
+      for (let w = -2; w <= 2; w++) {
+        const fade = Math.max(0, 1 - Math.abs(w) / (halfWidth + 1));
+        if (fade <= 0) continue;
+        const px = ((Math.round(x + w * Math.sin(angle)) % size) + size) % size;
+        const py = ((Math.round(y - w * Math.cos(angle)) % size) + size) % size;
+        const at = py * size + px;
+        const index = at * 4;
+        const dip = 30 * fade;
+        color[index] = clampByte(color[index] - dip);
+        color[index + 1] = clampByte(color[index + 1] - dip);
+        color[index + 2] = clampByte(color[index + 2] - dip);
+        roughness[index] = roughness[index + 1] = roughness[index + 2] = clampByte(roughness[index] + 16 * fade);
+        dips[at] = Math.max(dips[at], 0.12 * fade);
+      }
+    }
+  }
+  // Cap grooves so tangent normals stay outward-facing (z dominant).
+  for (let i = 0; i < dips.length; i++) heights[i] -= Math.min(0.1, dips[i]);
+  const patches = Math.max(1, Math.round(size / 96));
+  for (let p = 0; p < patches; p++) {
+    const cx = random.next() * size;
+    const cy = random.next() * size;
+    const halfW = size * (0.06 + random.next() * 0.12);
+    const halfH = size * (0.05 + random.next() * 0.1);
+    const delta = (random.next() < 0.5 ? -1 : 1) * (9 + random.next() * 9);
+    for (let yy = -halfH; yy <= halfH; yy++) {
+      for (let xx = -halfW; xx <= halfW; xx++) {
+        const edge = Math.max(Math.abs(xx) / halfW, Math.abs(yy) / halfH);
+        if (edge > 0.86 && random.next() > 0.55) continue;
+        const px = ((Math.round(cx + xx) % size) + size) % size;
+        const py = ((Math.round(cy + yy) % size) + size) % size;
+        const index = (py * size + px) * 4;
+        const strength = 1 - Math.max(0, edge - 0.86) * 3;
+        color[index] = clampByte(color[index] + delta * strength);
+        color[index + 1] = clampByte(color[index + 1] + delta * strength);
+        color[index + 2] = clampByte(color[index + 2] + delta * strength);
+        roughness[index] = roughness[index + 1] = roughness[index + 2] = clampByte(roughness[index] + delta * 0.8);
+      }
+    }
   }
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {

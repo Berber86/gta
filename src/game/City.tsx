@@ -10,7 +10,7 @@ import { createBuildingLots, createCityBlocks, CROSS_STREET_NAMES } from "./comp
 import { Plazas } from "./composition/Plazas";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
-import { usesOriginalRoof } from "./architecture/design";
+import { buildingSeed, usesOriginalRoof } from "./architecture/design";
 import { useFrame, useThree } from "@react-three/fiber";
 import { createPalmFrondGeometry, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
@@ -110,7 +110,7 @@ function Road() {
 
   const zc = Z_START - ROAD_LEN / 2;
   const roadMat = (
-    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={arterial.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
+    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.35, 0.35)} roughnessMap={arterial.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
   );
   return (
     <group>
@@ -122,7 +122,7 @@ function Road() {
       {CROSS.map((c) => (
         <mesh key={c} rotation-x={-Math.PI / 2} position={[0, 0.004, c]} receiveShadow>
           <planeGeometry args={[CITY_HALF_WIDTH * 2, CROSS_HALF * 2]} />
-          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={cross.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
+          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.35, 0.35)} roughnessMap={cross.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
         </mesh>
       ))}
       {/* Two parallel avenues connect all the cross streets. */}
@@ -133,7 +133,7 @@ function Road() {
         </mesh>
         {BLOCKS.map(([a, b], i) => <group key={i}>
           {[-0.18, 0.18].map((offset) => <mesh key={offset} rotation-x={-Math.PI / 2} position={[x + offset, 0.012, (a + b) / 2]}>
-            <planeGeometry args={[0.12, Math.max(0.1, a - b - 1)]} />
+            <planeGeometry args={[0.16, Math.max(0.1, a - b - 1)]} />
             <meshStandardMaterial color="#d9a93a" roughness={0.8} />
           </mesh>)}
           {[-9, 9].map((offset) => <group key={offset}>
@@ -150,40 +150,40 @@ function Road() {
       </group>)}
       {CROSS.flatMap((z) => [[-118, -86], [-70, -8], [8, 70], [86, 118]].map(([a, b]) =>
         [-0.18, 0.18].map((offset) => <mesh key={`${z}-${a}-${offset}`} rotation-x={-Math.PI / 2} position={[(a + b) / 2, 0.013, z + offset]}>
-          <planeGeometry args={[b - a, 0.12]} /><meshStandardMaterial color="#d9a93a" roughness={0.8} />
+          <planeGeometry args={[b - a, 0.16]} /><meshStandardMaterial color="#d9a93a" roughness={0.8} />
         </mesh>)))}
       {/* centre double yellow (broken at crossings) */}
       {BLOCKS.map(([a, b], i) =>
         [-0.18, 0.18].map((x) => (
           <mesh key={`${i}${x}`} rotation-x={-Math.PI / 2} position={[x, 0.012, (a + b) / 2]}>
-            <planeGeometry args={[0.12, a - b - 6]} />
+            <planeGeometry args={[0.16, a - b - 6]} />
             <meshStandardMaterial color="#d9a93a" roughness={0.7} />
           </mesh>
         ))
       )}
       {BLOCKS.map(([a, b], i) => [-6.6, 6.6].map((x) => (
         <mesh key={`${i}-${x}`} rotation-x={-Math.PI / 2} position={[x, 0.012, (a + b) / 2]}>
-          <planeGeometry args={[0.12, a - b]} />
-          <meshStandardMaterial color="#d8d8d2" roughness={0.7} />
+          <planeGeometry args={[0.18, a - b]} />
+          <meshStandardMaterial color="#e8e8e2" roughness={0.7} />
         </mesh>
       )))}
       {/* Stop lines sit before each crosswalk, not across the intersection. */}
       {CROSS.flatMap((c) => [-1, 1].map((side) => (
         <mesh key={`${c}-${side}`} rotation-x={-Math.PI / 2} position={[side * 3.45, 0.015, c + side * (CROSS_HALF + 5)]}>
-          <planeGeometry args={[6.6, 0.3]} />
-          <meshStandardMaterial color="#d3d3ca" roughness={0.9} />
+          <planeGeometry args={[6.6, 0.4]} />
+          <meshStandardMaterial color="#e2e2da" roughness={0.9} />
         </mesh>
       )))}
       <instancedMesh ref={dashRef} args={[undefined, undefined, dashCount]}>
-        <planeGeometry args={[0.14, 3]} />
+        <planeGeometry args={[0.22, 3]} />
         <meshStandardMaterial color="#e6e6e0" roughness={0.7} />
       </instancedMesh>
       <instancedMesh ref={zebraRef} args={[undefined, undefined, zebraCount]}>
-        <planeGeometry args={[0.7, 3.2]} />
+        <planeGeometry args={[0.85, 3.2]} />
         <meshStandardMaterial color="#e9e9e2" roughness={0.65} />
       </instancedMesh>
       <instancedMesh ref={crossZebraRef} args={[undefined, undefined, zebraCount]}>
-        <planeGeometry args={[0.7, 3.2]} />
+        <planeGeometry args={[0.85, 3.2]} />
         <meshStandardMaterial color="#e4e4dc" roughness={0.78} />
       </instancedMesh>
       {/* sidewalk segments per block */}
@@ -282,6 +282,7 @@ function Buildings() {
   return (
     <>
       <RooftopDetails list={data.filter(usesOriginalRoof)} />
+      <RoofClutter list={data} />
       <ArchitectureDetails buildings={data} />
       <Storefronts buildings={data} />
       {Object.entries(groups).map(([v, list]) => (
@@ -295,6 +296,8 @@ const roofMat = new THREE.MeshStandardMaterial({ color: "#4e4a45", roughness: 0.
 const parapetMat = new THREE.MeshStandardMaterial({ color: "#6a645c", roughness: 0.9 });
 const acMat = new THREE.MeshStandardMaterial({ color: "#a0a39f", roughness: 0.5, metalness: 0.5 });
 const tankMat = new THREE.MeshStandardMaterial({ color: "#6b4b35", roughness: 0.9 });
+const antennaMat = new THREE.MeshStandardMaterial({ color: "#34383a", metalness: 0.55, roughness: 0.62 });
+const dishMat = new THREE.MeshStandardMaterial({ color: "#b9bcbd", metalness: 0.35, roughness: 0.55, side: THREE.DoubleSide });
 
 /** Batched rooftop details: real perimeter parapets leave the roof visible. */
 function RooftopDetails({ list }: { list: B[] }) {
@@ -340,6 +343,84 @@ function RooftopDetails({ list }: { list: B[] }) {
     <instancedMesh ref={tanks} args={[undefined, undefined, tankBuildings.length]} material={tankMat} castShadow><cylinderGeometry args={[1, 1, 1, 12]} /></instancedMesh>
     <instancedMesh ref={caps} args={[undefined, undefined, tankBuildings.length]} material={tankMat} castShadow><coneGeometry args={[1, 1, 12]} /></instancedMesh>
     <instancedMesh ref={legs} args={[undefined, undefined, tankBuildings.length * 4]} material={acMat}><boxGeometry /></instancedMesh>
+  </>;
+}
+
+interface RoofItem {
+  x: number;
+  y: number;
+  z: number;
+  height: number;
+  yaw: number;
+  dish: boolean;
+  pipes: number;
+}
+
+/** Antennas, dishes and vent pipes break up roof silhouettes against the sky. */
+function RoofClutter({ list }: { list: B[] }) {
+  const items = useMemo<RoofItem[]>(() => list.map((b) => {
+    const seed = buildingSeed(b);
+    const r1 = ((seed >>> 8) % 997) / 997;
+    const r2 = ((seed >>> 15) % 991) / 991;
+    const r3 = ((seed >>> 22) % 983) / 983;
+    return {
+      x: b.x + (r1 - 0.5) * b.d * 0.55,
+      y: b.h,
+      z: b.z + (r2 - 0.5) * b.w * 0.55,
+      height: 1.7 + r3 * 2.4,
+      yaw: r1 * Math.PI * 2,
+      dish: r2 > 0.58,
+      pipes: 1 + Math.floor(r3 * 2.6),
+    };
+  }), [list]);
+  const masts = items.filter((item) => item.height > 2.1);
+  const dishes = items.filter((item) => item.dish);
+  const pipes = items.flatMap((item) => Array.from({ length: item.pipes }, (_, k) => ({
+    x: item.x + ((k * 37 % 11) / 11 - 0.5) * 3.4,
+    z: item.z + ((k * 53 % 13) / 13 - 0.5) * 3.4,
+    y: item.y,
+  })));
+  const mastsRef = useRef<THREE.InstancedMesh>(null);
+  const barsRef = useRef<THREE.InstancedMesh>(null);
+  const dishesRef = useRef<THREE.InstancedMesh>(null);
+  const pipesRef = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    if (!mastsRef.current || !barsRef.current || !dishesRef.current || !pipesRef.current) return;
+    masts.forEach((item, i) => {
+      dummy.position.set(item.x, item.y + item.height / 2, item.z);
+      dummy.rotation.set(0, item.yaw, 0);
+      dummy.scale.set(1, item.height / 2.5, 1);
+      dummy.updateMatrix();
+      mastsRef.current!.setMatrixAt(i, dummy.matrix);
+      for (const [k, dy] of [0.72, 0.92].entries()) {
+        dummy.position.set(item.x, item.y + item.height * dy, item.z);
+        dummy.rotation.set(0, item.yaw + k * 0.7, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        barsRef.current!.setMatrixAt(i * 2 + k, dummy.matrix);
+      }
+    });
+    dishes.forEach((item, i) => {
+      dummy.position.set(item.x + 1.1, item.y + 0.55, item.z - 1.1);
+      dummy.rotation.set(-1.12, item.yaw, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      dishesRef.current!.setMatrixAt(i, dummy.matrix);
+    });
+    pipes.forEach((item, i) => {
+      dummy.position.set(item.x, item.y + 0.4, item.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      pipesRef.current!.setMatrixAt(i, dummy.matrix);
+    });
+    for (const mesh of [mastsRef.current, barsRef.current, dishesRef.current, pipesRef.current]) mesh.instanceMatrix.needsUpdate = true;
+  }, [masts, dishes, pipes]);
+  return <>
+    <instancedMesh ref={mastsRef} args={[undefined, undefined, masts.length]} material={antennaMat} castShadow><boxGeometry args={[0.09, 2.5, 0.09]} /></instancedMesh>
+    <instancedMesh ref={barsRef} args={[undefined, undefined, masts.length * 2]} material={antennaMat}><boxGeometry args={[0.85, 0.05, 0.05]} /></instancedMesh>
+    <instancedMesh ref={dishesRef} args={[undefined, undefined, dishes.length]} material={dishMat} castShadow><cylinderGeometry args={[0.45, 0.45, 0.07, 10]} /></instancedMesh>
+    <instancedMesh ref={pipesRef} args={[undefined, undefined, pipes.length]} material={acMat} castShadow><cylinderGeometry args={[0.14, 0.16, 0.8, 8]} /></instancedMesh>
   </>;
 }
 

@@ -159,13 +159,13 @@ export function sidewalkTexture() {
   const img = ctx.getImageData(0, 0, size, size);
   const r = rng(11);
   for (let i = 0; i < img.data.length; i += 4) {
-    const n = (r() - 0.5) * 30;
+    const n = (r() - 0.5) * 52;
     img.data[i] += n;
     img.data[i + 1] += n;
     img.data[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
-  ctx.strokeStyle = "rgba(60,55,50,0.55)";
+  ctx.strokeStyle = "rgba(60,55,50,0.7)";
   ctx.lineWidth = 3;
   ctx.strokeRect(1.5, 1.5, size - 3, size - 3);
   ctx.beginPath();
@@ -174,6 +174,34 @@ export function sidewalkTexture() {
   ctx.moveTo(0, size / 2);
   ctx.lineTo(size, size / 2);
   ctx.stroke();
+  // hairline cracks across occasional panels
+  for (let i = 0; i < 10; i++) {
+    let x = r() * size;
+    let y = r() * size;
+    let a = r() * Math.PI * 2;
+    ctx.strokeStyle = "rgba(52,52,48,0.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let s = 0; s < 8; s++) {
+      a += (r() - 0.5) * 1.2;
+      x += Math.cos(a) * 14;
+      y += Math.sin(a) * 14;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  // faint stains
+  for (let i = 0; i < 6; i++) {
+    const x = r() * size;
+    const y = r() * size;
+    const rad = 12 + r() * 26;
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    grad.addColorStop(0, "rgba(96,92,84,0.3)");
+    grad.addColorStop(1, "rgba(96,92,84,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -258,7 +286,7 @@ export function facadeTexture(variant: number): Facade {
   rctx.fillRect(0, 0, w, h);
   const img = ctx.getImageData(0, 0, w, h);
   for (let i = 0; i < img.data.length; i += 4) {
-    const n = (r() - 0.5) * 22;
+    const n = (r() - 0.5) * 42;
     img.data[i] += n;
     img.data[i + 1] += n;
     img.data[i + 2] += n;

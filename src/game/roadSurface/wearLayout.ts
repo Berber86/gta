@@ -23,7 +23,7 @@ export interface WearBatch {
 }
 
 const KINDS: readonly WearKind[] = ["patch", "crack", "tire", "stain", "seam"];
-const AVENUE_LANES = [-5.25, -1.75, 1.75, 5.25] as const;
+const AVENUE_LANES = [-5.45, -1.75, 1.75, 5.45] as const;
 const CROSS_LANES = [-5, -2.5, 2.5, 5] as const;
 
 /** Keep even the longest decal clear of crossing paint, stop lines and junctions. */

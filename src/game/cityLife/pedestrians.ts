@@ -70,7 +70,7 @@ export function createPedestrians(seed = 48301): Pedestrian[] {
   const people: Pedestrian[] = [];
   for (const segment of createSidewalkSegments()) {
     const length = segment.maxZ - segment.minZ;
-    const count = Math.max(1, Math.min(3, Math.floor(length / 42)));
+    const count = Math.max(2, Math.min(6, Math.floor(length / 15)));
     for (let i = 0; i < count; i++) {
       const initialDistance = length * (i + 0.25 + random.range(0, 0.5)) / count;
       people.push({

@@ -161,3 +161,18 @@ test("utility covers are deterministic, on asphalt and away from intersections",
     if (onCross) assert.ok(SIDE_STREETS.every((x) => Math.abs(cover.x - x) > 14));
   }
 });
+
+test("asphalt maps carry high-frequency grit and dark seam structures", () => {
+  for (const recipe of [ARTERIAL_ASPHALT, CROSS_ASPHALT]) {
+    const maps = generateAsphaltPixels(128, recipe);
+    const values: number[] = [];
+    for (let i = 0; i < maps.color.length; i += 4) values.push(maps.color[i]);
+    const mean = values.reduce((a, b) => a + b, 0) / values.length;
+    const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
+    // Grit + blotches + seams + patches must keep real contrast, not flat paint.
+    assert.ok(Math.sqrt(variance) > 9, `expected grit variation, got std ${Math.sqrt(variance).toFixed(2)}`);
+    const base = recipe.base[0];
+    const darkSeamPixels = values.filter((v) => v < base - 18).length;
+    assert.ok(darkSeamPixels > 20, `expected dark seam pixels, got ${darkSeamPixels}`);
+  }
+});

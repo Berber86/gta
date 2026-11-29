@@ -20,6 +20,7 @@ import { CityIllumination } from "./graphics/CityIllumination";
 import { NightSky } from "./graphics/NightSky";
 import { SunSky } from "./graphics/SunSky";
 import { StreetDetails } from "./graphics/StreetDetails";
+import { StreetClutterView } from "./graphics/StreetClutter";
 import { requestedPixelRatio } from "./performance/quality";
 import { ResolutionController } from "./performance/ResolutionController";
 import { Diagnostics } from "./performance/Diagnostics";
@@ -211,6 +212,7 @@ export function Scene() {
         <WeatherEffects weather={weather} stars={profile.stars} low={low} night={timeOfDay === "night"} />
         <City />
         <StreetDetails />
+        <StreetClutterView />
         <Outskirts />
         <RouteOverlay />
         <Traffic />

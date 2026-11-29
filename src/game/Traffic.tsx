@@ -21,8 +21,8 @@ export interface NPC {
 }
 
 const COLORS = ["#1b1f2a", "#c7c9cc", "#6b1d1d", "#1f3a63", "#2f2f2f", "#8a6d3b", "#e8e6e1", "#294d2a"];
-const LANES_SAME = [1.75, 5.25];
-const LANES_ON = [-1.75, -5.25];
+const LANES_SAME = [1.75, 4.3];
+const LANES_ON = [-1.75, -4.3];
 
 const r = rng(2024);
 const avenueTraffic: NPC[] = Array.from({ length: 18 }, (_, i) => {

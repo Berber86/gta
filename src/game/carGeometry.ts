@@ -1,8 +1,9 @@
 import * as THREE from "three";
-import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 let bodyGeo: THREE.BufferGeometry | null = null;
 let glassGeo: THREE.BufferGeometry | null = null;
+let wheelsGeo: THREE.BufferGeometry | null = null;
 
 /** Extrude a side-profile shape sideways, bevel it, then taper the top (tumblehome). */
 function extrudeProfile(shape: THREE.Shape, width: number, bevel: number, taperFrom: number, taperAmount: number, segs = 5) {
@@ -70,4 +71,21 @@ export function getCarGlass() {
   s.closePath();
   glassGeo = extrudeProfile(s, 1.74, 0.07, 1.0, 0.22, 4);
   return glassGeo;
+}
+
+/** Four wheels merged into one geometry, ready for instancing. */
+export function getCarWheels() {
+  if (wheelsGeo) return wheelsGeo;
+  const parts: THREE.BufferGeometry[] = [];
+  for (const x of [-0.82, 0.82]) {
+    for (const z of [-1.5, 1.5]) {
+      const g = new THREE.CylinderGeometry(0.37, 0.37, 0.26, 12);
+      g.rotateZ(Math.PI / 2);
+      g.translate(x, 0.37, z);
+      parts.push(g);
+    }
+  }
+  wheelsGeo = mergeGeometries(parts, false)!;
+  parts.forEach((part) => part.dispose());
+  return wheelsGeo;
 }

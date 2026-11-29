@@ -25,7 +25,7 @@ export function createRoadArrows(): RoadArrow[] {
   const arrows: RoadArrow[] = [];
   for (const avenue of SIDE_STREETS) {
     for (const cross of CROSS_STREETS) {
-      for (const lane of [1.75, 5.25]) {
+      for (const lane of [1.75, 4.3]) {
         const northboundZ = cross + 20;
         const southboundZ = cross - 20;
         if (northboundZ < ROAD_START - 2) {
@@ -94,12 +94,12 @@ export function createSidewalkDebris(seed = 415): StreetDebris[] {
     for (const side of [-1, 1]) {
       for (let z = ROAD_START - 5; z > ROAD_END + 5; z -= 9) {
         if (CROSS_STREETS.some((cross) => Math.abs(z - cross) < 14)) continue;
-        if (random.chance(0.27)) continue;
+        if (random.chance(0.45)) continue;
         debris.push({
           x: avenue + side * random.range(7.5, 10.5),
           z: z + random.signed(3),
           yaw: random.range(0, Math.PI * 2),
-          scale: random.range(0.12, 0.35),
+          scale: random.range(0.16, 0.52),
           tint: random.range(0.65, 1),
         });
       }
