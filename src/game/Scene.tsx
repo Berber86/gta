@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, PerformanceMonitor, Clouds, Cloud } from "@react-three/drei";
+import { Environment, Lightformer, Clouds, Cloud } from "@react-three/drei";
 import { EffectComposer, Bloom, Vignette, SMAA, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
 import * as THREE from "three";
 import { City } from "./City";
@@ -20,8 +20,8 @@ import { CityIllumination } from "./graphics/CityIllumination";
 import { SkyDome } from "./graphics/SkyDome";
 import { StreetDetails } from "./graphics/StreetDetails";
 import { requestedPixelRatio } from "./performance/quality";
-import { PIXEL_BUDGETS, DynamicResolution, pixelRatioFor } from "./performance/dynamicResolution";
-import { qualityProfile, resolveTier, startingTier, stepDown, stepUp, type QualityTier } from "./performance/qualityProfile";
+import { PIXEL_BUDGETS, pixelRatioFor } from "./performance/dynamicResolution";
+import { qualityProfile, resolveTier, type QualityTier } from "./performance/qualityProfile";
 import { ShadowController } from "./performance/ShadowController";
 import { QualityContext } from "./performance/QualityContext";
 import { ResolutionController } from "./performance/ResolutionController";
@@ -52,72 +52,6 @@ function RendererSize({ onSize }: { onSize: (size: { width: number; height: numb
   const size = useThree((state) => state.size);
   useEffect(() => { onSize({ width: size.width, height: size.height }); }, [onSize, size.width, size.height]);
   return null;
-}
-
-/** Feeds measured frame time into the dynamic resolution controller. */
-function DynamicResolutionDriver({
-  controller,
-  onRatio,
-}: {
-  controller: React.RefObject<DynamicResolution | null>;
-  onRatio: (ratio: number) => void;
-}) {
-  useFrame((_, delta) => {
-    if (useGame.getState().paused) return;
-    const next = controller.current?.update(delta) ?? null;
-    if (next !== null) onRatio(next);
-  }, 3);
-  return null;
-}
-
-/**
- * Auto mode steps one tier at a time and only after a sustained miss, so the
- * picture degrades gradually instead of flipping between two looks.
- */
-function AdaptiveQuality({
-  tier,
-  onTier,
-  graphics,
-  ratio,
-  maxRatio,
-}: {
-  tier: QualityTier;
-  onTier: (tier: QualityTier) => void;
-  graphics: "auto" | "high" | "performance";
-  /** Current drawing-buffer ratio and the ceiling it may climb back to. */
-  ratio: number;
-  maxRatio: number;
-}) {
-  const lastChange = useRef(0);
-  const changed = (now: number) => {
-    // A cooldown keeps a tier from flapping while the frame settles.
-    if (now - lastChange.current < 15_000) return false;
-    lastChange.current = now;
-    return true;
-  };
-  return (
-    <PerformanceMonitor
-      bounds={() => (tier === "high" ? [40, 56] : [26, 40])}
-      flipflops={2}
-      onDecline={() => {
-        if (graphics !== "auto" || useGame.getState().paused) return;
-        const next = stepDown(tier);
-        if (next === tier || !changed(performance.now())) return;
-        onTier(next);
-        useGame.getState().setLowQuality(next === "low");
-      }}
-      onIncline={() => {
-        if (graphics !== "auto" || useGame.getState().paused) return;
-        // Only climb back when the pixel budget is not already the bottleneck;
-        // otherwise the two controllers would take turns undoing each other.
-        if (ratio < maxRatio * 0.98) return;
-        const next = stepUp(tier);
-        if (next === tier || !changed(performance.now())) return;
-        onTier(next);
-        useGame.getState().setLowQuality(next === "low");
-      }}
-    />
-  );
 }
 
 function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: QualityTier }) {
@@ -260,16 +194,14 @@ function Effects({ tier, bloom }: { tier: QualityTier; bloom: number }) {
 }
 
 /**
- * Resolution and quality are decided here:
- * - a quality tier (low/medium/high) drives effects, shadows, foliage density
- *   and point-light budgets,
- * - the frame keeps a pixel budget so a dense phone screen does not render 9x
- *   the pixels of a desktop canvas,
- * - a dynamic controller lowers the ratio when frame time is too high, which is
- *   the only thing that reliably rescues an already-overloaded device.
+ * Resolution and quality are decided here and nowhere else:
+ * - the quality tier comes from the player's setting (high / medium /
+ *   performance); nothing lowers it while driving,
+ * - the drawing buffer keeps a pixel budget per tier, so a dense phone screen
+ *   does not render nine times the pixels of a desktop canvas while the chosen
+ *   sharpness still means what it says.
  */
 export function Scene() {
-  const touch = useMemo(() => (typeof navigator === "undefined" ? false : navigator.maxTouchPoints > 0), []);
   const [deviceRatio, setDeviceRatio] = useState(() => (typeof window === "undefined" ? 1 : window.devicePixelRatio));
   useEffect(() => {
     const update = () => setDeviceRatio(window.devicePixelRatio);
@@ -278,8 +210,7 @@ export function Scene() {
   }, []);
   const graphics = useSettings((s) => s.preferences.graphics);
   const resolution = useSettings((s) => s.preferences.resolution);
-  const [autoTier, setAutoTier] = useState<QualityTier>(() => startingTier(touch));
-  const tier = resolveTier(graphics, touch, autoTier);
+  const tier = resolveTier(graphics);
   const requested = requestedPixelRatio(resolution, deviceRatio);
 
   // Budget and GPU clamp: never allocate past what the framebuffer allows.
@@ -289,19 +220,11 @@ export function Scene() {
   }, []);
   const clamped = fitted?.requested === requested ? fitted.value : requested;
   const [size, setSize] = useState({ width: 1280, height: 720 });
-  const [ratio, setRatio] = useState(() => pixelRatioFor(clamped, size.width, size.height, {
+  const ratio = pixelRatioFor(clamped, size.width, size.height, {
     maxPixels: PIXEL_BUDGETS[tier],
     minRatio: 0.5,
     maxRatio: clamped,
-  }));
-  const dynamic = useRef<DynamicResolution | null>(null);
-
-  useEffect(() => {
-    const budget = { maxPixels: PIXEL_BUDGETS[tier], minRatio: 0.5, maxRatio: clamped };
-    const next = pixelRatioFor(clamped, size.width, size.height, budget);
-    dynamic.current = new DynamicResolution(next, budget);
-    setRatio(next);
-  }, [clamped, size.width, size.height, tier]);
+  });
 
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
@@ -324,8 +247,6 @@ export function Scene() {
     >
       <QualityContext.Provider value={tier}>
       <RendererSize onSize={setSize} />
-      <DynamicResolutionDriver controller={dynamic} onRatio={setRatio} />
-      <AdaptiveQuality tier={tier} onTier={setAutoTier} graphics={graphics} ratio={ratio} maxRatio={clamped} />
       <ResolutionController requested={requested} onFit={onResolutionFit} />
       <FrameRateMonitor />
       <color attach="background" args={[profile.backgroundColor]} />

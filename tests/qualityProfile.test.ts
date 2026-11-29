@@ -5,12 +5,11 @@ import {
   qualityProfile,
   resolveTier,
   shadowMapSize,
-  startingTier,
-  stepDown,
-  stepUp,
+  tierSummary,
   type QualityTier,
 } from "../src/game/performance/qualityProfile.ts";
-import { DynamicResolution, PIXEL_BUDGETS, pixelRatioFor } from "../src/game/performance/dynamicResolution.ts";
+import { PIXEL_BUDGETS, pixelRatioFor } from "../src/game/performance/dynamicResolution.ts";
+import { DEFAULT_PREFERENCES, defaultGraphicsMode, graphicsMode, sanitizePreferences } from "../src/game/settings/preferences.ts";
 import { requestedPixelRatio, fitPixelRatio } from "../src/game/performance/quality.ts";
 import { groupZ, sectionVisible } from "../src/game/performance/cullingRules.ts";
 
@@ -34,18 +33,37 @@ test("profiles get monotonically cheaper from high to low", () => {
   }
 });
 
-test("tiers step one level at a time and never leave the range", () => {
-  assert.equal(stepDown("high"), "medium");
-  assert.equal(stepDown("medium"), "low");
-  assert.equal(stepDown("low"), "low");
-  assert.equal(stepUp("low"), "medium");
-  assert.equal(stepUp("medium"), "high");
-  assert.equal(stepUp("high"), "high");
-  assert.equal(startingTier(true), "medium");
-  assert.equal(startingTier(false), "high");
-  assert.equal(resolveTier("high", true, "low"), "high");
-  assert.equal(resolveTier("performance", false, "high"), "low");
-  assert.equal(resolveTier("auto", true, "low"), "low");
+test("quality comes only from the player's setting, never from the device", () => {
+  assert.equal(resolveTier("high"), "high");
+  assert.equal(resolveTier("medium"), "medium");
+  assert.equal(resolveTier("performance"), "low");
+  // Nothing adapts at runtime any more: there is no tier argument to fall back on.
+  assert.equal(resolveTier.length, 1);
+});
+
+test("a saved auto or unknown value resolves to a device default, once", () => {
+  assert.equal(graphicsMode("auto", true), "medium");
+  assert.equal(graphicsMode("auto", false), "high");
+  assert.equal(graphicsMode("ultra", true), "medium");
+  assert.equal(graphicsMode(undefined, false), "high");
+  // An explicit choice always survives, including on a phone.
+  assert.equal(graphicsMode("high", true), "high");
+  assert.equal(graphicsMode("performance", false), "performance");
+  assert.equal(sanitizePreferences({ graphics: "auto" }, true).graphics, "medium");
+  assert.equal(sanitizePreferences({ graphics: "medium" }, false).graphics, "medium");
+  assert.equal(DEFAULT_PREFERENCES.graphics, "high");
+  assert.equal(defaultGraphicsMode(true), "medium");
+  // No input value can re-enable automatic switching.
+  for (const value of ["auto", "ultra", "", null, 0, {}]) {
+    assert.notEqual(graphicsMode(value, false), "auto");
+  }
+});
+
+test("the settings summary describes the selected tier", () => {
+  assert.match(tierSummary("high"), /19/);
+  assert.match(tierSummary("low"), /9/);
+  assert.match(tierSummary("medium"), /AO выкл\./);
+  assert.match(tierSummary("high"), /AO вкл\./);
 });
 
 test("shadow map sizes stay powers of two and shrink with the tier", () => {
@@ -68,27 +86,6 @@ test("pixel budget caps the drawing buffer instead of trusting device ratio", ()
   assert.equal(pixelRatioFor(0.1, 100, 100, { maxPixels: PIXEL_BUDGETS.low, minRatio: 0.5, maxRatio: 2 }), 0.5);
   assert.equal(pixelRatioFor(5, 100, 100, { maxPixels: PIXEL_BUDGETS.low, minRatio: 0.5, maxRatio: 1.25 }), 1.25);
   assert.ok(PIXEL_BUDGETS.low < PIXEL_BUDGETS.medium && PIXEL_BUDGETS.medium < PIXEL_BUDGETS.high);
-});
-
-test("dynamic resolution ignores startup noise and reacts to sustained slowness", () => {
-  const controller = new DynamicResolution(2, { maxPixels: 4_000_000, minRatio: 0.5, maxRatio: 2 });
-  for (let i = 0; i < 5; i++) assert.equal(controller.update(0.2), null);
-  assert.equal(controller.current(), 2);
-  for (let i = 0; i < 30; i++) controller.update(1 / 60);
-  let changed: number | null = null;
-  for (let i = 0; i < 90 && changed === null; i++) changed = controller.update(1 / 20);
-  assert.ok(changed !== null && changed < 2);
-  for (let i = 0; i < 2000; i++) controller.update(1 / 5);
-  assert.ok(controller.current() >= 0.5);
-  assert.equal(controller.update(NaN), null);
-});
-
-test("dynamic resolution climbs back when frames are fast again", () => {
-  const controller = new DynamicResolution(0.6, { maxPixels: 4_000_000, minRatio: 0.5, maxRatio: 2 });
-  for (let i = 0; i < 20; i++) controller.update(1 / 120);
-  let raised: number | null = null;
-  for (let i = 0; i < 120 && raised === null; i++) raised = controller.update(1 / 120);
-  assert.ok(raised !== null && raised > 0.6);
 });
 
 test("existing resolution limits still bound the requested ratio", () => {

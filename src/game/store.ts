@@ -15,7 +15,6 @@ interface GameState {
   mapX: number;
   mapZ: number;
   mapHeading: number;
-  lowQuality: boolean;
   fps: number | null;
   paused: boolean;
   mapOpen: boolean;
@@ -23,7 +22,6 @@ interface GameState {
   start: () => void;
   addDamage: (d: number) => void;
   updateDriving: (speed: number, x: number, z: number, heading: number) => void;
-  setLowQuality: (v: boolean) => void;
   setFps: (fps: number | null) => void;
   setPaused: (paused: boolean) => void;
   setMapOpen: (open: boolean) => void;
@@ -32,7 +30,7 @@ interface GameState {
 }
 
 export const useGame = create<GameState>((set) => ({
-  phase: "menu", damage: 0, speedKmh: 0, mapX: car.x, mapZ: car.z, mapHeading: 0, lowQuality: false, fps: null, paused: false, mapOpen: false, settingsOpen: false,
+  phase: "menu", damage: 0, speedKmh: 0, mapX: car.x, mapZ: car.z, mapHeading: 0, fps: null, paused: false, mapOpen: false, settingsOpen: false,
   start: () => {
     Object.assign(car, { x: 1.75, z: 0, heading: 0, speed: 0, steerVis: 0, wheelSpin: 0, hitCooldown: 0 });
     useTrip.getState().reset({ x: car.x, z: car.z });
@@ -42,7 +40,6 @@ export const useGame = create<GameState>((set) => ({
   },
   addDamage: (d) => set((s) => ({ damage: Math.min(100, s.damage + d) })),
   updateDriving: (speedKmh, mapX, mapZ, mapHeading) => set({ speedKmh, mapX, mapZ, mapHeading }),
-  setLowQuality: (lowQuality) => set({ lowQuality }),
   setFps: (fps) => set({ fps }),
   setPaused: (paused) => {
     if (paused) inputManager.clearAll();

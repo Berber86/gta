@@ -4,6 +4,8 @@
  * the most — scene overdraw from thousands of palm leaves — was never the one
  * that got dropped. The profile makes the trade-offs explicit and testable.
  */
+import type { GraphicsMode } from "../settings/preferences";
+
 export type QualityTier = "low" | "medium" | "high";
 
 export interface PointLightBudget {
@@ -88,21 +90,26 @@ export function qualityProfile(tier: QualityTier): QualityProfile {
 }
 
 /**
- * Touch devices start at medium and drop to low on decline; desktops start at
- * high. Auto is allowed to move one step at a time so the picture never jumps.
+ * The tier comes straight from the player's setting. Nothing lowers it while the
+ * game runs: a quality change must be something the player asked for, not a
+ * surprise mid-drive.
  */
-export function startingTier(touch: boolean): QualityTier {
-  return touch ? "medium" : "high";
+export function resolveTier(graphics: GraphicsMode): QualityTier {
+  if (graphics === "high") return "high";
+  if (graphics === "performance") return "low";
+  return "medium";
 }
 
-export function stepDown(tier: QualityTier): QualityTier {
-  if (tier === "high") return "medium";
-  return "low";
-}
-
-export function stepUp(tier: QualityTier): QualityTier {
-  if (tier === "low") return "medium";
-  return "high";
+/** One-line description of what the tier currently does, for the settings panel. */
+export function tierSummary(tier: QualityTier): string {
+  const profile = qualityProfile(tier);
+  const shadow = profile.shadowScale === 1 ? "полные" : profile.shadowScale >= 0.5 ? "половинные" : "лёгкие";
+  return [
+    `тени: ${shadow}, ${profile.shadowUpdatesPerSecond} обн/с`,
+    profile.ao ? "AO вкл." : "AO выкл.",
+    `листьев на пальме: ${profile.palmFronds}`,
+    `прохожих: ${profile.pedestrians}`,
+  ].join(" · ");
 }
 
 /** Shadow map size for a profile, clamped to a sane power of two. */
@@ -112,9 +119,3 @@ export function shadowMapSize(profile: QualityProfile, base = 2048): number {
   return Math.min(2048, Math.max(256, power));
 }
 
-/** Explicit setting overrides auto-adaptation, but never the tier's own limits. */
-export function resolveTier(graphics: "auto" | "high" | "performance", touch: boolean, autoTier: QualityTier): QualityTier {
-  if (graphics === "high") return "high";
-  if (graphics === "performance") return "low";
-  return autoTier ?? startingTier(touch);
-}

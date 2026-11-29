@@ -1,13 +1,21 @@
 import { create } from "zustand";
-import { DEFAULT_PREFERENCES, sanitizePreferences, type Preferences } from "./preferences";
+import { DEFAULT_PREFERENCES, defaultGraphicsMode, sanitizePreferences, type Preferences } from "./preferences";
 
 const STORAGE_KEY = "sunset-boulevard-preferences-v1";
+
+/** A phone and a desktop may have different first-run defaults, but a stored
+ * choice always wins and is never re-evaluated later. */
+function deviceTouch(): boolean {
+  return typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
+}
 
 function readPreferences(): Preferences {
   try {
     if (typeof window === "undefined") return { ...DEFAULT_PREFERENCES };
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw ? sanitizePreferences(JSON.parse(raw)) : { ...DEFAULT_PREFERENCES };
+    return raw
+      ? sanitizePreferences(JSON.parse(raw), deviceTouch())
+      : { ...DEFAULT_PREFERENCES, graphics: defaultGraphicsMode(deviceTouch()) };
   } catch {
     return { ...DEFAULT_PREFERENCES };
   }
