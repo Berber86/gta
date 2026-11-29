@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { groupByGrid } from "../performance/sections";
 import { createSkyline, skylineBands, type SkylineBuilding } from "./skyline";
 import { outskirtsHeight } from "../outskirts";
+import type { WorldScope } from "../world";
 
 function SkylineCell({ buildings }: { buildings: SkylineBuilding[] }) {
   const bodies = useRef<THREE.InstancedMesh>(null);
@@ -54,7 +55,7 @@ function SkylineCell({ buildings }: { buildings: SkylineBuilding[] }) {
       </instancedMesh>
       <instancedMesh ref={windows} args={[undefined, undefined, bands.length]}>
         <planeGeometry />
-        <meshStandardMaterial color="#60727a" roughness={0.45} metalness={0.2} />
+        <meshStandardMaterial color="#4c6773" roughness={0.26} metalness={0.48} envMapIntensity={1.55} />
       </instancedMesh>
     </>
   );
@@ -69,10 +70,16 @@ interface CraneSite {
   jibLen: number;
 }
 
-const CRANE_SITES: readonly Omit<CraneSite, "baseY">[] = [
+const FULL_CRANE_SITES: readonly Omit<CraneSite, "baseY">[] = [
   { x: -46, z: -745, height: 112, jibYaw: 0.42, jibLen: 42 },
   { x: 34, z: -785, height: 128, jibYaw: -0.68, jibLen: 46 },
   { x: -32, z: 205, height: 116, jibYaw: 2.4, jibLen: 44 },
+];
+
+const DISTRICT_CRANE_SITES: readonly Omit<CraneSite, "baseY">[] = [
+  { x: -24, z: -236, height: 88, jibYaw: 0.46, jibLen: 40 },
+  { x: 36, z: -278, height: 104, jibYaw: -0.72, jibLen: 44 },
+  { x: -24, z: 148, height: 92, jibYaw: 2.35, jibLen: 40 },
 ];
 
 const craneSteelMat = new THREE.MeshStandardMaterial({ color: "#b68834", roughness: 0.6, metalness: 0.45 });
@@ -86,14 +93,14 @@ const craneBeaconMat = new THREE.MeshStandardMaterial({
 });
 
 /** Tall downtown lattice tower cranes silhouetted against the sunset sky. */
-function TowerCranes() {
+function TowerCranes({ scope }: { scope: WorldScope }) {
   const sites = useMemo<CraneSite[]>(
     () =>
-      CRANE_SITES.map((s) => ({
+      (scope === "district" ? DISTRICT_CRANE_SITES : FULL_CRANE_SITES).map((s) => ({
         ...s,
         baseY: outskirtsHeight(s.x, s.z),
       })),
-    [],
+    [scope],
   );
 
   return (
@@ -145,14 +152,14 @@ function TowerCranes() {
 }
 
 /** Distant framing objects are sectioned to retain frustum culling. */
-export function Skyline() {
-  const cells = useMemo(() => groupByGrid(createSkyline(), 200), []);
+export function Skyline({ scope = "full" }: { scope?: WorldScope }) {
+  const cells = useMemo(() => groupByGrid(createSkyline(9006, scope), 200), [scope]);
   return (
     <>
       {cells.map((cell) => (
         <SkylineCell key={cell.key} buildings={cell.items} />
       ))}
-      <TowerCranes />
+      <TowerCranes scope={scope} />
     </>
   );
 }

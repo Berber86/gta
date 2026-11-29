@@ -4,13 +4,13 @@ import { batchArchitecture, type ArchitectureBatch, type ArchitecturalMaterial, 
 import { SectionGroup, groupZ } from "../performance/Culling";
 import { useQuality } from "../performance/QualityContext";
 
-const MATERIALS: Record<ArchitecturalMaterial, { color: string; roughness: number; metalness: number }> = {
-  "light-stone": { color: "#b6aa98", roughness: 0.9, metalness: 0.02 },
-  "warm-stone": { color: "#a78c6f", roughness: 0.88, metalness: 0.02 },
-  "dark-metal": { color: "#3c4548", roughness: 0.48, metalness: 0.65 },
-  glass: { color: "#536d7a", roughness: 0.23, metalness: 0.45 },
-  terracotta: { color: "#9b6753", roughness: 0.93, metalness: 0.02 },
-  concrete: { color: "#858781", roughness: 0.88, metalness: 0.04 },
+const MATERIALS: Record<ArchitecturalMaterial, { color: string; roughness: number; metalness: number; envMapIntensity: number }> = {
+  "light-stone": { color: "#b6aa98", roughness: 0.9, metalness: 0.02, envMapIntensity: 1.0 },
+  "warm-stone": { color: "#a78c6f", roughness: 0.88, metalness: 0.02, envMapIntensity: 1.0 },
+  "dark-metal": { color: "#333b40", roughness: 0.34, metalness: 0.78, envMapIntensity: 1.45 },
+  glass: { color: "#446273", roughness: 0.11, metalness: 0.58, envMapIntensity: 1.75 },
+  terracotta: { color: "#9b6753", roughness: 0.93, metalness: 0.02, envMapIntensity: 0.95 },
+  concrete: { color: "#858781", roughness: 0.88, metalness: 0.04, envMapIntensity: 1.0 },
 };
 
 function Batch({ batch }: { batch: ArchitectureBatch }) {
@@ -30,7 +30,7 @@ function Batch({ batch }: { batch: ArchitectureBatch }) {
   const material = MATERIALS[batch.material];
   return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow receiveShadow>
     <boxGeometry />
-    <meshStandardMaterial color={material.color} roughness={material.roughness} metalness={material.metalness} />
+    <meshStandardMaterial color={material.color} roughness={material.roughness} metalness={material.metalness} envMapIntensity={material.envMapIntensity} />
   </instancedMesh>;
 }
 

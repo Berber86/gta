@@ -45,8 +45,9 @@ export function createUtilityPoles(): UtilityPole[] {
       for (let z = ROAD_START - 12; z > ROAD_END + 10; z -= step) {
         let pz = z;
         if (inCross(pz, 4.5)) {
-          // On Central Blvd, keep a north-block pole south of North Gate (z=21) so overhead lines span the whole avenue.
+          // On Central Blvd, keep a north-block pole south of North Gate (z=21) and north of Solar Ave (z=-117).
           if (avenue === 0 && !inCross(pz - 11, 4.5)) pz -= 11;
+          else if (avenue === 0 && !inCross(pz + 5, 4.5)) pz += 5;
           else continue;
         }
         if (avenue === 0 && BUS_STOPS.some((s) => s.side === side && Math.abs(s.z - pz) < 5.5)) {
@@ -154,7 +155,48 @@ export function createCatenaryWirePoints(poles: readonly UtilityPole[]): number[
 }
 
 /**
- * Painted red fire-lane kerbs near intersections & amber transit kerbs at bus stops.
+ * Overhead service drop lines running from boulevard poles to adjacent building facades.
+ * Always kept well above street clearance (`> PAVEMENT_TOP + 6.4`).
+ */
+export function createBuildingDropWirePoints(
+  poles: readonly UtilityPole[],
+  lots: readonly { x: number; z: number; w: number; d: number; h: number }[],
+): number[] {
+  const pts: number[] = [];
+  for (const pole of poles) {
+    if (pole.avenue !== 0) continue;
+    let bestLot: { x: number; z: number; w: number; d: number; h: number } | null = null;
+    let bestDz = 11;
+    for (const b of lots) {
+      if (Math.sign(b.x) !== pole.side || Math.abs(b.x) > 26 || b.h < 7.2) continue;
+      const dz = Math.abs(b.z - pole.z);
+      if (dz < bestDz) {
+        bestDz = dz;
+        bestLot = b;
+      }
+    }
+    if (!bestLot) continue;
+    const faceX = bestLot.x - pole.side * (bestLot.d / 2);
+    const yStart = PAVEMENT_TOP + pole.height - 0.65;
+    const yEnd = Math.min(yStart - 0.15, Math.max(PAVEMENT_TOP + 6.9, bestLot.h - 0.55));
+    const segs = 5;
+    for (let s = 0; s < segs; s++) {
+      const t0 = s / segs;
+      const t1 = (s + 1) / segs;
+      const x0 = pole.x + (faceX - pole.x) * t0;
+      const x1 = pole.x + (faceX - pole.x) * t1;
+      const z0 = pole.z + (bestLot.z - pole.z) * t0;
+      const z1 = pole.z + (bestLot.z - pole.z) * t1;
+      const y0 = yStart + (yEnd - yStart) * t0 - Math.sin(t0 * Math.PI) * 0.32;
+      const y1 = yStart + (yEnd - yStart) * t1 - Math.sin(t1 * Math.PI) * 0.32;
+      pts.push(x0, y0, z0, x1, y1, z1);
+    }
+  }
+  return pts;
+}
+
+/**
+ * Painted red fire-lane kerbs near intersections, mid-block commercial hydrants & amber transit kerbs at bus stops.
  */
 export function createCurbZones(): CurbZone[] {
   const zones: CurbZone[] = [];
@@ -163,10 +205,20 @@ export function createCurbZones(): CurbZone[] {
       for (const sx of [-1, 1]) {
         const x = avenue + sx * (PAVEMENT_NEAR + 0.05);
         for (const sz of [-1, 1]) {
-          const z = cross + sz * (CROSS_HALF + 3.2);
+          const z = cross + sz * (CROSS_HALF + 4.4);
           if (z > ROAD_START - 2 || z < ROAD_END + 2) continue;
-          zones.push({ x, z, length: 5.2, kind: "red" });
+          zones.push({ x, z, length: 7.4, kind: "red" });
         }
+      }
+    }
+    if (avenue === 0) {
+      // Mid-block commercial fire-lane curbs along Sunset Blvd (`images (1).jpg` style)
+      for (const [side, z, length] of [
+        [1, -18, 12],
+        [1, -74, 14],
+        [-1, -106, 9],
+      ] as const) {
+        zones.push({ x: side * (PAVEMENT_NEAR + 0.05), z, length, kind: "red" });
       }
     }
   }

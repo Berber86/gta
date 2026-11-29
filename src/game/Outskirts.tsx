@@ -189,12 +189,28 @@ function RoadsBeyond({ scope }: { scope: WorldScope }) {
   const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
   const tex = useMemo(() => { const t = asphaltTexture().clone(); t.repeat.set(2, 14); t.needsUpdate = true; return t; }, []);
   return <group>
-    {sideStreets.flatMap((x) => [zStart + 50, zEnd - 50].map((z) => <mesh key={`${x}-${z}`} position={[x, 0.035, z]} rotation-x={-Math.PI / 2}>
-      <planeGeometry args={[14, 100]} /><meshStandardMaterial map={tex} roughness={0.9} />
-    </mesh>))}
-    {cross.flatMap((z) => [-1, 1].map((side) => <mesh key={`${z}-${side}`} position={[side * (halfW + 45), 0.035, z]} rotation-x={-Math.PI / 2} rotation-z={Math.PI / 2}>
-      <planeGeometry args={[14, 90]} /><meshStandardMaterial map={tex} roughness={0.9} />
-    </mesh>))}
+    {sideStreets.flatMap((x) => [zStart + 50, zEnd - 50].map((z) => <group key={`${x}-${z}`}>
+      <mesh position={[x, 0.035, z]} rotation-x={-Math.PI / 2}>
+        <planeGeometry args={[14, 100]} /><meshStandardMaterial map={tex} roughness={0.9} />
+      </mesh>
+      {[-0.18, 0.18].map((offset) => (
+        <mesh key={offset} position={[x + offset, 0.042, z]} rotation-x={-Math.PI / 2}>
+          <planeGeometry args={[0.12, 96]} />
+          <meshStandardMaterial color="#d29f33" roughness={0.8} />
+        </mesh>
+      ))}
+    </group>))}
+    {cross.flatMap((z) => [-1, 1].map((side) => <group key={`${z}-${side}`}>
+      <mesh position={[side * (halfW + 45), 0.035, z]} rotation-x={-Math.PI / 2} rotation-z={Math.PI / 2}>
+        <planeGeometry args={[14, 90]} /><meshStandardMaterial map={tex} roughness={0.9} />
+      </mesh>
+      {[-0.18, 0.18].map((offset) => (
+        <mesh key={offset} position={[side * (halfW + 45), 0.042, z + offset]} rotation-x={-Math.PI / 2}>
+          <planeGeometry args={[86, 0.12]} />
+          <meshStandardMaterial color="#d29f33" roughness={0.8} />
+        </mesh>
+      ))}
+    </group>))}
   </group>;
 }
 
@@ -219,5 +235,5 @@ function CityLimits({ scope }: { scope: WorldScope }) {
 }
 
 export function Outskirts({ scope = "full" }: { scope?: WorldScope }) {
-  return <group><Hills scope={scope} /><RoadsBeyond scope={scope} /><DistantNeighborhoods scope={scope} /><OutskirtsTrees scope={scope} /><Skyline /><CityLimits scope={scope} /></group>;
+  return <group><Hills scope={scope} /><RoadsBeyond scope={scope} /><DistantNeighborhoods scope={scope} /><OutskirtsTrees scope={scope} /><Skyline scope={scope} /><CityLimits scope={scope} /></group>;
 }

@@ -77,6 +77,31 @@ export function turnArrowTexture(seed = 79): THREE.CanvasTexture {
   return texture(element);
 }
 
+/** Curved left-turn lane arrow matching the foreground lane markings in `images (1).jpg`. */
+export function leftArrowTexture(seed = 83): THREE.CanvasTexture {
+  const [element, ctx] = canvas(160, 256);
+  ctx.fillStyle = "#eceae0";
+  ctx.beginPath();
+  ctx.moveTo(96, 240);
+  ctx.lineTo(126, 240);
+  ctx.quadraticCurveTo(124, 130, 62, 74);
+  ctx.lineTo(78, 52);
+  ctx.lineTo(14, 46);
+  ctx.lineTo(34, 110);
+  ctx.lineTo(46, 94);
+  ctx.quadraticCurveTo(92, 136, 96, 240);
+  ctx.closePath();
+  ctx.fill();
+  const random = new Random(seed);
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 640; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${random.range(0.08, 0.48)})`;
+    ctx.fillRect(random.range(0, 160), random.range(0, 256), random.range(0.4, 2.2), random.range(1, 5));
+  }
+  ctx.globalCompositeOperation = "source-over";
+  return texture(element);
+}
+
 /** Grate uses an alpha background so its slots remain visibly dark. */
 export function drainTexture(): THREE.CanvasTexture {
   const [element, ctx] = canvas(128, 256);

@@ -145,6 +145,9 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
   boxes.push(box(-49.4, -139.0, 3.0, 0.25, "district"));
   boxes.push(box(-29.15, -139.0, 1.85, 0.25, "district"));
   boxes.push(box(27.5, -139.0, 3.2, 0.25, "district"));
+  for (const [cx, cz] of [[-10.75, -22], [10.75, -80]] as const) {
+    boxes.push(box(cx, cz, 0.28, 0.44, "district"));
+  }
 
   return { boxes, circles };
 }

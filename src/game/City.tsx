@@ -13,7 +13,7 @@ import { Monument } from "./architecture/Monument";
 import { LotSurfaces } from "./composition/LotSurfaces";
 import { ParkedCars } from "./composition/ParkedCars";
 import { createPavements, PALM_DEPTH, PAVEMENT_FAR, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
-import { createCatenaryWirePoints, createCurbZones, createUtilityPoles } from "./composition/utilityLines";
+import { createBuildingDropWirePoints, createCatenaryWirePoints, createCurbZones, createUtilityPoles } from "./composition/utilityLines";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
@@ -234,8 +234,18 @@ function Road({ scope }: { scope: WorldScope }) {
   const zebraRef = useRef<THREE.InstancedMesh>(null);
   const crossZebraRef = useRef<THREE.InstancedMesh>(null);
   const tireSheenRef = useRef<THREE.InstancedMesh>(null);
+  const studsRef = useRef<THREE.InstancedMesh>(null);
   const dashCount = Math.ceil(roadLen / 6) * sideStreets.length * 2;
   const zebraCount = crossStreets.length * sideStreets.length * 2 * 10;
+  const medianStuds = useMemo(() => {
+    const list: Array<{ x: number; z: number }> = [];
+    for (const [a, b] of blocks) {
+      for (let z = a - 3.5; z > b + 3.5; z -= 3.5) {
+        for (const avenue of sideStreets) list.push({ x: avenue, z });
+      }
+    }
+    return list;
+  }, [blocks, sideStreets]);
   const tireTracks = useMemo(() => {
     const offsets = [-5.95, -4.55, -2.45, -1.05, 1.05, 2.45, 4.55, 5.95];
     return blocks.flatMap(([a, b]) =>
@@ -311,7 +321,19 @@ function Road({ scope }: { scope: WorldScope }) {
       sheen.instanceMatrix.needsUpdate = true;
       sheen.computeBoundingSphere();
     }
-  }, [tireTracks, zStart, zEnd, sideStreets, crossStreets, dashCount]);
+    const studs = studsRef.current;
+    if (studs) {
+      medianStuds.forEach((stud, idx) => {
+        dummy.position.set(stud.x, 0.015, stud.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 0.35, 1);
+        dummy.updateMatrix();
+        studs.setMatrixAt(idx, dummy.matrix);
+      });
+      studs.instanceMatrix.needsUpdate = true;
+      studs.computeBoundingSphere();
+    }
+  }, [tireTracks, medianStuds, zStart, zEnd, sideStreets, crossStreets, dashCount]);
 
   const zc = zStart - roadLen / 2;
   const roadMat = (
@@ -415,6 +437,18 @@ function Road({ scope }: { scope: WorldScope }) {
           polygonOffsetFactor={-1}
         />
       </instancedMesh>
+      {/* Reflective yellow Botts' dots along the double-yellow median */}
+      <instancedMesh ref={studsRef} args={[undefined, undefined, Math.max(1, medianStuds.length)]}>
+        <cylinderGeometry args={[0.055, 0.075, 0.04, 8]} />
+        <meshStandardMaterial color="#f5bc38" emissive="#4d3205" roughness={0.14} metalness={0.35} envMapIntensity={1.8} />
+      </instancedMesh>
+      {/* Subtle asphalt-curb gutter shadow strips along blocks */}
+      {blocks.flatMap(([a, b], i) => [-6.82, 6.82].map((gx) => (
+        <mesh key={`gutter-${i}-${gx}`} rotation-x={-Math.PI / 2} position={[gx, 0.009, (a + b) / 2]}>
+          <planeGeometry args={[0.36, Math.max(0.2, a - b - 1)]} />
+          <meshStandardMaterial color="#141618" transparent opacity={0.28} roughness={0.95} depthWrite={false} />
+        </mesh>
+      )))}
       {/* ground */}
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, zc]} receiveShadow>
         <planeGeometry args={[halfW * 2, roadLen]} />
@@ -995,36 +1029,44 @@ function StreetProps({ scope }: { scope: WorldScope }) {
   const hydrantCaps = useRef<THREE.InstancedMesh>(null);
   const hydrantNozzles = useRef<THREE.InstancedMesh>(null);
   const bins = useRef<THREE.InstancedMesh>(null);
+  const cabinets = useRef<THREE.InstancedMesh>(null);
   const zStart = roadStartForScope(scope);
   const zEnd = roadEndForScope(scope);
   const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
   const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
   const items = useMemo(() => {
     const r = rng(12);
-    const hy: [number, number][] = [];
+    const hy: Array<{ x: number; z: number; yellow: boolean }> = [];
     const bn: [number, number][] = [];
-    for (let z = zStart - 30; z > zEnd + 3; z -= 57) {
+    for (let z = zStart - 22; z > zEnd + 3; z -= 44) {
       if (inCrossFor(z, cross, 6)) continue;
-      hy.push([(r() > 0.5 ? 1 : -1) * 7.6, z]);
+      hy.push({ x: (r() > 0.5 ? 1 : -1) * 7.6, z, yellow: hy.length % 2 === 0 });
     }
-    for (let z = zStart - 45; z > zEnd + 3; z -= 71) {
+    for (let z = zStart - 34; z > zEnd + 3; z -= 54) {
       if (inCrossFor(z, cross, 6)) continue;
       bn.push([(r() > 0.5 ? 1 : -1) * 9.2, z]);
     }
-    return { hy, bn };
-  }, [zStart, zEnd, cross]);
+    const cb: [number, number][] = scope === "district"
+      ? [[-10.75, -22], [10.75, -80]]
+      : [[-10.75, -22], [10.75, -80], [-10.75, -255], [10.75, -420]];
+    return { hy, bn, cb };
+  }, [zStart, zEnd, cross, scope]);
   useLayoutEffect(() => {
-    if (!hydrants.current || !hydrantCaps.current || !hydrantNozzles.current || !bins.current) return;
-    items.hy.forEach(([x, z], i) => {
+    if (!hydrants.current || !hydrantCaps.current || !hydrantNozzles.current || !bins.current || !cabinets.current) return;
+    const redHydrant = new THREE.Color("#cc3226");
+    const yellowHydrant = new THREE.Color("#e2a622");
+    items.hy.forEach(({ x, z, yellow }, i) => {
       dummy.position.set(x, PAVEMENT_TOP + 0.36, z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       hydrants.current!.setMatrixAt(i, dummy.matrix);
+      hydrants.current!.setColorAt(i, yellow ? yellowHydrant : redHydrant);
 
       dummy.position.set(x, PAVEMENT_TOP + 0.76, z);
       dummy.updateMatrix();
       hydrantCaps.current!.setMatrixAt(i, dummy.matrix);
+      hydrantCaps.current!.setColorAt(i, yellow ? yellowHydrant : redHydrant);
 
       dummy.position.set(x, PAVEMENT_TOP + 0.56, z);
       dummy.rotation.set(Math.PI / 2, 0, 0);
@@ -1038,10 +1080,20 @@ function StreetProps({ scope }: { scope: WorldScope }) {
       dummy.updateMatrix();
       bins.current!.setMatrixAt(i, dummy.matrix);
     });
+    items.cb.forEach(([x, z], i) => {
+      dummy.position.set(x, PAVEMENT_TOP + 0.68, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      cabinets.current!.setMatrixAt(i, dummy.matrix);
+    });
     hydrants.current.instanceMatrix.needsUpdate = true;
+    if (hydrants.current.instanceColor) hydrants.current.instanceColor.needsUpdate = true;
     hydrantCaps.current.instanceMatrix.needsUpdate = true;
+    if (hydrantCaps.current.instanceColor) hydrantCaps.current.instanceColor.needsUpdate = true;
     hydrantNozzles.current.instanceMatrix.needsUpdate = true;
     bins.current.instanceMatrix.needsUpdate = true;
+    cabinets.current.instanceMatrix.needsUpdate = true;
   }, [items]);
 
   const lights = useMemo(() => cross.flatMap((c, intersection) => sideStreets.flatMap((avenue) => [
@@ -1053,11 +1105,11 @@ function StreetProps({ scope }: { scope: WorldScope }) {
     <>
       <instancedMesh ref={hydrants} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow>
         <cylinderGeometry args={[0.145, 0.195, 0.72, 10]} />
-        <meshStandardMaterial color="#cc3226" roughness={0.42} metalness={0.25} />
+        <meshStandardMaterial color="#ffffff" roughness={0.42} metalness={0.22} />
       </instancedMesh>
       <instancedMesh ref={hydrantCaps} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow>
         <sphereGeometry args={[0.155, 10, 8]} />
-        <meshStandardMaterial color="#d93a2e" roughness={0.38} metalness={0.28} />
+        <meshStandardMaterial color="#ffffff" roughness={0.38} metalness={0.24} />
       </instancedMesh>
       <instancedMesh ref={hydrantNozzles} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow>
         <cylinderGeometry args={[0.06, 0.06, 0.36, 8]} />
@@ -1066,6 +1118,10 @@ function StreetProps({ scope }: { scope: WorldScope }) {
       <instancedMesh ref={bins} args={[undefined, undefined, Math.max(1, items.bn.length)]} castShadow>
         <cylinderGeometry args={[0.35, 0.32, 1.1, 10]} />
         <meshStandardMaterial color="#2e4a35" roughness={0.7} metalness={0.4} />
+      </instancedMesh>
+      <instancedMesh ref={cabinets} args={[undefined, undefined, Math.max(1, items.cb.length)]} castShadow receiveShadow>
+        <boxGeometry args={[0.56, 1.36, 0.88]} />
+        <meshStandardMaterial color="#586359" roughness={0.62} metalness={0.38} />
       </instancedMesh>
       <TrafficSignals lights={lights} />
     </>
@@ -1423,6 +1479,8 @@ function ServiceSign({ scope }: { scope: WorldScope }) {
 }
 
 /* ------------------------------------------------------------ billboards */
+const billboardSteel = new THREE.MeshStandardMaterial({ color: "#32373b", roughness: 0.45, metalness: 0.7 });
+
 function Billboards({ scope }: { scope: WorldScope }) {
   const t1 = useMemo(() => billboardTexture(["FOR LEASE", "CALL 555-0109"]), []);
   const t2 = useMemo(() => billboardTexture(["VINEWOOD", "DINER · OPEN 24H"], "#1b2a44", "#ffd166"), []);
@@ -1443,11 +1501,28 @@ function Billboards({ scope }: { scope: WorldScope }) {
         <group key={i} position={[b.x, b.y, b.z]} rotation-y={b.ry}>
           <mesh castShadow>
             <boxGeometry args={[8.4, 4.4, 0.3]} />
-            <meshStandardMaterial color="#2a2a2a" roughness={0.8} />
+            <meshStandardMaterial color="#2a2a2a" roughness={0.75} metalness={0.25} />
           </mesh>
           <mesh position={[0, 0, 0.17]}>
             <planeGeometry args={[8, 4]} />
-            <meshStandardMaterial map={b.t} roughness={0.6} />
+            <meshStandardMaterial map={b.t} roughness={0.55} />
+          </mesh>
+          {/* Rear mounting struts + bottom catwalk + top gooseneck lights */}
+          {[-2.8, 0, 2.8].map((lx) => (
+            <group key={lx}>
+              <mesh position={[lx, 0, -0.35]} material={billboardSteel}>
+                <boxGeometry args={[0.16, 3.8, 0.7]} />
+              </mesh>
+              <mesh position={[lx, 2.42, 0.45]} rotation-x={0.45} material={billboardSteel}>
+                <boxGeometry args={[0.07, 0.07, 0.88]} />
+              </mesh>
+              <mesh position={[lx, 2.26, 0.85]} material={billboardSteel}>
+                <cylinderGeometry args={[0.11, 0.14, 0.16, 8]} />
+              </mesh>
+            </group>
+          ))}
+          <mesh position={[0, -2.32, 0.45]} material={billboardSteel}>
+            <boxGeometry args={[8.4, 0.08, 0.65]} />
           </mesh>
         </group>
       ))}
@@ -1498,9 +1573,9 @@ function CurbZones({ scope }: { scope: WorldScope }) {
     const place = (mesh: THREE.InstancedMesh | null, list: typeof redZones) => {
       if (!mesh) return;
       list.forEach((zone, i) => {
-        dummy.position.set(zone.x, 0.08, zone.z);
+        dummy.position.set(zone.x, 0.081, zone.z);
         dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(0.125, 0.156, zone.length);
+        dummy.scale.set(0.165, 0.162, zone.length);
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
       });
@@ -1535,11 +1610,16 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
   const transformers = useMemo(() => poles.filter((p) => p.hasTransformer), [poles]);
   const poleRef = useRef<THREE.InstancedMesh>(null);
   const armRef = useRef<THREE.InstancedMesh>(null);
+  const braceRef = useRef<THREE.InstancedMesh>(null);
   const insRef = useRef<THREE.InstancedMesh>(null);
   const txRef = useRef<THREE.InstancedMesh>(null);
 
   const wireGeo = useMemo(() => {
-    const pts = createCatenaryWirePoints(poles);
+    const lots = createBuildingLots();
+    const pts = [
+      ...createCatenaryWirePoints(poles),
+      ...createBuildingDropWirePoints(poles, lots),
+    ];
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
     return g;
@@ -1547,7 +1627,7 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
   useEffect(() => () => wireGeo.dispose(), [wireGeo]);
 
   useLayoutEffect(() => {
-    if (!poleRef.current || !armRef.current || !insRef.current || !txRef.current) return;
+    if (!poleRef.current || !armRef.current || !braceRef.current || !insRef.current || !txRef.current) return;
     poles.forEach((p, i) => {
       dummy.position.set(p.x, PAVEMENT_TOP + p.height * 0.5, p.z);
       dummy.rotation.set(0, 0, 0);
@@ -1560,9 +1640,18 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
       dummy.updateMatrix();
       armRef.current!.setMatrixAt(i, dummy.matrix);
 
+      for (const [k, sx] of [-1, 1].entries()) {
+        dummy.position.set(p.x + sx * 0.34, PAVEMENT_TOP + p.height - 0.72, p.z);
+        dummy.rotation.set(0, 0, sx * -0.72);
+        dummy.scale.set(0.04, 0.78, 0.04);
+        dummy.updateMatrix();
+        braceRef.current!.setMatrixAt(i * 2 + k, dummy.matrix);
+      }
+
       const offsets = [-0.78, 0, 0.78];
       offsets.forEach((dx, k) => {
         dummy.position.set(p.x + dx, PAVEMENT_TOP + p.height - 0.31, p.z);
+        dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         insRef.current!.setMatrixAt(i * 3 + k, dummy.matrix);
@@ -1575,7 +1664,7 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
       dummy.updateMatrix();
       txRef.current!.setMatrixAt(i, dummy.matrix);
     });
-    for (const m of [poleRef.current, armRef.current, insRef.current, txRef.current]) {
+    for (const m of [poleRef.current, armRef.current, braceRef.current, insRef.current, txRef.current]) {
       m.instanceMatrix.needsUpdate = true;
       m.computeBoundingSphere();
     }
@@ -1587,6 +1676,9 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
         <cylinderGeometry args={[0.11, 0.17, 1, 8]} />
       </instancedMesh>
       <instancedMesh ref={armRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={timberMat} castShadow>
+        <boxGeometry />
+      </instancedMesh>
+      <instancedMesh ref={braceRef} args={[undefined, undefined, Math.max(1, poles.length * 2)]} material={poleMat}>
         <boxGeometry />
       </instancedMesh>
       <instancedMesh ref={insRef} args={[undefined, undefined, Math.max(1, poles.length * 3)]} material={insulatorMat}>

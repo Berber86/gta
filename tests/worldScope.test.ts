@@ -25,6 +25,10 @@ import { createPedestrians, createSidewalkSegments } from "../src/game/cityLife/
 import { DESTINATIONS, destinationsForScope, findDestination } from "../src/game/navigation/destinations.ts";
 import { findRoute, nearestRoadPoint } from "../src/game/navigation/routing.ts";
 import { createRoadArrows } from "../src/game/graphics/streetDetails.ts";
+import { createSkyline } from "../src/game/composition/skyline.ts";
+import { createBuildingDropWirePoints, createUtilityPoles } from "../src/game/composition/utilityLines.ts";
+import { createBuildingLots } from "../src/game/composition/districts.ts";
+import { PAVEMENT_TOP } from "../src/game/composition/lotSurfaces.ts";
 import { useGame } from "../src/game/store.ts";
 
 test("scope helpers expose compact single-avenue district bounds while preserving full-city bounds", () => {
@@ -65,9 +69,11 @@ test("on-foot walkability clamps movement inside the district perimeter and resp
   // District service fuel island blocks walking at (40, -140.4), whereas full city has a building at (38.4, -148.4)
   assert.equal(isWalkable(40, -140.4, PLAYER_RADIUS, undefined, "district"), false);
   assert.equal(isWalkable(38.4, -141, PLAYER_RADIUS, undefined, "full"), false);
-  // District perimeter stucco garden walls block walking in district mode but leave full-city plots open where absent
+  // District perimeter stucco garden walls and sidewalk utility cabinets block walking in district mode
   assert.equal(isWalkable(39.45, 44.1, PLAYER_RADIUS, undefined, "district"), false);
   assert.equal(isWalkable(-20.1, -120.8, PLAYER_RADIUS, undefined, "district"), false);
+  assert.equal(isWalkable(-10.75, -22, PLAYER_RADIUS, undefined, "district"), false);
+  assert.equal(isWalkable(10.75, -80, PLAYER_RADIUS, undefined, "district"), false);
   assert.equal(isWalkable(39.45, 44.1, PLAYER_RADIUS, undefined, "full"), true);
 
   const clamped = resolveWalkMove(8, DISTRICT_ROAD_END + 3, 0, -20, PLAYER_RADIUS, undefined, "district");
@@ -122,7 +128,19 @@ test("destinationsForScope and routing stay strictly inside compact district", (
 
   const arrows = createRoadArrows();
   assert.ok(arrows.some((a) => a.kind === "combo" && inWorldScopeXZ(a.x, a.z, "district")));
+  assert.ok(arrows.some((a) => a.kind === "left" && inWorldScopeXZ(a.x, a.z, "district")));
   assert.ok(arrows.some((a) => a.x === 1.75 && a.z === -64 && a.yaw === 0));
+
+  const districtSkyline = createSkyline(9006, "district");
+  assert.ok(districtSkyline.some((b) => b.z < -230 && b.z > -380));
+
+  const districtPoles = createUtilityPoles().filter((p) => inWorldScopeXZ(p.x, p.z, "district", -2, -2));
+  assert.ok(districtPoles.some((p) => p.z < -105));
+  const dropPts = createBuildingDropWirePoints(districtPoles, createBuildingLots());
+  assert.ok(dropPts.length > 0 && dropPts.length % 6 === 0);
+  for (let i = 1; i < dropPts.length; i += 3) {
+    assert.ok(dropPts[i] > PAVEMENT_TOP + 6.2);
+  }
 });
 
 test("useGame tracks worldScope defaults, selection, start and returnToMenu", () => {

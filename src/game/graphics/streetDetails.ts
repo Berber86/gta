@@ -6,7 +6,7 @@ export interface RoadArrow {
   z: number;
   yaw: number;
   scale: number;
-  kind?: "straight" | "combo";
+  kind?: "straight" | "combo" | "left";
 }
 
 export interface Drain {
@@ -29,7 +29,7 @@ export function createRoadArrows(): RoadArrow[] {
       for (const lane of [1.75, 5.25]) {
         const northboundZ = cross + 20;
         const southboundZ = cross - 20;
-        const kind = lane > 3 ? "combo" : "straight";
+        const kind = lane > 3 ? "combo" : "left";
         if (northboundZ < ROAD_START - 2) {
           arrows.push({ x: avenue + lane, z: northboundZ, yaw: 0, scale: 1, kind });
         }
