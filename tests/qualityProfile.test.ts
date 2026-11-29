@@ -11,7 +11,7 @@ import {
 import { PIXEL_BUDGETS, pixelRatioFor } from "../src/game/performance/dynamicResolution.ts";
 import { DEFAULT_PREFERENCES, defaultGraphicsMode, graphicsMode, sanitizePreferences } from "../src/game/settings/preferences.ts";
 import { requestedPixelRatio, fitPixelRatio } from "../src/game/performance/quality.ts";
-import { groupZ, sectionVisible } from "../src/game/performance/cullingRules.ts";
+import { groupZ, roadSectionZ, sectionVisible } from "../src/game/performance/cullingRules.ts";
 
 const tiers: QualityTier[] = ["low", "medium", "high"];
 
@@ -124,4 +124,28 @@ test("map labels flip away from the frame edge", () => {
   assert.equal(flip(40, 140), false);
   // Left of the car: the label runs to the right, inside the frame.
   assert.equal(flip(-40, -50), false);
+});
+
+test("a road-keyed building section sits inside the buildings it groups", () => {
+  // The road runs from z = 60 towards -700; a section key is a distance from the
+  // start, so its centre must be below the start, never near the origin.
+  const roadStart = 60;
+  for (const key of [0, 1, 2, 7]) {
+    const centre = roadSectionZ(key, 100, roadStart);
+    assert.ok(centre <= roadStart, `section ${key} must be at or below the start`);
+    // Every building in that section has z within the section bounds.
+    const from = roadStart - key * 100;
+    const to = from - 100;
+    assert.ok(centre <= from && centre >= to, `section ${key} centre ${centre} outside ${from}..${to}`);
+  }
+  // Section 0 holds the first blocks right at the start of the road (around z=10
+  // and z=-8), which is where the "walls disappeared" screenshots were taken.
+  const first = roadSectionZ(0, 100, roadStart);
+  assert.ok(Math.abs(first - 10) < 1);
+  assert.ok(sectionVisible(first, 0, -1, 360, true));
+  // The world-origin helper must NOT be used for road-keyed sections: this is the
+  // bug that hid walls which were still on screen 60 m ahead.
+  assert.notEqual(groupZ(0, 100), roadSectionZ(0, 100, roadStart));
+  assert.equal(roadSectionZ(NaN, 100, 0), 0);
+  assert.equal(roadSectionZ(1, 0, 0), 0);
 });

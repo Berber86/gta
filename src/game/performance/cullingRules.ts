@@ -25,6 +25,18 @@ export function groupZ(section: number, sectionSize: number): number {
   return (section + 0.5) * sectionSize;
 }
 
+/**
+ * Building sections are keyed by distance *from the start of the road*, not from
+ * the world origin. The road runs towards negative z, so the centre of section
+ * `key` sits below the start. Using `groupZ` there hid walls that were still on
+ * screen: the culling test thought they were dozens of metres away.
+ */
+export function roadSectionZ(key: number, sectionSize: number, roadStart: number): number {
+  if (!Number.isFinite(key) || !Number.isFinite(sectionSize) || sectionSize <= 0) return 0;
+  if (!Number.isFinite(roadStart)) return 0;
+  return roadStart - (key + 0.5) * sectionSize;
+}
+
 /** How many instanced meshes a city is allowed to create for details. */
 export function detailBatchBudget(tier: "low" | "medium" | "high"): number {
   return tier === "high" ? 40 : tier === "medium" ? 24 : 12;

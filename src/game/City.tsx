@@ -24,6 +24,7 @@ import { sidewalkTexture, facadeTexture, frondTexture, foliageTexture, barkTextu
 import { ROAD_START, ROAD_END, CROSS_STREETS, CROSS_HALF, CITY_HALF_WIDTH, LANDMARKS } from "./world";
 import { qualityProfile, type QualityTier } from "./performance/qualityProfile";
 import { SectionGroup, groupZ } from "./performance/Culling";
+import { roadSectionZ } from "./performance/cullingRules";
 
 const ROAD_LEN = 760;
 const Z_START = ROAD_START;
@@ -387,9 +388,14 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
       const group = sections.get(section) ?? [];
       group.push(b); sections.set(section, group);
     }
+    // The key is measured from the start of the road, not from the world origin,
+    // and the road runs towards negative z, so the section centre is below Z_START.
+    // Treating the key as a world coordinate put every section centre about 60 m
+    // away from its buildings, and the camera test then hid walls that were still
+    // on screen (leaving only the un-batched parapets behind).
     return [...sections.entries()].map(([key, buildings]) => ({
       key,
-      z: groupZ(key, 100),
+      z: roadSectionZ(key, 100, Z_START),
       ...buildBuildingGeometry(buildings, f.tileW, f.tileH),
     }));
   }, [f, list]);
