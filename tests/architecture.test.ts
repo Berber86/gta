@@ -165,3 +165,19 @@ test("facade patterns provide distinct proportions without overlapping adjacent 
   }
   assert.equal(facadePattern(NaN), FACADE_PATTERNS[0]);
 });
+
+test("masonry and residential facades include wall relief such as downspouts and coping", () => {
+  const masonryRoles = new Set(designBuilding(fixture(2, { w: 14, h: 18 })).boxes.map((box) => box.role));
+  assert.ok(masonryRoles.has("downspout"));
+
+  const residentialRoles = new Set(designBuilding(fixture(3, { w: 14, h: 18 })).boxes.map((box) => box.role));
+  assert.ok(residentialRoles.has("downspout"));
+  assert.ok(residentialRoles.has("residential-coping"));
+
+  for (const variant of [2, 3]) {
+    for (let z = 0; z < 6; z++) {
+      const roles = new Set(designBuilding(fixture(variant, { w: 14, h: 22, z: -40 - z * 19 })).boxes.map((box) => box.role));
+      assert.ok(roles.has("downspout"));
+    }
+  }
+});

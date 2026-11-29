@@ -18,19 +18,23 @@ export const LOT_TILE_METRES: Record<LotSurfaceKind, number> = {
   alley: 4,
 };
 
-/** Patched concrete with expansion joints and weeds in the seams. */
+/** Patched concrete with expansion joints, mineral grit, and weeds in the seams. */
 export const pavingPattern: LotPattern = (ctx, size) => {
   ctx.fillStyle = "#8c8577";
   ctx.fillRect(0, 0, size, size);
   for (let i = 0; i < 60; i++) {
     const shade = 0.82 + ((i * 37) % 100) / 330;
-    ctx.fillStyle = `rgba(${Math.round(140 * shade)},${Math.round(133 * shade)},${Math.round(120 * shade)},0.3)`;
+    ctx.fillStyle = `rgba(${Math.round(140 * shade)},${Math.round(133 * shade)},${Math.round(120 * shade)},0.32)`;
     const x = (i * 97) % size;
     const y = (i * 61) % size;
     ctx.fillRect(x, y, 4 + (i % 7) * 3, 4 + (i % 5) * 3);
   }
+  for (let i = 0; i < 320; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "rgba(255,248,236,0.08)" : "rgba(44,39,32,0.1)";
+    ctx.fillRect((i * 113) % size, (i * 67) % size, 2, 2);
+  }
   // Expansion joints break up the surface and give the eye a scale.
-  ctx.strokeStyle = "rgba(70,64,56,0.42)";
+  ctx.strokeStyle = "rgba(62,56,48,0.48)";
   ctx.lineWidth = 2;
   for (let i = 0; i <= 4; i++) {
     const at = (i / 4) * size;
@@ -38,7 +42,7 @@ export const pavingPattern: LotPattern = (ctx, size) => {
     ctx.beginPath(); ctx.moveTo(0, at); ctx.lineTo(size, at); ctx.stroke();
   }
   for (let i = 0; i < 26; i++) {
-    ctx.fillStyle = `rgba(86,110,62,${0.16 + ((i * 13) % 20) / 90})`;
+    ctx.fillStyle = `rgba(86,110,62,${0.18 + ((i * 13) % 20) / 90})`;
     ctx.beginPath();
     ctx.arc((i * 53) % size, (i * 89) % size, 1 + (i % 4), 0, Math.PI * 2);
     ctx.fill();
@@ -73,12 +77,22 @@ export const lawnPattern: LotPattern = (ctx, size) => {
   }
 };
 
-/** Service alley: concrete with oil stains. */
+/** Service alley: weathered concrete slabs with drainage seams and oil stains. */
 export const alleyPattern: LotPattern = (ctx, size) => {
   ctx.fillStyle = "#6d675c";
   ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 280; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "rgba(255,248,236,0.06)" : "rgba(38,34,28,0.1)";
+    ctx.fillRect((i * 83) % size, (i * 59) % size, 2, 2);
+  }
+  ctx.strokeStyle = "rgba(42,38,32,0.34)";
+  ctx.lineWidth = 2;
+  for (let i = 1; i < 4; i++) {
+    const at = (i / 4) * size;
+    ctx.beginPath(); ctx.moveTo(0, at); ctx.lineTo(size, at); ctx.stroke();
+  }
   for (let i = 0; i < 22; i++) {
-    ctx.fillStyle = `rgba(40,34,28,${0.06 + ((i * 7) % 12) / 100})`;
+    ctx.fillStyle = `rgba(40,34,28,${0.08 + ((i * 7) % 12) / 100})`;
     ctx.beginPath();
     ctx.ellipse((i * 79) % size, (i * 47) % size, 6 + (i % 5) * 4, 4 + (i % 4) * 3, (i % 6) / 2, 0, Math.PI * 2);
     ctx.fill();

@@ -194,22 +194,29 @@ export function paintRecessedWindow(targets: RevealTargets, options: RevealPaint
   const g = glassRect(opening, metrics);
   const glassTint = options.glass;
   const sky = a.createLinearGradient(g.x, g.y, g.x + g.width * 0.6, g.y + g.height);
-  sky.addColorStop(0, skyMix(glassTint, 0.34 + shift * 0.22));
+  sky.addColorStop(0, skyMix(glassTint, 0.34 + shift * 0.24));
   sky.addColorStop(0.5, glassTint);
-  sky.addColorStop(1, skyMix(glassTint, -0.28 + shift * 0.18));
+  sky.addColorStop(1, skyMix(glassTint, -0.32 + shift * 0.2));
   a.fillStyle = sky;
   a.fillRect(g.x, g.y, g.width, g.height);
-  ro.fillStyle = "#161616";
+  // Subtle interior room depth & soft satin reflection (avoids harsh mirror whiteouts)
+  const roomTint = shift > 0.16 ? "#2a2824" : shift < -0.16 ? "#181d24" : "#22252a";
+  ro.fillStyle = roomTint;
   ro.fillRect(g.x, g.y, g.width, g.height);
 
   if (options.blind) {
     const blindHeight = g.height * options.blind;
-    a.fillStyle = "rgba(206,201,186,0.52)";
+    const blindShade = shift > 0 ? "rgba(198,188,168,0.62)" : "rgba(138,136,128,0.48)";
+    a.fillStyle = blindShade;
     a.fillRect(g.x, g.y, g.width, blindHeight);
-    a.fillStyle = "rgba(45,54,57,0.18)";
+    a.fillStyle = "rgba(38,44,48,0.24)";
     for (let line = g.y + 3; line < g.y + blindHeight; line += 6) {
       a.fillRect(g.x, line, g.width, 1);
     }
+  } else if (shift > 0.08) {
+    // Soft side-drawn interior curtain drape on open windows
+    a.fillStyle = "rgba(176,162,144,0.34)";
+    a.fillRect(g.x, g.y, g.width * 0.24, g.height);
   }
 
   // Sky reflection: a diagonal sheet across the top corner, tilted per window.

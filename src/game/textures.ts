@@ -168,20 +168,26 @@ export function sidewalkTexture() {
   }
   const img = ctx.getImageData(0, 0, size, size);
   for (let i = 0; i < img.data.length; i += 4) {
-    const n = (r() - 0.5) * 16;
+    const n = (r() - 0.5) * 24;
     img.data[i] += n;
     img.data[i + 1] += n;
     img.data[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
-  // Fine brushed concrete aggregate & weathered flecks
-  for (let i = 0; i < 360; i++) {
-    ctx.fillStyle = r() > 0.5 ? "rgba(255,248,236,0.09)" : "rgba(62,56,48,0.1)";
-    ctx.fillRect(r() * size, r() * size, 1 + r() * 2, 1 + r() * 2);
+  // Fine brushed concrete aggregate, scuffs & scattered tiny leaves/grit
+  for (let i = 0; i < 480; i++) {
+    ctx.fillStyle = r() > 0.48 ? "rgba(255,248,236,0.11)" : "rgba(48,43,36,0.14)";
+    ctx.fillRect(r() * size, r() * size, 1 + r() * 2.5, 1 + r() * 2.5);
+  }
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = `rgba(${88 + Math.round(r() * 34)},${76 + Math.round(r() * 26)},${52 + Math.round(r() * 18)},0.34)`;
+    ctx.beginPath();
+    ctx.ellipse(r() * size, r() * size, 1.8 + r() * 2.2, 0.9 + r() * 1.2, r() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
   }
   // Crisp expansion joints with subtle highlight bevel
-  ctx.strokeStyle = "rgba(62,56,48,0.46)";
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(48,43,36,0.56)";
+  ctx.lineWidth = 3.2;
   ctx.strokeRect(1.5, 1.5, size - 3, size - 3);
   ctx.beginPath();
   ctx.moveTo(size / 2, 0);
@@ -189,7 +195,7 @@ export function sidewalkTexture() {
   ctx.moveTo(0, size / 2);
   ctx.lineTo(size, size / 2);
   ctx.stroke();
-  ctx.strokeStyle = "rgba(246,240,228,0.22)";
+  ctx.strokeStyle = "rgba(246,240,228,0.24)";
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(size / 2 + 2.5, 0);
@@ -202,6 +208,42 @@ export function sidewalkTexture() {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   cache.sidewalk = t;
+  return t;
+}
+
+/** Weathered brushed concrete / stucco texture for plaza curbs, planters, and perimeter garden walls. */
+export function stoneStuccoTexture() {
+  if (cache.stoneStucco) return cache.stoneStucco;
+  const size = 256;
+  const c = mkCanvas(size, size);
+  const ctx = c.getContext("2d")!;
+  const r = rng(409);
+  ctx.fillStyle = "#e3ddd2";
+  ctx.fillRect(0, 0, size, size);
+  const img = ctx.getImageData(0, 0, size, size);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (r() - 0.5) * 26;
+    img.data[i] += n;
+    img.data[i + 1] += n;
+    img.data[i + 2] += n;
+  }
+  ctx.putImageData(img, 0, 0);
+  for (let i = 0; i < 420; i++) {
+    ctx.fillStyle = r() > 0.5 ? "rgba(255,250,242,0.12)" : "rgba(56,50,42,0.14)";
+    ctx.fillRect(r() * size, r() * size, 1.5 + r() * 4, 1 + r() * 2.5);
+  }
+  // Subtle damp base grime & vertical trowel streaks
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, size);
+  baseGrad.addColorStop(0, "rgba(255,252,245,0.06)");
+  baseGrad.addColorStop(0.72, "rgba(65,58,48,0)");
+  baseGrad.addColorStop(1, "rgba(42,36,28,0.28)");
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  cache.stoneStucco = t;
   return t;
 }
 
@@ -365,12 +407,20 @@ export function facadeTexture(variant: number, anisotropy = 4): Facade {
             glassHeight: 0.25,
             trimHeight: 0.66,
             random: r,
-            blind: r() < 0.4 ? 0.25 + r() * 0.55 : 0,
+            blind: r() < 0.58 ? 0.18 + r() * 0.66 : 0,
             transom: pattern.horizontalFrame,
             outlined: pattern.deep,
             lit: lit ? `rgba(232,${Math.round(154 + r() * 34)},${Math.round(82 + r() * 36)},${(0.54 + r() * 0.24).toFixed(2)})` : null,
           },
         );
+        // Subtle rainwater streak below window sill breaks wall uniformity
+        if (r() < 0.72) {
+          const wg = ctx.createLinearGradient(0, py + wh + metrics.sillHeight, 0, py + wh + metrics.sillHeight + 18);
+          wg.addColorStop(0, "rgba(26,22,18,0.16)");
+          wg.addColorStop(1, "rgba(26,22,18,0)");
+          ctx.fillStyle = wg;
+          ctx.fillRect(px + 2, py + wh + metrics.sillHeight, ww - 4, 18);
+        }
       }
     }
     // floor slab / cornice line
@@ -787,26 +837,46 @@ export function frondTexture() {
   return texture;
 }
 
-export function billboardTexture(lines: string[], bg = "#f3efe6", fg = "#c62828") {
+export function billboardTexture(lines: string[], bg = "#dfd7c6", fg = "#b22826") {
   const key = "bb:" + JSON.stringify([lines, bg, fg]);
   if (cache[key]) return cache[key];
   const w = 512,
     h = 256;
   const c = mkCanvas(w, h);
   const ctx = c.getContext("2d")!;
+  const r = rng(lines.join("|").length * 131 + bg.charCodeAt(1));
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
+  // Subtle printed vinyl texture & top-hood shadow
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = r() > 0.5 ? "rgba(255,252,245,0.06)" : "rgba(48,40,32,0.06)";
+    ctx.fillRect(r() * w, r() * h, 2, 2);
+  }
+  // Printed perimeter border rule
+  ctx.strokeStyle = fg;
+  ctx.globalAlpha = 0.26;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(12, 12, w - 24, h - 24);
+  ctx.globalAlpha = 1;
+
   ctx.fillStyle = fg;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   lines.forEach((l, i) => {
-    ctx.font = `bold ${i === 0 ? 96 : 54}px Impact, Arial Black, sans-serif`;
-    ctx.fillText(l, w / 2, h * ((i + 1) / (lines.length + 1)), w - 24);
+    ctx.font = `bold ${i === 0 ? 94 : 52}px Impact, Arial Black, sans-serif`;
+    ctx.fillText(l, w / 2, h * ((i + 1) / (lines.length + 1)), w - 36);
   });
-  // weathering
+  // Top shadow band from gooseneck hood + weathered lower patina
+  const topShadow = ctx.createLinearGradient(0, 0, 0, 44);
+  topShadow.addColorStop(0, "rgba(22,18,14,0.28)");
+  topShadow.addColorStop(1, "rgba(22,18,14,0)");
+  ctx.fillStyle = topShadow;
+  ctx.fillRect(0, 0, w, 44);
+
   const g = ctx.createLinearGradient(0, 0, 0, h);
   g.addColorStop(0, "rgba(0,0,0,0)");
-  g.addColorStop(1, "rgba(60,40,20,0.35)");
+  g.addColorStop(0.65, "rgba(35,28,18,0.05)");
+  g.addColorStop(1, "rgba(38,28,18,0.34)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
   const t = new THREE.CanvasTexture(c);

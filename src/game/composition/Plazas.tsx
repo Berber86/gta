@@ -7,11 +7,11 @@ import { Monument } from "../architecture/Monument";
 import { inWorldScope, type WorldScope } from "../world";
 import { getAtmosphere, weatherLighting } from "../graphics/atmosphere";
 import { useSettings } from "../settings/store";
-import { foliageAlphaTexture, foliageTexture } from "../textures";
+import { foliageAlphaTexture, foliageTexture, rng, stoneStuccoTexture } from "../textures";
 import { createLeafSprayGeometry, createShrubMassGeometry } from "../vegetation/palmGeometry";
 
-const stone = new THREE.MeshStandardMaterial({ color: "#c1b39a", roughness: 0.88 });
-const darkStone = new THREE.MeshStandardMaterial({ color: "#817970", roughness: 0.94 });
+const stone = new THREE.MeshStandardMaterial({ color: "#cfc3ac", map: stoneStuccoTexture(), roughness: 0.9 });
+const darkStone = new THREE.MeshStandardMaterial({ color: "#989084", map: stoneStuccoTexture(), roughness: 0.94 });
 const metal = new THREE.MeshStandardMaterial({ color: "#4e524e", roughness: 0.48, metalness: 0.62 });
 const bronze = new THREE.MeshStandardMaterial({ color: "#9e7950", roughness: 0.42, metalness: 0.68 });
 const woodSlat = new THREE.MeshStandardMaterial({ color: "#8a623e", roughness: 0.82 });
@@ -22,19 +22,35 @@ function makePaving(): THREE.CanvasTexture {
   canvas.width = canvas.height = 256;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Unable to create plaza paving");
+  const r = rng(917);
   ctx.fillStyle = "#b7aa95";
   ctx.fillRect(0, 0, 256, 256);
-  // Different-size paving pieces, with continuous mortar lines at tile seams.
+  // Subtle mineral stone variation per paver tile + crisp mortar seams
   for (let row = 0; row < 8; row++) {
     const y = row * 32;
-    ctx.fillStyle = row % 2 ? "rgba(87,76,64,.06)" : "rgba(244,230,206,.08)";
-    ctx.fillRect(0, y, 256, 30);
-    ctx.fillStyle = "rgba(64,58,50,.38)";
+    for (let col = -1; col < 5; col++) {
+      const x = col * 64 + (row % 2) * 32;
+      const tone = Math.round((r() - 0.5) * 20);
+      ctx.fillStyle = `rgb(${182 + tone},${168 + tone},${146 + tone})`;
+      ctx.fillRect(x + 2, y + 2, 62, 30);
+    }
+    ctx.fillStyle = "rgba(56,50,42,.48)";
     ctx.fillRect(0, y, 256, 2);
     for (let col = -1; col < 5; col++) {
       const x = col * 64 + (row % 2) * 32;
       ctx.fillRect(x, y, 2, 32);
     }
+  }
+  // Fine stone aggregate speckles & scattered leaf debris
+  for (let i = 0; i < 420; i++) {
+    ctx.fillStyle = r() > 0.5 ? "rgba(255,248,236,0.1)" : "rgba(48,42,34,0.14)";
+    ctx.fillRect(r() * 256, r() * 256, 1.5, 1.5);
+  }
+  for (let i = 0; i < 16; i++) {
+    ctx.fillStyle = `rgba(${96 + Math.round(r() * 34)},${84 + Math.round(r() * 26)},${56 + Math.round(r() * 18)},0.38)`;
+    ctx.beginPath();
+    ctx.ellipse(r() * 256, r() * 256, 2 + r() * 2, 1 + r() * 1, r() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -115,6 +131,15 @@ function SquareBase({ site, texture }: { site: PlazaSite; texture: THREE.Texture
     <mesh position={[0, 0.035, 0]} rotation-x={-Math.PI / 2} receiveShadow>
       <planeGeometry args={[site.width, site.length]} />
       <meshStandardMaterial map={texture} roughness={0.95} />
+    </mesh>
+    {/* Paved threshold apron bridges x = ±11.3..±13.5 sidewalk edge seamlessly into the plaza */}
+    <mesh position={[streetSide * (site.width / 2 + 1.3), 0.032, 0]} rotation-x={-Math.PI / 2} receiveShadow>
+      <planeGeometry args={[2.8, site.length]} />
+      <meshStandardMaterial map={texture} roughness={0.95} />
+    </mesh>
+    {/* Flush granite threshold strip marks the plaza entry off the boulevard sidewalk */}
+    <mesh position={[streetSide * (site.width / 2 + 0.12), 0.06, 0]} material={darkStone} receiveShadow>
+      <boxGeometry args={[0.24, 0.12, site.length]} />
     </mesh>
     {/* Low curb keeps the plaza legible as a place rather than an empty lot. */}
     {[-1, 1].map((side) => <mesh key={side} position={[0, 0.12, side * (site.length / 2 - 0.15)]} material={darkStone}>

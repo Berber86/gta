@@ -28,7 +28,7 @@ import { createStreetLights } from "./graphics/streetLights";
 import { useSettings } from "./settings/store";
 import { getAtmosphere, weatherLighting } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
-import { sidewalkTexture, facadeTexture, frondTexture, foliageTexture, foliageAlphaTexture, barkTexture, billboardTexture, rng } from "./textures";
+import { sidewalkTexture, stoneStuccoTexture, facadeTexture, frondTexture, foliageTexture, foliageAlphaTexture, barkTexture, billboardTexture, rng } from "./textures";
 import {
   ROAD_START,
   CROSS_HALF,
@@ -235,7 +235,14 @@ function Road({ scope }: { scope: WorldScope }) {
   const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
   const arterial = useMemo(() => createAsphaltMaps("arterial", 2, roadLen / 7, anisotropy), [anisotropy, roadLen]);
   const cross = useMemo(() => createAsphaltMaps("cross", halfW * 2 / 7, CROSS_HALF * 2 / 7, anisotropy), [anisotropy, halfW]);
-  useEffect(() => () => { disposeAsphaltMaps(arterial); disposeAsphaltMaps(cross); }, [arterial, cross]);
+  const groundTex = useMemo(() => {
+    const t = sidewalkTexture().clone();
+    t.needsUpdate = true;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(Math.max(4, halfW / 2.2), Math.max(4, roadLen / 4.4));
+    return t;
+  }, [halfW, roadLen]);
+  useEffect(() => () => { disposeAsphaltMaps(arterial); disposeAsphaltMaps(cross); groundTex.dispose(); }, [arterial, cross, groundTex]);
   const dashRef = useRef<THREE.InstancedMesh>(null);
   const zebraRef = useRef<THREE.InstancedMesh>(null);
   const crossZebraRef = useRef<THREE.InstancedMesh>(null);
@@ -448,17 +455,17 @@ function Road({ scope }: { scope: WorldScope }) {
         <cylinderGeometry args={[0.055, 0.075, 0.04, 8]} />
         <meshStandardMaterial color="#f2b838" emissive="#543707" roughness={0.22} metalness={0} envMapIntensity={1.25} />
       </instancedMesh>
-      {/* Subtle asphalt-curb gutter shadow strips along blocks */}
-      {blocks.flatMap(([a, b], i) => [-6.82, 6.82].map((gx) => (
+      {/* Asphalt-curb gutter grime & shadow strips along blocks */}
+      {blocks.flatMap(([a, b], i) => [-6.8, 6.8].map((gx) => (
         <mesh key={`gutter-${i}-${gx}`} rotation-x={-Math.PI / 2} position={[gx, 0.009, (a + b) / 2]}>
-          <planeGeometry args={[0.36, Math.max(0.2, a - b - 1)]} />
-          <meshStandardMaterial color="#141618" transparent opacity={0.28} roughness={0.95} depthWrite={false} />
+          <planeGeometry args={[0.56, Math.max(0.2, a - b - 1)]} />
+          <meshStandardMaterial color="#111316" transparent opacity={0.42} roughness={0.95} depthWrite={false} />
         </mesh>
       )))}
-      {/* ground */}
+      {/* ground (textured urban concrete base so exposed margins never read as flat untextured brown) */}
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, zc]} receiveShadow>
         <planeGeometry args={[halfW * 2, roadLen]} />
-        <meshStandardMaterial color="#5c564d" roughness={1} />
+        <meshStandardMaterial color="#878074" map={groundTex} roughness={0.96} />
       </mesh>
     </group>
   );
@@ -650,8 +657,8 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
   const weather = useSettings((state) => state.preferences.weather);
   const facadeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
     map: f.map, emissiveMap: f.emissive, normalMap: f.normal, roughnessMap: f.roughness,
-    normalScale: new THREE.Vector2(0.8, 0.8), emissive: new THREE.Color("#ffb67a"),
-    emissiveIntensity: 0, roughness: 1, metalness: 0.12, envMapIntensity: 1.55,
+    normalScale: new THREE.Vector2(0.85, 0.85), emissive: new THREE.Color("#ffb67a"),
+    emissiveIntensity: 0, roughness: 1, metalness: 0.08, envMapIntensity: 1.15,
   }), [f]);
   const emission = surfaceLighting(time, weather).windowEmission;
   useLayoutEffect(() => { facadeMaterial.emissiveIntensity = emission; }, [facadeMaterial, emission]);
@@ -1262,13 +1269,13 @@ function StreetProps({ scope }: { scope: WorldScope }) {
 const shelterFrame = new THREE.MeshStandardMaterial({ color: "#454c4c", roughness: 0.55, metalness: 0.65 });
 const shelterGlass = new THREE.MeshStandardMaterial({ color: "#adc4c4", roughness: 0.18, metalness: 0.2, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
 const benchWood = new THREE.MeshStandardMaterial({ color: "#765c43", roughness: 0.88 });
-const planterStone = new THREE.MeshStandardMaterial({ color: "#928b7e", roughness: 0.95 });
+const planterStone = new THREE.MeshStandardMaterial({ color: "#b6afa2", map: stoneStuccoTexture(), roughness: 0.94 });
 const ironFenceMat = new THREE.MeshStandardMaterial({ color: "#2b3033", roughness: 0.52, metalness: 0.72 });
 const patioUmbrellaMat = new THREE.MeshStandardMaterial({ color: "#b65a44", roughness: 0.9 });
 const patioTableMat = new THREE.MeshStandardMaterial({ color: "#dfd6c4", roughness: 0.65 });
-const stuccoWallMat = new THREE.MeshStandardMaterial({ color: "#efe4cd", roughness: 0.9 });
-const stuccoCapMat = new THREE.MeshStandardMaterial({ color: "#c7baa4", roughness: 0.85 });
-const deepHedgeMat = new THREE.MeshStandardMaterial({ color: "#2d4c27", roughness: 0.96 });
+const stuccoWallMat = new THREE.MeshStandardMaterial({ color: "#f1e7d3", map: stoneStuccoTexture(), roughness: 0.92 });
+const stuccoCapMat = new THREE.MeshStandardMaterial({ color: "#cfc3ad", map: stoneStuccoTexture(), roughness: 0.88 });
+const deepHedgeMat = new THREE.MeshStandardMaterial({ color: "#76915a", map: foliageTexture(), roughness: 0.96 });
 
 function SidewalkFurniture({ scope }: { scope: WorldScope }) {
   const high = useQuality().tier === "high";
@@ -1680,12 +1687,17 @@ function Billboards({ scope }: { scope: WorldScope }) {
         <group key={i} position={[b.x, b.y, b.z]} rotation-y={b.ry}>
           <mesh castShadow={high}>
             <boxGeometry args={[8.4, 4.4, 0.3]} />
-            <meshStandardMaterial color="#2a2a2a" roughness={0.75} metalness={0.25} />
+            <meshStandardMaterial color="#2a2f33" roughness={0.72} metalness={0.32} />
           </mesh>
           <mesh position={[0, 0, 0.17]}>
             <planeGeometry args={[8, 4]} />
-            <meshStandardMaterial map={b.t} roughness={0.55} />
+            <meshStandardMaterial map={b.t} roughness={0.68} metalness={0.04} />
           </mesh>
+          {/* Inner bevel molding strips framing the vinyl face */}
+          <mesh position={[0, 2.08, 0.2]} material={billboardSteel}><boxGeometry args={[8.24, 0.14, 0.08]} /></mesh>
+          <mesh position={[0, -2.08, 0.2]} material={billboardSteel}><boxGeometry args={[8.24, 0.14, 0.08]} /></mesh>
+          <mesh position={[-4.06, 0, 0.2]} material={billboardSteel}><boxGeometry args={[0.14, 4.28, 0.08]} /></mesh>
+          <mesh position={[4.06, 0, 0.2]} material={billboardSteel}><boxGeometry args={[0.14, 4.28, 0.08]} /></mesh>
           {/* Rear mounting struts + bottom catwalk + top gooseneck lights */}
           {[-2.8, 0, 2.8].map((lx) => (
             <group key={lx}>

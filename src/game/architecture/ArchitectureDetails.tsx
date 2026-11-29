@@ -7,8 +7,8 @@ import { useQuality } from "../performance/QualityContext";
 const MATERIALS: Record<ArchitecturalMaterial, { color: string; roughness: number; metalness: number; envMapIntensity: number }> = {
   "light-stone": { color: "#b6aa98", roughness: 0.9, metalness: 0.02, envMapIntensity: 1.0 },
   "warm-stone": { color: "#a78c6f", roughness: 0.88, metalness: 0.02, envMapIntensity: 1.0 },
-  "dark-metal": { color: "#333b40", roughness: 0.34, metalness: 0.78, envMapIntensity: 1.45 },
-  glass: { color: "#446273", roughness: 0.11, metalness: 0.58, envMapIntensity: 1.75 },
+  "dark-metal": { color: "#333b40", roughness: 0.38, metalness: 0.72, envMapIntensity: 1.25 },
+  glass: { color: "#2c4656", roughness: 0.22, metalness: 0.44, envMapIntensity: 1.25 },
   terracotta: { color: "#9b6753", roughness: 0.93, metalness: 0.02, envMapIntensity: 0.95 },
   concrete: { color: "#858781", roughness: 0.88, metalness: 0.04, envMapIntensity: 1.0 },
 };
