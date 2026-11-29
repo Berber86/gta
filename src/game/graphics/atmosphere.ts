@@ -30,8 +30,14 @@ export interface AtmosphereProfile {
   skyGround: string;
   cloudColor: string;
   cloudOpacity: number;
-  skyTurbidity: number;
-  skyRayleigh: number;
+  /** Vertical extent of the cloud volume; flat decks for hazy presets. */
+  cloudHeight: number;
+  /** Colour of the warm halo around the sun; also tints the sky dome disc. */
+  sunGlow: string;
+  /** Visible sun disc intensity, 0..1. */
+  sunDisc: number;
+  /** Vertical falloff of the horizon haze, higher = tighter band. */
+  horizonPower: number;
   exposure: number;
   bloom: number;
   stars: number;
@@ -43,27 +49,30 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     id: "morning",
     label: "Утро",
     description: "Прохладное небо и мягкий низкий солнечный свет.",
-    sunDirection: { x: 0.7, y: 0.45, z: -0.55 },
-    sunColor: "#ffe0bc",
-    sunIntensity: 3.4,
-    skyColor: "#a7c8ef",
-    groundColor: "#8b7968",
-    hemisphereIntensity: 0.7,
+    // Low side light: long shadows across the avenue instead of a noon wash.
+    sunDirection: { x: 0.66, y: 0.36, z: -0.66 },
+    sunColor: "#ffdfba",
+    sunIntensity: 3.1,
+    skyColor: "#a9c9ee",
+    groundColor: "#8a7666",
+    hemisphereIntensity: 0.62,
     ambientColor: "#dce9ff",
-    ambientIntensity: 0.12,
-    fogColor: "#c1cbd0",
-    fogNear: 130,
-    fogFar: 650,
-    backgroundColor: "#b4cbd7",
-    skyTop: "#4477ad",
-    skyMiddle: "#90b7d6",
-    skyHorizon: "#f1d4b4",
-    skyGround: "#605a58",
-    cloudColor: "#f5e8df",
+    ambientIntensity: 0.1,
+    fogColor: "#c8ccd2",
+    fogNear: 70,
+    fogFar: 520,
+    backgroundColor: "#b8c9d4",
+    skyTop: "#3f6ea6",
+    skyMiddle: "#8ab1d6",
+    skyHorizon: "#f0d2b6",
+    skyGround: "#5d5754",
+    cloudColor: "#f6e7dc",
     cloudOpacity: 0.5,
-    skyTurbidity: 4,
-    skyRayleigh: 1.5,
-    exposure: 0.98,
+    cloudHeight: 5,
+    sunGlow: "#ffd9ae",
+    sunDisc: 0.35,
+    horizonPower: 1.25,
+    exposure: 0.96,
     bloom: 0.26,
     stars: 0,
     streetLights: 0,
@@ -72,27 +81,29 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     id: "day",
     label: "День",
     description: "Ясный дневной свет и нейтральные цвета города.",
-    sunDirection: { x: -0.5, y: 0.9, z: 0.25 },
+    sunDirection: { x: -0.46, y: 0.82, z: 0.32 },
     sunColor: "#fff2db",
-    sunIntensity: 3.8,
+    sunIntensity: 3.4,
     skyColor: "#a5cfff",
     groundColor: "#8c8776",
-    hemisphereIntensity: 0.78,
+    hemisphereIntensity: 0.7,
     ambientColor: "#edf3ff",
-    ambientIntensity: 0.12,
-    fogColor: "#c5d2d5",
-    fogNear: 170,
-    fogFar: 720,
+    ambientIntensity: 0.1,
+    fogColor: "#c9d6da",
+    fogNear: 110,
+    fogFar: 640,
     backgroundColor: "#a7c6df",
-    skyTop: "#3572ae",
-    skyMiddle: "#83b4df",
-    skyHorizon: "#d7e2df",
+    skyTop: "#2b64a2",
+    skyMiddle: "#7cb0dd",
+    skyHorizon: "#dbe6e4",
     skyGround: "#68665d",
     cloudColor: "#fffaf1",
     cloudOpacity: 0.42,
-    skyTurbidity: 3,
-    skyRayleigh: 1.35,
-    exposure: 1,
+    cloudHeight: 8,
+    sunGlow: "#fff3dc",
+    sunDisc: 0.18,
+    horizonPower: 1.1,
+    exposure: 0.98,
     bloom: 0.2,
     stars: 0,
     streetLights: 0,
@@ -101,28 +112,33 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     id: "sunset",
     label: "Закат",
     description: "Тёплый свет, длинные тени и мягкая дымка.",
-    sunDirection: { x: -0.3, y: 0.55, z: 0.78 },
-    sunColor: "#ffd8ae",
-    sunIntensity: 4.2,
-    skyColor: "#9fbde6",
-    groundColor: "#7d5c43",
-    hemisphereIntensity: 0.55,
-    ambientColor: "#ffe0c0",
-    ambientIntensity: 0.08,
-    fogColor: "#dcb79c",
-    fogNear: 110,
-    fogFar: 620,
-    backgroundColor: "#e3b494",
-    skyTop: "#2d4f8a",
-    skyMiddle: "#7fa7d6",
-    skyHorizon: "#f2b27c",
-    skyGround: "#3a2f28",
-    cloudColor: "#ffd9c2",
-    cloudOpacity: 0.52,
-    skyTurbidity: 5,
-    skyRayleigh: 1.6,
-    exposure: 0.95,
-    bloom: 0.32,
+    // The player looks down -z, so a sun ahead and to the left sits just inside
+    // the frame: the avenue catches the flare, palms throw long shadows towards
+    // the camera and the car keeps a warm rim light.
+    sunDirection: { x: -0.62, y: 0.17, z: -0.77 },
+    sunColor: "#ffc98a",
+    sunIntensity: 4.3,
+    skyColor: "#ffb98a",
+    groundColor: "#7a5340",
+    hemisphereIntensity: 0.42,
+    ambientColor: "#ffd9b5",
+    ambientIntensity: 0.07,
+    fogColor: "#e2a97f",
+    fogNear: 45,
+    fogFar: 430,
+    backgroundColor: "#e8b391",
+    skyTop: "#25407a",
+    skyMiddle: "#8f86ae",
+    skyHorizon: "#ffb079",
+    skyGround: "#3a2b23",
+    cloudColor: "#ffcfae",
+    cloudOpacity: 0.55,
+    cloudHeight: 4,
+    sunGlow: "#ffd29a",
+    sunDisc: 1,
+    horizonPower: 1.45,
+    exposure: 0.92,
+    bloom: 0.34,
     stars: 0,
     streetLights: 0.2,
   },
@@ -130,26 +146,28 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     id: "night",
     label: "Ночь",
     description: "Лунный свет, звёзды и работающие уличные фонари.",
-    sunDirection: { x: -0.4, y: 0.65, z: 0.65 },
+    sunDirection: { x: -0.44, y: 0.58, z: 0.68 },
     sunColor: "#a8c9ff",
-    sunIntensity: 0.75,
+    sunIntensity: 0.7,
     skyColor: "#7e9cc5",
-    groundColor: "#403b42",
-    hemisphereIntensity: 0.32,
+    groundColor: "#3c3840",
+    hemisphereIntensity: 0.3,
     ambientColor: "#8ea7cb",
-    ambientIntensity: 0.12,
-    fogColor: "#283745",
-    fogNear: 95,
-    fogFar: 480,
+    ambientIntensity: 0.1,
+    fogColor: "#263442",
+    fogNear: 40,
+    fogFar: 380,
     backgroundColor: "#101d35",
-    skyTop: "#091527",
-    skyMiddle: "#182b4c",
-    skyHorizon: "#40526c",
-    skyGround: "#1d202b",
-    cloudColor: "#8294b1",
+    skyTop: "#070f20",
+    skyMiddle: "#152747",
+    skyHorizon: "#3b4d68",
+    skyGround: "#1a1d27",
+    cloudColor: "#7b8ca8",
     cloudOpacity: 0.2,
-    skyTurbidity: 2,
-    skyRayleigh: 1,
+    cloudHeight: 6,
+    sunGlow: "#c6d8ff",
+    sunDisc: 0.45,
+    horizonPower: 1.2,
     exposure: 1,
     bloom: 0.42,
     stars: 1,
@@ -180,7 +198,10 @@ export function weatherLighting(profile: AtmosphereProfile, weather: WeatherMode
     fogFar: Math.min(profile.fogFar, 430),
     cloudColor: profile.id === "night" ? "#6a7a91" : "#a9b0b2",
     cloudOpacity: Math.min(0.8, profile.cloudOpacity + 0.25),
-    skyTurbidity: Math.max(8, profile.skyTurbidity),
+    cloudHeight: Math.min(3.5, profile.cloudHeight),
+    // The disc disappears behind the deck; only ambient warmth remains.
+    sunDisc: profile.sunDisc * 0.25,
+    sunGlow: profile.id === "night" ? "#8fa3bd" : "#cfc0b2",
     exposure: profile.exposure * 0.94,
     stars: 0,
   };
@@ -190,4 +211,39 @@ export function normalizedDirection(direction: Direction3): Direction3 {
   const length = Math.hypot(direction.x, direction.y, direction.z);
   if (!Number.isFinite(length) || length < 0.00001) return { x: 0, y: 1, z: 0 };
   return { x: direction.x / length, y: direction.y / length, z: direction.z / length };
+}
+
+/** Minimum sun elevation used for shadows and the light rig, not for the disc. */
+const MIN_SHADOW_ELEVATION = 0.3;
+
+/**
+ * Direction for the directional light. A sunset disc sits almost on the horizon,
+ * but a light at that angle produces a degenerate shadow frustum and kilometres
+ * of shadow acne, so the rig keeps a playable elevation while the dome still
+ * draws the low sun.
+ */
+export function shadowDirection(direction: Direction3): Direction3 {
+  const normalised = normalizedDirection(direction);
+  if (normalised.y >= MIN_SHADOW_ELEVATION) return normalised;
+  const horizontal = Math.hypot(normalised.x, normalised.z) || 1;
+  // Keep the vector unit length so the light stays the same distance away.
+  const horizontalLength = Math.sqrt(1 - MIN_SHADOW_ELEVATION * MIN_SHADOW_ELEVATION);
+  return {
+    x: (normalised.x / horizontal) * horizontalLength,
+    y: MIN_SHADOW_ELEVATION,
+    z: (normalised.z / horizontal) * horizontalLength,
+  };
+}
+
+/** Stars are a night-only feature; other presets keep the sky clean. */
+export function starOpacity(profile: AtmosphereProfile): number {
+  return Math.max(0, Math.min(1, profile.stars * (profile.id === "night" ? 1 : 0)));
+}
+
+/** Long shadows come from low sunlight, so the shadow frustum has to grow. */
+export function shadowExtent(profile: AtmosphereProfile): number {
+  const elevation = Math.max(MIN_SHADOW_ELEVATION, normalizedDirection(profile.sunDirection).y);
+  const stretch = 1 + (1 - elevation) * 0.55;
+  // Capped: a wider frustum would cost more shadow resolution than it returns.
+  return Math.round(Math.min(64, 46 * stretch));
 }

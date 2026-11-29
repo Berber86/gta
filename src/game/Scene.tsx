@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Sky, Environment, Lightformer, PerformanceMonitor, Clouds, Cloud } from "@react-three/drei";
+import { Environment, Lightformer, PerformanceMonitor, Clouds, Cloud } from "@react-three/drei";
 import { EffectComposer, Bloom, Vignette, SMAA, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
 import * as THREE from "three";
 import { City } from "./City";
@@ -12,12 +12,12 @@ import { useGame } from "./store";
 import { FpsSampler } from "./fps";
 import { useSettings } from "./settings/store";
 import { RouteOverlay } from "./navigation/RouteOverlay";
-import { getAtmosphere, normalizedDirection, weatherLighting, type AtmosphereProfile } from "./graphics/atmosphere";
+import { getAtmosphere, normalizedDirection, shadowDirection, shadowExtent, starOpacity, weatherLighting, type AtmosphereProfile } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
 import { createSkyTexture } from "./graphics/skyTexture";
 import { WeatherEffects } from "./graphics/WeatherEffects";
 import { CityIllumination } from "./graphics/CityIllumination";
-import { NightSky } from "./graphics/NightSky";
+import { SkyDome } from "./graphics/SkyDome";
 import { StreetDetails } from "./graphics/StreetDetails";
 import { requestedPixelRatio } from "./performance/quality";
 import { ResolutionController } from "./performance/ResolutionController";
@@ -45,17 +45,19 @@ function FrameRateMonitor() {
 
 function Lighting({ profile, low }: { profile: AtmosphereProfile; low: boolean }) {
   const sun = useRef<THREE.DirectionalLight>(null);
+  // The shadow frustum depends on the preset, so it has to follow both props.
   useLayoutEffect(() => {
     const l = sun.current;
     if (!l) return;
     // R3F does not refresh the shadow camera projection after prop changes -> do it manually
     const c = l.shadow.camera;
-    c.left = -46;
-    c.right = 46;
-    c.top = 46;
-    c.bottom = -46;
+    const extent = shadowExtent(profile);
+    c.left = -extent;
+    c.right = extent;
+    c.top = extent;
+    c.bottom = -extent;
     c.near = 5;
-    c.far = 220;
+    c.far = 260;
     c.updateProjectionMatrix();
     const size = low ? 1024 : 2048;
     if (l.shadow.mapSize.x !== size || l.shadow.mapSize.y !== size) {
@@ -64,10 +66,10 @@ function Lighting({ profile, low }: { profile: AtmosphereProfile; low: boolean }
       l.shadow.mapSize.set(size, size);
     }
     l.shadow.autoUpdate = !low;
-    l.shadow.bias = -0.00025;
-    l.shadow.normalBias = 0.025;
+    l.shadow.bias = -0.0004;
+    l.shadow.normalBias = 0.035;
     l.shadow.needsUpdate = true;
-  }, [low]);
+  }, [low, profile]);
   const shadowTimer = useRef(0);
   useFrame((_, delta) => {
     if (!low || !sun.current) return;
@@ -79,10 +81,11 @@ function Lighting({ profile, low }: { profile: AtmosphereProfile; low: boolean }
   });
   return (
     <>
-      <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[profile.sunDirection.x * 70, profile.sunDirection.y * 70, profile.sunDirection.z * 70]} castShadow />
+      <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[shadowDirection(profile.sunDirection).x * 70, shadowDirection(profile.sunDirection).y * 70, shadowDirection(profile.sunDirection).z * 70]} castShadow />
       <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
+      <SkyFill profile={profile} />
       <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
-      <PlayerCar sun={sun} sunDirection={normalizedDirection(profile.sunDirection)} />
+      <PlayerCar sun={sun} sunDirection={shadowDirection(profile.sunDirection)} />
     </>
   );
 }
@@ -91,7 +94,8 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
   const grad = useMemo(() => createSkyTexture(profile), [profile]);
   const sun = useMemo(() => {
     const direction = normalizedDirection(profile.sunDirection);
-    return [direction.x * 90, direction.y * 90, direction.z * 90] as [number, number, number];
+    // Keep the reflector on the visible disc even when the light rig is lifted.
+    return [direction.x * 90, Math.max(direction.y, 0.12) * 90, direction.z * 90] as [number, number, number];
   }, [profile]);
   useEffect(() => () => grad.dispose(), [grad]);
   const reflection = surfaceLighting(profile.id, useSettings((state) => state.preferences.weather));
@@ -109,15 +113,61 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
   );
 }
 
-function SkyClouds({ profile }: { profile: AtmosphereProfile }) {
+/**
+ * Clouds are the same five volumes in every preset; only their vertical extent,
+ * opacity and colour change. Low profile drops puffs and flattens the deck.
+ */
+function SkyClouds({ profile, low }: { profile: AtmosphereProfile; low: boolean }) {
+  const height = Math.max(2.5, profile.cloudHeight);
+  const puffs: Array<[number, number, number, number, number, number]> = low
+    ? [
+        [1, 8, 130, 60, 0.9, -380],
+        [4, 8, 150, 70, 0.8, -700],
+      ]
+    : [
+        [1, 14, 120, 50, 1, -420],
+        [2, 12, 90, 40, 0.9, -520],
+        [3, 10, 70, 35, 0.85, -300],
+        [4, 12, 120, 50, 1, -800],
+        [5, 10, 80, 40, 0.85, -150],
+      ];
   return (
     <Clouds material={THREE.MeshBasicMaterial} limit={200}>
-      <Cloud seed={1} segments={14} bounds={[120, 8, 40]} volume={50} color={profile.cloudColor} opacity={profile.cloudOpacity} speed={0.05} fade={400} position={[-80, 110, -420]} />
-      <Cloud seed={2} segments={12} bounds={[90, 6, 30]} volume={40} color={profile.cloudColor} opacity={profile.cloudOpacity * 0.9} speed={0.05} fade={400} position={[120, 130, -520]} />
-      <Cloud seed={3} segments={10} bounds={[70, 6, 30]} volume={35} color={profile.cloudColor} opacity={profile.cloudOpacity * 0.85} speed={0.05} fade={400} position={[30, 95, -300]} />
-      <Cloud seed={4} segments={12} bounds={[120, 8, 40]} volume={50} color={profile.cloudColor} opacity={profile.cloudOpacity} speed={0.05} fade={400} position={[-60, 120, -800]} />
-      <Cloud seed={5} segments={10} bounds={[80, 6, 30]} volume={40} color={profile.cloudColor} opacity={profile.cloudOpacity * 0.85} speed={0.05} fade={400} position={[160, 100, -150]} />
+      {puffs.map(([seed, segments, width, volume, opacity, z], index) => (
+        <Cloud
+          key={seed}
+          seed={seed}
+          segments={segments}
+          bounds={[width, height, 30]}
+          volume={volume}
+          color={profile.cloudColor}
+          opacity={profile.cloudOpacity * opacity}
+          speed={0.05}
+          fade={400}
+          position={[index % 2 ? 120 : -80, 110 + index * 6, z]}
+        />
+      ))}
     </Clouds>
+  );
+}
+
+/**
+ * Fill light bounced from the sky, opposite the sun. Without it the shaded
+ * facades and the side of the car facing the camera collapse to near black at
+ * sunset, which is what made the old preset look like a flat noon render.
+ */
+function SkyFill({ profile }: { profile: AtmosphereProfile }) {
+  const direction = useMemo(() => {
+    const sun = normalizedDirection(profile.sunDirection);
+    const horizontal = Math.hypot(sun.x, sun.z) || 1;
+    return { x: (sun.x / horizontal) * 55, y: 40, z: (sun.z / horizontal) * 55 };
+  }, [profile]);
+  return (
+    <directionalLight
+      color={profile.skyColor}
+      intensity={profile.hemisphereIntensity * 0.55}
+      position={[direction.x, direction.y, direction.z]}
+    />
   );
 }
 
@@ -199,15 +249,23 @@ export function Scene() {
       <color attach="background" args={[profile.backgroundColor]} />
       <fog attach="fog" args={[profile.fogColor, profile.fogNear, profile.fogFar]} />
       <Exposure value={profile.exposure} />
-      {timeOfDay === "night"
-        ? <NightSky top={profile.skyTop} horizon={profile.skyHorizon} ground={profile.skyGround} />
-        : <Sky distance={4000} sunPosition={[sunDirection.x, sunDirection.y, sunDirection.z]} turbidity={profile.skyTurbidity} rayleigh={profile.skyRayleigh} mieCoefficient={0.004} mieDirectionalG={0.85} />}
+      <SkyDome
+        top={profile.skyTop}
+        middle={profile.skyMiddle}
+        horizon={profile.skyHorizon}
+        ground={profile.skyGround}
+        sunDirection={sunDirection}
+        sunGlow={profile.sunGlow}
+        sunDisc={profile.sunDisc}
+        stars={starOpacity(profile)}
+        horizonPower={profile.horizonPower}
+      />
       <Suspense fallback={null}>
         <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
-        <SkyClouds profile={profile} />
+        <SkyClouds profile={profile} low={low} />
         <Lighting profile={profile} low={low} />
         {profile.streetLights > 0 && <CityIllumination intensity={profile.streetLights} low={low} />}
-        <WeatherEffects weather={weather} stars={profile.stars} low={low} night={timeOfDay === "night"} />
+        <WeatherEffects weather={weather} stars={starOpacity(profile)} low={low} night={timeOfDay === "night"} />
         <City />
         <StreetDetails />
         <Outskirts />

@@ -12,7 +12,7 @@ import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
 import { useFrame, useThree } from "@react-three/fiber";
-import { createPalmFrondGeometry, palmTrunkPose } from "./vegetation/palmGeometry";
+import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
 import { signalClock, signalPhase } from "./trafficSignals";
 import { createStreetLights } from "./graphics/streetLights";
@@ -423,16 +423,25 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
 }
 
 /* ----------------------------------------------------------------- palms */
-interface PalmItem { x: number; z: number; h: number; lean: number; rot: number }
+interface PalmItem { x: number; z: number; h: number; lean: number; rot: number; seed: number }
+const PALM_FRONDS = 19;
+
 function Palms() {
   const items = useMemo(() => {
     const r = rng(31);
     const arr: PalmItem[] = [];
     for (const avenue of [-78, 0, 78]) for (const side of [-1, 1]) {
-      const spacing = avenue === 0 ? 26 : 52;
+      const spacing = avenue === 0 ? 24 : 44;
       for (let z = Z_START - 6 + (side > 0 ? 0 : spacing / 2); z > Z_END; z -= spacing) {
         if (inCross(z, 4)) continue;
-        arr.push({ x: avenue + side * 8.0 + (r() - 0.5) * 0.6, z, h: 8 + r() * 5, lean: (r() - 0.5) * 0.14, rot: r() * Math.PI * 2 });
+        arr.push({
+          x: avenue + side * 7.6 + (r() - 0.5) * 0.5,
+          z,
+          h: 9 + r() * 4.5,
+          lean: (r() - 0.5) * 0.16,
+          rot: r() * Math.PI * 2,
+          seed: r() * 100,
+        });
       }
     }
     return arr;
@@ -441,56 +450,69 @@ function Palms() {
   return <>{sections.map((section) => <PalmBatch key={section.section} items={section.items} />)}</>;
 }
 
+/**
+ * Palms are three instanced meshes (trunk, crown, fronds) per street section.
+ * Fronds share one folded blade geometry and are rotated through three rings, so
+ * a crown costs 17 instances instead of 17 draw calls.
+ */
 function PalmBatch({ items }: { items: PalmItem[] }) {
   const frond = useMemo(() => frondTexture(), []);
   const bark = useMemo(() => barkTexture(true), []);
-  const frondGeometry = useMemo(() => createPalmFrondGeometry(), []);
-  useEffect(() => () => frondGeometry.dispose(), [frondGeometry]);
+  const frondGeometry = useMemo(() => createPalmFrondGeometry(9), []);
+  const trunkGeometry = useMemo(() => createPalmTrunkGeometry(), []);
+  const crownGeometry = useMemo(() => createPalmCrownGeometry(), []);
+  useEffect(() => () => {
+    frondGeometry.dispose();
+    trunkGeometry.dispose();
+    crownGeometry.dispose();
+  }, [frondGeometry, trunkGeometry, crownGeometry]);
   const trunks = useRef<THREE.InstancedMesh>(null);
   const fronds = useRef<THREE.InstancedMesh>(null);
   const crowns = useRef<THREE.InstancedMesh>(null);
-  const FR = 13;
+
   useLayoutEffect(() => {
-    const t = trunks.current,
-      f = fronds.current;
-    const c = crowns.current;
+    const t = trunks.current, f = fronds.current, c = crowns.current;
     if (!t || !f || !c) return;
     items.forEach((p, i) => {
       const pose = palmTrunkPose(p.x, p.z, p.h, p.lean);
       dummy.position.set(pose.centerX, pose.centerY, p.z);
       dummy.rotation.set(0, 0, p.lean);
-      dummy.scale.set(1, p.h / 8, 1);
+      dummy.scale.set(1, p.h, 1);
       dummy.updateMatrix();
       t.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(pose.topX, pose.topY + 0.15, p.z);
-      dummy.rotation.set(0, 0, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+
+      dummy.position.set(pose.topX, pose.topY, p.z);
+      dummy.rotation.set(0, p.rot, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
       c.setMatrixAt(i, dummy.matrix);
-      for (let k = 0; k < FR; k++) {
-        const a = p.rot + (k / FR) * Math.PI * 2 + ((k % 2) * 0.2);
-        const tilt = -0.10 + (k % 3) * 0.12;
-        dummy.position.set(pose.topX, pose.topY + 0.2, p.z);
-        dummy.rotation.set(0, a, tilt);
-        const length = 0.88 + (k % 4) * 0.07;
-        dummy.scale.set(length, 1, 0.9 + (k % 3) * 0.08);
+
+      const poses = palmFrondPoses(PALM_FRONDS, p.rot, p.seed);
+      poses.forEach((frondPose, k) => {
+        dummy.position.set(pose.topX, pose.topY + 0.12, p.z);
+        // Rotate around the crown's own axes: y = heading, z = lift.
+        dummy.rotation.set(0, frondPose.angle, frondPose.pitch);
+        dummy.scale.set(frondPose.scale * (0.9 + p.h / 90), 1, frondPose.scale);
         dummy.updateMatrix();
-        f.setMatrixAt(i * FR + k, dummy.matrix);
-      }
+        f.setMatrixAt(i * PALM_FRONDS + k, dummy.matrix);
+      });
     });
-    for (const mesh of [t, f, c]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
+    for (const mesh of [t, c]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
+    f.instanceMatrix.needsUpdate = true;
+    f.computeBoundingSphere();
+    f.count = items.length * PALM_FRONDS;
   }, [items]);
 
   return (
     <>
-      <instancedMesh ref={trunks} args={[undefined, undefined, items.length]} castShadow receiveShadow>
-        <cylinderGeometry args={[0.17, 0.32, 8, 9]} />
+      <instancedMesh ref={trunks} args={[trunkGeometry, undefined, items.length]} castShadow receiveShadow>
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={fronds} args={[frondGeometry, undefined, items.length * FR]} castShadow>
-        <meshStandardMaterial map={frond} alphaTest={0.4} side={THREE.DoubleSide} roughness={0.85} />
+      <instancedMesh ref={crowns} args={[crownGeometry, undefined, items.length]} castShadow>
+        <meshStandardMaterial vertexColors roughness={0.95} />
       </instancedMesh>
-      <instancedMesh ref={crowns} args={[undefined, undefined, items.length]}>
-        <sphereGeometry args={[0.5, 8, 8]} />
-        <meshStandardMaterial color="#5a4a2a" roughness={1} />
+      <instancedMesh ref={fronds} args={[frondGeometry, undefined, items.length * PALM_FRONDS]} castShadow>
+        <meshStandardMaterial map={frond} alphaTest={0.42} side={THREE.DoubleSide} roughness={0.82} />
       </instancedMesh>
     </>
   );
