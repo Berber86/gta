@@ -16,6 +16,8 @@ test("missing preferences use defaults", () => {
 
 test("valid preferences survive sanitization", () => {
   const preferences = {
+    timeOfDay: "night",
+    weather: "rain",
     graphics: "performance",
     camera: "far",
     unit: "mph",

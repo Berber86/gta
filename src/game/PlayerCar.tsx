@@ -3,13 +3,14 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { CarModelHandle } from "./CarModel";
 import { PlayerVehicle } from "./PlayerVehicle";
-import { car, input, useGame, SUN_DIR } from "./store";
+import { car, input, useGame } from "./store";
 import { traffic } from "./Traffic";
 import { isDriveable } from "./world";
 import { useNavigation } from "./navigation/store";
 import { useSettings } from "./settings/store";
 import { cameraDistance } from "./settings/preferences";
 import { recordDriving, recordImpact } from "./telemetry/store";
+import type { Direction3 } from "./graphics/atmosphere";
 
 const MAX_SPEED = 52; // m/s (~187 km/h)
 
@@ -17,7 +18,7 @@ const tmpV = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 
-export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight | null> }) {
+export function PlayerCar({ sun, sunDirection }: { sun: React.RefObject<THREE.DirectionalLight | null>; sunDirection: Direction3 }) {
   const model = useRef<CarModelHandle>(null);
   const root = useRef<THREE.Group>(null);
   const { camera } = useThree();
@@ -155,7 +156,7 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
     const sunL = sun.current;
     if (sunL) {
       tmpV.set(car.x + fwdX * 10, 0, car.z + fwdZ * 10);
-      sunL.position.set(tmpV.x + SUN_DIR.x * 70, SUN_DIR.y * 70, tmpV.z + SUN_DIR.z * 70);
+      sunL.position.set(tmpV.x + sunDirection.x * 70, sunDirection.y * 70, tmpV.z + sunDirection.z * 70);
       sunL.target.position.copy(tmpV);
       sunL.target.updateMatrixWorld();
     }

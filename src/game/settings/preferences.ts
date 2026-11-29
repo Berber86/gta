@@ -1,3 +1,5 @@
+import type { TimeOfDay, WeatherMode } from "../graphics/atmosphere";
+
 export type GraphicsMode = "auto" | "high" | "performance";
 export type CameraMode = "near" | "standard" | "far";
 export type SpeedUnit = "kmh" | "mph";
@@ -10,6 +12,8 @@ export interface Preferences {
   showFps: boolean;
   showTouchControls: boolean;
   vehicleColor: string;
+  timeOfDay: TimeOfDay;
+  weather: WeatherMode;
 }
 
 export const VEHICLE_COLORS = [
@@ -29,6 +33,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   showFps: true,
   showTouchControls: true,
   vehicleColor: VEHICLE_COLORS[0].value,
+  timeOfDay: "sunset",
+  weather: "clear",
 };
 
 function includes<T extends string>(items: readonly T[], value: unknown): value is T {
@@ -46,6 +52,8 @@ export function sanitizePreferences(value: unknown): Preferences {
     camera: includes(["near", "standard", "far"] as const, input.camera) ? input.camera : DEFAULT_PREFERENCES.camera,
     unit: includes(["kmh", "mph"] as const, input.unit) ? input.unit : DEFAULT_PREFERENCES.unit,
     steering,
+    timeOfDay: includes(["morning", "day", "sunset", "night"] as const, input.timeOfDay) ? input.timeOfDay : DEFAULT_PREFERENCES.timeOfDay,
+    weather: includes(["clear", "rain"] as const, input.weather) ? input.weather : DEFAULT_PREFERENCES.weather,
     showFps: typeof input.showFps === "boolean" ? input.showFps : DEFAULT_PREFERENCES.showFps,
     showTouchControls: typeof input.showTouchControls === "boolean" ? input.showTouchControls : DEFAULT_PREFERENCES.showTouchControls,
     vehicleColor: VEHICLE_COLORS.some((color) => color.value === input.vehicleColor)

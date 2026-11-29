@@ -3,6 +3,7 @@ import { useGame } from "../store";
 import { useSettings } from "../settings/store";
 import { VEHICLE_COLORS, type CameraMode, type GraphicsMode, type SpeedUnit } from "../settings/preferences";
 import { Modal } from "./Modal";
+import { TIME_OPTIONS, type TimeOfDay, type WeatherMode } from "../graphics/atmosphere";
 
 export function SettingsPanel() {
   const close = useCallback(() => useGame.getState().setSettingsOpen(false), []);
@@ -25,6 +26,20 @@ export function SettingsPanel() {
               <option value="performance">Производительность</option>
             </select>
           </label>
+          <label className="settings-row">
+            <span>Время суток</span>
+            <select value={preferences.timeOfDay} onChange={(event) => setPreference("timeOfDay", event.target.value as TimeOfDay)}>
+              {TIME_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          </label>
+          <label className="settings-row">
+            <span>Погода</span>
+            <select value={preferences.weather} onChange={(event) => setPreference("weather", event.target.value as WeatherMode)}>
+              <option value="clear">Ясно</option>
+              <option value="rain">Дождь</option>
+            </select>
+          </label>
+          <p className="weather-description">{TIME_OPTIONS.find((option) => option.id === preferences.timeOfDay)?.description}</p>
           <label className="settings-row">
             <span>Счётчик FPS</span>
             <input type="checkbox" checked={preferences.showFps} onChange={(event) => setPreference("showFps", event.target.checked)} />

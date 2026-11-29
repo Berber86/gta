@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Sky, Environment, Lightformer, PerformanceMonitor, Clouds, Cloud } from "@react-three/drei";
 import { EffectComposer, Bloom, Vignette, SMAA, ChromaticAberration, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
 import { BlendFunction } from "postprocessing";
@@ -8,13 +8,17 @@ import { City } from "./City";
 import { Outskirts } from "./Outskirts";
 import { PlayerCar } from "./PlayerCar";
 import { Traffic } from "./Traffic";
-import { skyGradientTexture } from "./textures";
-import { useGame, SUN_DIR } from "./store";
+import { useGame } from "./store";
 import { FpsSampler } from "./fps";
 import { useSettings } from "./settings/store";
 import { RouteOverlay } from "./navigation/RouteOverlay";
+import { getAtmosphere, normalizedDirection, weatherLighting, type AtmosphereProfile } from "./graphics/atmosphere";
+import { createSkyTexture } from "./graphics/skyTexture";
+import { WeatherEffects } from "./graphics/WeatherEffects";
+import { CityIllumination } from "./graphics/CityIllumination";
+import { NightSky } from "./graphics/NightSky";
+import { StreetDetails } from "./graphics/StreetDetails";
 
-const SUN = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
 
 /** Measure frames rendered by the actual canvas, not a separate animation loop. */
 function FrameRateMonitor() {
@@ -35,7 +39,7 @@ function FrameRateMonitor() {
   return null;
 }
 
-function Lighting() {
+function Lighting({ profile }: { profile: AtmosphereProfile }) {
   const sun = useRef<THREE.DirectionalLight>(null);
   useLayoutEffect(() => {
     const l = sun.current;
@@ -56,47 +60,62 @@ function Lighting() {
   }, []);
   return (
     <>
-      <directionalLight ref={sun} color="#ffd8ae" intensity={4.2} position={[SUN.x * 70, SUN.y * 70, SUN.z * 70]} castShadow />
-      <hemisphereLight color="#9fbde6" groundColor="#7d5c43" intensity={0.55} />
-      <ambientLight intensity={0.08} color="#ffe0c0" />
-      <PlayerCar sun={sun} />
+      <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[profile.sunDirection.x * 70, profile.sunDirection.y * 70, profile.sunDirection.z * 70]} castShadow />
+      <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
+      <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
+      <PlayerCar sun={sun} sunDirection={normalizedDirection(profile.sunDirection)} />
     </>
   );
 }
 
-function ProceduralEnvironment() {
-  const grad = useMemo(() => skyGradientTexture(), []);
+function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
+  const grad = useMemo(() => createSkyTexture(profile), [profile]);
+  const sun = useMemo(() => {
+    const direction = normalizedDirection(profile.sunDirection);
+    return [direction.x * 90, direction.y * 90, direction.z * 90] as [number, number, number];
+  }, [profile]);
+  useEffect(() => () => grad.dispose(), [grad]);
   return (
     <Environment resolution={128} frames={1} background={false}>
       <mesh scale={200}>
         <sphereGeometry args={[1, 32, 16]} />
         <meshBasicMaterial map={grad} side={THREE.BackSide} />
       </mesh>
-      <Lightformer form="circle" intensity={2.5} color="#ffdcb0" scale={7} position={SUN.clone().multiplyScalar(90).toArray()} target={[0, 0, 0]} />
-      <Lightformer form="rect" intensity={0.6} color="#a8c8f0" scale={[200, 60, 1]} position={[0, 60, 0]} rotation-x={Math.PI / 2} />
-      <Lightformer form="rect" intensity={0.35} color="#ffc19a" scale={[200, 24, 1]} position={[0, 10, -120]} />
-      <Lightformer form="rect" intensity={0.35} color="#ffc19a" scale={[200, 24, 1]} position={[0, 10, 120]} rotation-y={Math.PI} />
+      <Lightformer form="circle" intensity={profile.id === "night" ? 0.6 : 2.5} color={profile.sunColor} scale={7} position={sun} target={[0, 0, 0]} />
+      <Lightformer form="rect" intensity={profile.id === "night" ? 0.2 : 0.6} color={profile.skyColor} scale={[200, 60, 1]} position={[0, 60, 0]} rotation-x={Math.PI / 2} />
+      <Lightformer form="rect" intensity={0.25} color={profile.skyHorizon} scale={[200, 24, 1]} position={[0, 10, -120]} />
+      <Lightformer form="rect" intensity={0.25} color={profile.skyHorizon} scale={[200, 24, 1]} position={[0, 10, 120]} rotation-y={Math.PI} />
     </Environment>
   );
 }
 
-function SkyClouds() {
+function SkyClouds({ profile }: { profile: AtmosphereProfile }) {
   return (
     <Clouds material={THREE.MeshBasicMaterial} limit={200}>
-      <Cloud seed={1} segments={14} bounds={[120, 8, 40]} volume={50} color="#ffd9c2" opacity={0.55} speed={0.05} fade={400} position={[-80, 110, -420]} />
-      <Cloud seed={2} segments={12} bounds={[90, 6, 30]} volume={40} color="#ffe4d0" opacity={0.5} speed={0.05} fade={400} position={[120, 130, -520]} />
-      <Cloud seed={3} segments={10} bounds={[70, 6, 30]} volume={35} color="#f6cdb6" opacity={0.45} speed={0.05} fade={400} position={[30, 95, -300]} />
-      <Cloud seed={4} segments={12} bounds={[120, 8, 40]} volume={50} color="#ffd9c2" opacity={0.5} speed={0.05} fade={400} position={[-60, 120, -800]} />
-      <Cloud seed={5} segments={10} bounds={[80, 6, 30]} volume={40} color="#ffe4d0" opacity={0.45} speed={0.05} fade={400} position={[160, 100, -150]} />
+      <Cloud seed={1} segments={14} bounds={[120, 8, 40]} volume={50} color={profile.cloudColor} opacity={profile.cloudOpacity} speed={0.05} fade={400} position={[-80, 110, -420]} />
+      <Cloud seed={2} segments={12} bounds={[90, 6, 30]} volume={40} color={profile.cloudColor} opacity={profile.cloudOpacity * 0.9} speed={0.05} fade={400} position={[120, 130, -520]} />
+      <Cloud seed={3} segments={10} bounds={[70, 6, 30]} volume={35} color={profile.cloudColor} opacity={profile.cloudOpacity * 0.85} speed={0.05} fade={400} position={[30, 95, -300]} />
+      <Cloud seed={4} segments={12} bounds={[120, 8, 40]} volume={50} color={profile.cloudColor} opacity={profile.cloudOpacity} speed={0.05} fade={400} position={[-60, 120, -800]} />
+      <Cloud seed={5} segments={10} bounds={[80, 6, 30]} volume={40} color={profile.cloudColor} opacity={profile.cloudOpacity * 0.85} speed={0.05} fade={400} position={[160, 100, -150]} />
     </Clouds>
   );
 }
 
-function Effects({ low }: { low: boolean }) {
+function Exposure({ value }: { value: number }) {
+  const { gl } = useThree();
+  useEffect(() => {
+    const previous = gl.toneMappingExposure;
+    gl.toneMappingExposure = value;
+    return () => { gl.toneMappingExposure = previous; };
+  }, [gl, value]);
+  return null;
+}
+
+function Effects({ low, bloom }: { low: boolean; bloom: number }) {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {low ? <></> : <N8AO aoRadius={1.15} intensity={1.35} distanceFalloff={1.0} quality="low" halfRes color="#1a1008" />}
-      <Bloom intensity={low ? 0.22 : 0.32} luminanceThreshold={1.1} luminanceSmoothing={0.2} mipmapBlur radius={0.65} />
+      <Bloom intensity={low ? bloom * 0.7 : bloom} luminanceThreshold={1.1} luminanceSmoothing={0.2} mipmapBlur radius={0.65} />
       <HueSaturation saturation={0.04} />
       <BrightnessContrast contrast={0.07} brightness={0} />
       <ChromaticAberration offset={new THREE.Vector2(0.0002, 0.0002)} radialModulation modulationOffset={0.45} blendFunction={BlendFunction.NORMAL} />
@@ -110,6 +129,11 @@ export function Scene() {
   const [dpr, setDpr] = useState(() => (navigator.maxTouchPoints > 0 ? 1 : Math.min(1.5, window.devicePixelRatio)));
   const lowQ = useGame((s) => s.lowQuality);
   const graphics = useSettings((s) => s.preferences.graphics);
+  const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
+  const weather = useSettings((s) => s.preferences.weather);
+  const profile = useMemo(() => weatherLighting(getAtmosphere(timeOfDay), weather), [timeOfDay, weather]);
+  const low = graphics === "performance" || (graphics === "auto" && lowQ);
+  const sunDirection = normalizedDirection(profile.sunDirection);
   const setLowQ = useGame((s) => s.setLowQuality);
   return (
     <Canvas
@@ -142,19 +166,25 @@ export function Scene() {
         }}
         flipflops={2}
       />
-      <color attach="background" args={["#e3b494"]} />
-      <fog attach="fog" args={["#dcb79c", 110, 620]} />
-      <Sky distance={4000} sunPosition={SUN.toArray()} turbidity={5} rayleigh={1.6} mieCoefficient={0.004} mieDirectionalG={0.85} />
+      <color attach="background" args={[profile.backgroundColor]} />
+      <fog attach="fog" args={[profile.fogColor, profile.fogNear, profile.fogFar]} />
+      <Exposure value={profile.exposure} />
+      {timeOfDay === "night"
+        ? <NightSky top={profile.skyTop} horizon={profile.skyHorizon} ground={profile.skyGround} />
+        : <Sky distance={4000} sunPosition={[sunDirection.x, sunDirection.y, sunDirection.z]} turbidity={profile.skyTurbidity} rayleigh={profile.skyRayleigh} mieCoefficient={0.004} mieDirectionalG={0.85} />}
       <Suspense fallback={null}>
-        <ProceduralEnvironment />
-        <SkyClouds />
-        <Lighting />
+        <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
+        <SkyClouds profile={profile} />
+        <Lighting profile={profile} />
+        <CityIllumination intensity={profile.streetLights} low={low} />
+        <WeatherEffects weather={weather} stars={profile.stars} low={low} night={timeOfDay === "night"} />
         <City />
+        <StreetDetails />
         <Outskirts />
         <RouteOverlay />
         <Traffic />
       </Suspense>
-      <Effects low={graphics === "performance" || (graphics === "auto" && lowQ)} />
+      <Effects low={low} bloom={profile.bloom} />
     </Canvas>
   );
 }

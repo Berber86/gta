@@ -3,6 +3,9 @@ import * as THREE from "three";
 import { buildBuildingGeometry } from "./buildingGeometry";
 import { useFrame } from "@react-three/fiber";
 import { signalClock, signalPhase } from "./trafficSignals";
+import { createStreetLights } from "./graphics/streetLights";
+import { useSettings } from "./settings/store";
+import { getAtmosphere } from "./graphics/atmosphere";
 import { asphaltTexture, asphaltRoughnessTexture, roadPatchTexture, sidewalkTexture, lotTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, roadNormalTexture, rng } from "./textures";
 import { ROAD_START, ROAD_END, CROSS_STREETS, CROSS_HALF, CITY_HALF_WIDTH, LANDMARKS } from "./world";
 
@@ -27,6 +30,7 @@ const BLOCKS: [number, number][] = (() => {
 
 /* ------------------------------------------------------------------ road */
 function Road() {
+  const wet = useSettings((state) => state.preferences.weather === "rain");
   const asphalt = useMemo(() => {
     const t = asphaltTexture().clone();
     t.repeat.set(2, ROAD_LEN / 7);
@@ -125,7 +129,7 @@ function Road() {
 
   const zc = Z_START - ROAD_LEN / 2;
   const roadMat = (
-    <meshStandardMaterial map={asphalt} normalMap={asphaltN} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={roughness} roughness={1} metalness={0.04} envMapIntensity={0.75} />
+    <meshStandardMaterial map={asphalt} normalMap={asphaltN} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={roughness} roughness={wet ? 0.6 : 1} metalness={wet ? 0.12 : 0.04} envMapIntensity={0.75} />
   );
   return (
     <group>
@@ -137,7 +141,7 @@ function Road() {
       {CROSS.map((c) => (
         <mesh key={c} rotation-x={-Math.PI / 2} position={[0, 0.004, c]} receiveShadow>
           <planeGeometry args={[CITY_HALF_WIDTH * 2, CROSS_HALF * 2]} />
-          <meshStandardMaterial map={crossTex} normalMap={crossNormal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={crossRoughness} roughness={1} metalness={0.04} />
+          <meshStandardMaterial map={crossTex} normalMap={crossNormal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={crossRoughness} roughness={wet ? 0.6 : 1} metalness={wet ? 0.12 : 0.04} />
         </mesh>
       ))}
       {/* Two parallel avenues connect all the cross streets. */}
@@ -690,18 +694,9 @@ function Lamps() {
   const poles = useRef<THREE.InstancedMesh>(null);
   const arms = useRef<THREE.InstancedMesh>(null);
   const heads = useRef<THREE.InstancedMesh>(null);
-  const items = useMemo(() => {
-    const arr: { x: number; z: number; side: number }[] = [];
-    for (const avenue of [-78, 0, 78]) {
-      let i = 0;
-      for (let z = Z_START - 1; z > Z_END; z -= avenue === 0 ? 34 : 68, i++) {
-        if (inCross(z, 3)) continue;
-        const side = i % 2 === 0 ? 1 : -1;
-        arr.push({ x: avenue + side * 7.4, z, side });
-      }
-    }
-    return arr;
-  }, []);
+  const items = useMemo(createStreetLights, []);
+  const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
+  const lampIntensity = getAtmosphere(timeOfDay).streetLights;
   useLayoutEffect(() => {
     if (!poles.current || !arms.current || !heads.current) return;
     items.forEach((l, i) => {
@@ -733,7 +728,7 @@ function Lamps() {
       </instancedMesh>
       <instancedMesh ref={heads} args={[undefined, undefined, items.length]}>
         <boxGeometry args={[1.0, 0.2, 0.45]} />
-        <meshStandardMaterial color="#fff2d0" emissive="#ffd890" emissiveIntensity={0.3} />
+        <meshStandardMaterial color="#fff2d0" emissive="#ffd890" emissiveIntensity={0.2 + lampIntensity * 2.5} />
       </instancedMesh>
     </>
   );
