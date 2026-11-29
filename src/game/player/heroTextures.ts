@@ -258,13 +258,13 @@ function createEyeballTexture(): THREE.CanvasTexture {
   // Iris centered on UV (0.5, 0.5) — SphereGeometry front at +Z is mapped cleanly via rotation
   const cx = 128;
   const cy = 128;
-  const irisR = 48;
+  const irisR = 38;
 
-  const irisGrad = ctx.createRadialGradient(cx, cy, 14, cx, cy, irisR);
-  irisGrad.addColorStop(0.0, "#9b7e48");
-  irisGrad.addColorStop(0.45, "#5a6b4f");
-  irisGrad.addColorStop(0.85, "#364639");
-  irisGrad.addColorStop(1.0, "#1c2420");
+  const irisGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, irisR);
+  irisGrad.addColorStop(0.0, "#5c3f2b");
+  irisGrad.addColorStop(0.45, "#3e291c");
+  irisGrad.addColorStop(0.85, "#231710");
+  irisGrad.addColorStop(1.0, "#120c08");
   ctx.fillStyle = irisGrad;
   ctx.beginPath();
   ctx.arc(cx, cy, irisR, 0, Math.PI * 2);
@@ -273,9 +273,9 @@ function createEyeballTexture(): THREE.CanvasTexture {
   // Radial iris stroma fibers
   for (let i = 0; i < 96; i++) {
     const a = (i / 96) * Math.PI * 2 + rng() * 0.04;
-    const r0 = 16 + rng() * 6;
+    const r0 = 14 + rng() * 5;
     const r1 = irisR - 3 - rng() * 4;
-    ctx.strokeStyle = rng() > 0.45 ? "rgba(176,162,110,0.28)" : "rgba(35,48,38,0.34)";
+    ctx.strokeStyle = rng() > 0.45 ? "rgba(128,88,58,0.28)" : "rgba(20,14,10,0.42)";
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
@@ -284,14 +284,14 @@ function createEyeballTexture(): THREE.CanvasTexture {
   }
 
   // Crisp pupil + specular glint dot
-  ctx.fillStyle = "#0b0d0e";
+  ctx.fillStyle = "#08090b";
   ctx.beginPath();
-  ctx.arc(cx, cy, 17.5, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 20.5, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = "rgba(255,255,255,0.65)";
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
   ctx.beginPath();
-  ctx.arc(cx + 8, cy - 8, 4.2, 0, Math.PI * 2);
+  ctx.arc(cx + 7, cy - 7, 3.6, 0, Math.PI * 2);
   ctx.fill();
 
   return toTexture(c, true);

@@ -24,33 +24,33 @@ interface Props {
 
 const sharedMats = {
   glass: new THREE.MeshPhysicalMaterial({
-    color: "#172026",
-    metalness: 0.16,
-    roughness: 0.05,
+    color: "#0e151a",
+    metalness: 0.18,
+    roughness: 0.04,
     clearcoat: 1,
     clearcoatRoughness: 0.02,
-    envMapIntensity: 2.1,
+    envMapIntensity: 2.25,
     transparent: true,
-    opacity: 0.64,
+    opacity: 0.82,
   }),
   glassLite: new THREE.MeshStandardMaterial({
-    color: "#172026",
-    metalness: 0.32,
-    roughness: 0.1,
-    envMapIntensity: 1.5,
+    color: "#0e151a",
+    metalness: 0.36,
+    roughness: 0.08,
+    envMapIntensity: 1.7,
     transparent: true,
-    opacity: 0.66,
+    opacity: 0.84,
   }),
   trim: new THREE.MeshStandardMaterial({ color: "#121417", roughness: 0.55, metalness: 0.25 }),
   chrome: new THREE.MeshStandardMaterial({ color: "#e4e7ec", roughness: 0.15, metalness: 0.96, envMapIntensity: 1.4 }),
   rubber: new THREE.MeshStandardMaterial({ color: "#111214", roughness: 0.94 }),
   rim: new THREE.MeshStandardMaterial({ color: "#c2c6ce", roughness: 0.22, metalness: 0.95, envMapIntensity: 1.3 }),
   headLamp: new THREE.MeshStandardMaterial({
-    color: "#ffffff",
-    emissive: "#eef5ff",
-    emissiveIntensity: 3.4,
-    roughness: 0.1,
-    toneMapped: false,
+    color: "#f4f7fb",
+    emissive: "#e8f2ff",
+    emissiveIntensity: 1.55,
+    roughness: 0.08,
+    metalness: 0.2,
   }),
   plate: new THREE.MeshStandardMaterial({ color: "#efeee8", roughness: 0.45 }),
 };
@@ -213,7 +213,7 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
   }));
 
   const d = variant.dims;
-  const coronaOpacity = timeOfDay === "night" ? 0.72 : lowLight ? 0.5 : 0.16;
+  const coronaOpacity = timeOfDay === "night" ? 0.56 : lowLight ? 0.28 : 0.12;
 
   return (
     <group ref={group}>

@@ -12,8 +12,10 @@ import {
   createUtilityPoles,
   createWarningSigns,
 } from "../src/game/composition/utilityLines.ts";
-import { PAVEMENT_NEAR, PAVEMENT_TOP } from "../src/game/composition/lotSurfaces.ts";
-import { CROSS_HALF, CROSS_STREETS, SIDE_STREETS } from "../src/game/world.ts";
+import { createSpeedSigns } from "../src/game/graphics/streetDetails.ts";
+import { createStreetLights } from "../src/game/graphics/streetLights.ts";
+import { PALM_DEPTH, PAVEMENT_NEAR, PAVEMENT_TOP } from "../src/game/composition/lotSurfaces.ts";
+import { CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../src/game/world.ts";
 import { soundEngine } from "../src/game/audio/soundEngine.ts";
 
 test("all four vehicle archetypes have finite sculpted geometry within stall bounds", () => {
@@ -50,12 +52,15 @@ test("all four vehicle archetypes have finite sculpted geometry within stall bou
     const box = variant.body.boundingBox!;
     assert.ok(box.min.y > 0.15, `${archetype} body clears road`);
     assert.ok(Math.abs(box.max.x) <= 1.0, `${archetype} width within lane`);
+    const wheelOuterX = dims.wheelX + dims.wheelWidth * 0.5;
+    assert.ok(wheelOuterX <= box.max.x - 0.04, `${archetype} wheels stay tucked inside fenders`);
     // Tail lights sit flush on or proud of the rear bumper face
     variant.taillights.computeBoundingBox();
     assert.ok(variant.taillights.boundingBox!.min.z <= box.min.z + 0.02);
-    // Head lights sit flush on or proud of the front bumper face
+    // Head lights sit flush on the front nose without floating horns ahead of the bumper
     variant.headlights.computeBoundingBox();
     assert.ok(variant.headlights.boundingBox!.max.z >= box.max.z - 0.04);
+    assert.ok(variant.headlights.boundingBox!.max.z <= box.max.z + 0.05, `${archetype} headlights stay flush with nose`);
   }
 
   const coupeBox = getVehicleVariant("coupe").body.boundingBox!;
@@ -104,9 +109,27 @@ test("curb zones and crossing warning signs align with avenues and crosswalks", 
   }
 
   const signs = createWarningSigns();
+  const speedSigns = createSpeedSigns();
+  const poles = createUtilityPoles();
+  const lamps = createStreetLights();
+  const palms: Array<{ x: number; z: number }> = [];
+  for (const avenue of SIDE_STREETS) {
+    for (const side of [-1, 1] as const) {
+      const spacing = avenue === 0 ? 24 : 44;
+      for (let z = ROAD_START - 6 + (side > 0 ? 0 : spacing / 2); z > ROAD_END + 2; z -= spacing) {
+        if (CROSS_STREETS.some((c) => Math.abs(z - c) < CROSS_HALF + 4)) continue;
+        palms.push({ x: avenue + side * PALM_DEPTH, z });
+      }
+    }
+  }
   assert.equal(signs.length, SIDE_STREETS.length * CROSS_STREETS.length * 2);
   for (const sign of signs) {
     assert.ok(SIDE_STREETS.some((av) => Math.abs(Math.abs(sign.x - av) - 7.55) < 0.01));
+  }
+  for (const s of [...signs, ...speedSigns]) {
+    for (const obstacle of [...poles, ...lamps, ...palms]) {
+      assert.ok(Math.hypot(s.x - obstacle.x, s.z - obstacle.z) >= 2.2, `sign at (${s.x},${s.z}) clears (${obstacle.x},${obstacle.z})`);
+    }
   }
 });
 

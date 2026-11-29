@@ -12,13 +12,16 @@ interface MaterialDefinition {
   color: string;
   roughness: number;
   metalness: number;
+  transparent?: boolean;
+  opacity?: number;
+  depthWrite?: boolean;
 }
 
 const MATERIALS: Record<ShopMaterial, MaterialDefinition> = {
-  frame: { color: "#3e494a", roughness: 0.48, metalness: 0.6 },
+  frame: { color: "#364042", roughness: 0.45, metalness: 0.65 },
   stone: { color: "#b4a99a", roughness: 0.91, metalness: 0.02 },
-  brass: { color: "#c4a26a", roughness: 0.4, metalness: 0.7 },
-  door: { color: "#485e60", roughness: 0.28, metalness: 0.32 },
+  brass: { color: "#c4a26a", roughness: 0.36, metalness: 0.72 },
+  door: { color: "#1d2e33", roughness: 0.08, metalness: 0.25, transparent: true, opacity: 0.28, depthWrite: false },
   "awning-red": { color: "#8b5149", roughness: 0.93, metalness: 0 },
   "awning-green": { color: "#4a6555", roughness: 0.93, metalness: 0 },
   "awning-blue": { color: "#4b6471", roughness: 0.93, metalness: 0 },
@@ -40,10 +43,17 @@ function BoxBatch({ batch, high }: { batch: StoreBoxBatch; high: boolean }) {
     mesh.current.computeBoundingSphere();
   }, [batch]);
   const material = MATERIALS[batch.material];
-  const castShadow = high || batch.material.startsWith("awning") || batch.material === "stone";
-  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow={castShadow} receiveShadow>
+  const castShadow = !material.transparent && (high || batch.material.startsWith("awning") || batch.material === "stone");
+  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow={castShadow} receiveShadow={!material.transparent}>
     <boxGeometry />
-    <meshStandardMaterial color={material.color} metalness={material.metalness} roughness={material.roughness} />
+    <meshStandardMaterial
+      color={material.color}
+      metalness={material.metalness}
+      roughness={material.roughness}
+      transparent={material.transparent}
+      opacity={material.opacity ?? 1}
+      depthWrite={material.depthWrite ?? true}
+    />
   </instancedMesh>;
 }
 
@@ -69,12 +79,12 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture: THREE
     <planeGeometry />
     <meshStandardMaterial
       map={texture}
-      roughness={batch.kind === "window" ? 0.18 : 0.85}
-      metalness={batch.kind === "window" ? 0.16 : 0}
-      envMapIntensity={batch.kind === "window" ? 1.45 : 0.9}
-      emissive={batch.kind === "window" ? "#ffe3bf" : "#000000"}
+      roughness={batch.kind === "window" ? 0.11 : 0.85}
+      metalness={batch.kind === "window" ? 0.22 : 0}
+      envMapIntensity={batch.kind === "window" ? 1.65 : 0.9}
+      emissive={batch.kind === "window" ? "#ffdcb0" : "#000000"}
       emissiveMap={batch.kind === "window" ? texture : null}
-      emissiveIntensity={emission}
+      emissiveIntensity={batch.kind === "window" ? emission * 0.34 : 0}
     />
   </instancedMesh>;
 }

@@ -1,5 +1,5 @@
 import { BUS_STOPS } from "./streetTrees.ts";
-import { PAVEMENT_TOP, PAVEMENT_NEAR } from "./lotSurfaces.ts";
+import { PALM_DEPTH, PAVEMENT_TOP, PAVEMENT_NEAR } from "./lotSurfaces.ts";
 import { CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
 import { createStreetLights } from "../graphics/streetLights.ts";
 
@@ -234,20 +234,47 @@ export function createCurbZones(): CurbZone[] {
 }
 
 /**
- * Yellow diamond crossing warning signs placed before cross-street intersections.
+ * Yellow diamond crossing warning signs placed before cross-street intersections,
+ * nudged along Z if a utility pole occupies the same curb span.
  */
 export function createWarningSigns(): WarningSign[] {
   const signs: WarningSign[] = [];
+  const poles = createUtilityPoles();
+  const lamps = createStreetLights();
+  const palmPositions: Array<{ x: number; z: number }> = [];
+  for (const avenue of SIDE_STREETS) {
+    for (const side of [-1, 1] as const) {
+      const spacing = avenue === 0 ? 24 : 44;
+      for (let z = ROAD_START - 6 + (side > 0 ? 0 : spacing / 2); z > ROAD_END + 2; z -= spacing) {
+        if (CROSS_STREETS.some((c) => Math.abs(z - c) < CROSS_HALF + 4)) continue;
+        palmPositions.push({ x: avenue + side * PALM_DEPTH, z });
+      }
+    }
+  }
+  const resolveZ = (x: number, baseZ: number, dir: 1 | -1) => {
+    for (const offset of [0, -dir * 3.5, dir * 2.5, -dir * 4.5, dir * 3.5, dir * 5.5, -dir * 5.5, dir * 8.5, dir * 12, -dir * 8]) {
+      const z = baseZ + offset;
+      if (z >= ROAD_START - 1.5 || z <= ROAD_END + 1.5) continue;
+      if (CROSS_STREETS.some((c) => Math.abs(z - c) < CROSS_HALF + 4.5)) continue;
+      if (poles.some((p) => Math.abs(p.x - x) < 1.8 && Math.abs(p.z - z) < 2.6)) continue;
+      if (lamps.some((l) => Math.abs(l.x - x) < 1.8 && Math.abs(l.z - z) < 2.5)) continue;
+      if (palmPositions.some((p) => Math.abs(p.x - x) < 1.8 && Math.abs(p.z - z) < 2.5)) continue;
+      return z;
+    }
+    return baseZ;
+  };
   for (const avenue of SIDE_STREETS) {
     for (const cross of CROSS_STREETS) {
+      const rx = avenue + 7.55;
+      const lx = avenue - 7.55;
       signs.push({
-        x: avenue + 7.55,
-        z: cross + CROSS_HALF + 11.5,
+        x: rx,
+        z: resolveZ(rx, cross + CROSS_HALF + 11.5, 1),
         yaw: 0,
       });
       signs.push({
-        x: avenue - 7.55,
-        z: cross - CROSS_HALF - 11.5,
+        x: lx,
+        z: resolveZ(lx, cross - CROSS_HALF - 11.5, -1),
         yaw: Math.PI,
       });
     }

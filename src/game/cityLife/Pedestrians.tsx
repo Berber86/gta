@@ -20,7 +20,7 @@ const PAVEMENT_TOP = 0.15;
 
 const NEAR_POOL_BY_TIER = {
   high: { poolSize: 8, radius: 40 },
-  medium: { poolSize: 2, radius: 16 },
+  medium: { poolSize: 3, radius: 22 },
   low: { poolSize: 0, radius: 0 },
 } as const;
 

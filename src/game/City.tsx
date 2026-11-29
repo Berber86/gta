@@ -694,6 +694,7 @@ function Palms({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
       const spacing = avenue === 0 ? 24 : 44;
       for (let z = zStart - 6 + (side > 0 ? 0 : spacing / 2); z > zEnd + 2; z -= spacing) {
         if (inCrossFor(z, cross, 4)) continue;
+        if (avenue === 0 && BUS_STOPS.some((s) => s.side === side && Math.abs(s.z - z) < 3.8)) continue;
         const height = r();
         const leanRoll = r();
         const spin = r();

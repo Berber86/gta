@@ -84,15 +84,14 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
     case "neck":
     case "shell":
     case "cuff": {
-      // Softly domed barrel profile (height = 1 spanning y in [-0.5, +0.5], unit max radius)
-      // Eliminates hard cylinder bevel seams on limbs, torso, pelvis, and jacket hems.
+      // Smooth rounded barrel profile (0.90 at caps -> seamless joint overlap without hourglass pinching)
       const rad = Math.max(6, segments);
       const rows = 5;
       const profile: THREE.Vector2[] = [];
       for (let r = 0; r < rows; r++) {
         const t = r / (rows - 1);
         const y = -0.5 + t;
-        const endCap = t === 0 || t === 1 ? 0.72 : t < 0.25 || t > 0.75 ? 0.96 : 1.0;
+        const endCap = t === 0 || t === 1 ? 0.90 : t < 0.25 || t > 0.75 ? 0.98 : 1.0;
         profile.push(new THREE.Vector2(endCap, y));
       }
       const geometry = new THREE.LatheGeometry(profile, rad);
@@ -275,15 +274,15 @@ export function pedestrianMatrices(
     const prefix = side === -1 ? "left" : "right";
     // Shoulder is offset outboard, so the sleeve sits on the deltoid, not the spine.
     const shoulder = { x: armX(side), y: arm.shoulder.y, z: arm.shoulder.z };
-    emit(`${prefix}UpperArm` as BodyPart, between(shoulder, arm.elbow, metrics.upperArm * 0.115 * metrics.build, metrics.upperArm * 0.1 * metrics.build));
-    emit(`${prefix}Forearm` as BodyPart, between(arm.elbow, arm.hand, metrics.forearm * 0.104 * metrics.build, metrics.forearm * 0.09 * metrics.build));
+    emit(`${prefix}UpperArm` as BodyPart, between(shoulder, arm.elbow, metrics.upperArm * 0.128 * metrics.build, metrics.upperArm * 0.112 * metrics.build));
+    emit(`${prefix}Forearm` as BodyPart, between(arm.elbow, arm.hand, metrics.forearm * 0.116 * metrics.build, metrics.forearm * 0.098 * metrics.build));
     const handRadius = metrics.handLength * 0.34;
     emit(`${prefix}Hand` as BodyPart, sphere({ x: arm.hand.x, y: arm.hand.y - handRadius * 0.5, z: arm.hand.z }, handRadius, 0, 1.15));
 
     const leg = side === -1 ? legs.left : legs.right;
     const hip = { x: hipX(side), y: pose.hip.y, z: pose.hip.z };
-    emit(`${prefix}Thigh` as BodyPart, between(hip, { ...leg.knee, x: hip.x }, metrics.thigh * 0.16 * metrics.build, metrics.thigh * 0.13 * metrics.build));
-    emit(`${prefix}Shin` as BodyPart, between({ ...leg.knee, x: hip.x }, { ...leg.ankle, x: hip.x }, metrics.shin * 0.115 * metrics.build, metrics.shin * 0.085 * metrics.build));
+    emit(`${prefix}Thigh` as BodyPart, between(hip, { ...leg.knee, x: hip.x }, metrics.thigh * 0.185 * metrics.build, metrics.thigh * 0.148 * metrics.build));
+    emit(`${prefix}Shin` as BodyPart, between({ ...leg.knee, x: hip.x }, { ...leg.ankle, x: hip.x }, metrics.shin * 0.142 * metrics.build, metrics.shin * 0.106 * metrics.build));
 
     // The foot pivots about the ankle, so a heel strike and a toe-off are
     // different silhouettes instead of one flat brick.

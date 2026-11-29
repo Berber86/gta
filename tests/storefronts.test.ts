@@ -56,7 +56,7 @@ test("storefront generation is deterministic and varies across the street", () =
 test("frontages provide readable parts rather than a single blank block", () => {
   const shop = createStorefront(building(1))!;
   const roles = new Set(shop.boxes.map((box) => box.role));
-  for (const role of ["entrance", "door-jamb", "door-transom", "door-handle", "threshold", "awning", "awning-valance", "window-mullion", "window-sill", "end-pier"]) {
+  for (const role of ["entrance", "door-jamb", "door-stile", "door-rail-top", "door-kickplate", "door-transom", "door-handle", "threshold", "awning", "awning-valance", "window-mullion", "window-sill", "end-pier"]) {
     assert.ok(roles.has(role), `missing ${role}`);
   }
   assert.equal(shop.panels.filter((panel) => panel.kind === "window").length, 1);
@@ -118,6 +118,21 @@ test("batches retain every part grouped by material and section", () => {
   for (const batch of result.boxes) assert.ok(batch.boxes.every((item) => item.material === batch.material));
   for (const batch of result.panels) assert.ok(batch.panels.every((item) => item.kind === batch.kind && item.style === batch.style));
   assert.ok(new Set(result.boxes.map((batch) => batch.section)).size > 1);
+});
+
+test("batching deduplicates adjacent identical tenant styles on the same street side", () => {
+  const sameSideInputs = Array.from({ length: 16 }, (_, i) => building(1, -10 - i * 20));
+  const result = batchStorefronts(sameSideInputs);
+  const signs = result.panels
+    .filter((b) => b.kind === "sign")
+    .flatMap((b) => b.panels)
+    .sort((a, b) => b.z - a.z);
+  assert.equal(signs.length, sameSideInputs.length);
+  for (let i = 1; i < signs.length; i++) {
+    if (Math.abs(signs[i - 1].z - signs[i].z) < 45) {
+      assert.notEqual(signs[i].style, signs[i - 1].style, "adjacent signs on same block differ");
+    }
+  }
 });
 
 test("batching filters ineligible buildings and rejects invalid section sizes", () => {

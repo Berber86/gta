@@ -128,19 +128,19 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   const eyeMat = makePbr({
     color: "#ffffff",
     map: textures?.eyeball ?? null,
-    roughness: 0.06,
+    roughness: 0.16,
     metalness: 0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 0.9,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: 0.35,
   });
 
   const hairMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: "#2c221b",
-      roughness: 0.84,
+      color: "#33261d",
+      roughness: 0.86,
       metalness: 0.02,
-      envMapIntensity: 0.4,
+      envMapIntensity: 0.38,
     }),
   );
 
@@ -157,10 +157,10 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
 
   const plasticStrapMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: "#2b2521",
-      roughness: 0.46,
-      metalness: 0.05,
-      envMapIntensity: 0.55,
+      color: "#4d3f34",
+      roughness: 0.56,
+      metalness: 0.04,
+      envMapIntensity: 0.45,
     }),
   );
 
@@ -342,12 +342,12 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
 
   const eyeGeo = trackGeo(new THREE.SphereGeometry(0.0114, 16, 14));
   const eyeballL = markMicro(new THREE.Mesh(eyeGeo, eyeMat));
-  eyeballL.position.set(0.027, 0.013, 0.081);
+  eyeballL.position.set(0.027, 0.013, 0.083);
   eyeballL.rotation.y = -Math.PI / 2;
   head.add(eyeballL);
 
   const eyeballR = markMicro(new THREE.Mesh(eyeGeo, eyeMat));
-  eyeballR.position.set(-0.027, 0.013, 0.081);
+  eyeballR.position.set(-0.027, 0.013, 0.083);
   eyeballR.rotation.y = -Math.PI / 2;
   head.add(eyeballR);
 
@@ -382,7 +382,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   // Arms
   const buildArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * (p.shoulderHalfSpan - 0.014), p.shoulderY - p.chestY - 0.008, 0);
+    shoulder.position.set(side * (p.shoulderHalfSpan - 0.020), p.shoulderY - p.chestY - 0.012, 0);
     chest.add(shoulder);
 
     shoulder.add(new THREE.Mesh(trackGeo(createHeroUpperArmGeometry(side)), bodySkinMat));

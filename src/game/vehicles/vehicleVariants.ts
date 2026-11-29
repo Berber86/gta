@@ -67,43 +67,43 @@ interface ArchetypeSpec {
 const SPECS: Record<VehicleArchetype, ArchetypeSpec> = {
   sedan: {
     dims: {
-      halfWidth: 0.91,
+      halfWidth: 0.92,
       halfLength: 2.34,
-      wheelX: 0.87,
+      wheelX: 0.81,
       frontAxleZ: 1.44,
       rearAxleZ: -1.44,
       wheelRadius: 0.34,
-      wheelWidth: 0.24,
-      headlightY: 0.69,
-      headlightZ: 2.38,
-      headlightSpan: 0.62,
-      taillightY: 0.84,
-      taillightZ: -2.38,
+      wheelWidth: 0.22,
+      headlightY: 0.65,
+      headlightZ: 2.35,
+      headlightSpan: 0.63,
+      taillightY: 0.82,
+      taillightZ: -2.35,
       taillightSpan: 0.65,
     },
-    bodyWidth: 1.82,
-    bodyBevel: 0.04,
-    bodyBevelThickness: 0.065,
-    beltY: 1.0,
-    roofY: 1.46,
-    hoodZ: 2.08,
-    windshieldBaseZ: 1.12,
-    roofFrontZ: 0.42,
-    roofRearZ: -0.56,
-    rearGlassBaseZ: -1.48,
-    trunkEndZ: -2.26,
+    bodyWidth: 1.84,
+    bodyBevel: 0.045,
+    bodyBevelThickness: 0.068,
+    beltY: 0.99,
+    roofY: 1.45,
+    hoodZ: 1.98,
+    windshieldBaseZ: 1.08,
+    roofFrontZ: 0.4,
+    roofRearZ: -0.58,
+    rearGlassBaseZ: -1.5,
+    trunkEndZ: -2.24,
     noseZ: 2.34,
     tailZ: -2.34,
-    hoodHeight: 0.84,
-    noseHeight: 0.56,
-    trunkHeight: 0.98,
-    tailHeight: 0.72,
-    sillY: 0.29,
-    archRadius: 0.44,
-    noseTaper: 0.14,
-    tailTaper: 0.1,
+    hoodHeight: 0.8,
+    noseHeight: 0.52,
+    trunkHeight: 0.96,
+    tailHeight: 0.71,
+    sillY: 0.28,
+    archRadius: 0.43,
+    noseTaper: 0.11,
+    tailTaper: 0.085,
     glassWidth: 1.64,
-    tumblehome: 0.17,
+    tumblehome: 0.19,
     hasSpoiler: false,
     hasRoofRails: false,
     hasTruckBed: false,
@@ -113,41 +113,41 @@ const SPECS: Record<VehicleArchetype, ArchetypeSpec> = {
     dims: {
       halfWidth: 0.93,
       halfLength: 2.28,
-      wheelX: 0.89,
+      wheelX: 0.815,
       frontAxleZ: 1.42,
       rearAxleZ: -1.38,
       wheelRadius: 0.345,
-      wheelWidth: 0.26,
-      headlightY: 0.62,
-      headlightZ: 2.33,
+      wheelWidth: 0.23,
+      headlightY: 0.59,
+      headlightZ: 2.3,
       headlightSpan: 0.64,
-      taillightY: 0.81,
-      taillightZ: -2.33,
-      taillightSpan: 0.74,
+      taillightY: 0.8,
+      taillightZ: -2.3,
+      taillightSpan: 0.73,
     },
     bodyWidth: 1.86,
     bodyBevel: 0.045,
-    bodyBevelThickness: 0.075,
-    beltY: 0.94,
+    bodyBevelThickness: 0.072,
+    beltY: 0.93,
     roofY: 1.33,
-    hoodZ: 2.04,
-    windshieldBaseZ: 1.0,
+    hoodZ: 1.94,
+    windshieldBaseZ: 0.98,
     roofFrontZ: 0.26,
     roofRearZ: -0.48,
     rearGlassBaseZ: -1.68,
-    trunkEndZ: -2.22,
+    trunkEndZ: -2.2,
     noseZ: 2.28,
     tailZ: -2.28,
-    hoodHeight: 0.76,
-    noseHeight: 0.48,
-    trunkHeight: 0.96,
-    tailHeight: 0.7,
-    sillY: 0.25,
-    archRadius: 0.45,
-    noseTaper: 0.18,
-    tailTaper: 0.12,
+    hoodHeight: 0.73,
+    noseHeight: 0.45,
+    trunkHeight: 0.95,
+    tailHeight: 0.69,
+    sillY: 0.24,
+    archRadius: 0.44,
+    noseTaper: 0.13,
+    tailTaper: 0.1,
     glassWidth: 1.66,
-    tumblehome: 0.21,
+    tumblehome: 0.22,
     hasSpoiler: true,
     hasRoofRails: false,
     hasTruckBed: false,
@@ -157,41 +157,41 @@ const SPECS: Record<VehicleArchetype, ArchetypeSpec> = {
     dims: {
       halfWidth: 0.93,
       halfLength: 2.34,
-      wheelX: 0.89,
+      wheelX: 0.815,
       frontAxleZ: 1.45,
       rearAxleZ: -1.42,
       wheelRadius: 0.39,
-      wheelWidth: 0.27,
-      headlightY: 0.84,
-      headlightZ: 2.39,
+      wheelWidth: 0.23,
+      headlightY: 0.81,
+      headlightZ: 2.36,
       headlightSpan: 0.66,
-      taillightY: 0.98,
-      taillightZ: -2.39,
-      taillightSpan: 0.69,
+      taillightY: 0.96,
+      taillightZ: -2.36,
+      taillightSpan: 0.68,
     },
     bodyWidth: 1.86,
     bodyBevel: 0.045,
-    bodyBevelThickness: 0.06,
+    bodyBevelThickness: 0.062,
     beltY: 1.12,
     roofY: 1.72,
-    hoodZ: 2.1,
-    windshieldBaseZ: 1.12,
+    hoodZ: 2.02,
+    windshieldBaseZ: 1.1,
     roofFrontZ: 0.56,
     roofRearZ: -1.62,
     rearGlassBaseZ: -2.14,
     trunkEndZ: -2.28,
     noseZ: 2.34,
     tailZ: -2.34,
-    hoodHeight: 1.04,
-    noseHeight: 0.68,
-    trunkHeight: 1.16,
-    tailHeight: 0.8,
-    sillY: 0.35,
-    archRadius: 0.49,
-    noseTaper: 0.12,
-    tailTaper: 0.07,
+    hoodHeight: 1.01,
+    noseHeight: 0.65,
+    trunkHeight: 1.15,
+    tailHeight: 0.79,
+    sillY: 0.34,
+    archRadius: 0.48,
+    noseTaper: 0.1,
+    tailTaper: 0.065,
     glassWidth: 1.68,
-    tumblehome: 0.14,
+    tumblehome: 0.15,
     hasSpoiler: false,
     hasRoofRails: true,
     hasTruckBed: false,
@@ -201,24 +201,24 @@ const SPECS: Record<VehicleArchetype, ArchetypeSpec> = {
     dims: {
       halfWidth: 0.93,
       halfLength: 2.35,
-      wheelX: 0.89,
+      wheelX: 0.815,
       frontAxleZ: 1.46,
       rearAxleZ: -1.44,
       wheelRadius: 0.395,
-      wheelWidth: 0.27,
-      headlightY: 0.86,
-      headlightZ: 2.39,
+      wheelWidth: 0.23,
+      headlightY: 0.84,
+      headlightZ: 2.37,
       headlightSpan: 0.67,
-      taillightY: 0.94,
-      taillightZ: -2.39,
-      taillightSpan: 0.72,
+      taillightY: 0.93,
+      taillightZ: -2.37,
+      taillightSpan: 0.71,
     },
     bodyWidth: 1.86,
-    bodyBevel: 0.035,
-    bodyBevelThickness: 0.05,
+    bodyBevel: 0.04,
+    bodyBevelThickness: 0.052,
     beltY: 1.12,
     roofY: 1.71,
-    hoodZ: 2.12,
+    hoodZ: 2.06,
     windshieldBaseZ: 1.14,
     roofFrontZ: 0.58,
     roofRearZ: -0.48,
@@ -226,16 +226,16 @@ const SPECS: Record<VehicleArchetype, ArchetypeSpec> = {
     trunkEndZ: -2.3,
     noseZ: 2.35,
     tailZ: -2.35,
-    hoodHeight: 1.06,
-    noseHeight: 0.7,
+    hoodHeight: 1.04,
+    noseHeight: 0.68,
     trunkHeight: 1.13,
     tailHeight: 0.78,
-    sillY: 0.37,
-    archRadius: 0.5,
-    noseTaper: 0.1,
-    tailTaper: 0.05,
-    glassWidth: 1.68,
-    tumblehome: 0.11,
+    sillY: 0.36,
+    archRadius: 0.49,
+    noseTaper: 0.08,
+    tailTaper: 0.045,
+    glassWidth: 1.7,
+    tumblehome: 0.12,
     hasSpoiler: false,
     hasRoofRails: false,
     hasTruckBed: true,
@@ -294,35 +294,42 @@ function makeCyl(rt: number, rb: number, h: number, segs: number, x = 0, y = 0, 
 }
 
 /**
- * Width profile along Z for curved nose/tail wrap + sculpted fender bulges.
+ * Width profile along Z for curved nose/tail wrap + sculpted fender arches + body tumblehome.
  */
 function flankSculpt(x: number, y: number, z: number, spec: ArchetypeSpec): number {
   const half = spec.bodyWidth / 2;
   const nx = Math.abs(x) / Math.max(0.1, half);
   let scale = 1;
 
-  // Plan-view front nose taper (+Z)
-  if (z > spec.windshieldBaseZ) {
-    const t = Math.max(0, Math.min(1, (z - spec.windshieldBaseZ) / (spec.noseZ - spec.windshieldBaseZ)));
-    scale -= spec.noseTaper * Math.pow(t, 2.2) * Math.min(1, nx);
+  // Plan-view front nose taper (+Z) ONLY ahead of the front wheel arch so fenders wrap around front wheels
+  const frontTaperStart = spec.dims.frontAxleZ + spec.archRadius * 0.42;
+  if (z > frontTaperStart) {
+    const t = Math.max(0, Math.min(1, (z - frontTaperStart) / Math.max(0.1, spec.noseZ - frontTaperStart)));
+    scale -= spec.noseTaper * Math.pow(t, 1.8) * Math.min(1, nx);
   }
-  // Plan-view rear tail taper (-Z)
-  if (z < spec.roofRearZ - 0.3) {
-    const start = spec.roofRearZ - 0.3;
-    const t = Math.max(0, Math.min(1, (start - z) / (start - spec.tailZ)));
-    scale -= spec.tailTaper * Math.pow(t, 2.4) * Math.min(1, nx);
+  // Plan-view rear tail taper (-Z) ONLY behind the rear wheel arch
+  const rearTaperStart = spec.dims.rearAxleZ - spec.archRadius * 0.42;
+  if (z < rearTaperStart) {
+    const t = Math.max(0, Math.min(1, (rearTaperStart - z) / Math.max(0.1, rearTaperStart - spec.tailZ)));
+    scale -= spec.tailTaper * Math.pow(t, 1.9) * Math.min(1, nx);
   }
 
-  // Wheel arch lip flare around both axles
+  // Muscular wheel-arch fender flares around both axles
   const frontDist = Math.abs(z - spec.dims.frontAxleZ);
   const rearDist = Math.abs(z - spec.dims.rearAxleZ);
-  const archSpan = spec.archRadius + 0.14;
+  const archSpan = spec.archRadius + 0.16;
   const nearWheel = Math.max(
     frontDist < archSpan ? Math.cos((frontDist / archSpan) * Math.PI * 0.5) : 0,
     rearDist < archSpan ? Math.cos((rearDist / archSpan) * Math.PI * 0.5) : 0,
   );
-  if (nearWheel > 0 && y > spec.sillY && y < spec.beltY) {
-    scale += 0.032 * nearWheel * Math.pow(nx, 2);
+  if (nearWheel > 0 && y > spec.sillY - 0.02 && y < spec.beltY) {
+    scale += 0.042 * nearWheel * Math.pow(nx, 1.6);
+  }
+
+  // Subtle lower rocker undercut for planted stance
+  if (y < spec.sillY + 0.14 && nx > 0.72) {
+    const u = Math.max(0, Math.min(1, (spec.sillY + 0.14 - y) / 0.14));
+    scale -= 0.032 * u * Math.pow(nx, 2);
   }
 
   return x * scale;
@@ -346,21 +353,20 @@ function extrudeSculptedBody(spec: ArchetypeSpec): THREE.BufferGeometry {
     dims,
   } = spec;
 
-  s.moveTo(tailZ + 0.08, sillY + 0.09);
-  s.lineTo(tailZ, tailHeight * 0.72);
+  s.moveTo(tailZ + 0.1, sillY + 0.08);
+  s.lineTo(tailZ, tailHeight * 0.68);
   if (spec.hasTruckBed) {
-    // Low bed floor behind crew cab; side walls and tailgate are added as painted panels
     const bedFloorY = beltY - 0.28;
-    s.quadraticCurveTo(tailZ - 0.04, bedFloorY, trunkEndZ, bedFloorY);
+    s.quadraticCurveTo(tailZ - 0.03, bedFloorY, trunkEndZ, bedFloorY);
     s.lineTo(spec.rearGlassBaseZ - 0.08, bedFloorY);
     s.lineTo(spec.rearGlassBaseZ + 0.04, beltY + 0.02);
   } else {
-    s.quadraticCurveTo(tailZ - 0.04, tailHeight, trunkEndZ, trunkHeight);
+    s.quadraticCurveTo(tailZ - 0.03, tailHeight, trunkEndZ, trunkHeight);
   }
   s.lineTo(windshieldBaseZ, beltY);
-  s.quadraticCurveTo((windshieldBaseZ + hoodZ) * 0.5, (beltY + hoodHeight) * 0.5 + 0.02, hoodZ, hoodHeight);
-  s.quadraticCurveTo(noseZ + 0.04, (hoodHeight + noseHeight) * 0.5, noseZ, noseHeight);
-  s.lineTo(noseZ - 0.06, sillY + 0.06);
+  s.quadraticCurveTo((windshieldBaseZ + hoodZ) * 0.5, (beltY + hoodHeight) * 0.5 + 0.015, hoodZ, hoodHeight);
+  s.quadraticCurveTo(noseZ + 0.02, (hoodHeight + noseHeight) * 0.5 + 0.02, noseZ, noseHeight);
+  s.quadraticCurveTo(noseZ + 0.01, (noseHeight + sillY) * 0.5, noseZ - 0.1, sillY + 0.04);
   s.lineTo(dims.frontAxleZ + archRadius, sillY);
   s.absarc(dims.frontAxleZ, dims.wheelRadius * 0.94, archRadius, 0, Math.PI, false);
   s.lineTo(dims.rearAxleZ + archRadius, sillY);
@@ -386,19 +392,31 @@ function extrudeSculptedBody(spec: ArchetypeSpec): THREE.BufferGeometry {
     const oy = pos.getY(i);
     const oz = pos.getZ(i);
     const nx = flankSculpt(ox, oy, oz, spec);
-    // Subtle hood & roof-shoulder crown camber across center X
-    const centerFactor = 1 - Math.min(1, Math.pow(Math.abs(nx) / (spec.bodyWidth * 0.5), 2));
+    // Hood crown camber & graceful front/rear bumper plan-view curvature
+    const halfW = spec.bodyWidth * 0.5;
+    const xRatio = Math.min(1, Math.abs(nx) / Math.max(0.1, halfW));
+    const centerFactor = 1 - xRatio * xRatio;
     let ny = oy;
-    if (oy > spec.hoodHeight - 0.08 && oz > spec.windshieldBaseZ) {
-      ny += 0.028 * centerFactor;
+    let nz = oz;
+    if (oy > spec.hoodHeight - 0.1 && oz > spec.windshieldBaseZ) {
+      ny += 0.032 * centerFactor;
     }
-    if (oy > spec.beltY - 0.08) {
-      const t = Math.min(1, (oy - (spec.beltY - 0.08)) / 0.3);
-      pos.setX(i, nx * (1 - 0.045 * t));
+    // Wrap bumper ends smoothly backward/forward in plan view so nose & tail aren't flat walls
+    if (oz > spec.hoodZ) {
+      const fT = Math.min(1, (oz - spec.hoodZ) / Math.max(0.1, spec.noseZ - spec.hoodZ));
+      nz -= 0.075 * Math.pow(xRatio, 2.2) * fT;
+    } else if (oz < spec.trunkEndZ) {
+      const rT = Math.min(1, (spec.trunkEndZ - oz) / Math.max(0.1, spec.trunkEndZ - spec.tailZ));
+      nz += 0.055 * Math.pow(xRatio, 2.2) * rT;
+    }
+    if (oy > spec.beltY - 0.14) {
+      const t = Math.min(1, (oy - (spec.beltY - 0.14)) / 0.34);
+      pos.setX(i, nx * (1 - 0.06 * t));
     } else {
       pos.setX(i, nx);
     }
     pos.setY(i, ny);
+    pos.setZ(i, nz);
   }
   g.deleteAttribute("normal");
   g.deleteAttribute("uv");
@@ -573,30 +591,77 @@ function pillarBeam(a: THREE.Vector3, b: THREE.Vector3, thickZ: number, thickX: 
 function buildTrimParts(spec: ArchetypeSpec): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const half = spec.bodyWidth / 2;
+  const { wheelRadius, frontAxleZ, rearAxleZ, wheelX, headlightY, headlightSpan, taillightY, taillightSpan } = spec.dims;
 
-  // B-pillars & window beltline trim
+  // B-pillars, rocker skirts, aerodynamic mirrors, & recessed wheel-well liners
   for (const side of [-1, 1]) {
     const xMid = side * cabinHalfWidthAtY((spec.beltY + spec.roofY) * 0.5, spec);
     const bZ = spec.hasTruckBed ? 0.02 : -0.14;
     parts.push(makeBox(0.045, spec.roofY - spec.beltY - 0.02, 0.085, xMid, (spec.beltY + spec.roofY) * 0.5, bZ));
     // Side skirt rocker bar
-    parts.push(makeBox(0.06, 0.08, 1.9, side * (half - 0.02), spec.sillY + 0.03, 0.02));
-    // Side mirror pod
-    const mirrorX = side * (half + 0.09);
-    parts.push(makeBox(0.17, 0.09, 0.14, mirrorX, spec.beltY + 0.07, spec.windshieldBaseZ - 0.25));
+    parts.push(makeBox(0.055, 0.075, 1.86, side * (half - 0.025), spec.sillY + 0.03, 0.02));
+    // Aerodynamic tapered side mirror pod + slim stalk
+    const mirrorX = side * (half + 0.075);
+    parts.push(makeBox(0.11, 0.032, 0.055, side * (half + 0.015), spec.beltY + 0.05, spec.windshieldBaseZ - 0.24, 0, side * 0.12, side * 0.18));
+    parts.push(makeBox(0.14, 0.078, 0.115, mirrorX, spec.beltY + 0.08, spec.windshieldBaseZ - 0.25, 0, -side * 0.22, 0));
     // Door shut lines
     for (const doorZ of spec.hasTruckBed ? [-0.48, 0.65] : [-0.66, 0.7]) {
-      parts.push(makeBox(0.015, spec.beltY - spec.sillY - 0.1, 0.018, side * (half + 0.005), (spec.beltY + spec.sillY) * 0.5, doorZ));
+      parts.push(makeBox(0.012, spec.beltY - spec.sillY - 0.12, 0.015, side * (half + 0.002), (spec.beltY + spec.sillY) * 0.5, doorZ));
+    }
+    // Recessed dark wheel-well inner tubs behind front & rear tires (stops seeing hollow gaps around wheels)
+    for (const axleZ of [frontAxleZ, rearAxleZ]) {
+      const liner = new THREE.CylinderGeometry(
+        spec.archRadius + 0.025,
+        spec.archRadius + 0.025,
+        0.34,
+        14,
+        1,
+        true,
+        0,
+        Math.PI,
+      );
+      liner.rotateZ(Math.PI / 2);
+      liner.rotateX(-Math.PI / 2);
+      liner.translate(side * (wheelX - 0.02), wheelRadius * 0.94, axleZ);
+      parts.push(liner);
+      // Inner suspension / hub backing wall so you never see straight across under the arch
+      parts.push(makeCyl(spec.archRadius - 0.02, spec.archRadius - 0.02, 0.04, 12, side * (wheelX - 0.16), wheelRadius * 0.95, axleZ, 0, 0, Math.PI / 2));
     }
   }
 
-  // Front radiator grille + lower splitter (positioned proud of body bevel)
-  const frontFaceZ = spec.noseZ + spec.bodyBevel;
-  const rearFaceZ = spec.tailZ - spec.bodyBevel;
-  parts.push(makeBox(0.86, 0.22, 0.06, 0, spec.noseHeight + 0.02, frontFaceZ - 0.01));
-  parts.push(makeBox(spec.bodyWidth * 0.78, 0.065, 0.14, 0, spec.sillY + 0.04, frontFaceZ - 0.03));
+  // Dark sculpted interior cabin silhouette (dash, steering wheel, front & rear seats)
+  const cabinCenterZ = (spec.roofFrontZ + spec.roofRearZ) * 0.5;
+  const dashZ = spec.windshieldBaseZ - 0.22;
+  const dashY = spec.beltY - 0.04;
+  parts.push(makeBox(spec.glassWidth * 0.82, 0.18, 0.34, 0, dashY, dashZ));
+  parts.push(makeBox(0.28, 0.08, 0.24, -0.34, dashY + 0.09, dashZ - 0.06)); // instrument binnacle
+  parts.push(makeCyl(0.14, 0.14, 0.026, 12, -0.34, dashY + 0.12, dashZ - 0.22, Math.PI * 0.36, 0, 0)); // steering wheel
+  // Front bucket seatbacks + headrests
+  for (const sx of [-0.36, 0.36]) {
+    const seatZ = cabinCenterZ - 0.08;
+    parts.push(makeBox(0.42, 0.44, 0.12, sx, spec.beltY - 0.05, seatZ, -0.18, 0, 0));
+    parts.push(makeBox(0.22, 0.16, 0.09, sx, spec.beltY + 0.2, seatZ - 0.05, -0.12, 0, 0));
+  }
+  // Rear bench backrest & headrests (when not pickup cab-only)
+  if (!spec.hasTruckBed) {
+    parts.push(makeBox(spec.glassWidth * 0.72, 0.36, 0.12, 0, spec.beltY - 0.06, spec.roofRearZ - 0.12, -0.18, 0, 0));
+    for (const sx of [-0.36, 0.36]) {
+      parts.push(makeBox(0.2, 0.14, 0.08, sx, spec.beltY + 0.16, spec.roofRearZ - 0.16, -0.12, 0, 0));
+    }
+  }
+
+  // Front radiator grille + lower air-dam intake + recessed dark headlight bezel housings
+  const frontFaceZ = spec.noseZ + spec.bodyBevel - 0.045;
+  const rearFaceZ = spec.tailZ - spec.bodyBevel + 0.04;
+  parts.push(makeBox(0.84, 0.2, 0.06, 0, spec.noseHeight + 0.03, frontFaceZ + 0.01));
+  parts.push(makeBox(spec.bodyWidth * 0.68, 0.1, 0.07, 0, spec.sillY + 0.1, frontFaceZ - 0.015));
+  parts.push(makeBox(spec.bodyWidth * 0.78, 0.05, 0.12, 0, spec.sillY + 0.035, frontFaceZ - 0.02));
+  for (const side of [-1, 1]) {
+    parts.push(makeBox(0.38, 0.11, 0.055, side * headlightSpan, headlightY, frontFaceZ - 0.055, 0, side * 0.24, 0));
+    parts.push(makeBox(0.42, 0.13, 0.055, side * taillightSpan, taillightY, rearFaceZ + 0.015, 0, -side * 0.12, 0));
+  }
   // Rear diffuser valance
-  parts.push(makeBox(spec.bodyWidth * 0.76, 0.13, 0.09, 0, spec.sillY + 0.07, rearFaceZ + 0.02));
+  parts.push(makeBox(spec.bodyWidth * 0.74, 0.12, 0.08, 0, spec.sillY + 0.065, rearFaceZ + 0.005));
 
   // SUV roof rails
   if (spec.hasRoofRails) {
@@ -619,22 +684,22 @@ function buildTrimParts(spec: ArchetypeSpec): THREE.BufferGeometry {
 function buildChromeParts(spec: ArchetypeSpec): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const half = spec.bodyWidth / 2;
-  const frontFaceZ = spec.noseZ + spec.bodyBevel;
-  const rearFaceZ = spec.tailZ - spec.bodyBevel;
+  const frontFaceZ = spec.noseZ + spec.bodyBevel - 0.035;
+  const rearFaceZ = spec.tailZ - spec.bodyBevel + 0.035;
   // Front grille accent slats & badge
-  parts.push(makeBox(0.82, 0.022, 0.025, 0, spec.noseHeight + 0.06, frontFaceZ + 0.015));
-  parts.push(makeBox(0.82, 0.022, 0.025, 0, spec.noseHeight - 0.02, frontFaceZ + 0.015));
-  parts.push(makeCyl(0.055, 0.055, 0.025, 12, 0, spec.noseHeight + 0.02, frontFaceZ + 0.022, Math.PI / 2, 0, 0));
+  parts.push(makeBox(0.78, 0.018, 0.024, 0, spec.noseHeight + 0.065, frontFaceZ + 0.022));
+  parts.push(makeBox(0.78, 0.018, 0.024, 0, spec.noseHeight - 0.005, frontFaceZ + 0.022));
+  parts.push(makeCyl(0.048, 0.048, 0.024, 12, 0, spec.noseHeight + 0.03, frontFaceZ + 0.03, Math.PI / 2, 0, 0));
   // Door handles
   for (const side of [-1, 1]) {
-    parts.push(makeBox(0.03, 0.035, 0.18, side * (half + 0.008), spec.beltY - 0.13, 0.06));
+    parts.push(makeBox(0.03, 0.032, 0.17, side * (half + 0.006), spec.beltY - 0.13, 0.06));
     if (!spec.hasSpoiler) {
-      parts.push(makeBox(0.03, 0.035, 0.18, side * (half + 0.008), spec.beltY - 0.13, -0.78));
+      parts.push(makeBox(0.03, 0.032, 0.17, side * (half + 0.006), spec.beltY - 0.13, -0.78));
     }
   }
   // Dual exhaust tips
   for (const side of [-1, 1]) {
-    parts.push(makeCyl(0.048, 0.048, 0.12, 10, side * 0.52, spec.sillY + 0.05, rearFaceZ - 0.02, Math.PI / 2, 0, 0));
+    parts.push(makeCyl(0.044, 0.044, 0.1, 10, side * 0.52, spec.sillY + 0.05, rearFaceZ - 0.035, Math.PI / 2, 0, 0));
   }
   return mergeClean(parts);
 }
@@ -642,9 +707,12 @@ function buildChromeParts(spec: ArchetypeSpec): THREE.BufferGeometry {
 function buildHeadlights(spec: ArchetypeSpec): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const { headlightY, headlightSpan } = spec.dims;
-  const frontFaceZ = spec.noseZ + spec.bodyBevel;
+  const frontFaceZ = spec.noseZ + spec.bodyBevel - 0.075;
   for (const side of [-1, 1]) {
-    parts.push(makeBox(0.4, 0.095, 0.065, side * headlightSpan, headlightY, frontFaceZ - 0.01, 0, side * 0.24, 0));
+    // Sleek sculpted DRL blade + crisp twin projector dots nestled inside the dark housing
+    parts.push(makeBox(0.34, 0.026, 0.045, side * headlightSpan, headlightY - 0.024, frontFaceZ - 0.012, 0, side * 0.24, 0));
+    parts.push(makeCyl(0.026, 0.026, 0.04, 10, side * (headlightSpan - 0.065), headlightY + 0.012, frontFaceZ - 0.005, Math.PI / 2, side * 0.24, 0));
+    parts.push(makeCyl(0.024, 0.024, 0.04, 10, side * (headlightSpan + 0.055), headlightY + 0.012, frontFaceZ - 0.028, Math.PI / 2, side * 0.24, 0));
   }
   return mergeClean(parts);
 }
@@ -652,24 +720,24 @@ function buildHeadlights(spec: ArchetypeSpec): THREE.BufferGeometry {
 function buildTaillights(spec: ArchetypeSpec): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const { taillightY, taillightSpan } = spec.dims;
-  const rearFaceZ = spec.tailZ - spec.bodyBevel;
+  const rearFaceZ = spec.tailZ - spec.bodyBevel + 0.035;
   if (spec.tailBarFullWidth) {
     // Sleek full-width LED light bar + brighter side clusters
-    parts.push(makeBox(taillightSpan * 2.1, 0.06, 0.05, 0, taillightY, rearFaceZ - 0.005));
+    parts.push(makeBox(taillightSpan * 2.02, 0.046, 0.045, 0, taillightY, rearFaceZ - 0.02));
     for (const side of [-1, 1]) {
-      parts.push(makeBox(0.36, 0.11, 0.06, side * taillightSpan, taillightY, rearFaceZ - 0.005, 0, -side * 0.14, 0));
+      parts.push(makeBox(0.33, 0.09, 0.05, side * taillightSpan, taillightY, rearFaceZ - 0.02, 0, -side * 0.14, 0));
     }
   } else {
     for (const side of [-1, 1]) {
-      parts.push(makeBox(0.42, 0.12, 0.06, side * taillightSpan, taillightY, rearFaceZ - 0.005, 0, -side * 0.12, 0));
+      parts.push(makeBox(0.36, 0.095, 0.05, side * taillightSpan, taillightY, rearFaceZ - 0.02, 0, -side * 0.12, 0));
     }
   }
   return mergeClean(parts);
 }
 
 function buildPlate(spec: ArchetypeSpec): THREE.BufferGeometry {
-  const rearFaceZ = spec.tailZ - spec.bodyBevel;
-  return makeBox(0.48, 0.13, 0.03, 0, spec.sillY + 0.28, rearFaceZ - 0.008);
+  const rearFaceZ = spec.tailZ - spec.bodyBevel + 0.035;
+  return makeBox(0.46, 0.125, 0.03, 0, spec.sillY + 0.28, rearFaceZ - 0.025);
 }
 
 export function getVehicleVariant(archetype: VehicleArchetype): VehicleVariantGeometry {

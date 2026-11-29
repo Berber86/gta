@@ -1,5 +1,8 @@
-import { CITY_HALF_WIDTH, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
+import { CITY_HALF_WIDTH, CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
 import { Random } from "./random.ts";
+import { createUtilityPoles } from "../composition/utilityLines.ts";
+import { createStreetLights } from "./streetLights.ts";
+import { PALM_DEPTH } from "../composition/lotSurfaces.ts";
 
 export interface RoadArrow {
   x: number;
@@ -79,13 +82,43 @@ export function createDrainLayout(): Drain[] {
   return drains;
 }
 
-/** Opposing signs face approaching traffic and stay on the pavement. */
+/** Opposing signs face approaching traffic and stay clear of poles, lamps, and palms. */
 export function createSpeedSigns(): SpeedSign[] {
   const signs: SpeedSign[] = [];
+  const poles = createUtilityPoles();
+  const lamps = createStreetLights();
+  const palmPositions: Array<{ x: number; z: number }> = [];
+  for (const avenue of SIDE_STREETS) {
+    for (const side of [-1, 1] as const) {
+      const spacing = avenue === 0 ? 24 : 44;
+      for (let z = ROAD_START - 6 + (side > 0 ? 0 : spacing / 2); z > ROAD_END + 2; z -= spacing) {
+        if (CROSS_STREETS.some((c) => Math.abs(z - c) < CROSS_HALF + 4)) continue;
+        palmPositions.push({ x: avenue + side * PALM_DEPTH, z });
+      }
+    }
+  }
+  const clearAt = (x: number, z: number): boolean => {
+    if (z >= ROAD_START - 4 || z <= ROAD_END + 4) return false;
+    if (CROSS_STREETS.some((c) => Math.abs(z - c) < CROSS_HALF + 6)) return false;
+    if (poles.some((p) => Math.abs(p.x - x) < 1.8 && Math.abs(p.z - z) < 4.2)) return false;
+    if (lamps.some((l) => Math.abs(l.x - x) < 1.8 && Math.abs(l.z - z) < 3.5)) return false;
+    if (palmPositions.some((p) => Math.abs(p.x - x) < 1.8 && Math.abs(p.z - z) < 3.5)) return false;
+    return true;
+  };
+  const place = (x: number, baseZ: number, yaw: number) => {
+    for (const dz of [0, 5, -5, 10, -10, 15, -15]) {
+      const z = baseZ + dz;
+      if (clearAt(x, z)) {
+        signs.push({ x, z, yaw });
+        return;
+      }
+    }
+    signs.push({ x, z: baseZ, yaw });
+  };
   for (const avenue of SIDE_STREETS) {
     for (const z of [-55, -205, -335, -465, -595]) {
-      signs.push({ x: avenue + 7.9, z, yaw: 0 });
-      signs.push({ x: avenue - 7.9, z: z - 16, yaw: Math.PI });
+      place(avenue + 7.9, z, 0);
+      place(avenue - 7.9, z - 16, Math.PI);
     }
   }
   return signs;
