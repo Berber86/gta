@@ -1,4 +1,5 @@
 import { facadePattern, paintFacadePattern } from "./architecture/facadePatterns";
+import { paintRecessedWindow, revealMetrics } from "./architecture/windowReveal";
 import * as THREE from "three";
 
 function mkCanvas(w: number, h: number) {
@@ -227,7 +228,13 @@ function heightToNormal(height: HTMLCanvasElement, strength = 2.5) {
   return out;
 }
 
-export function facadeTexture(variant: number): Facade {
+/**
+ * Facades are the one texture the player sees at a grazing angle for hundreds of
+ * metres down a street, so they want the device's full anisotropy. The textures
+ * are cached once by variant, so the value is pinned on first request; four taps
+ * (the old constant) let the window grid blur into a wash by the second block.
+ */
+export function facadeTexture(variant: number, anisotropy = 4): Facade {
   const key = `facade${variant}`;
   if (cache[key]) return cache[key];
   const st = FACADE_STYLES[variant % FACADE_STYLES.length];
@@ -295,65 +302,41 @@ export function facadeTexture(variant: number): Facade {
 
   const floorH = h / floors;
   const bayW = w / bays;
+  // A window has to keep the same physical reveal on every tile, so the
+  // measurements come from the texture's pixels-per-metre, not from its height.
+  const metrics = revealMetrics(w / tileW);
 
   for (let f = 0; f < floors; f++) {
     const top = h - (f + 1) * floorH;
     for (let b = 0; b < bays; b++) {
       for (let s = 0; s < 2; s++) {
-        // two windows per bay
+        // Two windows per bay, each a punched opening with its own casing and
+        // sill rather than a rectangle painted onto the wall.
         const windowWidth = pattern.windowWidth;
         const windowHeight = pattern.windowHeight;
         const ww = bayW * windowWidth,
           wh = floorH * windowHeight;
         const px = b * bayW + bayW * (0.10 + s * 0.48),
           py = top + floorH * (1 - windowHeight) * 0.5;
-        // recess in height map
-        hctx.fillStyle = "#404040";
-        hctx.fillRect(px - 4, py - 4, ww + 8, wh + 8);
-        // sill
-        hctx.fillStyle = "#c8c8c8";
-        hctx.fillRect(px - 8, py + wh + 4, ww + 16, 8);
-        ctx.fillStyle = "rgba(0,0,0,0.25)";
-        ctx.fillRect(px - 8, py + wh + 4, ww + 16, 8);
-        // A dark reveal and a lighter frame give the glass depth even at a distance.
-        ctx.fillStyle = "rgba(20,24,27,0.35)";
-        ctx.fillRect(px - 8, py - 8, ww + 16, wh + 16);
-        ctx.fillStyle = st.frame;
-        ctx.fillRect(px - 4, py - 4, ww + 8, wh + 8);
         const lit = r() < st.litChance;
-        const g = ctx.createLinearGradient(px, py, px + ww, py + wh);
-        g.addColorStop(0, "#4d5d6e");
-        g.addColorStop(0.5, st.glass);
-        g.addColorStop(1, "#3a4855");
-        ctx.fillStyle = g;
-        ctx.fillRect(px, py, ww, wh);
-        rctx.fillStyle = "#303030";
-        rctx.fillRect(px, py, ww, wh);
-        // Curtains and blinds vary by window; subtle diagonal reflection suggests sky.
-        if (r() < 0.4) {
-          const blindHeight = wh * (0.25 + r() * 0.55);
-          ctx.fillStyle = "rgba(198,194,181,0.38)";
-          ctx.fillRect(px, py, ww, blindHeight);
-          ctx.fillStyle = "rgba(45,54,57,0.16)";
-          for (let y = py + 4; y < py + blindHeight; y += 7) ctx.fillRect(px, y, ww, 1);
-        }
-        {
-          ctx.save();
-          ctx.beginPath(); ctx.rect(px, py, ww, wh); ctx.clip();
-          ctx.fillStyle = "rgba(190,217,224,0.12)";
-          ctx.beginPath(); ctx.moveTo(px - 5, py + wh * 0.2); ctx.lineTo(px + ww, py - 6);
-          ctx.lineTo(px + ww, py + wh * 0.15); ctx.lineTo(px - 5, py + wh * 0.42); ctx.fill();
-          ctx.restore();
-        }
-        ctx.fillStyle = "rgba(220,211,195,0.36)";
-        ctx.fillRect(px - 4, py - 4, ww + 8, 2);
-        ctx.fillStyle = st.frame;
-        ctx.fillRect(px + ww / 2 - 2, py, 4, wh);
-        if (pattern.horizontalFrame) ctx.fillRect(px, py + wh * 0.45, ww, 3);
-        if (lit) {
-          ectx.fillStyle = `rgba(255,${180 + r() * 40},${110 + r() * 50},${0.7 + r() * 0.3})`;
-          ectx.fillRect(px, py, ww, wh);
-        }
+        paintRecessedWindow(
+          { albedo: ctx, height: hctx, roughness: rctx, emissive: ectx },
+          {
+            opening: { x: px, y: py, width: ww, height: wh },
+            metrics,
+            trim: pattern.surround,
+            joinery: st.frame,
+            glass: st.glass,
+            wallHeight: 0.5,
+            glassHeight: 0.25,
+            trimHeight: 0.66,
+            random: r,
+            blind: r() < 0.4 ? 0.25 + r() * 0.55 : 0,
+            transom: pattern.horizontalFrame,
+            outlined: pattern.deep,
+            lit: lit ? `rgba(255,${Math.round(180 + r() * 40)},${Math.round(110 + r() * 50)},${(0.7 + r() * 0.3).toFixed(2)})` : null,
+          },
+        );
       }
     }
     // floor slab / cornice line
@@ -366,7 +349,7 @@ export function facadeTexture(variant: number): Facade {
     const t = new THREE.CanvasTexture(cv);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = anisotropy;
     return t;
   };
   const f: Facade = {
@@ -673,7 +656,7 @@ const MONUMENT_STYLES: Record<MonumentKind, MonumentStyle> = {
   clock: { wall: "#cdbfa6", trim: "#ab967c", glass: "#3a4a54", curtain: false, tileW: 4.4, tileH: 3.6 * 2, storeys: 2, bays: 1, window: [0.34, 0.62] },
 };
 
-export function monumentFacade(kind: MonumentKind): Facade {
+export function monumentFacade(kind: MonumentKind, anisotropy = 4): Facade {
   const key = `monument:${kind}`;
   if (cache[key]) return cache[key];
   const style = MONUMENT_STYLES[kind];
@@ -771,37 +754,29 @@ export function monumentFacade(kind: MonumentKind): Facade {
         continue;
       }
       // Punched opening: sunk into the stone, with a lighter lintel and sill.
-      hctx.fillStyle = "#3c3c3c";
-      hctx.fillRect(px - 6, py - 6, ww + 12, wh + 12);
-      ctx.fillStyle = "rgba(26,22,18,0.42)";
-      ctx.fillRect(px - 7, py - 7, ww + 14, wh + 14);
-      hctx.fillStyle = "#cccccc";
-      hctx.fillRect(px - 9, py + wh + 6, ww + 18, 7);
-      const g = ctx.createLinearGradient(px, py, px + ww, py + wh);
-      g.addColorStop(0, "#55697a");
-      g.addColorStop(0.55, style.glass);
-      g.addColorStop(1, "#2b3a45");
-      ctx.fillStyle = g;
-      ctx.fillRect(px, py, ww, wh);
-      rctx.fillStyle = "#2e2e2e";
-      rctx.fillRect(px, py, ww, wh);
-      ctx.strokeStyle = style.trim;
-      ctx.lineWidth = 5;
-      ctx.strokeRect(px, py, ww, wh);
-      ctx.fillStyle = style.trim;
-      ctx.fillRect(px + ww / 2 - 2, py, 4, wh);
-      ctx.fillRect(px, py + wh * 0.42, ww, 3);
-      ctx.fillStyle = "rgba(232,240,240,0.10)";
-      ctx.beginPath();
-      ctx.moveTo(px, py + wh * 0.8);
-      ctx.lineTo(px + ww, py + wh * 0.3);
-      ctx.lineTo(px + ww, py + wh * 0.46);
-      ctx.lineTo(px, py + wh * 0.96);
-      ctx.fill();
-      if (r() < 0.34) {
-        ectx.fillStyle = `rgba(255,${186 + r() * 34},${120 + r() * 40},${0.65 + r() * 0.3})`;
-        ectx.fillRect(px, py, ww, wh);
-      }
+      // The relief is built from metres-per-metre of the tile, so a 4.4 m clock
+      // shaft gets the same 15 cm reveal as a twelve-metre tower.
+      paintRecessedWindow(
+        { albedo: ctx, height: hctx, roughness: rctx, emissive: ectx },
+        {
+          opening: { x: px, y: py, width: ww, height: wh },
+          metrics: revealMetrics(w / style.tileW),
+          trim: style.trim,
+          joinery: style.trim,
+          glass: style.glass,
+          wallHeight: 0.5,
+          glassHeight: 0.24,
+          trimHeight: 0.7,
+          random: r,
+          blind: r() < 0.34 ? 0.2 + r() * 0.5 : 0,
+          transom: true,
+          outlined: true,
+          // Room light, clipped to the glazing instead of the whole opening.
+          lit: r() < 0.34
+            ? `rgba(255,${Math.round(186 + r() * 34)},${Math.round(120 + r() * 40)},${(0.65 + r() * 0.3).toFixed(2)})`
+            : null,
+        },
+      );
     }
     // Storey band, kept inside the tile so it never doubles into the next floor.
     ctx.fillStyle = "rgba(58,48,38,0.16)";
@@ -814,7 +789,7 @@ export function monumentFacade(kind: MonumentKind): Facade {
     const t = new THREE.CanvasTexture(canvas);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = anisotropy;
     return t;
   };
   const facade: Facade = {

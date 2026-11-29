@@ -4,16 +4,21 @@ export interface FacadePattern {
   windowHeight: number;
   bays: number;
   masonry: "ashlar" | "panels" | "brick" | "stucco" | "curtain" | "deco";
+  /** Cross bar across the glazing; tall openings get two panes, not four squares. */
   horizontalFrame: boolean;
+  /** Dressed stone colour around the opening; differs from the shop's trim. */
+  surround: string;
+  /** Deeper casing and a painted outline, for the stone civic storefronts. */
+  deep: boolean;
 }
 
 export const FACADE_PATTERNS: readonly FacadePattern[] = [
-  { windowWidth: 0.30, windowHeight: 0.50, bays: 2, masonry: "ashlar", horizontalFrame: true },
-  { windowWidth: 0.34, windowHeight: 0.58, bays: 2, masonry: "panels", horizontalFrame: false },
-  { windowWidth: 0.25, windowHeight: 0.54, bays: 2, masonry: "brick", horizontalFrame: true },
-  { windowWidth: 0.28, windowHeight: 0.63, bays: 2, masonry: "stucco", horizontalFrame: false },
-  { windowWidth: 0.38, windowHeight: 0.68, bays: 3, masonry: "curtain", horizontalFrame: false },
-  { windowWidth: 0.27, windowHeight: 0.48, bays: 2, masonry: "deco", horizontalFrame: true },
+  { windowWidth: 0.30, windowHeight: 0.50, bays: 2, masonry: "ashlar", horizontalFrame: true, surround: "#c3b49a", deep: true },
+  { windowWidth: 0.34, windowHeight: 0.58, bays: 2, masonry: "panels", horizontalFrame: false, surround: "#7f8489", deep: false },
+  { windowWidth: 0.25, windowHeight: 0.54, bays: 2, masonry: "brick", horizontalFrame: true, surround: "#d8cbb2", deep: false },
+  { windowWidth: 0.28, windowHeight: 0.63, bays: 2, masonry: "stucco", horizontalFrame: false, surround: "#f2ecdd", deep: false },
+  { windowWidth: 0.38, windowHeight: 0.68, bays: 3, masonry: "curtain", horizontalFrame: false, surround: "#a3adb0", deep: false },
+  { windowWidth: 0.27, windowHeight: 0.48, bays: 2, masonry: "deco", horizontalFrame: true, surround: "#b7a084", deep: true },
 ];
 
 export function facadePattern(variant: number): FacadePattern {

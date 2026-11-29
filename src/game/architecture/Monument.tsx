@@ -4,6 +4,8 @@ import { buildMonumentGeometry } from "../buildingGeometry";
 import { monumentFacade, type Facade, type MonumentKind } from "../textures";
 import { surfaceLighting } from "../graphics/surfaceLighting";
 import { useSettings } from "../settings/store";
+import { useThree } from "@react-three/fiber";
+import { supportedAnisotropy } from "../performance/quality";
 
 /** Cap and plinth materials are shared: six monuments must not add twelve programs. */
 const CAP_MATERIAL = new THREE.MeshStandardMaterial({ color: "#b6ab96", roughness: 0.9 });
@@ -17,7 +19,9 @@ const PLINTH_MATERIAL: Record<MonumentKind, THREE.MeshStandardMaterial> = {
 const facadeCache = new Map<MonumentKind, { material: THREE.MeshStandardMaterial; texture: Facade }>();
 
 function useMonumentFacade(kind: MonumentKind) {
-  const texture = useMemo(() => monumentFacade(kind), [kind]);
+  const gl = useThree((state) => state.gl);
+  const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
+  const texture = useMemo(() => monumentFacade(kind, anisotropy), [kind, anisotropy]);
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).windowEmission;

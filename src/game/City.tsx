@@ -407,7 +407,9 @@ function BuildingDetails({ list, variant }: { list: B[]; variant: number }) {
 }
 
 function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
-  const f = useMemo(() => facadeTexture(variant), [variant]);
+  const gl = useThree((state) => state.gl);
+  const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
+  const f = useMemo(() => facadeTexture(variant, anisotropy), [variant, anisotropy]);
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const facadeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
