@@ -8,6 +8,7 @@ import { Manholes } from "./roadSurface/Manholes";
 import { groupBySection } from "./performance/sections";
 import { createBuildingLots, createCityBlocks, CROSS_STREET_NAMES } from "./composition/districts";
 import { Plazas } from "./composition/Plazas";
+import { LotSurfaces } from "./composition/LotSurfaces";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
@@ -19,7 +20,7 @@ import { createStreetLights } from "./graphics/streetLights";
 import { useSettings } from "./settings/store";
 import { getAtmosphere, weatherLighting } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
-import { sidewalkTexture, lotTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, rng } from "./textures";
+import { sidewalkTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, rng } from "./textures";
 import { ROAD_START, ROAD_END, CROSS_STREETS, CROSS_HALF, CITY_HALF_WIDTH, LANDMARKS } from "./world";
 
 const ROAD_LEN = 760;
@@ -211,29 +212,6 @@ function Road() {
       </mesh>
     </group>
   );
-}
-
-/* Ground between streets gets a separate surface instead of featureless brown. */
-function GroundLots() {
-  const lots = useMemo(() => BLOCKS.flatMap(([a, b]) => {
-    const top = Math.min(a, ROAD_START);
-    const bottom = Math.max(b, ROAD_END);
-    if (top <= bottom) return [];
-    return [-1, 1].flatMap((side) => [
-      { x: side * 39.2, width: 54.5, z: (top + bottom) / 2, length: top - bottom },
-      { x: side * 104.5, width: 30, z: (top + bottom) / 2, length: top - bottom },
-    ]);
-  }), []);
-  const maps = useMemo(() => lots.map((lot) => {
-    const texture = lotTexture().clone();
-    texture.repeat.set(lot.width / 8, lot.length / 8);
-    texture.needsUpdate = true;
-    return texture;
-  }), [lots]);
-  return <group>{lots.map((lot, i) => <mesh key={i} rotation-x={-Math.PI / 2} position={[lot.x, -0.01, lot.z]} receiveShadow>
-    <planeGeometry args={[lot.width, lot.length]} />
-    <meshStandardMaterial map={maps[i]} roughness={1} />
-  </mesh>)}</group>;
 }
 
 /* Street-scale geometry makes the roadway read as a maintained, lived-in surface
@@ -964,7 +942,7 @@ export function City() {
   return (
     <group>
       <Road />
-      <GroundLots />
+      <LotSurfaces />
       <StreetDetail />
       <RoadWear />
       <Manholes />

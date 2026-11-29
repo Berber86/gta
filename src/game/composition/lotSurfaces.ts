@@ -1,0 +1,166 @@
+import { CITY_HALF_WIDTH, ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
+import { Random } from "../graphics/random.ts";
+import { createBuildingLots, createCityBlocks } from "./districts.ts";
+
+/**
+ * Block interiors used to be two enormous planes of one flat colour, which is
+ * what made the city look like billboards on a diorama. They are now paving with
+ * a parking court, a back-yard lawn and service alleys, so every gap between
+ * buildings reads as a place rather than a void.
+ */
+export type LotSurfaceKind = "paving" | "parking" | "lawn" | "alley";
+
+export interface LotSurface {
+  id: string;
+  kind: LotSurfaceKind;
+  side: -1 | 1;
+  block: number;
+  /** Centre in world metres. */
+  x: number;
+  z: number;
+  width: number;
+  length: number;
+}
+
+export interface ParkingStall {
+  x: number;
+  z: number;
+  /** Facing along z, like the avenue. */
+  angle: number;
+}
+
+/** Bands are measured from the avenue centre and never overlap each other. */
+export const STREET_ROW_FRONT = 11.3;
+export const PARKING_NEAR = 17.4;
+export const PARKING_FAR = 30.8;
+export const LAWN_NEAR = 32.2;
+export const LAWN_FAR = 49.8;
+export const REAR_BAND_FAR = 63.6;
+export const INNER_END = 66.8;
+export const EDGE_START = 90.2;
+export const EDGE_END = CITY_HALF_WIDTH - 1;
+
+function band(id: string, kind: LotSurfaceKind, side: -1 | 1, block: number, near: number, far: number, centreZ: number, length: number): LotSurface {
+  return { id, kind, side, block, x: side * (near + far) / 2, z: centreZ, width: far - near, length };
+}
+
+/**
+ * Each block interior is split into adjacent bands: a strip between the street
+ * row and the mid-block row, a parking court, a lawn, a strip closed by the rear
+ * row, and the service alley. No two surfaces overlap, so nothing z-fights.
+ */
+/** Buildings are needed to place fences in the gaps between them. */
+const buildings = createBuildingLots();
+
+export function createLotSurfaces(): LotSurface[] {
+  const surfaces: LotSurface[] = [];
+  createCityBlocks().forEach(([top, bottom]: [number, number], block: number) => {
+    const shortLength = Math.min(top, ROAD_START) - Math.max(bottom, ROAD_END);
+    if (shortLength <= 0) return;
+    const centreZ = (Math.min(top, ROAD_START) + Math.max(bottom, ROAD_END)) / 2;
+    for (const side of [-1, 1] as const) {
+      surfaces.push(band(`inner-${block}-${side}`, "paving", side, block, PARKING_FAR, LAWN_NEAR, centreZ, shortLength));
+      surfaces.push(band(`parking-${block}-${side}`, "parking", side, block, PARKING_NEAR, PARKING_FAR, centreZ, Math.max(6, shortLength - 4)));
+      surfaces.push(band(`lawn-${block}-${side}`, "lawn", side, block, LAWN_NEAR, LAWN_FAR, centreZ, Math.max(8, shortLength - 8)));
+      surfaces.push(band(`rear-${block}-${side}`, "paving", side, block, LAWN_FAR, INNER_END - 3.2, centreZ, shortLength));
+      surfaces.push(band(`alley-${block}-${side}`, "alley", side, block, INNER_END - 3.2, INNER_END, centreZ, shortLength));
+      surfaces.push(band(`edge-${block}-${side}`, "paving", side, block, EDGE_START, EDGE_END, centreZ, shortLength));
+    }
+  });
+  // Deterministic ordering keeps batching and tests stable across reloads.
+  return surfaces.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/** Stalls along both edges of a parking court, clear of the kerbs. */
+export function parkingStalls(surface: LotSurface): ParkingStall[] {
+  if (surface.kind !== "parking") return [];
+  const stalls: ParkingStall[] = [];
+  const count = Math.max(0, Math.floor(surface.length / 3.1));
+  const offset = surface.width / 2 - 1.5;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < count; i++) {
+      stalls.push({
+        x: surface.x + side * offset,
+        z: surface.z + surface.length / 2 - 1.9 - i * 3.1,
+        angle: 0,
+      });
+    }
+  }
+  return stalls;
+}
+
+/** Back-yard trees: one per inner block, kept off the parking court. */
+export function backyardTrees(seed = 33): Array<{ x: number; z: number; scale: number }> {
+  const random = new Random(seed);
+  const trees: Array<{ x: number; z: number; scale: number }> = [];
+  for (const surface of createLotSurfaces()) {
+    if (surface.kind !== "lawn") continue;
+    const count = Math.max(1, Math.round(surface.length / 34));
+    for (let i = 0; i < count; i++) {
+      trees.push({
+        x: surface.x + (random.next() - 0.5) * (surface.width - 4),
+        z: surface.z + surface.length / 2 - 6 - (i + random.next()) * (surface.length - 10) / count,
+        scale: 0.75 + random.next() * 0.5,
+      });
+    }
+  }
+  return trees;
+}
+
+/**
+ * Low walls and railings close the rear courtyards. They are decoration: the
+ * drivable area is unchanged, so a fence can never trap the player.
+ */
+export interface CourtyardFence {
+  x: number;
+  z: number;
+  /** Length along z. */
+  length: number;
+  side: -1 | 1;
+}
+
+/** Free gaps between buildings along a line, so a fence never grows through a wall. */
+function freeSpans(side: -1 | 1, z: number, length: number, x: number, margin = 0.6): Array<[number, number]> {
+  const blocks = buildings.filter((lot) => Math.sign(lot.x) === side
+    && Math.abs(Math.abs(lot.x) - x) < lot.d / 2 + 0.34 + margin)
+    .map((lot) => [lot.z - lot.w / 2 - margin, lot.z + lot.w / 2 + margin] as [number, number])
+    .sort((a, b) => a[0] - b[0]);
+  const spans: Array<[number, number]> = [];
+  let cursor = z - length / 2;
+  const end = z + length / 2;
+  for (const [from, to] of blocks) {
+    if (to <= cursor) continue;
+    if (from >= end) break;
+    if (from > cursor) spans.push([cursor, from]);
+    cursor = Math.max(cursor, to);
+  }
+  if (cursor < end) spans.push([cursor, end]);
+  return spans.filter(([from, to]) => to - from > 2.5);
+}
+
+export function courtyardFences(): CourtyardFence[] {
+  const fences: CourtyardFence[] = [];
+  for (const surface of createLotSurfaces()) {
+    if (surface.kind !== "alley") continue;
+    // The fence runs along the inner edge of the service alley, only in the gaps
+    // between buildings, so it reads as a closed yard instead of a crossed wall.
+    for (const [from, to] of freeSpans(surface.side, surface.z, surface.length, Math.abs(surface.x))) {
+      fences.push({
+        x: surface.side * (INNER_END - 0.35),
+        z: (from + to) / 2,
+        length: Math.min(12, to - from),
+        side: surface.side,
+      });
+    }
+  }
+  return fences;
+}
+
+/** Corridors that must stay clear: used by tests and by the layout itself. */
+export const LOT_CORRIDORS = {
+  avenues: SIDE_STREETS,
+  inner: [STREET_ROW_FRONT, INNER_END],
+  parking: [PARKING_NEAR, PARKING_FAR],
+  lawn: [LAWN_NEAR, LAWN_FAR],
+  edge: [EDGE_START, EDGE_END],
+} as const;
