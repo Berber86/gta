@@ -1,0 +1,28 @@
+<!doctype html><html><body style="margin:0"><div id="root" style="width:640px;height:360px"></div>
+<script type="module">
+import React from "react";
+import { createRoot } from "react-dom/client";
+import { Canvas, useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+window.__THREE = THREE;
+function TexKeeper() {
+  const t = React.useMemo(() => new window.__THREE.Texture(), []);
+  const t2 = React.useMemo(() => new window.__THREE.Texture(), []);
+  React.useEffect(() => { console.log("[min] textures kept", t.id, t2.id); }, [t, t2]);
+  return null;
+}
+function Spin() {
+  const ref = React.useRef();
+  useFrame(() => { if (ref.current) ref.current.rotation.y += 0.01; });
+  return React.createElement("mesh", { ref },
+    React.createElement("boxGeometry", { args: [1, 1, 1] }),
+    React.createElement("meshStandardMaterial", { color: "orange" }));
+}
+window.__f = 0;
+function Counter() { useFrame(() => { window.__f++; if (window.__f % 5 === 1) console.log("[frame]", window.__f); }); return null; }
+createRoot(document.getElementById("root")).render(
+  React.createElement(Canvas, { shadows: "soft", camera: { position: [0, 2, 5] } },
+    React.createElement("ambientLight", { intensity: 0.5 }),
+    React.createElement("directionalLight", { position: [5, 5, 5], castShadow: true }),
+    React.createElement(Spin), React.createElement(Counter), React.createElement(TexKeeper)));
+</script></body></html>
