@@ -12,22 +12,40 @@ export interface SidewalkSegment {
 
 /** What a person wears. Enough variety that forty of them do not read as a unit. */
 export interface Outfit {
-  /** Long-sleeved top, always worn. */
+  /** Primary top (shirt, polo, blouse or knit), always worn. */
   shirt: string;
-  /** A jacket over it, or null on a warm evening. */
+  /** A jacket/blazer/trench over it, or null on a warm evening. */
   coat: string | null;
   trousers: string;
   shoes: string;
   skin: string;
   hair: string;
-  /** A bag on one shoulder: the single most humanising prop at fifty metres. */
+  /** A bag on one shoulder, back or hand: the single most humanising prop at fifty metres. */
   bag: "none" | "tote" | "backpack" | "shoulder";
+  bagColor: string;
   /** Loose or fitted; rides on top of the body build. */
   fit: number;
-  /** Hair is a cap on the skull, a bob, a ponytail or a bald crown. */
+  /** Sculpted 3D hair silhouette: faded crop, wavy bob, cascading ponytail or clean bald crown. */
   hairStyle: "crop" | "bob" | "ponytail" | "bald";
-  /** Share of the torso covered by the coat, 0..1. */
+  /** Share of the thigh covered by the coat, 0..1. */
   coatLength: number;
+  /** Body proportion archetype driving shoulder-waist-hip taper. */
+  archetype: "masculine" | "feminine";
+  /** Full-length tailored trousers/chinos or knee-length summer shorts/skirt with bare calves. */
+  bottomStyle: "trousers" | "shorts";
+  /** Sleeve coverage when no outer coat is worn. */
+  sleeveStyle: "long" | "rolled" | "short";
+  /** Optional street cap worn when hair is not in a high ponytail. */
+  hatStyle: "none" | "cap";
+  hatColor: string;
+  /** Reflective 3D Wayfarer/Aviator sunglasses on sunny Sunset Boulevard. */
+  sunglasses: boolean;
+  /** 3D wristwatch on the left wrist. */
+  watch: boolean;
+  /** Carries a 3D smartphone and glances at it while pausing on the pavement. */
+  checksPhone: boolean;
+  /** Per-person iris colour for the 3D eyeballs. */
+  eyeColor: string;
 }
 
 export interface Pedestrian {
@@ -54,7 +72,7 @@ export interface Pedestrian {
   armSwing: number;
   /** Hands in the pockets instead of swinging. */
   handsInPockets: boolean;
-  /** This person greets the player when the car is close. */
+  /** This person greets the player when the car or walker is close. */
   greets: boolean;
   /** Unique offset for the idle clock, so nobody breathes in unison. */
   idlePhase: number;
@@ -75,12 +93,46 @@ export interface PedestrianPosition {
   waiting: boolean;
 }
 
-const SHIRTS = ["#966453", "#405a69", "#d0c2a9", "#6c795d", "#6b5261", "#b28b58", "#788b8c", "#363f49", "#7a3b34", "#2f4b3f", "#c8b393", "#4a4458"];
-const COATS = ["#2f3a44", "#5d4a3c", "#7c2f30", "#33383d", "#465243", "#8a7a5f", "#2b3340", "#a8a08f"];
-const TROUSERS = ["#414953", "#303d4b", "#786e5e", "#4b5148", "#30343a", "#756456", "#8d8a80", "#2a3542"];
-const SKINS = ["#d6ad8c", "#b98766", "#8b604d", "#674735", "#e1bea1", "#c49a76", "#5c3d2c"];
-const HAIR = ["#292621", "#564638", "#332d2b", "#867060", "#ae8b60", "#1d1a17", "#6e5a4a"];
-const SHOES = ["#261f1c", "#3a3632", "#574b40", "#7a7368", "#1a2226"];
+const SHIRTS = [
+  "#e4ddd0", "#9c6652", "#3e596a", "#d2c3a8",
+  "#68785a", "#6e5162", "#b88d57", "#768b8d",
+  "#353f4b", "#823c35", "#2e4d40", "#cbb594",
+  "#4c455c", "#c97d63", "#52687a", "#ded6c6",
+];
+const COATS = [
+  "#2e3944", "#5f4b3c", "#7b2f31", "#32373d",
+  "#465343", "#8d7c60", "#293240", "#a9a08e",
+];
+const TROUSERS = [
+  "#3f4854", "#2e3c4c", "#7a705f", "#4a5247",
+  "#2f333a", "#766455", "#918d82", "#293543",
+  "#5a6350", "#c2b69f",
+];
+const SKINS = [
+  "#e3bfa3", "#d7ad8c", "#ca9672", "#b98664",
+  "#9e6e52", "#8b604d", "#6d4a37", "#593b2b",
+];
+const HAIR = [
+  "#221c18", "#3a2e25", "#564536", "#312b29",
+  "#876f5c", "#b38e61", "#191716", "#6f4733",
+  "#7b7772",
+];
+const SHOES = [
+  "#e6e2d8", "#2b231f", "#3b3733", "#5c4e41",
+  "#7d766b", "#222b33", "#c9c2b4", "#6b382f",
+];
+const BAGS = [
+  "#4a3529", "#24272b", "#6e533f", "#84694f",
+  "#353c34", "#5c2b29", "#cfc5b2",
+];
+const HATS = [
+  "#333942", "#4b433b", "#645a4c", "#2b3d36",
+  "#6e3531", "#c8bfa8",
+];
+const EYES = [
+  "#4b321f", "#6b4b2d", "#3d5b6e", "#46624a",
+  "#7b5531", "#241914",
+];
 
 /** A wardrobe drawn once per person; the seed makes it reproducible. */
 export function createOutfit(random: {
@@ -89,10 +141,26 @@ export function createOutfit(random: {
   chance(probability: number): boolean;
   range(low: number, high: number): number;
 }): Outfit {
+  const archetype = random.chance(0.48) ? "feminine" : "masculine";
   // A third of the crowd wears a jacket, and every jacket is over its own shirt.
-  // On a warm evening most of those are short; an overcoat is the exception.
   const coat = random.chance(0.34) ? random.pick(COATS)! : null;
-  const picks = ["none", "tote", "backpack", "shoulder"] as const;
+  const bagPicks = ["none", "tote", "backpack", "shoulder"] as const;
+  const hairChoices = archetype === "feminine"
+    ? (["bob", "ponytail", "bob", "ponytail", "crop"] as const)
+    : (["crop", "crop", "bob", "bald", "ponytail"] as const);
+  const hairStyle = random.pick(hairChoices)!;
+  const coatLength = coat ? (random.chance(0.2) ? random.range(0.6, 0.95) : random.range(0.12, 0.42)) : 0;
+  // On a warm boulevard, people without long coats often wear tailored shorts or summer chinos.
+  const bottomStyle = (!coat || coatLength < 0.35) && random.chance(0.30) ? "shorts" : "trousers";
+  const sleeveStyle = coat
+    ? "long"
+    : random.chance(0.38)
+      ? "short"
+      : random.chance(0.45)
+        ? "rolled"
+        : "long";
+  const hatStyle = hairStyle !== "ponytail" && random.chance(0.20) ? "cap" : "none";
+
   return {
     shirt: random.pick(SHIRTS)!,
     coat,
@@ -100,11 +168,20 @@ export function createOutfit(random: {
     shoes: random.pick(SHOES)!,
     skin: random.pick(SKINS)!,
     hair: random.pick(HAIR)!,
-    bag: random.pick(picks)!,
-    fit: random.range(0.9, 1.12),
-    hairStyle: random.pick(["crop", "bob", "ponytail", "bald"] as const)!,
-    // A jacket ends at the hip; one coat in five is long enough to cover a knee.
-    coatLength: coat ? (random.chance(0.2) ? random.range(0.6, 0.95) : random.range(0.12, 0.42)) : 0,
+    bag: random.pick(bagPicks)!,
+    bagColor: random.pick(BAGS)!,
+    fit: random.range(0.92, 1.10),
+    hairStyle,
+    coatLength,
+    archetype,
+    bottomStyle,
+    sleeveStyle,
+    hatStyle,
+    hatColor: random.pick(HATS)!,
+    sunglasses: random.chance(0.26),
+    watch: random.chance(0.46),
+    checksPhone: random.chance(0.32),
+    eyeColor: random.pick(EYES)!,
   };
 }
 
@@ -144,41 +221,39 @@ export function createPedestrians(seed = 48301): Pedestrian[] {
     for (let i = 0; i < count; i++) {
       const initialDistance = length * (i + 0.2 + random.range(0, 0.6)) / count;
       const outfit = createOutfit(random);
-      // Walking speed and stride must agree or the foot skates: the rig turns a
-      // stride phase of 5.4 radians per metre travelled, so the phase clock has to
-      // run at the same speed the person walks. A slow person takes slower steps
-      // with the same geometry, not shorter ones.
+      // Walking speed and stride must agree or the foot skates.
       const speed = random.range(0.95, 1.6);
-      // Age and temperament show in the step length, never in a mismatch between
-      // the step and the ground: the stride is only a scale on the same clock.
       const strideSpeed = speed;
+      const heightRange = outfit.archetype === "feminine"
+        ? random.range(1.56, 1.79)
+        : random.range(1.66, 1.93);
+      const buildRange = outfit.archetype === "feminine"
+        ? random.range(0.86, 1.04)
+        : random.range(0.92, 1.15);
       people.push({
         id: people.length,
         segment,
         initialDistance,
         direction: random.chance(0.5) ? 1 : -1,
         speed,
-        height: random.range(1.5, 1.94),
-        build: random.range(0.86, 1.16),
+        height: heightRange,
+        build: buildRange,
         shirt: outfit.shirt,
         trousers: outfit.trousers,
         skin: outfit.skin,
         hair: outfit.hair,
         outfit,
         strideSpeed,
-        // The pavement runs from 7 to 11.3 m off the centreline; nobody walks
-        // in a perfect file, so each person keeps their own line inside it.
         kerbOffset: random.range(8.1, 10.4) - 9.1,
         weaveAmplitude: random.range(0.15, 0.45),
         weaveRate: random.range(0.12, 0.3),
         armSwing: random.range(0.55, 1.25),
-        handsInPockets: random.chance(0.3),
-        // One person in six looks up and waves when the car passes.
-        greets: random.chance(0.17),
+        handsInPockets: random.chance(0.26),
+        greets: random.chance(0.18),
         idlePhase: random.range(0, Math.PI * 2),
         gaitOffset: random.range(0, Math.PI * 2),
         walkSeconds: random.range(14, 28),
-        pauseSeconds: random.range(1.2, 3.5),
+        pauseSeconds: random.range(1.6, 4.2),
         scheduleOffset: random.range(0, 8),
       });
     }
@@ -223,9 +298,6 @@ export function pedestrianPosition(person: Pedestrian, elapsed: number): Pedestr
   const phase = ((travel % period) + period) % period;
   const forward = phase < length;
   const distance = forward ? phase : period - phase;
-  // A slow drift across the pavement stops the crowd reading as a single-file
-  // queue, and it never takes anyone off the kerb because the amplitude is
-  // smaller than the pavement is wide.
   const weave = Math.sin(schedule.walkingTime * person.weaveRate + person.gaitOffset) * person.weaveAmplitude;
   return {
     x: person.segment.x + person.kerbOffset + weave,

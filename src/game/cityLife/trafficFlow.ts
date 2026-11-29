@@ -59,17 +59,75 @@ export function limitFollowingMovement(vehicle: RoadVehicle, proposed: number, s
   return { position: current + vehicle.dir * available, speed: 0 };
 }
 
+export interface DynamicLaneObstacle {
+  x: number;
+  z: number;
+  speed: number;
+  /** Half-width + safety margin across the lane, in metres. */
+  lateralClearance: number;
+}
+
+/**
+ * Let NPC drivers spot the player's parked/driven car and a pedestrian crossing
+ * their lane, picking whichever hazard is closest ahead.
+ */
+export function findClosestHazard(
+  vehicle: RoadVehicle,
+  lead: LeadVehicle | null,
+  obstacles: readonly DynamicLaneObstacle[],
+  radius = 45,
+): LeadVehicle | null {
+  if (!Number.isFinite(radius) || radius <= 0) return lead;
+  let best = lead;
+  const vehLong = longitudinalPosition(vehicle);
+  const vehLat = lateralPosition(vehicle);
+  for (const obs of obstacles) {
+    if (![obs.x, obs.z, obs.speed, obs.lateralClearance].every(Number.isFinite)) continue;
+    const obsLong = vehicle.axis === "x" ? obs.x : obs.z;
+    const obsLat = vehicle.axis === "x" ? obs.z : obs.x;
+    if (Math.abs(obsLat - vehLat) > obs.lateralClearance) continue;
+    const distance = (obsLong - vehLong) * vehicle.dir;
+    if (distance <= 0 || distance > radius) continue;
+    if (!best || distance < best.distance) {
+      best = {
+        vehicle: {
+          x: obs.x,
+          z: obs.z,
+          axis: vehicle.axis,
+          dir: vehicle.dir,
+          speed: Math.max(0, obs.speed),
+          baseSpeed: 0,
+        },
+        distance,
+      };
+    }
+  }
+  return best;
+}
+
 /** Avoid teleporting a recycled car on top of another vehicle or the player. */
-export function isSpawnClear(vehicle: RoadVehicle, spawn: number, vehicles: readonly RoadVehicle[], player: { x: number; z: number }, clearance = 10): boolean {
+export function isSpawnClear(
+  vehicle: RoadVehicle,
+  spawn: number,
+  vehicles: readonly RoadVehicle[],
+  player: { x: number; z: number },
+  clearance = 10,
+  extraProtected: readonly { x: number; z: number }[] = [],
+): boolean {
   if (![spawn, player.x, player.z, clearance].every(Number.isFinite) || clearance <= 0) return false;
   const lateral = lateralPosition(vehicle);
   for (const other of vehicles) {
     if (other === vehicle || other.axis !== vehicle.axis) continue;
     if (Math.abs(lateralPosition(other) - lateral) < 2.5 && Math.abs(longitudinalPosition(other) - spawn) < clearance) return false;
   }
-  const playerLong = vehicle.axis === "x" ? player.x : player.z;
-  const playerLateral = vehicle.axis === "x" ? player.z : player.x;
-  return Math.abs(playerLateral - lateral) >= 3 || Math.abs(playerLong - spawn) >= clearance;
+  const protectedPoints = [player, ...extraProtected];
+  for (const point of protectedPoints) {
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return false;
+    const pLong = vehicle.axis === "x" ? point.x : point.z;
+    const pLat = vehicle.axis === "x" ? point.z : point.x;
+    if (Math.abs(pLat - lateral) < 3 && Math.abs(pLong - spawn) < clearance) return false;
+  }
+  return true;
 }
 
 /**

@@ -26,7 +26,19 @@ import { createStreetLights } from "./graphics/streetLights";
 import { useSettings } from "./settings/store";
 import { getAtmosphere, weatherLighting } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
-import { sidewalkTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, rng } from "./textures";
+import { UrbanRealism } from "./graphics/UrbanRealism";
+import { createSculptedHydrantGeometry, createSlattedBinGeometry } from "./graphics/urbanRealism";
+import {
+  sidewalkTexture,
+  sidewalkNormalTexture,
+  sidewalkRoughnessTexture,
+  facadeTexture,
+  frondTexture,
+  foliageTexture,
+  barkTexture,
+  billboardTexture,
+  rng,
+} from "./textures";
 import { ROAD_START, ROAD_END, CROSS_STREETS, CROSS_HALF, CITY_HALF_WIDTH, LANDMARKS, SIDE_STREETS } from "./world";
 import { qualityProfile, type QualityTier } from "./performance/qualityProfile";
 import { SectionGroup, groupZ } from "./performance/Culling";
@@ -58,17 +70,25 @@ const curbMaterial = new THREE.MeshStandardMaterial({ color: "#b9b4aa", roughnes
 function Pavements() {
   const strips = useMemo(() => createPavements(), []);
   const tiles = useMemo(() => {
-    // One texture per distinct strip length keeps the tiling by metres.
-    const cache = new Map<string, THREE.Texture>();
+    // One PBR map trio per distinct strip length keeps concrete joints tiled in metres.
+    const cache = new Map<
+      string,
+      { map: THREE.Texture; normal: THREE.Texture; roughness: THREE.Texture }
+    >();
     return strips.map((strip) => {
-      const key = strip.length.toFixed(2);
+      const key = `${strip.width.toFixed(2)}x${strip.length.toFixed(2)}`;
       const existing = cache.get(key);
       if (existing) return existing;
-      const texture = sidewalkTexture().clone();
-      texture.repeat.set(strip.width / 2, strip.length / 2);
-      texture.needsUpdate = true;
-      cache.set(key, texture);
-      return texture;
+      const map = sidewalkTexture().clone();
+      const normal = sidewalkNormalTexture().clone();
+      const roughness = sidewalkRoughnessTexture().clone();
+      for (const tex of [map, normal, roughness]) {
+        tex.repeat.set(strip.width / 2, strip.length / 2);
+        tex.needsUpdate = true;
+      }
+      const bundle = { map, normal, roughness };
+      cache.set(key, bundle);
+      return bundle;
     });
   }, [strips]);
   const corners = useMemo(() => {
@@ -82,17 +102,37 @@ function Pavements() {
     }
     return result;
   }, []);
-  useEffect(() => () => { for (const texture of new Set(tiles)) texture.dispose(); }, [tiles]);
+  useEffect(
+    () => () => {
+      for (const bundle of new Set(tiles)) {
+        bundle.map.dispose();
+        bundle.normal.dispose();
+        bundle.roughness.dispose();
+      }
+    },
+    [tiles],
+  );
   return (
     <group>
       {strips.map((strip, index) => (
         <group key={strip.id}>
           <mesh position={[strip.x, 0.075, strip.z]} receiveShadow castShadow>
             <boxGeometry args={[strip.width, 0.15, strip.length]} />
-            <meshStandardMaterial map={tiles[index]} roughness={0.9} />
+            <meshStandardMaterial
+              map={tiles[index].map}
+              normalMap={tiles[index].normal}
+              normalScale={new THREE.Vector2(0.45, 0.45)}
+              roughnessMap={tiles[index].roughness}
+              roughness={0.86}
+              envMapIntensity={0.62}
+            />
           </mesh>
-          {/* Kerb on the roadway side, a shade darker than the paving. */}
-          <mesh position={[strip.x - strip.side * (strip.width / 2 - 0.05), 0.07, strip.z]}>
+          {/* Kerb on the roadway side, casting and receiving crisp edge shadows. */}
+          <mesh
+            position={[strip.x - strip.side * (strip.width / 2 - 0.05), 0.07, strip.z]}
+            castShadow
+            receiveShadow
+          >
             <boxGeometry args={[0.1, 0.15, strip.length]} />
             <primitive object={curbMaterial} attach="material" />
           </mesh>
@@ -100,8 +140,8 @@ function Pavements() {
       ))}
       {/* Quarter-round corners: the ground plane under them hides the cut. */}
       {corners.map((corner) => (
-        <mesh key={`${corner.x}-${corner.z}`} position={[corner.x, 0.075, corner.z]}>
-          <cylinderGeometry args={[2.4, 2.4, 0.15, 12, 1, false, 0, Math.PI / 2]} />
+        <mesh key={`${corner.x}-${corner.z}`} position={[corner.x, 0.075, corner.z]} castShadow receiveShadow>
+          <cylinderGeometry args={[2.4, 2.4, 0.15, 14, 1, false, 0, Math.PI / 2]} />
           <primitive object={curbMaterial} attach="material" />
         </mesh>
       ))}
@@ -619,6 +659,15 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
   // The crown is a shader, not a stock material: gaps to the sky, backlight and a
   // rounded volume, for less than the lit material it replaces.
   const canopy = useMemo(() => createCanopyMaterial(foliage), [foliage]);
+  const canopyDepth = useMemo(
+    () =>
+      new THREE.MeshDepthMaterial({
+        depthPacking: THREE.RGBADepthPacking,
+        map: foliage,
+        alphaTest: 0.42,
+      }),
+    [foliage],
+  );
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   useEffect(() => {
@@ -626,7 +675,13 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
     const sun = new THREE.Vector3(profile.sunDirection.x, profile.sunDirection.y, profile.sunDirection.z);
     updateCanopySun(canopy, sun, new THREE.Color(profile.sunColor), new THREE.Color(profile.skyHorizon));
   }, [canopy, time, weather]);
-  useEffect(() => () => canopy.dispose(), [canopy]);
+  useEffect(
+    () => () => {
+      canopy.dispose();
+      canopyDepth.dispose();
+    },
+    [canopy, canopyDepth],
+  );
   // A crown is three lumpy masses. It used to be three identical icosahedrons
   // plus ten alpha-cut cards, and the cards were the rectangles in the screenshots.
   const quality = qualityProfile(tier);
@@ -707,7 +762,13 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
         <cylinderGeometry args={[0.28, 0.45, 5.2, 8]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={blobs} args={[canopyMass, undefined, items.length * TREE_CROWN]} material={canopy} />
+      <instancedMesh
+        ref={blobs}
+        args={[canopyMass, undefined, items.length * TREE_CROWN]}
+        material={canopy}
+        customDepthMaterial={canopyDepth}
+        castShadow
+      />
       <instancedMesh ref={branches} args={[undefined, undefined, items.length * 3]} castShadow>
         <cylinderGeometry args={[0.1, 0.22, 3, 6]} />
         <meshStandardMaterial map={bark} roughness={1} />
@@ -826,38 +887,61 @@ function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
 function StreetProps() {
   const hydrants = useRef<THREE.InstancedMesh>(null);
   const bins = useRef<THREE.InstancedMesh>(null);
+  const hydrantGeo = useMemo(() => createSculptedHydrantGeometry(), []);
+  const binGeo = useMemo(() => createSlattedBinGeometry(), []);
   const items = useMemo(() => {
     const r = rng(12);
-    const hy: [number, number][] = [];
-    const bn: [number, number][] = [];
-    for (let z = Z_START - 30; z > Z_END; z -= 57) {
-      if (inCross(z, 6)) continue;
-      hy.push([(r() > 0.5 ? 1 : -1) * 7.6, z]);
-    }
-    for (let z = Z_START - 45; z > Z_END; z -= 71) {
-      if (inCross(z, 6)) continue;
-      bn.push([(r() > 0.5 ? 1 : -1) * 9.2, z]);
+    const hy: Array<{ x: number; z: number; yaw: number; yellow: boolean }> = [];
+    const bn: Array<{ x: number; z: number }> = [];
+    for (const avenue of SIDE_STREETS) {
+      for (let z = Z_START - 30; z > Z_END; z -= 57) {
+        if (inCross(z, 6)) continue;
+        const side = r() > 0.5 ? 1 : -1;
+        hy.push({
+          x: avenue + side * 7.68,
+          z,
+          yaw: side === 1 ? -Math.PI / 2 : Math.PI / 2,
+          yellow: r() > 0.38,
+        });
+      }
+      for (let z = Z_START - 45; z > Z_END; z -= 71) {
+        if (inCross(z, 6)) continue;
+        bn.push({ x: avenue + (r() > 0.5 ? 1 : -1) * 9.2, z });
+      }
     }
     return { hy, bn };
   }, []);
+  useEffect(
+    () => () => {
+      hydrantGeo.dispose();
+      binGeo.dispose();
+    },
+    [hydrantGeo, binGeo],
+  );
   useLayoutEffect(() => {
     if (!hydrants.current || !bins.current) return;
-    items.hy.forEach(([x, z], i) => {
-      // Both of these stand on the pavement, so their bases go on the slab and
-      // not 0.1 m below it, which used to swallow the bottom of the barrel.
-      dummy.position.set(x, PAVEMENT_TOP + 0.45, z);
-      dummy.rotation.set(0, 0, 0);
+    const tint = new THREE.Color();
+    items.hy.forEach((h, i) => {
+      dummy.position.set(h.x, PAVEMENT_TOP, h.z);
+      dummy.rotation.set(0, h.yaw, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       hydrants.current!.setMatrixAt(i, dummy.matrix);
+      // Mix of sun-gold yellow hydrants (as in `images.jpg`) and municipal fire-engine red
+      hydrants.current!.setColorAt(i, tint.set(h.yellow ? "#df9f24" : "#c22b23"));
     });
-    items.bn.forEach(([x, z], i) => {
-      dummy.position.set(x, PAVEMENT_TOP + 0.55, z);
+    items.bn.forEach((b, i) => {
+      dummy.position.set(b.x, PAVEMENT_TOP, b.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       bins.current!.setMatrixAt(i, dummy.matrix);
     });
     hydrants.current.instanceMatrix.needsUpdate = true;
+    if (hydrants.current.instanceColor) hydrants.current.instanceColor.needsUpdate = true;
     bins.current.instanceMatrix.needsUpdate = true;
+    hydrants.current.computeBoundingSphere();
+    bins.current.computeBoundingSphere();
   }, [items]);
 
   // traffic lights at intersections
@@ -868,13 +952,11 @@ function StreetProps() {
 
   return (
     <>
-      <instancedMesh ref={hydrants} args={[undefined, undefined, items.hy.length]} castShadow>
-        <cylinderGeometry args={[0.16, 0.2, 0.9, 10]} />
-        <meshStandardMaterial color="#c8352b" roughness={0.55} metalness={0.3} />
+      <instancedMesh ref={hydrants} args={[hydrantGeo, undefined, items.hy.length]} castShadow receiveShadow>
+        <meshStandardMaterial color="#ffffff" roughness={0.44} metalness={0.32} />
       </instancedMesh>
-      <instancedMesh ref={bins} args={[undefined, undefined, items.bn.length]} castShadow>
-        <cylinderGeometry args={[0.35, 0.32, 1.1, 10]} />
-        <meshStandardMaterial color="#2e4a35" roughness={0.7} metalness={0.4} />
+      <instancedMesh ref={bins} args={[binGeo, undefined, items.bn.length]} castShadow receiveShadow>
+        <meshStandardMaterial color="#274231" roughness={0.58} metalness={0.48} />
       </instancedMesh>
       <TrafficSignals lights={lights} />
     </>
@@ -1049,33 +1131,6 @@ function Landmarks() {
   </>;
 }
 
-/* ----------------------------------------------------------- power lines */
-function PowerLines() {
-  const geo = useMemo(() => {
-    const pts: number[] = [];
-    for (let z = Z_START; z > Z_END; z -= 34) {
-      for (const y of [8.9, 9.4]) {
-        const seg = 8;
-        for (let s = 0; s < seg; s++) {
-          const za = z - (s / seg) * 34,
-            zb = z - ((s + 1) / seg) * 34;
-          const sagA = Math.sin((s / seg) * Math.PI) * 0.7,
-            sagB = Math.sin(((s + 1) / seg) * Math.PI) * 0.7;
-          pts.push(-7.4, y - sagA, za, -7.4, y - sagB, zb);
-        }
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-    return g;
-  }, []);
-  return (
-    <lineSegments geometry={geo}>
-      <lineBasicMaterial color="#141414" />
-    </lineSegments>
-  );
-}
-
 export function City({ tier }: { tier: QualityTier }) {
   return (
     <group>
@@ -1097,7 +1152,7 @@ export function City({ tier }: { tier: QualityTier }) {
       <ServiceSign />
       <SidewalkFurniture />
       <Billboards />
-      <PowerLines />
+      <UrbanRealism />
       <Landmarks />
     </group>
   );

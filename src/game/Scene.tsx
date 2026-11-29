@@ -6,10 +6,10 @@ import * as THREE from "three";
 import { City } from "./City";
 import { Outskirts } from "./Outskirts";
 import { PlayerCar } from "./PlayerCar";
+import { PlayerPedestrian } from "./PlayerPedestrian";
 import { Traffic } from "./Traffic";
 import { Pedestrians } from "./cityLife/Pedestrians";
-import { useGame } from "./store";
-import { car as playerCarState } from "./store";
+import { useGame, playerFocus } from "./store";
 import { FpsSampler } from "./fps";
 import { useSettings } from "./settings/store";
 import { RouteOverlay } from "./navigation/RouteOverlay";
@@ -62,17 +62,24 @@ function RendererSize({ onSize }: { onSize: (size: { width: number; height: numb
  * and its target move together, snapped to a texel-sized grid so the shadow edges
  * do not crawl while driving.
  */
-function ShadowFollow({ target, profile }: { target: React.RefObject<THREE.DirectionalLight | null>; profile: AtmosphereProfile }) {
-  const extent = shadowExtent(profile);
+function ShadowFollow({
+  target,
+  profile,
+  extent,
+}: {
+  target: React.RefObject<THREE.DirectionalLight | null>;
+  profile: AtmosphereProfile;
+  extent: number;
+}) {
   const mapSize = 2048;
   const texel = (extent * 2) / mapSize;
   useFrame(() => {
     const light = target.current;
     if (!light) return;
     // Snap the anchor to the texel grid in light space; without this the whole
-    // shadow map shimmers as the car creeps forward.
-    const anchorX = Math.round(playerCarState.x / texel) * texel;
-    const anchorZ = Math.round(playerCarState.z / texel) * texel;
+    // shadow map shimmers as the player moves.
+    const anchorX = Math.round(playerFocus.x / texel) * texel;
+    const anchorZ = Math.round(playerFocus.z / texel) * texel;
     const direction = shadowDirection(profile.sunDirection);
     light.position.set(anchorX + direction.x * 70, direction.y * 70, anchorZ + direction.z * 70);
     light.target.position.set(anchorX, 0, anchorZ);
@@ -83,14 +90,17 @@ function ShadowFollow({ target, profile }: { target: React.RefObject<THREE.Direc
 
 function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: QualityTier }) {
   const sun = useRef<THREE.DirectionalLight>(null);
+  const mode = useGame((s) => s.mode);
   const quality = qualityProfile(tier);
-  // The shadow frustum depends on the preset, so it has to follow both props.
+  const baseExtent = shadowExtent(profile);
+  // Tighten the shadow frustum around the hero on foot so self-shadows, sneakers and cap brim stay razor-sharp.
+  const extent = mode === "walking" ? Math.min(baseExtent, 22) : baseExtent;
+  // The shadow frustum depends on the preset and travel mode, so refresh both together.
   useLayoutEffect(() => {
     const l = sun.current;
     if (!l) return;
     // R3F does not refresh the shadow camera projection after prop changes -> do it manually
     const c = l.shadow.camera;
-    const extent = shadowExtent(profile);
     c.left = -extent;
     c.right = extent;
     c.top = extent;
@@ -98,14 +108,14 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
     c.near = 5;
     c.far = 260;
     c.updateProjectionMatrix();
-    l.shadow.bias = -0.0004;
-    l.shadow.normalBias = 0.035;
+    l.shadow.bias = -0.00035;
+    l.shadow.normalBias = mode === "walking" ? 0.022 : 0.035;
     l.shadow.needsUpdate = true;
-  }, [profile]);
+  }, [extent, mode, profile]);
   return (
     <>
       <ShadowController target={sun} tier={tier} />
-      <ShadowFollow target={sun} profile={profile} />
+      <ShadowFollow target={sun} profile={profile} extent={extent} />
       <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[shadowDirection(profile.sunDirection).x * 70, shadowDirection(profile.sunDirection).y * 70, shadowDirection(profile.sunDirection).z * 70]} castShadow />
       <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
       <SkyFill profile={profile} />
@@ -125,15 +135,18 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
   useEffect(() => () => grad.dispose(), [grad]);
   const reflection = surfaceLighting(profile.id, useSettings((state) => state.preferences.weather));
   return (
-    <Environment resolution={128} frames={1} background={false}>
+    <Environment resolution={256} frames={1} background={false}>
       <mesh scale={200}>
-        <sphereGeometry args={[1, 32, 16]} />
+        <sphereGeometry args={[1, 40, 20]} />
         <meshBasicMaterial map={grad} side={THREE.BackSide} />
       </mesh>
-      <Lightformer form="circle" intensity={reflection.reflectionSun} color={profile.sunColor} scale={7} position={sun} target={[0, 0, 0]} />
+      <Lightformer form="circle" intensity={reflection.reflectionSun} color={profile.sunColor} scale={7.5} position={sun} target={[0, 0, 0]} />
+      <Lightformer form="circle" intensity={reflection.reflectionSun * 0.28} color={profile.sunGlow} scale={22} position={sun} target={[0, 0, 0]} />
       <Lightformer form="rect" intensity={reflection.reflectionSky} color={profile.skyColor} scale={[200, 60, 1]} position={[0, 60, 0]} rotation-x={Math.PI / 2} />
-      <Lightformer form="rect" intensity={0.25} color={profile.skyHorizon} scale={[200, 24, 1]} position={[0, 10, -120]} />
-      <Lightformer form="rect" intensity={0.25} color={profile.skyHorizon} scale={[200, 24, 1]} position={[0, 10, 120]} rotation-y={Math.PI} />
+      <Lightformer form="rect" intensity={0.34} color={profile.skyHorizon} scale={[220, 22, 1]} position={[0, 10, -120]} />
+      <Lightformer form="rect" intensity={0.30} color={profile.skyHorizon} scale={[220, 22, 1]} position={[0, 10, 120]} rotation-y={Math.PI} />
+      <Lightformer form="rect" intensity={0.22} color={profile.skyMiddle} scale={[220, 18, 1]} position={[-120, 14, 0]} rotation-y={Math.PI / 2} />
+      <Lightformer form="rect" intensity={0.22} color={profile.skyMiddle} scale={[220, 18, 1]} position={[120, 14, 0]} rotation-y={-Math.PI / 2} />
     </Environment>
   );
 }
@@ -263,6 +276,7 @@ export function Scene() {
         <StreetDetails />
         <Outskirts />
         <RouteOverlay />
+        <PlayerPedestrian />
         <Traffic />
         <Pedestrians />
       </Suspense>

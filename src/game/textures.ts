@@ -150,37 +150,120 @@ export function lotTexture() {
   return texture;
 }
 
-export function sidewalkTexture() {
-  if (cache.sidewalk) return cache.sidewalk;
+function buildSidewalkBundle() {
+  if (cache.sidewalkBundle) return cache.sidewalkBundle;
   const size = 256;
   const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#9b958b";
+  const hm = mkCanvas(size, size);
+  const hctx = hm.getContext("2d")!;
+  const ro = mkCanvas(size, size);
+  const rctx = ro.getContext("2d")!;
+
+  ctx.fillStyle = "#a39c90";
   ctx.fillRect(0, 0, size, size);
+  // Subtle slab-by-slab warm/cool concrete tint variation across the 2x2 grid
+  const tints = [
+    "rgba(246, 238, 224, 0.08)",
+    "rgba(88, 82, 74, 0.06)",
+    "rgba(96, 88, 78, 0.05)",
+    "rgba(242, 234, 218, 0.07)",
+  ];
+  const half = size / 2;
+  for (let q = 0; q < 4; q++) {
+    ctx.fillStyle = tints[q];
+    ctx.fillRect((q % 2) * half, Math.floor(q / 2) * half, half, half);
+  }
+
   const img = ctx.getImageData(0, 0, size, size);
+  const hImg = hctx.createImageData(size, size);
+  const rImg = rctx.createImageData(size, size);
   const r = rng(11);
-  for (let i = 0; i < img.data.length; i += 4) {
-    const n = (r() - 0.5) * 30;
-    img.data[i] += n;
-    img.data[i + 1] += n;
-    img.data[i + 2] += n;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      const n = (r() - 0.5) * 28;
+      // Brushed broom-finish micro striations across X
+      const broom = Math.sin((y / size) * Math.PI * 64) * 4;
+      img.data[i] = Math.max(0, Math.min(255, img.data[i] + n + broom * 0.4));
+      img.data[i + 1] = Math.max(0, Math.min(255, img.data[i + 1] + n + broom * 0.4));
+      img.data[i + 2] = Math.max(0, Math.min(255, img.data[i + 2] + n * 0.92 + broom * 0.35));
+
+      // Expansion joint grooves along border & midlines
+      const dxEdge = Math.min(x, size - 1 - x, Math.abs(x - half));
+      const dyEdge = Math.min(y, size - 1 - y, Math.abs(y - half));
+      const jointDist = Math.min(dxEdge, dyEdge);
+      const groove = jointDist < 3 ? (3 - jointDist) * 42 : 0;
+      const heightVal = Math.max(0, Math.min(255, 182 + n * 0.75 + broom - groove));
+      hImg.data[i] = hImg.data[i + 1] = hImg.data[i + 2] = heightVal;
+      hImg.data[i + 3] = 255;
+
+      // Walked slab centres are slightly smoother so sunset raking light gleams across them
+      const cx = ((x % half) - half * 0.5) / (half * 0.5);
+      const cy = ((y % half) - half * 0.5) / (half * 0.5);
+      const centrePolish = Math.max(0, 1 - Math.hypot(cx, cy)) * 28;
+      const roughVal = Math.max(
+        120,
+        Math.min(252, 214 - centrePolish + (jointDist < 4 ? 32 : 0) + (r() - 0.5) * 18),
+      );
+      rImg.data[i] = rImg.data[i + 1] = rImg.data[i + 2] = roughVal;
+      rImg.data[i + 3] = 255;
+    }
   }
   ctx.putImageData(img, 0, 0);
-  ctx.strokeStyle = "rgba(60,55,50,0.55)";
+  hctx.putImageData(hImg, 0, 0);
+  rctx.putImageData(rImg, 0, 0);
+
+  // Crisp bevelled concrete expansion joints + subtle weathered sidewalk flecks
+  ctx.strokeStyle = "rgba(54,49,44,0.62)";
   ctx.lineWidth = 3;
   ctx.strokeRect(1.5, 1.5, size - 3, size - 3);
   ctx.beginPath();
-  ctx.moveTo(size / 2, 0);
-  ctx.lineTo(size / 2, size);
-  ctx.moveTo(0, size / 2);
-  ctx.lineTo(size, size / 2);
+  ctx.moveTo(half, 0);
+  ctx.lineTo(half, size);
+  ctx.moveTo(0, half);
+  ctx.lineTo(size, half);
   ctx.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  cache.sidewalk = t;
-  return t;
+
+  for (let k = 0; k < 22; k++) {
+    ctx.fillStyle = `rgba(48,44,40,${0.08 + r() * 0.12})`;
+    ctx.beginPath();
+    ctx.arc(r() * size, r() * size, 1.2 + r() * 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const normal = new THREE.CanvasTexture(heightToNormal(hm, 2.2));
+  normal.wrapS = normal.wrapT = THREE.RepeatWrapping;
+  normal.anisotropy = 8;
+
+  const roughness = new THREE.CanvasTexture(ro);
+  roughness.wrapS = roughness.wrapT = THREE.RepeatWrapping;
+  roughness.anisotropy = 8;
+
+  cache.sidewalkBundle = { map, normal, roughness };
+  cache.sidewalk = map;
+  return cache.sidewalkBundle as {
+    map: THREE.CanvasTexture;
+    normal: THREE.CanvasTexture;
+    roughness: THREE.CanvasTexture;
+  };
+}
+
+export function sidewalkTexture() {
+  return buildSidewalkBundle().map;
+}
+
+export function sidewalkNormalTexture() {
+  return buildSidewalkBundle().normal;
+}
+
+export function sidewalkRoughnessTexture() {
+  return buildSidewalkBundle().roughness;
 }
 
 export interface Facade {

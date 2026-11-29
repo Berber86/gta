@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { car, useGame } from "../store";
+import { playerFocus, useGame } from "../store";
 import { isDriveable } from "../world";
 import { createRainParticles, createRippleSeeds, createStarParticles, rippleAge } from "./particles";
 import { createPuddles } from "./puddles";
@@ -208,10 +208,10 @@ function Ripples({ low }: { low: boolean }) {
   useFrame((_, delta) => {
     if (!group.current || !mesh.current) return;
     if (!useGame.getState().paused) elapsed.current += Math.min(delta, 0.05);
-    group.current.position.set(car.x, 0, car.z);
+    group.current.position.set(playerFocus.x, 0, playerFocus.z);
     seeds.forEach((seed, i) => {
       const age = rippleAge(elapsed.current, seed);
-      const visible = isDriveable(car.x + seed.x, car.z + seed.z) && age < 0.85;
+      const visible = (useGame.getState().mode === "walking" || isDriveable(playerFocus.x + seed.x, playerFocus.z + seed.z)) && age < 0.85;
       const scale = visible ? seed.radius * (0.35 + age) : 0.0001;
       transform.position.set(seed.x, 0.035, seed.z);
       transform.rotation.set(-Math.PI / 2, 0, 0);
