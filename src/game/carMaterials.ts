@@ -32,7 +32,7 @@ const FABRIC_SCALE = [3, 3];
 
 export function createCarMaterials(color: string): CarMaterialSet {
   const paint = new THREE.Color(color);
-  return {
+  const materials: CarMaterialSet = {
     // Tinted base + clear coat. The coat roughness is what decides whether the
     // sun is a dot or a line: 0.05 spreads it just enough to read as lacquer.
     body: new THREE.MeshPhysicalMaterial({
@@ -87,8 +87,13 @@ export function createCarMaterials(color: string): CarMaterialSet {
       envMapIntensity: 2,
     }),
     blue: new THREE.MeshStandardMaterial({ color: "#1e90ff", roughness: 0.4 }),
-    yellow: new THREE.MeshStandardMaterial({ color: "#f8cc00", roughness: 0.35, metalness: 0.2 }),
+    // Enamel crest/trim yellow: dielectric (metalness: 0) with non-zero blue avoids mobile IBL/shader green collapse.
+    yellow: new THREE.MeshStandardMaterial({ color: "#f2be22", roughness: 0.34, metalness: 0 }),
   };
+  for (const [key, material] of Object.entries(materials)) {
+    material.name = key;
+  }
+  return materials;
 }
 
 /**

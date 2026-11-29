@@ -438,10 +438,10 @@ function Road({ scope }: { scope: WorldScope }) {
           polygonOffsetFactor={-1}
         />
       </instancedMesh>
-      {/* Reflective yellow Botts' dots along the double-yellow median */}
+      {/* Reflective yellow Botts' dots along the double-yellow median (ceramic dielectric prevents mobile metallic green shift) */}
       <instancedMesh ref={studsRef} args={[undefined, undefined, Math.max(1, medianStuds.length)]}>
         <cylinderGeometry args={[0.055, 0.075, 0.04, 8]} />
-        <meshStandardMaterial color="#f5bc38" emissive="#4d3205" roughness={0.14} metalness={0.35} envMapIntensity={1.8} />
+        <meshStandardMaterial color="#f2b838" emissive="#543707" roughness={0.22} metalness={0} envMapIntensity={1.25} />
       </instancedMesh>
       {/* Subtle asphalt-curb gutter shadow strips along blocks */}
       {blocks.flatMap(([a, b], i) => [-6.82, 6.82].map((gx) => (
@@ -839,7 +839,7 @@ function Trees({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
   ))}</>;
 }
 
-const TREE_CROWN = 3;
+const TREE_CROWN = 6;
 
 function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: number; tier: QualityTier }) {
   const foliage = useMemo(() => foliageTexture(), []);
@@ -851,18 +851,24 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
   useEffect(() => {
     const profile = weatherLighting(getAtmosphere(time), weather);
     const sun = new THREE.Vector3(profile.sunDirection.x, profile.sunDirection.y, profile.sunDirection.z);
-    updateCanopySun(canopy, sun, new THREE.Color(profile.sunColor), new THREE.Color(profile.skyHorizon));
+    const sunScale = Math.max(0.24, Math.min(1.12, profile.sunIntensity / 3.5));
+    updateCanopySun(
+      canopy,
+      sun,
+      new THREE.Color(profile.sunColor).multiplyScalar(sunScale),
+      new THREE.Color(profile.skyMiddle),
+    );
   }, [canopy, time, weather]);
   useEffect(() => () => {
     canopy.dispose();
     canopyDepth.dispose();
   }, [canopy, canopyDepth]);
   const quality = qualityProfile(tier);
-  const CROWNS = quality.tier === "low" ? 2 : TREE_CROWN;
+  const CROWNS = quality.tier === "low" ? 4 : quality.tier === "medium" ? 5 : TREE_CROWN;
   const canopyMass = useMemo(() => createCanopyMassGeometry({
     radius: 1,
-    lumpiness: quality.tier === "low" ? 0.2 : 0.26,
-    widthSegments: quality.tier === "low" ? 9 : 14,
+    lumpiness: quality.tier === "low" ? 0.24 : 0.3,
+    widthSegments: quality.tier === "low" ? 10 : 14,
     heightSegments: quality.tier === "low" ? 7 : 10,
     seed: 3.7,
   }), [quality.tier]);
@@ -875,35 +881,59 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
     const r = rng(5 + section * 137);
     items.forEach((t, i) => {
       const base = PAVEMENT_TOP;
-      dummy.position.set(t.x, base + 2.6 * t.s, t.z);
+      dummy.position.set(t.x, base + 2.75 * t.s, t.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(t.s, t.s, t.s);
       dummy.updateMatrix();
       trunks.current!.setMatrixAt(i, dummy.matrix);
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * Math.PI * 2 + t.seed;
-        dummy.position.set(t.x + Math.cos(a) * 1.05 * t.s, base + 4.9 * t.s, t.z + Math.sin(a) * 1.05 * t.s);
-        dummy.rotation.set(Math.sin(a) * 0.85, 0, -Math.cos(a) * 0.85);
+        dummy.position.set(t.x + Math.cos(a) * 0.88 * t.s, base + 4.95 * t.s, t.z + Math.sin(a) * 0.88 * t.s);
+        dummy.rotation.set(Math.sin(a) * 0.62, 0, -Math.cos(a) * 0.62);
         dummy.scale.set(t.s, t.s, t.s);
         dummy.updateMatrix();
         branches.current!.setMatrixAt(i * 3 + k, dummy.matrix);
       }
-      const leanX = -t.side * 1.3 * t.s;
+      const leanX = -t.side * 0.72 * t.s;
+      const ringCount = Math.max(1, CROWNS - 2);
+      const treeHue = (r() - 0.5) * 0.1;
       for (let k = 0; k < CROWNS; k++) {
-        const a = (k / CROWNS) * Math.PI * 2 + t.seed;
-        const spread = k === 0 ? 0 : 1.4 * t.s;
-        dummy.position.set(
-          t.x + leanX + Math.cos(a) * spread,
-          base + (6.5 + (k === 0 ? 0.75 : -0.15)) * t.s,
-          t.z + Math.sin(a) * spread,
-        );
-        dummy.rotation.set((r() - 0.5) * 0.35, r() * Math.PI * 2, (r() - 0.5) * 0.35);
-        const size = (k === 0 ? 3.05 : 2.05) * t.s * (0.94 + r() * 0.14);
-        dummy.scale.set(size, size * 0.82, size);
+        let px = t.x + leanX;
+        let py = base + 7.45 * t.s;
+        let pz = t.z;
+        let size = 2.35 * t.s;
+        let squashY = 0.78;
+        let shade = 0.94 + r() * 0.1;
+
+        if (k === CROWNS - 1) {
+          // Lower inner foliage skirt nestled around branch forks so the underside reads lush, not bald.
+          px = t.x + leanX * 0.62 + (r() - 0.5) * 0.4 * t.s;
+          py = base + 5.75 * t.s;
+          pz = t.z + (r() - 0.5) * 0.4 * t.s;
+          size = 1.95 * t.s * (0.94 + r() * 0.12);
+          squashY = 0.72;
+          shade = 0.74 + r() * 0.1;
+        } else if (k > 0) {
+          const ringIdx = k - 1;
+          const a = (ringIdx / ringCount) * Math.PI * 2 + t.seed + (r() - 0.5) * 0.25;
+          const spread = (1.35 + (r() - 0.5) * 0.4) * t.s;
+          px = t.x + leanX + Math.cos(a) * spread;
+          py = base + (6.1 + (ringIdx % 2) * 0.55 + (r() - 0.5) * 0.3) * t.s;
+          pz = t.z + Math.sin(a) * spread;
+          size = (1.85 + r() * 0.4) * t.s;
+          squashY = 0.8 + (r() - 0.5) * 0.08;
+          shade = 0.82 + r() * 0.16;
+        }
+
+        dummy.position.set(px, py, pz);
+        dummy.rotation.set((r() - 0.5) * 0.45, r() * Math.PI * 2, (r() - 0.5) * 0.45);
+        dummy.scale.set(size, size * squashY, size);
         dummy.updateMatrix();
         blobs.current!.setMatrixAt(i * CROWNS + k, dummy.matrix);
-        const shade = k === 0 ? 1 : 0.8 + r() * 0.2;
-        blobs.current!.setColorAt(i * CROWNS + k, new THREE.Color(shade * 0.78, shade * 0.9, shade * 0.66));
+        blobs.current!.setColorAt(
+          i * CROWNS + k,
+          new THREE.Color(shade * (0.76 + treeHue), shade * 0.9, shade * (0.64 - treeHue * 0.5)),
+        );
       }
     });
     blobs.current.count = items.length * CROWNS;
@@ -917,7 +947,7 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
   return (
     <>
       <instancedMesh ref={trunks} args={[undefined, undefined, Math.max(1, items.length)]} castShadow>
-        <cylinderGeometry args={[0.28, 0.45, 5.2, 8]} />
+        <cylinderGeometry args={[0.24, 0.44, 5.5, 8]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
       <instancedMesh
@@ -928,7 +958,7 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
         customDepthMaterial={canopyDepth}
       />
       <instancedMesh ref={branches} args={[undefined, undefined, Math.max(1, items.length * 3)]} castShadow={quality.tier === "high"}>
-        <cylinderGeometry args={[0.1, 0.22, 3, 6]} />
+        <cylinderGeometry args={[0.09, 0.21, 2.75, 6]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
     </>
@@ -1070,7 +1100,8 @@ function StreetProps({ scope }: { scope: WorldScope }) {
   useLayoutEffect(() => {
     if (!hydrants.current || !hydrantCaps.current || !hydrantNozzles.current || !bins.current || !cabinets.current) return;
     const redHydrant = new THREE.Color("#cc3226");
-    const yellowHydrant = new THREE.Color("#e2a622");
+    // Painted municipal yellow enamel with non-zero blue + dielectric material below prevents mobile green collapse.
+    const yellowHydrant = new THREE.Color("#e4a82e");
     items.hy.forEach(({ x, z, yellow }, i) => {
       dummy.position.set(x, PAVEMENT_TOP + 0.36, z);
       dummy.rotation.set(0, 0, 0);
@@ -1121,11 +1152,11 @@ function StreetProps({ scope }: { scope: WorldScope }) {
     <>
       <instancedMesh ref={hydrants} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow={high}>
         <cylinderGeometry args={[0.145, 0.195, 0.72, 10]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.42} metalness={0.22} />
+        <meshStandardMaterial color="#ffffff" roughness={0.48} metalness={0} />
       </instancedMesh>
       <instancedMesh ref={hydrantCaps} args={[undefined, undefined, Math.max(1, items.hy.length)]}>
         <sphereGeometry args={[0.155, 10, 8]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.38} metalness={0.24} />
+        <meshStandardMaterial color="#ffffff" roughness={0.44} metalness={0} />
       </instancedMesh>
       <instancedMesh ref={hydrantNozzles} args={[undefined, undefined, Math.max(1, items.hy.length)]}>
         <cylinderGeometry args={[0.06, 0.06, 0.36, 8]} />

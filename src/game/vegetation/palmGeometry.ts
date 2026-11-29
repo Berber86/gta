@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
  * Palm parts are generated once and instanced, so every extra vertex is paid for
@@ -402,29 +403,39 @@ function lump(x: number, y: number, z: number, seed: number): number {
   const a = Math.sin(x * 2.7 + seed) * Math.cos(z * 2.3 - seed * 0.7);
   const b = Math.sin(y * 4.1 + seed * 1.7) * Math.cos(x * 3.4 + seed * 2.1);
   const c = Math.sin((x + y + z) * 7.3 + seed * 3.3);
-  return a * 0.45 + b * 0.35 + c * 0.2;
+  const d = Math.cos((x * 5.2 - y * 4.7 + z * 5.9) + seed * 2.4);
+  return a * 0.4 + b * 0.3 + c * 0.18 + d * 0.12;
 }
 
 export function createCanopyMassGeometry(options: CrownOptions = {}): THREE.BufferGeometry {
   const radius = Math.max(0.4, finite(options.radius, 1));
-  const lumpiness = Math.max(0, Math.min(0.6, finite(options.lumpiness, 0.24)));
-  const width = Math.max(6, Math.min(24, Math.floor(finite(options.widthSegments, 12))));
-  const height = Math.max(5, Math.min(18, Math.floor(finite(options.heightSegments, 9))));
+  const lumpiness = Math.max(0, Math.min(0.6, finite(options.lumpiness, 0.28)));
+  const width = Math.max(6, Math.min(24, Math.floor(finite(options.widthSegments, 14))));
   const seed = finite(options.seed, 3.7);
+  // Welded icosahedron gives uniform isotropic leaf-clump facets with zero polar pinching.
+  const detail = width <= 10 ? 2 : 3;
+  const raw = new THREE.IcosahedronGeometry(radius, detail);
+  raw.deleteAttribute("uv");
+  const geometry = mergeVertices(raw);
+  raw.dispose();
 
-  const geometry = new THREE.SphereGeometry(radius, width, height);
   const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+  const uvs = new Float32Array(position.count * 2);
   const point = new THREE.Vector3();
+  const unit = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
     point.fromBufferAttribute(position, i);
-    const unit = point.clone().normalize();
+    unit.copy(point).normalize();
     const push = 1 + lumpiness * lump(unit.x, unit.y, unit.z, seed);
-    // A crown is flatter underneath than on top: the underside is shaded branches.
-    const squash = unit.y < 0 ? 0.86 : 1;
+    // Softly billowed lower skirt and slightly fuller crown dome without pancake flattening.
+    const squash = unit.y < 0 ? 0.84 : 1.02;
     point.multiplyScalar(push);
     point.y *= squash;
     position.setXYZ(i, point.x, point.y, point.z);
+    uvs[i * 2] = 0.5 + Math.atan2(unit.z, unit.x) / (Math.PI * 2);
+    uvs[i * 2 + 1] = 0.5 + Math.asin(Math.max(-1, Math.min(1, unit.y))) / Math.PI;
   }
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   position.needsUpdate = true;
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();

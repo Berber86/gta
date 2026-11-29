@@ -82,7 +82,7 @@ const DISTRICT_CRANE_SITES: readonly Omit<CraneSite, "baseY">[] = [
   { x: -24, z: 148, height: 92, jibYaw: 2.35, jibLen: 40 },
 ];
 
-const craneSteelMat = new THREE.MeshStandardMaterial({ color: "#b68834", roughness: 0.6, metalness: 0.45 });
+const craneSteelMat = new THREE.MeshStandardMaterial({ color: "#c28f3a", roughness: 0.56, metalness: 0.08 });
 const craneCabMat = new THREE.MeshStandardMaterial({ color: "#edeae2", roughness: 0.55 });
 const craneWeightMat = new THREE.MeshStandardMaterial({ color: "#585c60", roughness: 0.85 });
 const craneBeaconMat = new THREE.MeshStandardMaterial({

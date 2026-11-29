@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
-import { EffectComposer, Bloom, Vignette, SMAA, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
+import { EffectComposer, Bloom, ToneMapping, Vignette, SMAA, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
 import * as THREE from "three";
 import { City } from "./City";
 import { Outskirts } from "./Outskirts";
@@ -181,6 +181,8 @@ function Effects({ tier, bloom }: { tier: QualityTier; bloom: number }) {
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {quality.ao ? <N8AO aoRadius={1.05} intensity={1.45} distanceFalloff={0.95} quality="low" halfRes color="#1a1008" /> : <></>}
       <Bloom resolutionScale={0.5} intensity={bloom * 0.9 * quality.bloom} luminanceThreshold={1.04} luminanceSmoothing={0.26} mipmapBlur radius={0.7} />
+      {/* EffectComposer forces gl.toneMapping = NoToneMapping; apply ACES Filmic here (ToneMappingMode.ACES_FILMIC = 6) so high tier matches medium/low. */}
+      <ToneMapping mode={6} />
       <HueSaturation saturation={0.07} />
       <BrightnessContrast contrast={0.08} brightness={0.01} />
       <Vignette eskil={false} offset={0.3} darkness={0.4} />

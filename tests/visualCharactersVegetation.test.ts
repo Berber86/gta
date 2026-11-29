@@ -5,6 +5,7 @@ import { BODY_PARTS, bodyPartColor, pedestrianDetail } from "../src/game/cityLif
 import { bodyMetrics, solveKnee, stridePhase, walkPose } from "../src/game/cityLife/anatomy.ts";
 import { createPedestrians } from "../src/game/cityLife/pedestrians.ts";
 import {
+  createCanopyMassGeometry,
   createPalmCrownGeometry,
   createPalmFrondGeometry,
   createPalmTrunkGeometry,
@@ -15,6 +16,7 @@ import {
   palmFrondPoses,
   palmTrunkPose,
 } from "../src/game/vegetation/palmGeometry.ts";
+import { createCanopyMaterial, updateCanopySun } from "../src/game/vegetation/canopyMaterial.ts";
 
 test("palm frond is a folded blade that starts at the crown and droops past it", () => {
   const geometry = createPalmFrondGeometry(12);
@@ -353,4 +355,49 @@ test("frond and trunk tessellation drop with the quality tier", () => {
   assert.equal(frondDetail("low").segments < frondDetail("high").segments, true);
   // An unknown tier must not throw or return an empty profile.
   assert.deepEqual(frondDetail("unknown" as "low"), frondDetail("medium"));
+});
+
+test("canopy masses are welded isotropic foliage volumes without polar pinch", () => {
+  const low = createCanopyMassGeometry({ widthSegments: 10, seed: 3.7 });
+  const high = createCanopyMassGeometry({ widthSegments: 14, seed: 3.7 });
+  assert.ok(low.index && high.index);
+  assert.ok(low.index.count < high.index.count, "low tier canopy reduces triangle count");
+  for (const geo of [low, high]) {
+    const pos = geo.getAttribute("position");
+    const norm = geo.getAttribute("normal");
+    const uv = geo.getAttribute("uv");
+    assert.equal(norm.count, pos.count);
+    assert.equal(uv.count, pos.count);
+    const p = new THREE.Vector3(), n = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i);
+      n.fromBufferAttribute(norm, i);
+      assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
+      assert.ok(Math.abs(n.length() - 1) < 1e-3, `vertex normal ${i} is unit length`);
+      assert.ok(n.dot(p) > 0, `vertex normal ${i} faces outward`);
+    }
+    geo.dispose();
+  }
+});
+
+test("canopy shader rotates instance normals, blends world-space leaves and supports fog", () => {
+  const map = new THREE.DataTexture(new Uint8Array([90, 120, 50, 255]), 1, 1);
+  const mat = createCanopyMaterial(map);
+  assert.equal(mat.fog, true);
+  assert.ok("fogColor" in mat.uniforms && "fogNear" in mat.uniforms && "fogFar" in mat.uniforms);
+  assert.ok(mat.vertexShader.includes("mat3(instanceMatrix)"));
+  assert.ok(mat.vertexShader.includes("#ifdef USE_INSTANCING"));
+  assert.ok(mat.fragmentShader.includes("vPositionW.xz"));
+  assert.ok(mat.fragmentShader.includes("#include <fog_fragment>"));
+
+  const sunDir = new THREE.Vector3(-2, 1, -3);
+  const sunCol = new THREE.Color("#ffc888");
+  const skyCol = new THREE.Color("#8a9bc2");
+  updateCanopySun(mat, sunDir, sunCol, skyCol);
+  assert.ok(Math.abs((mat.uniforms.uSunDirection.value as THREE.Vector3).length() - 1) < 1e-6);
+  assert.equal((mat.uniforms.uSunColor.value as THREE.Color).getHexString(), sunCol.getHexString());
+  assert.equal((mat.uniforms.uSkyColor.value as THREE.Color).getHexString(), skyCol.getHexString());
+
+  mat.dispose();
+  map.dispose();
 });

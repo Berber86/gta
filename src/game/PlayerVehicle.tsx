@@ -64,7 +64,9 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh) return;
       const current = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-      const key = materialFor(mesh.name, current?.name);
+      const sourceMaterial = (mesh.userData.sourceMaterialName as string | undefined) ?? current?.name ?? "";
+      mesh.userData.sourceMaterialName = sourceMaterial;
+      const key = materialFor(mesh.name, sourceMaterial);
       if (key) mesh.material = mats[key];
       const interiorOrSmall =
         key === "leather" ||

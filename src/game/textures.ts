@@ -416,56 +416,65 @@ export function foliageTexture() {
   const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
   const r = rng(42);
-  // Opaque, mottled base: nothing here is ever transparent, because a crown is a
-  // solid mass and a gap in the texture would show as a hole in the tree.
-  // Sunlit foliage is a mid tone, not a shadow: shade is the shader's job, and a
-  // dark map multiplied by a dark light term is what made every crown read as a
-  // black ball. Measured in linear light this base is around 0.22 green.
-  ctx.fillStyle = "#7d9a52";
+  // Deep opaque foliage crevice undercoat so wrap-tiled crowns show rich dark gaps
+  // between leaf fans without ever needing alpha discard.
+  ctx.fillStyle = "#4d6931";
   ctx.fillRect(0, 0, size, size);
-  for (let blob = 0; blob < 120; blob++) {
-    const x = r() * size, y = r() * size;
-    const radius = 30 + r() * 84;
-    const light = 0.72 + r() * 0.5;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    g.addColorStop(0, `rgba(${Math.round(132 * light)},${Math.round(164 * light)},${Math.round(84 * light)},0.55)`);
-    g.addColorStop(1, "rgba(110,136,70,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
-  }
-  // Leaf clusters: short fans of small pointed leaves, not single ellipses. A
-  // cluster of five reads as foliage at thirty metres where a lone ellipse reads
-  // as a smudge, and the pale leaf backs catch the sunset from above.
-  for (let cluster = 0; cluster < 260; cluster++) {
-    const cx = r() * size, cy = r() * size;
-    const count = 4 + Math.floor(r() * 5);
-    const baseAngle = r() * Math.PI * 2;
-    for (let leaf = 0; leaf < count; leaf++) {
-      const angle = baseAngle + (leaf / count - 0.5) * 1.9 + (r() - 0.5) * 0.4;
-      const length = 7 + r() * 13;
-      const width = length * (0.22 + r() * 0.14);
-      // Sun-facing leaves near the top of the cluster are lighter than the ones
-      // underneath, which is the only shading a flat texture can carry.
-      const light = 0.66 + r() * 0.62;
-      ctx.fillStyle = `rgb(${Math.round(126 * light)},${Math.round(158 * light)},${Math.round(78 * light)})`;
-      ctx.save();
-      ctx.translate(cx + Math.cos(angle) * r() * 10, cy + Math.sin(angle) * r() * 10);
-      ctx.rotate(angle);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(length * 0.45, -width, length, 0);
-      ctx.quadraticCurveTo(length * 0.45, width, 0, 0);
-      ctx.fill();
-      ctx.restore();
+
+  const drawWrapped = (cx: number, cy: number, margin: number, drawAt: (x: number, y: number) => void) => {
+    for (const ox of cx < margin ? [0, size] : cx > size - margin ? [0, -size] : [0]) {
+      for (const oy of cy < margin ? [0, size] : cy > size - margin ? [0, -size] : [0]) {
+        drawAt(cx + ox, cy + oy);
+      }
     }
+  };
+
+  for (let blob = 0; blob < 160; blob++) {
+    const x = r() * size, y = r() * size;
+    const radius = 26 + r() * 68;
+    const light = 0.72 + r() * 0.56;
+    drawWrapped(x, y, radius, (wx, wy) => {
+      const g = ctx.createRadialGradient(wx, wy, 0, wx, wy, radius);
+      g.addColorStop(0, `rgba(${Math.round(98 * light)},${Math.round(132 * light)},${Math.round(62 * light)},0.58)`);
+      g.addColorStop(1, "rgba(74,102,46,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(wx, wy, radius, 0, Math.PI * 2); ctx.fill();
+    });
   }
-  // A few twigs threading through, so the mass is not a sponge.
-  for (let twig = 0; twig < 46; twig++) {
+
+  // Dense overlapping botanical leaf fans (dark shaded inner leaves beneath crisp sunlit blades)
+  for (let cluster = 0; cluster < 380; cluster++) {
+    const cx = r() * size, cy = r() * size;
+    const count = 5 + Math.floor(r() * 4);
+    const baseAngle = r() * Math.PI * 2;
+    const shadeLayer = cluster < 150 ? 0.76 : 1.0;
+    drawWrapped(cx, cy, 32, (wx, wy) => {
+      for (let leaf = 0; leaf < count; leaf++) {
+        const angle = baseAngle + (leaf / count - 0.5) * 2.1 + (r() - 0.5) * 0.35;
+        const length = 7 + r() * 12;
+        const width = length * (0.24 + r() * 0.14);
+        const light = shadeLayer * (0.74 + r() * 0.54);
+        ctx.fillStyle = `rgb(${Math.round(114 * light)},${Math.round(148 * light)},${Math.round(70 * light)})`;
+        ctx.save();
+        ctx.translate(wx + Math.cos(angle) * r() * 9, wy + Math.sin(angle) * r() * 9);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(length * 0.45, -width, length, 0);
+        ctx.quadraticCurveTo(length * 0.45, width, 0, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+  }
+
+  // Subtle twig hints inside deeper pockets so foliage feels branched, not spongy.
+  for (let twig = 0; twig < 42; twig++) {
     const x = r() * size, y = r() * size;
     const angle = r() * Math.PI * 2;
-    const length = 60 + r() * 120;
-    ctx.strokeStyle = "rgba(96,84,56,0.42)";
-    ctx.lineWidth = 1.2 + r() * 1.6;
+    const length = 44 + r() * 90;
+    ctx.strokeStyle = "rgba(68,56,38,0.44)";
+    ctx.lineWidth = 1.1 + r() * 1.4;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.quadraticCurveTo(
@@ -474,12 +483,13 @@ export function foliageTexture() {
     );
     ctx.stroke();
   }
-  // Warm highlights from the low sun on the outer leaves.
-  for (let i = 0; i < 220; i++) {
+
+  // Crisp outer leaf highlights catching the sun.
+  for (let i = 0; i < 240; i++) {
     const x = r() * size, y = r() * size;
-    ctx.fillStyle = `rgba(226,230,164,${0.06 + r() * 0.18})`;
+    ctx.fillStyle = `rgba(184,208,118,${0.12 + r() * 0.22})`;
     ctx.beginPath();
-    ctx.ellipse(x, y, 1.5 + r() * 5, 1 + r() * 3, r() * Math.PI, 0, Math.PI * 2);
+    ctx.ellipse(x, y, 2 + r() * 4.5, 1.1 + r() * 2.5, r() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
   const t = new THREE.CanvasTexture(c);
