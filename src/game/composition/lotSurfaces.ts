@@ -49,6 +49,57 @@ function band(id: string, kind: LotSurfaceKind, side: -1 | 1, block: number, nea
  * row and the mid-block row, a parking court, a lawn, a strip closed by the rear
  * row, and the service alley. No two surfaces overlap, so nothing z-fights.
  */
+/**
+ * The pavement used to be built per block in City.tsx, so every cross street cut
+ * through it and left a paving slab lying across the roadway. Pavement is now
+ * described here, next to the courtyards, as strips per avenue side and block:
+ * it stops at the kerb of a cross street and the corners stay walkable.
+ */
+export interface PavementStrip {
+  id: string;
+  /** Avenue centre line this strip belongs to. */
+  avenue: number;
+  side: -1 | 1;
+  block: number;
+  /** Centre in world metres. */
+  x: number;
+  z: number;
+  /** Width across the avenue, length along it. */
+  width: number;
+  length: number;
+}
+
+/** Kerb line: pavement runs from the roadway edge to the building frontage. */
+export const PAVEMENT_NEAR = 7;
+export const PAVEMENT_FAR = 11.3;
+/** Centre of a pavement strip, measured from the avenue centre. */
+export const PAVEMENT_MID = (PAVEMENT_NEAR + PAVEMENT_FAR) / 2;
+
+export function createPavements(): PavementStrip[] {
+  const strips: PavementStrip[] = [];
+  const width = PAVEMENT_FAR - PAVEMENT_NEAR;
+  createCityBlocks().forEach(([top, bottom]: [number, number], block: number) => {
+    const from = Math.min(top, ROAD_START);
+    const to = Math.max(bottom, ROAD_END);
+    if (from - to <= 0.5) return;
+    for (const avenue of SIDE_STREETS) {
+      for (const side of [-1, 1] as const) {
+        strips.push({
+          id: `walk-${avenue}-${block}-${side}`,
+          avenue,
+          side,
+          block,
+          x: avenue + side * PAVEMENT_MID,
+          z: (from + to) / 2,
+          width,
+          length: from - to,
+        });
+      }
+    }
+  });
+  return strips.sort((a, b) => a.id.localeCompare(b.id));
+}
+
 /** Buildings are needed to place fences in the gaps between them. */
 const buildings = createBuildingLots();
 

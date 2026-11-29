@@ -1,10 +1,10 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CarModel, CarModelHandle } from "./CarModel";
 import { car, useGame } from "./store";
 import { visibleAtDistance } from "./performance/sections";
-import { findLeadVehicle, followingSpeed, isSpawnClear, limitFollowingMovement } from "./cityLife/trafficFlow";
+import { findLeadVehicle, followingSpeed, isSpawnClear, limitFollowingMovement, recyclingTarget } from "./cityLife/trafficFlow";
 import { ROAD_START, ROAD_END, CROSS_STREETS, SIDE_STREETS, CITY_HALF_WIDTH } from "./world";
 import { signalClock, advanceTraffic, advanceCrossTraffic } from "./trafficSignals";
 import { rng } from "./textures";
@@ -26,7 +26,9 @@ const LANES_SAME = [1.75, 5.25];
 const LANES_ON = [-1.75, -5.25];
 
 const r = rng(2024);
-const avenueTraffic: NPC[] = Array.from({ length: 18 }, (_, i) => {
+// Traffic is recycled ahead of the player (see recyclingTarget), so the count can
+// stay modest while the road ahead is never empty.
+const avenueTraffic: NPC[] = Array.from({ length: 30 }, (_, i) => {
   const same = i % 2 === 0;
   const lanes = same ? LANES_SAME : LANES_ON;
   const sp = same ? 11 + r() * 5 : 13 + r() * 6;
@@ -34,7 +36,7 @@ const avenueTraffic: NPC[] = Array.from({ length: 18 }, (_, i) => {
     axis: "z",
     intersection: -1,
     x: SIDE_STREETS[i % 3] + lanes[Math.floor(r() * lanes.length)],
-    z: -40 - i * 34 - r() * 15,
+    z: -30 - i * 22 - r() * 12,
     dir: same ? -1 : 1,
     speed: sp,
     baseSpeed: sp,
@@ -60,6 +62,8 @@ function NpcCar({ npc, detail, castShadow }: { npc: NPC; detail: boolean; castSh
   const g = useRef<THREE.Group>(null);
   const m = useRef<CarModelHandle>(null);
   const spin = useRef(0);
+  const far = useRef(false);
+  const [isFar, setFar] = useState(false);
 
   useFrame((_, rawDt) => {
     const dt = useGame.getState().paused ? 0 : Math.min(rawDt, 0.05);
@@ -74,7 +78,21 @@ function NpcCar({ npc, detail, castShadow }: { npc: NPC; detail: boolean; castSh
       const minimum = npc.axis === "z" ? ROAD_END + 6 : -CITY_HALF_WIDTH + 6;
       const maximum = npc.axis === "z" ? ROAD_START - 6 : CITY_HALF_WIDTH - 6;
       let position = limited.position;
-      if (position > maximum || position < minimum) {
+      // Recycle far-behind cars ahead of the player so the road ahead is never
+      // empty; fall back to the old end-of-road wrap when that is not possible.
+      const playerPosition = npc.axis === "z" ? car.z : car.x;
+      const recycle = recyclingTarget({
+        position,
+        playerPosition,
+        head: maximum,
+        tail: minimum,
+        dir: npc.dir,
+        behind: 190,
+        ahead: 300,
+      });
+      if (recycle !== null && isSpawnClear(npc, recycle, traffic, car)) {
+        position = recycle;
+      } else if (position > maximum || position < minimum) {
         const spawn = position > maximum ? minimum : maximum;
         if (isSpawnClear(npc, spawn, traffic, car)) position = spawn;
         else {
@@ -93,13 +111,20 @@ function NpcCar({ npc, detail, castShadow }: { npc: NPC; detail: boolean; castSh
       grp.rotation.y = npc.axis === "z" ? (npc.dir === -1 ? Math.PI : 0) : npc.dir * Math.PI / 2;
       const distanceSquared = (npc.x - car.x) ** 2 + (npc.z - car.z) ** 2;
       grp.visible = visibleAtDistance(grp.visible, distanceSquared, 190, 210);
+      // Cars far away drop their lights, plate and exhausts: a few dozen pixels
+      // there, but several draw calls each across the whole street.
+      const isFar = distanceSquared > 60 * 60;
+      if (isFar !== far.current) {
+        far.current = isFar;
+        setFar(isFar);
+      }
     }
     if (grp?.visible) m.current?.setWheels(spin.current, 0);
   });
 
   return (
     <group ref={g}>
-      <CarModel ref={m} color={npc.color} castShadow={castShadow} detail={detail} />
+      <CarModel ref={m} color={npc.color} castShadow={castShadow} detail={detail && !isFar} far={isFar} />
     </group>
   );
 }

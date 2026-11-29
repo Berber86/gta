@@ -19,6 +19,12 @@ interface Props {
    * they cost one draw call each: 24 mesh calls per car before instancing.
    */
   detail?: boolean;
+  /**
+   * Cars 60+ metres away are a few dozen pixels tall, so their lights, plate and
+   * exhaust tips are invisible while still costing a draw call each. This flag
+   * keeps only the silhouette: body, glass, wheels and pillars.
+   */
+  far?: boolean;
 }
 
 const WHEEL_POS: [number, number, number][] = [
@@ -81,7 +87,7 @@ function Wheel({ castShadow, side, detail = true }: { castShadow: boolean; side:
   );
 }
 
-export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ color, headlights = false, castShadow = true, detail = true }, ref) {
+export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ color, headlights = false, castShadow = true, detail = true, far = false }, ref) {
   const group = useRef<THREE.Group>(null);
   const wheels = useRef<THREE.Group[]>([]);
   const tail = useRef<THREE.MeshStandardMaterial>(null);
@@ -198,6 +204,7 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ co
         </group>
       ))}
       </>}
+      {!far && <>
       {/* headlights */}
       {[-0.66, 0.66].map((x) => (
         <group key={x} position={[x, 0.7, 2.47]}>
@@ -224,6 +231,7 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel({ co
           <cylinderGeometry args={[0.05, 0.05, 0.1, 10]} />
         </mesh>
       ))}
+      </>}
       {headlights && (
         <>
           <Headlight x={-0.66} />

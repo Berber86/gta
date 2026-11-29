@@ -9,6 +9,7 @@ import { groupBySection } from "./performance/sections";
 import { createBuildingLots, createCityBlocks, CROSS_STREET_NAMES } from "./composition/districts";
 import { Plazas } from "./composition/Plazas";
 import { LotSurfaces } from "./composition/LotSurfaces";
+import { createPavements, PAVEMENT_NEAR } from "./composition/lotSurfaces";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
@@ -21,7 +22,7 @@ import { useSettings } from "./settings/store";
 import { getAtmosphere, weatherLighting } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
 import { sidewalkTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, rng } from "./textures";
-import { ROAD_START, ROAD_END, CROSS_STREETS, CROSS_HALF, CITY_HALF_WIDTH, LANDMARKS } from "./world";
+import { ROAD_START, ROAD_END, CROSS_STREETS, CROSS_HALF, CITY_HALF_WIDTH, LANDMARKS, SIDE_STREETS } from "./world";
 import { qualityProfile, type QualityTier } from "./performance/qualityProfile";
 import { SectionGroup, groupZ } from "./performance/Culling";
 import { roadSectionZ } from "./performance/cullingRules";
@@ -40,6 +41,69 @@ function inCross(z: number, margin = 0) {
 /** Blocks between cross streets: [zFrom (higher), zTo (lower)] */
 const BLOCKS = createCityBlocks();
 
+/* -------------------------------------------------------------- pavement */
+const curbMaterial = new THREE.MeshStandardMaterial({ color: "#b9b4aa", roughness: 0.82 });
+
+/**
+ * Pavement follows the blocks instead of the avenues as a whole: each strip ends
+ * at the kerb of a cross street, so no paving slab lies across the roadway any
+ * more. The four corners of an intersection get a quarter-round kerb, which is
+ * what makes a junction read as a junction rather than as a gap in a slab.
+ */
+function Pavements() {
+  const strips = useMemo(() => createPavements(), []);
+  const tiles = useMemo(() => {
+    // One texture per distinct strip length keeps the tiling by metres.
+    const cache = new Map<string, THREE.Texture>();
+    return strips.map((strip) => {
+      const key = strip.length.toFixed(2);
+      const existing = cache.get(key);
+      if (existing) return existing;
+      const texture = sidewalkTexture().clone();
+      texture.repeat.set(strip.width / 2, strip.length / 2);
+      texture.needsUpdate = true;
+      cache.set(key, texture);
+      return texture;
+    });
+  }, [strips]);
+  const corners = useMemo(() => {
+    const result: Array<{ x: number; z: number }> = [];
+    for (const avenue of SIDE_STREETS) {
+      for (const cross of CROSS_STREETS) {
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+          result.push({ x: avenue + sx * (PAVEMENT_NEAR + 2), z: cross + sz * (CROSS_HALF + 2) });
+        }
+      }
+    }
+    return result;
+  }, []);
+  useEffect(() => () => { for (const texture of new Set(tiles)) texture.dispose(); }, [tiles]);
+  return (
+    <group>
+      {strips.map((strip, index) => (
+        <group key={strip.id}>
+          <mesh position={[strip.x, 0.075, strip.z]} receiveShadow castShadow>
+            <boxGeometry args={[strip.width, 0.15, strip.length]} />
+            <meshStandardMaterial map={tiles[index]} roughness={0.9} />
+          </mesh>
+          {/* Kerb on the roadway side, a shade darker than the paving. */}
+          <mesh position={[strip.x - strip.side * (strip.width / 2 - 0.05), 0.07, strip.z]}>
+            <boxGeometry args={[0.1, 0.15, strip.length]} />
+            <primitive object={curbMaterial} attach="material" />
+          </mesh>
+        </group>
+      ))}
+      {/* Quarter-round corners: the ground plane under them hides the cut. */}
+      {corners.map((corner) => (
+        <mesh key={`${corner.x}-${corner.z}`} position={[corner.x, 0.075, corner.z]}>
+          <cylinderGeometry args={[2.4, 2.4, 0.15, 12, 1, false, 0, Math.PI / 2]} />
+          <primitive object={curbMaterial} attach="material" />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 /* ------------------------------------------------------------------ road */
 function Road() {
   const weather = useSettings((state) => state.preferences.weather);
@@ -52,12 +116,6 @@ function Road() {
   const arterial = useMemo(() => createAsphaltMaps("arterial", 2, ROAD_LEN / 7, anisotropy), [anisotropy]);
   const cross = useMemo(() => createAsphaltMaps("cross", CITY_HALF_WIDTH * 2 / 7, CROSS_HALF * 2 / 7, anisotropy), [anisotropy]);
   useEffect(() => () => { disposeAsphaltMaps(arterial); disposeAsphaltMaps(cross); }, [arterial, cross]);
-  const walkTiles = useMemo(() => BLOCKS.map(([a, b]) => {
-    const t = sidewalkTexture().clone();
-    t.repeat.set(2, (a - b) / 2);
-    t.needsUpdate = true;
-    return t;
-  }), []);
   const dashRef = useRef<THREE.InstancedMesh>(null);
   const zebraRef = useRef<THREE.InstancedMesh>(null);
   const crossZebraRef = useRef<THREE.InstancedMesh>(null);
@@ -101,8 +159,10 @@ function Road() {
       let i = 0;
       for (const c of CROSS) for (const avenue of [-78, 0, 78]) for (const side of [-1, 1]) {
         for (let k = 0; k < 10; k++) {
+          // Pedestrians crossing the side avenue walk along x, so the bars lie across
+          // that direction and the bar spacing runs along z. No extra yaw needed.
           dummy.position.set(avenue + side * 10.2, 0.014, c - 5.85 + k * 1.3);
-          dummy.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+          dummy.rotation.set(-Math.PI / 2, 0, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
           horizontal.setMatrixAt(i++, dummy.matrix);
@@ -140,16 +200,6 @@ function Road() {
             <planeGeometry args={[0.12, Math.max(0.1, a - b - 1)]} />
             <meshStandardMaterial color="#d9a93a" roughness={0.8} />
           </mesh>)}
-          {[-9, 9].map((offset) => <group key={offset}>
-            <mesh position={[x + offset, 0.075, (a + b) / 2]} receiveShadow>
-              <boxGeometry args={[4, 0.15, a - b]} />
-              <meshStandardMaterial map={walkTiles[i]} roughness={0.9} />
-            </mesh>
-            <mesh position={[x + offset - Math.sign(offset) * 2.02, 0.07, (a + b) / 2]}>
-              <boxGeometry args={[0.1, 0.15, a - b]} />
-              <meshStandardMaterial color="#b9b4aa" roughness={0.8} />
-            </mesh>
-          </group>)}
         </group>)}
       </group>)}
       {CROSS.flatMap((z) => [[-118, -86], [-70, -8], [8, 70], [86, 118]].map(([a, b]) =>
@@ -182,32 +232,17 @@ function Road() {
         <planeGeometry args={[0.14, 3]} />
         <meshStandardMaterial color="#e6e6e0" roughness={0.7} />
       </instancedMesh>
+      {/* Bars are 3.2 m long and 0.7 m wide: walking direction is the long axis,
+          stripes run across it. The cross-street bars were rotated 90 degrees, so
+          the crossing read as stripes pointing along the roadway. */}
       <instancedMesh ref={zebraRef} args={[undefined, undefined, zebraCount]}>
         <planeGeometry args={[0.7, 3.2]} />
         <meshStandardMaterial color="#e9e9e2" roughness={0.65} />
       </instancedMesh>
       <instancedMesh ref={crossZebraRef} args={[undefined, undefined, zebraCount]}>
-        <planeGeometry args={[0.7, 3.2]} />
+        <planeGeometry args={[3.2, 0.7]} />
         <meshStandardMaterial color="#e4e4dc" roughness={0.78} />
       </instancedMesh>
-      {/* sidewalk segments per block */}
-      {BLOCKS.map(([a, b], i) =>
-        [-9, 9].map((x) => {
-          return (
-            <group key={`${i}${x}`}>
-              <mesh position={[x, 0.075, (a + b) / 2]} receiveShadow castShadow>
-                <boxGeometry args={[4, 0.15, a - b]} />
-                <meshStandardMaterial map={walkTiles[i]} roughness={0.9} />
-              </mesh>
-              {/* curb stone */}
-              <mesh position={[x - Math.sign(x) * 2.02, 0.07, (a + b) / 2]}>
-                <boxGeometry args={[0.1, 0.15, a - b]} />
-                <meshStandardMaterial color="#b9b4aa" roughness={0.8} />
-              </mesh>
-            </group>
-          );
-        })
-      )}
       {/* ground */}
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, zc]} receiveShadow>
         <planeGeometry args={[CITY_HALF_WIDTH * 2, ROAD_LEN]} />
@@ -1013,6 +1048,7 @@ export function City({ tier }: { tier: QualityTier }) {
   return (
     <group>
       <Road />
+      <Pavements />
       <LotSurfaces />
       <StreetDetail />
       <RoadWear />

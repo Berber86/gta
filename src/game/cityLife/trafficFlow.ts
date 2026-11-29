@@ -71,3 +71,53 @@ export function isSpawnClear(vehicle: RoadVehicle, spawn: number, vehicles: read
   const playerLateral = vehicle.axis === "x" ? player.z : player.x;
   return Math.abs(playerLateral - lateral) >= 3 || Math.abs(playerLong - spawn) >= clearance;
 }
+
+/**
+ * Keep traffic inside a band around the player instead of spreading it over the
+ * whole 760 m road. Measured over two minutes with the old rule (wrap only at the
+ * ends of the road) the central boulevard held six cars and just one was visible.
+ *
+ * Every vehicle reports how far it is along its own travel direction: negative is
+ * behind the player, positive is ahead. A car that falls outside the band is
+ * moved to the opposite end of it, always far enough that it never pops into view.
+ */
+export interface RecyclingInput {
+  /** Vehicle longitudinal position and the player's. */
+  position: number;
+  playerPosition: number;
+  head: number;
+  tail: number;
+  dir: -1 | 1;
+  /** How far behind the player a car may fall before it is moved. */
+  behind: number;
+  /** How far ahead of the player a car may run before it is moved back. */
+  ahead: number;
+}
+
+export function recyclingTarget({
+  position,
+  playerPosition,
+  head,
+  tail,
+  dir,
+  behind,
+  ahead,
+}: RecyclingInput): number | null {
+  if (![position, playerPosition, head, tail, behind, ahead].every(Number.isFinite)) return null;
+  if (!(head > tail) || behind <= 0 || ahead <= 0) return null;
+  const relative = (position - playerPosition) * dir;
+  // Too far behind: send it to the far end of the band ahead of the player.
+  // Too far ahead: send it well behind, where it cannot be seen appearing.
+  const target = relative < -behind
+    ? playerPosition + dir * ahead * 0.85
+    : relative > ahead
+      ? playerPosition - dir * behind * 0.9
+      : null;
+  if (target === null) return null;
+  // The far end of the band, not the old bound: keeping drivers that are inside
+  // the band would leave the visible stretch empty again.
+  if (target > head || target < tail) return null;
+  // Never move a car less than 40 m: a small jump is more noticeable than a big one.
+  if (Math.abs(target - position) < 40) return null;
+  return target;
+}

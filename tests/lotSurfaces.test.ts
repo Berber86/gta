@@ -4,12 +4,15 @@ import {
   backyardTrees,
   courtyardFences,
   createLotSurfaces,
+  createPavements,
   LOT_CORRIDORS,
+  PAVEMENT_FAR,
+  PAVEMENT_NEAR,
   parkingStalls,
   type LotSurface,
 } from "../src/game/composition/lotSurfaces.ts";
 import { LOT_PATTERNS, LOT_TILE_METRES, lotRepeat } from "../src/game/composition/lotTexturePatterns.ts";
-import { CITY_HALF_WIDTH, SIDE_STREETS } from "../src/game/world.ts";
+import { CITY_HALF_WIDTH, CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../src/game/world.ts";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
 
 const surfaces = createLotSurfaces();
@@ -127,5 +130,47 @@ test("surface textures tile by real metres rather than by eyeballed repeats", ()
     // Degenerate sizes fall back to a single tile instead of NaN repeats.
     assert.deepEqual(lotRepeat(kind, NaN, -5), [1, 1]);
     assert.deepEqual(lotRepeat(kind, 0, 0), [1, 1]);
+  }
+});
+
+test("pavement stops at every cross street and never lies on a roadway", () => {
+  const strips = createPavements();
+  assert.deepEqual(strips, createPavements());
+  // Three avenues, two sides, one strip per clear block.
+  assert.ok(strips.length >= 30);
+  for (const strip of strips) {
+    // A strip spans from the kerb to the building frontage, not into the lanes.
+    // Measured outwards from the avenue centre, so side -1 is mirrored.
+    const inner = Math.abs(strip.x - strip.avenue) - strip.width / 2;
+    const outer = Math.abs(strip.x - strip.avenue) + strip.width / 2;
+    assert.ok(inner >= PAVEMENT_NEAR - 1e-6, strip.id);
+    assert.ok(outer <= PAVEMENT_FAR + 1e-6, strip.id);
+    // No strip may cross an intersection: this is what put a paving slab across
+    // the roadway before.
+    const high = strip.z + strip.length / 2;
+    const low = strip.z - strip.length / 2;
+    for (const cross of CROSS_STREETS) {
+      const crosses = high > cross + CROSS_HALF + 1e-6 && low < cross - CROSS_HALF - 1e-6;
+      assert.equal(crosses, false, `${strip.id} crosses ${cross}`);
+    }
+  }
+  assert.equal(PAVEMENT_FAR - PAVEMENT_NEAR > 3, true);
+  // Every strip stops at a junction kerb or at the end of the road, with no gap
+  // in between: the pavement runs the whole frontage, block by block.
+  const edges = [
+    ...CROSS_STREETS.flatMap((cross) => [cross + CROSS_HALF, cross - CROSS_HALF]),
+  ].sort((a, b) => b - a);
+  for (const avenue of SIDE_STREETS) for (const side of [-1, 1] as const) {
+    const lanes = strips.filter((strip) => strip.avenue === avenue && strip.side === side);
+    for (const strip of lanes) {
+      const high = strip.z + strip.length / 2;
+      const low = strip.z - strip.length / 2;
+      // Both ends of a strip must land on a junction kerb (or the road end).
+      const endsOnKerb = (value: number) => value >= ROAD_START - 1e-6
+        || value <= ROAD_END + 1e-6
+        || edges.some((edge) => Math.abs(edge - value) < 1e-6);
+      assert.ok(endsOnKerb(high), `${strip.id} high end ${high}`);
+      assert.ok(endsOnKerb(low), `${strip.id} low end ${low}`);
+    }
   }
 });
