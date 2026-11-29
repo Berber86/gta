@@ -2,7 +2,16 @@ import { useEffect, useCallback, useRef } from "react";
 import { useGame } from "./store";
 import { inputManager } from "./controls";
 import { walkInputManager, type WalkDigitalControl } from "./player/walkControls";
-import { SIDE_STREETS, CROSS_STREETS, ROAD_START, ROAD_END, CITY_HALF_WIDTH, LANDMARKS } from "./world";
+import {
+  SIDE_STREETS,
+  ROAD_START,
+  CITY_HALF_WIDTH,
+  LANDMARKS,
+  crossStreetsForScope,
+  inWorldScope,
+  roadEndForScope,
+  type WorldScope,
+} from "./world";
 import { useSettings } from "./settings/store";
 import { displaySpeed } from "./settings/preferences";
 import { useNavigation } from "./navigation/store";
@@ -368,6 +377,7 @@ function landmarkLabelOnLeft(landmarkX: number, viewX: number, viewWidth: number
 
 function MiniMap() {
   const playerMode = useGame((s) => s.playerMode);
+  const worldScope = useGame((s) => s.worldScope);
   const x = useGame((s) => s.mapX);
   const z = useGame((s) => s.mapZ);
   const heading = useGame((s) => s.mapHeading);
@@ -375,16 +385,19 @@ function MiniMap() {
   const carZ = useGame((s) => s.carMapZ);
   const carHeading = useGame((s) => s.carMapHeading);
   const route = useNavigation((s) => s.route);
+  const roadEnd = roadEndForScope(worldScope);
+  const crossStreets = crossStreetsForScope(worldScope);
+  const landmarks = LANDMARKS.filter((l) => inWorldScope(l.z, worldScope, 0));
   return <div className="hud-card hud-card--map !p-0 overflow-hidden !rounded-xl">
     <div className="px-2 pt-1 text-[9px] uppercase tracking-[.2em] text-amber-200/90">
-      {playerMode === "walking" ? "Город · пешком" : "Город · свободная езда"}
+      {worldScope === "district" ? "Квартал" : "Город"} · {playerMode === "walking" ? "пешком" : "свободная езда"}
     </div>
     <svg className="w-24 h-20 sm:w-32 sm:h-24" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
-      <rect x={-CITY_HALF_WIDTH} y={ROAD_END} width={CITY_HALF_WIDTH * 2} height={ROAD_START - ROAD_END} fill="#4a5a4d" />
-      {SIDE_STREETS.map((road) => <rect key={road} x={road - 7} y={ROAD_END} width="14" height={ROAD_START - ROAD_END} fill="#8f9890" />)}
-      {CROSS_STREETS.map((road) => <rect key={road} x={-CITY_HALF_WIDTH} y={road - 8} width={CITY_HALF_WIDTH * 2} height="16" fill="#8f9890" />)}
+      <rect x={-CITY_HALF_WIDTH} y={roadEnd} width={CITY_HALF_WIDTH * 2} height={ROAD_START - roadEnd} fill="#4a5a4d" />
+      {SIDE_STREETS.map((road) => <rect key={road} x={road - 7} y={roadEnd} width="14" height={ROAD_START - roadEnd} fill="#8f9890" />)}
+      {crossStreets.map((road) => <rect key={road} x={-CITY_HALF_WIDTH} y={road - 8} width={CITY_HALF_WIDTH * 2} height="16" fill="#8f9890" />)}
       {route && <polyline points={route.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="#80e7df" strokeWidth="2.5" />}
-      {LANDMARKS.map((landmark) => {
+      {landmarks.map((landmark) => {
         const left = landmarkLabelOnLeft(landmark.x, x - 85, 170);
         return <g key={landmark.name}>
           <circle cx={landmark.x} cy={landmark.z} r="4" fill="#efbd65" />
@@ -466,10 +479,32 @@ function FpsCounter() {
   </div>;
 }
 
+const WORLD_SCOPE_CHOICES: ReadonlyArray<{
+  id: WorldScope;
+  title: string;
+  badge: string;
+  description: string;
+}> = [
+  {
+    id: "district",
+    title: "Один квартал",
+    badge: "Высокий FPS",
+    description: "Компактный район: Часовая площадь, сервис, 2 перекрёстка, трафик и пешеходы.",
+  },
+  {
+    id: "full",
+    title: "Весь город",
+    badge: "5 районов",
+    description: "Полный бульвар 760 м: Солнечная башня, Сад скульптур и культурный центр «Аркадия».",
+  },
+];
+
 export function HUD() {
   useKeyboard();
   const soundOn = useSoundEnabled();
   const phase = useGame((s) => s.phase);
+  const worldScope = useGame((s) => s.worldScope);
+  const setWorldScope = useGame((s) => s.setWorldScope);
   const playerMode = useGame((s) => s.playerMode);
   const damage = useGame((s) => s.damage);
   const start = useGame((s) => s.start);
@@ -556,18 +591,53 @@ export function HUD() {
 
       {/* menu */}
       {phase === "menu" && (
-        <div className="absolute inset-0 pointer-events-auto flex items-center justify-center bg-gradient-to-t from-black/70 via-black/30 to-black/40">
-          <div className="text-center px-6 max-w-xl">
-            <div className="text-[11px] uppercase tracking-[0.5em] text-amber-200/90 mb-3">Открытый город</div>
+        <div className="absolute inset-0 pointer-events-auto flex items-center justify-center bg-gradient-to-t from-black/75 via-black/35 to-black/45 p-4 overflow-y-auto">
+          <div className="text-center px-4 sm:px-6 max-w-2xl w-full">
+            <div className="text-[11px] uppercase tracking-[0.5em] text-amber-200/90 mb-2">Открытый город</div>
             <h1 className="text-4xl sm:text-6xl font-black text-white leading-none drop-shadow-2xl">
               SUNSET <span className="text-amber-300">BOULEVARD</span>
             </h1>
-            <p className="mt-4 text-white/75 text-sm sm:text-base">
-              Свободно исследуй город на машине и пешком: выходи на бульвары и площади, находи Солнечную башню и культурный центр «Аркадия».
+            <p className="mt-3 text-white/75 text-sm sm:text-base max-w-xl mx-auto">
+              Свободно исследуй город на машине и пешком. Выбери масштаб карты — один насыщенный квартал с максимальным FPS или весь мегаполис.
             </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-5 text-left" role="radiogroup" aria-label="Размер карты">
+              {WORLD_SCOPE_CHOICES.map((choice) => {
+                const selected = worldScope === choice.id;
+                return (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setWorldScope(choice.id)}
+                    className={`rounded-2xl border p-3.5 sm:p-4 transition-all cursor-pointer backdrop-blur-md ${
+                      selected
+                        ? "border-amber-300/85 bg-amber-400/18 shadow-lg shadow-amber-500/20"
+                        : "border-white/15 bg-black/40 hover:border-white/35 hover:bg-black/50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-base sm:text-lg font-extrabold text-white">{choice.title}</span>
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                          selected
+                            ? "bg-amber-400 text-black"
+                            : "bg-white/12 text-white/75"
+                        }`}
+                      >
+                        {choice.badge}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-xs text-white/70 leading-relaxed">{choice.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+
             <button
               onClick={() => {
-                start();
+                start(worldScope);
                 const el = document.documentElement as any;
                 try {
                   const result = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
@@ -577,11 +647,11 @@ export function HUD() {
                   (screen.orientation as any)?.lock?.("landscape").catch(() => {});
                 } catch {}
               }}
-              className="mt-7 px-10 py-4 rounded-2xl bg-amber-400 text-black font-black text-lg tracking-wide shadow-2xl shadow-amber-500/30 active:scale-95 transition-transform"
+              className="mt-5 px-10 py-3.5 rounded-2xl bg-amber-400 text-black font-black text-lg tracking-wide shadow-2xl shadow-amber-500/30 active:scale-95 transition-transform cursor-pointer"
             >
               В ПУТЬ
             </button>
-            <div className="mt-5 text-[11px] text-white/50">Телефон: держите горизонтально · руль/джойстик, ВЫЙТИ/СЕСТЬ · ПК: WASD / стрелки, Shift — бег, F — авто, M — карта</div>
+            <div className="mt-4 text-[11px] text-white/50">Телефон: держите горизонтально · руль/джойстик, ВЫЙТИ/СЕСТЬ · ПК: WASD / стрелки, Shift — бег, F — авто, M — карта</div>
             <button className="menu-settings" onClick={() => useGame.getState().setSettingsOpen(true)}>Настройки</button>
           </div>
         </div>

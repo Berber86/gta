@@ -1,3 +1,4 @@
+import { inWorldScope, type WorldScope } from "../world.ts";
 import type { Destination } from "./types";
 
 /** Destinations lie on the road, not inside the buildings they describe. */
@@ -96,4 +97,8 @@ export const DESTINATIONS: readonly Destination[] = [
 
 export function findDestination(id: string | null | undefined): Destination | undefined {
   return DESTINATIONS.find((destination) => destination.id === id);
+}
+
+export function destinationsForScope(scope: WorldScope = "full"): readonly Destination[] {
+  return DESTINATIONS.filter((destination) => inWorldScope(destination.z, scope, 0));
 }

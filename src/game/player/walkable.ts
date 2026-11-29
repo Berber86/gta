@@ -1,4 +1,14 @@
-import { CITY_HALF_WIDTH, CROSS_HALF, CROSS_STREETS, LANDMARKS, ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
+import {
+  CITY_HALF_WIDTH,
+  CROSS_HALF,
+  CROSS_STREETS,
+  LANDMARKS,
+  ROAD_END,
+  ROAD_START,
+  roadEndForScope,
+  SIDE_STREETS,
+  type WorldScope,
+} from "../world.ts";
 import { createBuildingLots, createCityBlocks, PLAZA_SITES } from "../composition/districts.ts";
 import {
   BODY_HALF_LENGTH,
@@ -113,15 +123,15 @@ const BLOCK_SPANS = createCityBlocks().map(([top, bottom]) => [Math.max(bottom, 
 
 const MIN_X = -CITY_HALF_WIDTH + 1.2;
 const MAX_X = CITY_HALF_WIDTH - 1.2;
-const MIN_Z = ROAD_END + 1.2;
 const MAX_Z = ROAD_START - 1.2;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
 }
 
-function insideCityBounds(x: number, z: number, radius: number): boolean {
-  return x >= MIN_X + radius && x <= MAX_X - radius && z >= MIN_Z + radius && z <= MAX_Z - radius;
+function insideCityBounds(x: number, z: number, radius: number, scope: WorldScope = "full"): boolean {
+  const minZ = roadEndForScope(scope) + 1.2;
+  return x >= MIN_X + radius && x <= MAX_X - radius && z >= minZ + radius && z <= MAX_Z - radius;
 }
 
 function circleIntersectsBox(cx: number, cz: number, radius: number, b: BoxObstacle): boolean {
@@ -154,9 +164,15 @@ function circleIntersectsVehicle(cx: number, cz: number, radius: number, vehicle
 }
 
 /** True if the player can stand at (x, z) without colliding with city geometry. */
-export function isWalkable(x: number, z: number, radius = PLAYER_RADIUS, vehicle?: VehiclePose | null): boolean {
+export function isWalkable(
+  x: number,
+  z: number,
+  radius = PLAYER_RADIUS,
+  vehicle?: VehiclePose | null,
+  scope: WorldScope = "full",
+): boolean {
   if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius < 0) return false;
-  if (!insideCityBounds(x, z, radius)) return false;
+  if (!insideCityBounds(x, z, radius, scope)) return false;
 
   for (const b of STATIC_OBSTACLES.boxes) {
     if (z + radius <= b.minZ || z - radius >= b.maxZ) continue;
@@ -173,9 +189,16 @@ export function isWalkable(x: number, z: number, radius = PLAYER_RADIUS, vehicle
 }
 
 /** Push a point out of overlapping boxes/circles/vehicle so sliding never jams. */
-function pushOut(x: number, z: number, radius: number, vehicle?: VehiclePose | null): { x: number; z: number } {
+function pushOut(
+  x: number,
+  z: number,
+  radius: number,
+  vehicle?: VehiclePose | null,
+  scope: WorldScope = "full",
+): { x: number; z: number } {
+  const minZ = roadEndForScope(scope) + 1.2;
   let px = clamp(x, MIN_X + radius, MAX_X - radius);
-  let pz = clamp(z, MIN_Z + radius, MAX_Z - radius);
+  let pz = clamp(z, minZ + radius, MAX_Z - radius);
 
   for (let pass = 0; pass < 2; pass++) {
     for (const b of STATIC_OBSTACLES.boxes) {
@@ -252,7 +275,7 @@ function pushOut(x: number, z: number, radius: number, vehicle?: VehiclePose | n
     }
 
     px = clamp(px, MIN_X + radius, MAX_X - radius);
-    pz = clamp(pz, MIN_Z + radius, MAX_Z - radius);
+    pz = clamp(pz, minZ + radius, MAX_Z - radius);
   }
 
   return { x: px, z: pz };
@@ -266,17 +289,20 @@ export function resolveWalkMove(
   toZ: number,
   radius = PLAYER_RADIUS,
   vehicle?: VehiclePose | null,
+  scope: WorldScope = "full",
 ): { x: number; z: number } {
   if (![fromX, fromZ, toX, toZ, radius].every(Number.isFinite)) return { x: fromX, z: fromZ };
-  if (isWalkable(toX, toZ, radius, vehicle)) return { x: toX, z: toZ };
+  if (isWalkable(toX, toZ, radius, vehicle, scope)) return { x: toX, z: toZ };
 
-  const pushed = pushOut(toX, toZ, radius, vehicle);
-  if (isWalkable(pushed.x, pushed.z, radius, vehicle)) return pushed;
+  const pushed = pushOut(toX, toZ, radius, vehicle, scope);
+  if (isWalkable(pushed.x, pushed.z, radius, vehicle, scope)) return pushed;
 
-  if (isWalkable(toX, fromZ, radius, vehicle)) return { x: toX, z: fromZ };
-  if (isWalkable(fromX, toZ, radius, vehicle)) return { x: fromX, z: toZ };
+  if (isWalkable(toX, fromZ, radius, vehicle, scope)) return { x: toX, z: fromZ };
+  if (isWalkable(fromX, toZ, radius, vehicle, scope)) return { x: fromX, z: toZ };
 
-  return isWalkable(fromX, fromZ, radius, vehicle) ? { x: fromX, z: fromZ } : pushOut(fromX, fromZ, radius, vehicle);
+  return isWalkable(fromX, fromZ, radius, vehicle, scope)
+    ? { x: fromX, z: fromZ }
+    : pushOut(fromX, fromZ, radius, vehicle, scope);
 }
 
 /** Surface elevation at (x, z) so feet stay grounded on sidewalks, plazas and asphalt. */
@@ -339,6 +365,7 @@ export function findCarExitPosition(
   carZ: number,
   carHeading: number,
   dynamicObstacles: readonly { x: number; z: number; halfX: number; halfZ: number }[] = [],
+  scope: WorldScope = "full",
 ): { x: number; z: number } {
   const cos = Math.cos(carHeading);
   const sin = Math.sin(carHeading);
@@ -363,7 +390,7 @@ export function findCarExitPosition(
   for (const [lx, lz] of candidates) {
     const wx = carX + lx * cos - lz * sin;
     const wz = carZ - lx * sin - lz * cos;
-    if (isWalkable(wx, wz, PLAYER_RADIUS, vehicle) && isClearOfDynamic(wx, wz)) {
+    if (isWalkable(wx, wz, PLAYER_RADIUS, vehicle, scope) && isClearOfDynamic(wx, wz)) {
       return { x: wx, z: wz };
     }
   }
@@ -371,10 +398,10 @@ export function findCarExitPosition(
   for (const [lx, lz] of candidates) {
     const wx = carX + lx * cos - lz * sin;
     const wz = carZ - lx * sin - lz * cos;
-    if (isWalkable(wx, wz, PLAYER_RADIUS * 0.7, vehicle)) {
+    if (isWalkable(wx, wz, PLAYER_RADIUS * 0.7, vehicle, scope)) {
       return { x: wx, z: wz };
     }
   }
 
-  return pushOut(carX, carZ, PLAYER_RADIUS, vehicle);
+  return pushOut(carX, carZ, PLAYER_RADIUS, vehicle, scope);
 }

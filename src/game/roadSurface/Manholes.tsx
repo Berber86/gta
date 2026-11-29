@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { createManholes } from "./manholes";
+import { inWorldScope, type WorldScope } from "../world";
 
 /** Cast-iron pattern is baked into one small texture shared across the city. */
 function manholeTexture(): THREE.CanvasTexture {
@@ -53,10 +54,13 @@ function manholeTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-export function Manholes() {
+export function Manholes({ scope = "full" }: { scope?: WorldScope }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const apronRef = useRef<THREE.InstancedMesh>(null);
-  const covers = useMemo(createManholes, []);
+  const covers = useMemo(
+    () => createManholes().filter((cover) => inWorldScope(cover.z, scope, 10)),
+    [scope],
+  );
   const texture = useMemo(manholeTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {

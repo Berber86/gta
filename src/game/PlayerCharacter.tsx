@@ -12,6 +12,7 @@ import { createHeroRig } from "./player/heroRig";
 import { computeHeroPose } from "./player/heroPose";
 import { computeWalkIntent, walkInput, walkInputManager } from "./player/walkControls";
 import { canEnterVehicle, groundHeightAt, isWalkable, PLAYER_RADIUS, resolveWalkMove } from "./player/walkable";
+import type { WorldScope } from "./world";
 import {
   advanceStrideGait,
   dampAngle,
@@ -25,13 +26,13 @@ import {
 const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 
-function safeCameraDistance(px: number, pz: number, camYaw: number, horiz: number): number {
+function safeCameraDistance(px: number, pz: number, camYaw: number, horiz: number, scope: WorldScope): number {
   const dirX = Math.sin(camYaw);
   const dirZ = Math.cos(camYaw);
   for (const frac of [1, 0.78, 0.56, 0.36]) {
     const cx = px + dirX * horiz * frac;
     const cz = pz + dirZ * horiz * frac;
-    if (isWalkable(cx, cz, 0.24)) return horiz * frac;
+    if (isWalkable(cx, cz, 0.24, null, scope)) return horiz * frac;
   }
   return horiz * 0.32;
 }
@@ -128,7 +129,7 @@ export function PlayerCharacter() {
       const stepX = player.x + moveX * player.speed * dt;
       const stepZ = player.z + moveZ * player.speed * dt;
       const vehiclePose = { x: car.x, z: car.z, heading: car.heading };
-      const resolved = resolveWalkMove(player.x, player.z, stepX, stepZ, PLAYER_RADIUS, vehiclePose);
+      const resolved = resolveWalkMove(player.x, player.z, stepX, stepZ, PLAYER_RADIUS, vehiclePose, st.worldScope);
       player.x = resolved.x;
       player.z = resolved.z;
 
@@ -147,7 +148,7 @@ export function PlayerCharacter() {
           } else {
             pushedZ = t.z + (dz >= 0 ? 1 : -1) * halfZ;
           }
-          const safe = resolveWalkMove(player.x, player.z, pushedX, pushedZ, PLAYER_RADIUS, vehiclePose);
+          const safe = resolveWalkMove(player.x, player.z, pushedX, pushedZ, PLAYER_RADIUS, vehiclePose, st.worldScope);
           player.x = safe.x;
           player.z = safe.z;
           if (t.speed > 2.5 && player.hitCooldown <= 0) {
@@ -192,7 +193,7 @@ export function PlayerCharacter() {
 
       // Third-person walking camera framed slightly above chest/head
       const baseDist = walkCameraDistance(preferences.camera);
-      const horiz = safeCameraDistance(player.x, player.z, player.camYaw, Math.cos(player.camPitch) * baseDist);
+      const horiz = safeCameraDistance(player.x, player.z, player.camYaw, Math.cos(player.camPitch) * baseDist, st.worldScope);
       const vert = Math.sin(player.camPitch) * baseDist;
       camTarget.set(
         player.x + Math.sin(player.camYaw) * horiz,

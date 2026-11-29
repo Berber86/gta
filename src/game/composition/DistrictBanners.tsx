@@ -2,10 +2,14 @@ import { useMemo } from "react";
 import * as THREE from "three";
 import { billboardTexture } from "../textures";
 import { createDistrictBanners } from "./districtSigns";
+import { inWorldScope, type WorldScope } from "../world";
 
 /** District labels add a recognisable visual beat along the long boulevard. */
-export function DistrictBanners() {
-  const banners = useMemo(createDistrictBanners, []);
+export function DistrictBanners({ scope = "full" }: { scope?: WorldScope }) {
+  const banners = useMemo(
+    () => createDistrictBanners().filter((banner) => inWorldScope(banner.z, scope, 6)),
+    [scope],
+  );
   const maps = useMemo(() => banners.map((banner) => billboardTexture([banner.title], banner.color, "#f6ead2")), [banners]);
   return <>
     {banners.map((banner, index) => <group key={banner.id} position={[banner.x + banner.side * 1.45, 6.35, banner.z]}>

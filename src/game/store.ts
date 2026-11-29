@@ -5,11 +5,13 @@ import { inputManager } from "./controls.ts";
 import { walkInputManager } from "./player/walkControls.ts";
 import { canEnterVehicle, findCarExitPosition, groundHeightAt } from "./player/walkable.ts";
 import { EXIT_CAR_MAX_SPEED } from "./player/walkSimulation.ts";
+import type { WorldScope } from "./world.ts";
 export { input } from "./controls.ts";
 export { walkInput } from "./player/walkControls.ts";
 
 export type Phase = "menu" | "playing";
 export type PlayerMode = "driving" | "walking";
+export type { WorldScope } from "./world.ts";
 
 export const car = { x: 1.75, z: 0, heading: 0, speed: 0, steerVis: 0, wheelSpin: 0, hitCooldown: 0 };
 export const player = {
@@ -35,6 +37,7 @@ export function focusPosition(): { x: number; z: number; heading: number } {
 
 interface GameState {
   phase: Phase;
+  worldScope: WorldScope;
   playerMode: PlayerMode;
   damage: number;
   speedKmh: number;
@@ -50,7 +53,9 @@ interface GameState {
   paused: boolean;
   mapOpen: boolean;
   settingsOpen: boolean;
-  start: () => void;
+  setWorldScope: (scope: WorldScope) => void;
+  start: (scope?: WorldScope) => void;
+  returnToMenu: () => void;
   addDamage: (d: number) => void;
   updateDriving: (speed: number, x: number, z: number, heading: number, canExit?: boolean) => void;
   updateWalking: (speed: number, x: number, z: number, heading: number, canEnter: boolean) => void;
@@ -66,6 +71,7 @@ interface GameState {
 
 export const useGame = create<GameState>((set, get) => ({
   phase: "menu",
+  worldScope: "district",
   playerMode: "driving",
   damage: 0,
   speedKmh: 0,
@@ -81,7 +87,9 @@ export const useGame = create<GameState>((set, get) => ({
   paused: false,
   mapOpen: false,
   settingsOpen: false,
-  start: () => {
+  setWorldScope: (worldScope) => set({ worldScope }),
+  start: (scope) => {
+    const nextScope = scope ?? get().worldScope;
     Object.assign(car, { x: 1.75, z: 0, heading: 0, speed: 0, steerVis: 0, wheelSpin: 0, hitCooldown: 0 });
     Object.assign(player, {
       x: car.x,
@@ -102,6 +110,7 @@ export const useGame = create<GameState>((set, get) => ({
     walkInputManager.clearAll();
     set({
       phase: "playing",
+      worldScope: nextScope,
       playerMode: "driving",
       damage: 0,
       speedKmh: 0,
@@ -118,6 +127,19 @@ export const useGame = create<GameState>((set, get) => ({
       settingsOpen: false,
     });
   },
+  returnToMenu: () => {
+    inputManager.clearAll();
+    walkInputManager.clearAll();
+    useNavigation.getState().clearRoute();
+    car.speed = 0;
+    player.speed = 0;
+    set({
+      phase: "menu",
+      paused: false,
+      mapOpen: false,
+      settingsOpen: false,
+    });
+  },
   addDamage: (d) => set((s) => ({ damage: Math.min(100, s.damage + d) })),
   updateDriving: (speedKmh, mapX, mapZ, mapHeading, canExit = Math.abs(car.speed) <= EXIT_CAR_MAX_SPEED) =>
     set({ speedKmh, mapX, mapZ, mapHeading, carMapX: mapX, carMapZ: mapZ, carMapHeading: mapHeading, canExitCar: canExit }),
@@ -127,7 +149,7 @@ export const useGame = create<GameState>((set, get) => ({
     const state = get();
     if (state.phase !== "playing" || state.paused || state.playerMode !== "driving") return false;
     if (Math.abs(car.speed) > EXIT_CAR_MAX_SPEED) return false;
-    const spot = findCarExitPosition(car.x, car.z, car.heading, dynamicObstacles);
+    const spot = findCarExitPosition(car.x, car.z, car.heading, dynamicObstacles, state.worldScope);
     car.speed = 0;
     Object.assign(player, {
       x: spot.x,

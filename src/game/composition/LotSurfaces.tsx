@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { createLotSurfaces, parkingStalls, courtyardFences, backyardTrees, type LotSurface } from "./lotSurfaces";
 import { LOT_PATTERNS, lotRepeat } from "./lotTexturePatterns";
+import { inWorldScope, type WorldScope } from "../world";
 
 function canvasTexture(kind: LotSurface["kind"], repeat: [number, number]): THREE.CanvasTexture {
   const size = 256;
@@ -29,8 +30,11 @@ const leafMat = new THREE.MeshStandardMaterial({ color: "#6d8250", roughness: 0.
  * fences and back-yard trees are instanced. Textures are shared per kind *and*
  * tile count, so two blocks of the same size reuse one canvas.
  */
-export function LotSurfaces() {
-  const surfaces = useMemo(() => createLotSurfaces(), []);
+export function LotSurfaces({ scope = "full" }: { scope?: WorldScope }) {
+  const surfaces = useMemo(
+    () => createLotSurfaces().filter((s) => inWorldScope(s.z, scope, 24)),
+    [scope],
+  );
   // Tile by real metres, not by eyeballed repeats, so pavement and lawn keep the
   // same grain. Surfaces of equal size share one canvas texture.
   const textures = useMemo(() => {
@@ -51,7 +55,10 @@ export function LotSurfaces() {
   useEffect(() => () => { for (const texture of textures.owned) texture.dispose(); }, [textures]);
 
   const stalls = useMemo(() => surfaces.flatMap(parkingStalls), [surfaces]);
-  const fences = useMemo(() => courtyardFences(), []);
+  const fences = useMemo(
+    () => courtyardFences().filter((f) => inWorldScope(f.z, scope, 20)),
+    [scope],
+  );
   const pickets = useMemo(() => {
     const out: Array<{ x: number; z: number }> = [];
     for (const fence of fences) {
@@ -74,7 +81,10 @@ export function LotSurfaces() {
     }
     return out;
   }, [fences]);
-  const trees = useMemo(() => backyardTrees(), []);
+  const trees = useMemo(
+    () => backyardTrees().filter((t) => inWorldScope(t.z, scope, 16)),
+    [scope],
+  );
   const stallMesh = useRef<THREE.InstancedMesh>(null);
   const stoneRef = useRef<THREE.InstancedMesh>(null);
   const railRef = useRef<THREE.InstancedMesh>(null);

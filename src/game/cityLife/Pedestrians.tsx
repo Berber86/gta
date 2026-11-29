@@ -11,6 +11,7 @@ import { faceTexture } from "./faceTexture";
 import { useQuality } from "../performance/QualityContext";
 import { createNpcRig, type NpcRig } from "./npcRig";
 import { getNpcTextureAtlas } from "./npcTextures";
+import type { WorldScope } from "../world";
 
 const MAX_VISIBLE = 48;
 const VISIBILITY_RADIUS = 120;
@@ -60,12 +61,12 @@ function metricsFor(person: Pedestrian) {
   return metrics;
 }
 
-export function Pedestrians() {
+export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
   const quality = useQuality();
   const detail = useMemo(() => pedestrianDetail(quality.tier), [quality.tier]);
   const nearConfig = NEAR_POOL_BY_TIER[quality.tier];
   const maxVisible = Math.min(MAX_VISIBLE, quality.pedestrians);
-  const people = useMemo(() => createPedestrians(), []);
+  const people = useMemo(() => createPedestrians(48301, scope), [scope]);
   const rain = useSettings((state) => state.preferences.weather) === "rain";
   const gl = useThree((state) => state.gl);
 

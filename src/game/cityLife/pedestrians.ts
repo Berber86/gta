@@ -1,4 +1,11 @@
-import { CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
+import {
+  CROSS_HALF,
+  ROAD_START,
+  SIDE_STREETS,
+  crossStreetsForScope,
+  roadEndForScope,
+  type WorldScope,
+} from "../world.ts";
 import { Random } from "../graphics/random.ts";
 import { stridePhase } from "./anatomy.ts";
 
@@ -109,8 +116,9 @@ export function createOutfit(random: {
 }
 
 /** Pavement sections exclude the cross streets and the finite map edges. */
-export function createSidewalkSegments(): SidewalkSegment[] {
-  const intersections = [...CROSS_STREETS].sort((a, b) => b - a);
+export function createSidewalkSegments(scope: WorldScope = "full"): SidewalkSegment[] {
+  const intersections = [...crossStreetsForScope(scope)].sort((a, b) => b - a);
+  const roadEnd = roadEndForScope(scope);
   const ranges: Array<[number, number]> = [];
   let top = ROAD_START - 2;
   for (const crossing of intersections) {
@@ -118,7 +126,7 @@ export function createSidewalkSegments(): SidewalkSegment[] {
     if (top - bottom >= 5) ranges.push([bottom, top]);
     top = crossing - CROSS_HALF - 1.2;
   }
-  if (top - (ROAD_END + 2) >= 5) ranges.push([ROAD_END + 2, top]);
+  if (top - (roadEnd + 2) >= 5) ranges.push([roadEnd + 2, top]);
   const segments: SidewalkSegment[] = [];
   for (const avenue of SIDE_STREETS) {
     for (const side of [-1, 1] as const) {
@@ -133,10 +141,10 @@ export function createSidewalkSegments(): SidewalkSegment[] {
 }
 
 /** A fixed population per segment, with position and clothing seeded for variety. */
-export function createPedestrians(seed = 48301): Pedestrian[] {
+export function createPedestrians(seed = 48301, scope: WorldScope = "full"): Pedestrian[] {
   const random = new Random(seed);
   const people: Pedestrian[] = [];
-  for (const segment of createSidewalkSegments()) {
+  for (const segment of createSidewalkSegments(scope)) {
     const length = segment.maxZ - segment.minZ;
     // A crowd of six to ten per block, not a token pair: an empty pavement was
     // half of why the street felt like a model.

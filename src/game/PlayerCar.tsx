@@ -69,13 +69,13 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
 
       const nextX = car.x - Math.sin(car.heading) * car.speed * dt;
       const nextZ = car.z - Math.cos(car.heading) * car.speed * dt;
-      if (isDriveable(nextX, nextZ)) {
+      if (isDriveable(nextX, nextZ, st.worldScope)) {
         car.x = nextX;
         car.z = nextZ;
       } else {
         // Slide along the edge instead of trapping the player in a building.
-        if (isDriveable(nextX, car.z)) car.x = nextX;
-        if (isDriveable(car.x, nextZ)) car.z = nextZ;
+        if (isDriveable(nextX, car.z, st.worldScope)) car.x = nextX;
+        if (isDriveable(car.x, nextZ, st.worldScope)) car.z = nextZ;
         if (Math.abs(car.speed) > 3 && car.hitCooldown <= 0) {
           st.addDamage(Math.min(4, Math.abs(car.speed) * 0.12));
           recordImpact();
@@ -101,7 +101,7 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
             soundEngine.playImpact(Math.min(1, 0.35 + rel / 28));
             car.speed *= 0.35;
             const pushedX = car.x - Math.sign(dx || 1) * 0.6;
-            if (isDriveable(pushedX, car.z)) car.x = pushedX;
+            if (isDriveable(pushedX, car.z, st.worldScope)) car.x = pushedX;
             car.heading += -Math.sign(dx || 1) * 0.15;
             t.speed = Math.max(4, t.speed * 0.6);
             car.hitCooldown = 0.7;

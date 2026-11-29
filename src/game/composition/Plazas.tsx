@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { useGame } from "../store";
 import { PLAZA_SITES, type PlazaSite } from "./districts";
 import { Monument } from "../architecture/Monument";
+import { inWorldScope, type WorldScope } from "../world";
 
 const stone = new THREE.MeshStandardMaterial({ color: "#c1b39a", roughness: 0.88 });
 const darkStone = new THREE.MeshStandardMaterial({ color: "#817970", roughness: 0.94 });
@@ -236,12 +237,13 @@ function Fountain() {
   </>;
 }
 
-export function Plazas() {
+export function Plazas({ scope = "full" }: { scope?: WorldScope }) {
   const paving = useMemo(makePaving, []);
   const clock = useMemo(makeClockFace, []);
+  const sites = useMemo(() => PLAZA_SITES.filter((site) => inWorldScope(site.z, scope, 12)), [scope]);
   useEffect(() => () => { paving.dispose(); clock.dispose(); }, [paving, clock]);
   return <>
-    {PLAZA_SITES.map((site) => <group key={site.id} position={[site.x, 0, site.z]}>
+    {sites.map((site) => <group key={site.id} position={[site.x, 0, site.z]}>
       <SquareBase site={site} texture={paving} />
       {site.id === "clock" && <ClockTower face={clock} />}
       {site.id === "garden" && <SculptureGarden />}

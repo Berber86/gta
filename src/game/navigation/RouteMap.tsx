@@ -1,5 +1,12 @@
-import { CITY_HALF_WIDTH, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../world";
-import { DESTINATIONS } from "./destinations";
+import {
+  CITY_HALF_WIDTH,
+  ROAD_START,
+  SIDE_STREETS,
+  crossStreetsForScope,
+  roadEndForScope,
+  type WorldScope,
+} from "../world";
+import { destinationsForScope } from "./destinations";
 import type { Point, Route } from "./types";
 
 interface RouteMapProps {
@@ -10,23 +17,36 @@ interface RouteMapProps {
   selectedId: string | null;
   discovered: readonly string[];
   onSelect: (id: string) => void;
+  scope?: WorldScope;
 }
 
 /** A north-up map with selectable destination markers. */
-export function RouteMap({ player, heading, parkedCar = null, route, selectedId, discovered, onSelect }: RouteMapProps) {
+export function RouteMap({
+  player,
+  heading,
+  parkedCar = null,
+  route,
+  selectedId,
+  discovered,
+  onSelect,
+  scope = "full",
+}: RouteMapProps) {
+  const roadEnd = roadEndForScope(scope);
+  const crossStreets = crossStreetsForScope(scope);
+  const destinations = destinationsForScope(scope);
   const width = CITY_HALF_WIDTH * 2;
-  const height = ROAD_START - ROAD_END;
+  const height = ROAD_START - roadEnd;
   const routePoints = route?.points.map((point) => `${point.x},${point.z}`).join(" ");
   return (
     <svg
       className="route-map"
-      viewBox={`${-CITY_HALF_WIDTH - 12} ${ROAD_END - 12} ${width + 24} ${height + 24}`}
+      viewBox={`${-CITY_HALF_WIDTH - 12} ${roadEnd - 12} ${width + 24} ${height + 24}`}
       role="img"
-      aria-label="Карта города. Маркеры можно выбрать кнопками в списке справа."
+      aria-label={scope === "district" ? "Карта квартала. Маркеры можно выбрать кнопками в списке справа." : "Карта города. Маркеры можно выбрать кнопками в списке справа."}
     >
       <rect
         x={-CITY_HALF_WIDTH - 12}
-        y={ROAD_END - 12}
+        y={roadEnd - 12}
         width={width + 24}
         height={height + 24}
         fill="#182b2b"
@@ -36,13 +56,13 @@ export function RouteMap({ player, heading, parkedCar = null, route, selectedId,
         <rect
           key={`avenue-${x}`}
           x={x - 7}
-          y={ROAD_END}
+          y={roadEnd}
           width="14"
           height={height}
           fill="#7c8e86"
         />
       ))}
-      {CROSS_STREETS.map((z) => (
+      {crossStreets.map((z) => (
         <rect
           key={`cross-${z}`}
           x={-CITY_HALF_WIDTH}
@@ -58,7 +78,7 @@ export function RouteMap({ player, heading, parkedCar = null, route, selectedId,
           <polyline points={routePoints} fill="none" stroke="#80e7df" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
         </>
       )}
-      {DESTINATIONS.map((destination) => (
+      {destinations.map((destination) => (
         <g
           key={destination.id}
           className="route-map__marker"
@@ -93,7 +113,7 @@ export function RouteMap({ player, heading, parkedCar = null, route, selectedId,
       <g transform={`translate(${player.x} ${player.z}) rotate(${-heading * 180 / Math.PI})`}>
         <path d="M 0 -9 L 6 7 L 0 4 L -6 7 Z" fill="#fff" stroke="#233535" strokeWidth="2" />
       </g>
-      <text x={-CITY_HALF_WIDTH + 5} y={ROAD_END + 17} fontSize="9" fill="#d2d8cb">С</text>
+      <text x={-CITY_HALF_WIDTH + 5} y={roadEnd + 17} fontSize="9" fill="#d2d8cb">С</text>
     </svg>
   );
 }

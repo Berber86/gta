@@ -4,13 +4,14 @@ import { createDrainLayout, createRoadArrows, createSidewalkDebris, createSpeedS
 import { createWarningSigns } from "../composition/utilityLines";
 import { arrowTexture, debrisTexture, drainTexture, speedSignTexture, warningSignTexture } from "./streetTextures";
 import { PAVEMENT_TOP } from "../composition/lotSurfaces";
+import { inWorldScope, type WorldScope } from "../world";
 
 const dummy = new THREE.Object3D();
 const shade = new THREE.Color();
 
-function RoadArrows() {
+function RoadArrows({ scope }: { scope: WorldScope }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const arrows = useMemo(createRoadArrows, []);
+  const arrows = useMemo(() => createRoadArrows().filter((a) => inWorldScope(a.z, scope, 8)), [scope]);
   const texture = useMemo(() => arrowTexture(), []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
@@ -24,15 +25,15 @@ function RoadArrows() {
     });
     ref.current.instanceMatrix.needsUpdate = true;
   }, [arrows]);
-  return <instancedMesh ref={ref} args={[undefined, undefined, arrows.length]}>
+  return <instancedMesh ref={ref} args={[undefined, undefined, Math.max(1, arrows.length)]}>
     <planeGeometry />
     <meshStandardMaterial map={texture} transparent alphaTest={0.12} roughness={0.95} depthWrite={false} />
   </instancedMesh>;
 }
 
-function RoadDrains() {
+function RoadDrains({ scope }: { scope: WorldScope }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const drains = useMemo(createDrainLayout, []);
+  const drains = useMemo(() => createDrainLayout().filter((d) => inWorldScope(d.z, scope, 8)), [scope]);
   const texture = useMemo(drainTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
@@ -46,16 +47,16 @@ function RoadDrains() {
     });
     ref.current.instanceMatrix.needsUpdate = true;
   }, [drains]);
-  return <instancedMesh ref={ref} args={[undefined, undefined, drains.length]}>
+  return <instancedMesh ref={ref} args={[undefined, undefined, Math.max(1, drains.length)]}>
     <planeGeometry />
     <meshStandardMaterial map={texture} roughness={0.7} metalness={0.45} />
   </instancedMesh>;
 }
 
-function SpeedSigns() {
+function SpeedSigns({ scope }: { scope: WorldScope }) {
   const posts = useRef<THREE.InstancedMesh>(null);
   const signs = useRef<THREE.InstancedMesh>(null);
-  const layout = useMemo(createSpeedSigns, []);
+  const layout = useMemo(() => createSpeedSigns().filter((s) => inWorldScope(s.z, scope, 8)), [scope]);
   const texture = useMemo(speedSignTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
@@ -76,20 +77,20 @@ function SpeedSigns() {
     signs.current.instanceMatrix.needsUpdate = true;
   }, [layout]);
   return <>
-    <instancedMesh ref={posts} args={[undefined, undefined, layout.length]}>
+    <instancedMesh ref={posts} args={[undefined, undefined, Math.max(1, layout.length)]}>
       <boxGeometry />
       <meshStandardMaterial color="#69706c" roughness={0.6} metalness={0.5} />
     </instancedMesh>
-    <instancedMesh ref={signs} args={[undefined, undefined, layout.length]}>
+    <instancedMesh ref={signs} args={[undefined, undefined, Math.max(1, layout.length)]}>
       <planeGeometry />
       <meshStandardMaterial map={texture} transparent alphaTest={0.25} roughness={0.8} />
     </instancedMesh>
   </>;
 }
 
-function SidewalkDebris() {
+function SidewalkDebris({ scope }: { scope: WorldScope }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const layout = useMemo(createSidewalkDebris, []);
+  const layout = useMemo(() => createSidewalkDebris().filter((d) => inWorldScope(d.z, scope, 8)), [scope]);
   const texture = useMemo(() => debrisTexture(), []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
@@ -106,16 +107,16 @@ function SidewalkDebris() {
     ref.current.instanceMatrix.needsUpdate = true;
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
   }, [layout]);
-  return <instancedMesh ref={ref} args={[undefined, undefined, layout.length]}>
+  return <instancedMesh ref={ref} args={[undefined, undefined, Math.max(1, layout.length)]}>
     <planeGeometry />
     <meshStandardMaterial map={texture} transparent alphaTest={0.1} roughness={1} depthWrite={false} />
   </instancedMesh>;
 }
 
-function WarningSigns() {
+function WarningSigns({ scope }: { scope: WorldScope }) {
   const posts = useRef<THREE.InstancedMesh>(null);
   const signs = useRef<THREE.InstancedMesh>(null);
-  const layout = useMemo(createWarningSigns, []);
+  const layout = useMemo(() => createWarningSigns().filter((w) => inWorldScope(w.z, scope, 8)), [scope]);
   const texture = useMemo(warningSignTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
@@ -136,23 +137,23 @@ function WarningSigns() {
     signs.current.instanceMatrix.needsUpdate = true;
   }, [layout]);
   return <>
-    <instancedMesh ref={posts} args={[undefined, undefined, layout.length]} castShadow>
+    <instancedMesh ref={posts} args={[undefined, undefined, Math.max(1, layout.length)]} castShadow>
       <boxGeometry />
       <meshStandardMaterial color="#585f5d" roughness={0.55} metalness={0.55} />
     </instancedMesh>
-    <instancedMesh ref={signs} args={[undefined, undefined, layout.length]}>
+    <instancedMesh ref={signs} args={[undefined, undefined, Math.max(1, layout.length)]}>
       <planeGeometry />
       <meshStandardMaterial map={texture} transparent alphaTest={0.25} roughness={0.68} side={THREE.DoubleSide} />
     </instancedMesh>
   </>;
 }
 
-export function StreetDetails() {
+export function StreetDetails({ scope = "full" }: { scope?: WorldScope }) {
   return <group>
-    <RoadArrows />
-    <RoadDrains />
-    <SpeedSigns />
-    <WarningSigns />
-    <SidewalkDebris />
+    <RoadArrows scope={scope} />
+    <RoadDrains scope={scope} />
+    <SpeedSigns scope={scope} />
+    <WarningSigns scope={scope} />
+    <SidewalkDebris scope={scope} />
   </group>;
 }

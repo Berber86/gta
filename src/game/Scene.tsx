@@ -223,6 +223,7 @@ export function Scene() {
 
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
+  const worldScope = useGame((s) => s.worldScope);
   const profile = useMemo(() => weatherLighting(getAtmosphere(timeOfDay), weather), [timeOfDay, weather]);
   const sunDirection = normalizedDirection(profile.sunDirection);
   return (
@@ -262,14 +263,14 @@ export function Scene() {
         <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
         <CloudCover profile={profile} count={qualityProfile(tier).clouds * CLOUDS_PER_SLOT} />
         <Lighting profile={profile} tier={tier} />
-        {profile.streetLights > 0 && <CityIllumination intensity={profile.streetLights} tier={tier} />}
-        <WeatherEffects weather={weather} stars={starOpacity(profile)} low={tier === "low"} night={timeOfDay === "night"} />
-        <City tier={tier} />
-        <StreetDetails />
-        <Outskirts />
+        {profile.streetLights > 0 && <CityIllumination key={worldScope} intensity={profile.streetLights} tier={tier} scope={worldScope} />}
+        <WeatherEffects key={worldScope} weather={weather} stars={starOpacity(profile)} low={tier === "low"} night={timeOfDay === "night"} scope={worldScope} />
+        <City key={worldScope} tier={tier} scope={worldScope} />
+        <StreetDetails key={`details-${worldScope}`} scope={worldScope} />
+        <Outskirts key={`outskirts-${worldScope}`} scope={worldScope} />
         <RouteOverlay />
-        <Traffic />
-        <Pedestrians />
+        <Traffic key={`traffic-${worldScope}`} scope={worldScope} />
+        <Pedestrians key={`pedestrians-${worldScope}`} scope={worldScope} />
       </Suspense>
       <Effects tier={tier} bloom={profile.bloom} />
       {new URLSearchParams(window.location.search).get("perf") === "1" && <Diagnostics tier={tier} />}

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { focusPosition, useGame } from "../store";
-import { isDriveable } from "../world";
+import { inWorldScope, isDriveable, type WorldScope } from "../world";
 import { createRainParticles, createRippleSeeds, createStarParticles, rippleAge } from "./particles";
 import { createPuddles } from "./puddles";
 import type { WeatherMode } from "./atmosphere";
@@ -164,9 +164,9 @@ function createPuddleTexture(): THREE.CanvasTexture {
 const transform = new THREE.Object3D();
 const instanceColor = new THREE.Color();
 
-function WetPatches() {
+function WetPatches({ scope }: { scope: WorldScope }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
-  const puddles = useMemo(() => createPuddles(), []);
+  const puddles = useMemo(() => createPuddles().filter((p) => inWorldScope(p.z, scope, 8)), [scope]);
   const texture = useMemo(createPuddleTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
@@ -183,7 +183,7 @@ function WetPatches() {
     mesh.current.instanceMatrix.needsUpdate = true;
     if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
   }, [puddles]);
-  return <instancedMesh ref={mesh} args={[undefined, undefined, puddles.length]}>
+  return <instancedMesh ref={mesh} args={[undefined, undefined, Math.max(1, puddles.length)]}>
     <planeGeometry />
     <meshStandardMaterial
       map={texture}
@@ -230,11 +230,23 @@ function Ripples({ low }: { low: boolean }) {
   </group>;
 }
 
-export function WeatherEffects({ weather, stars, low, night }: { weather: WeatherMode; stars: number; low: boolean; night: boolean }) {
+export function WeatherEffects({
+  weather,
+  stars,
+  low,
+  night,
+  scope = "full",
+}: {
+  weather: WeatherMode;
+  stars: number;
+  low: boolean;
+  night: boolean;
+  scope?: WorldScope;
+}) {
   return <>
     {stars > 0 && <Stars opacity={stars} />}
     {weather === "rain" && <>
-      <WetPatches />
+      <WetPatches scope={scope} />
       <Rain low={low} night={night} />
       <Ripples low={low} />
     </>}

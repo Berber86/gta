@@ -28,20 +28,27 @@ import { useSettings } from "./settings/store";
 import { getAtmosphere, weatherLighting } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
 import { sidewalkTexture, facadeTexture, frondTexture, foliageTexture, barkTexture, billboardTexture, rng } from "./textures";
-import { ROAD_START, ROAD_END, CROSS_STREETS, CROSS_HALF, CITY_HALF_WIDTH, LANDMARKS, SIDE_STREETS } from "./world";
+import {
+  ROAD_START,
+  CROSS_HALF,
+  CITY_HALF_WIDTH,
+  LANDMARKS,
+  SIDE_STREETS,
+  crossStreetsForScope,
+  inWorldScope,
+  roadEndForScope,
+  type WorldScope,
+} from "./world";
 import { qualityProfile, type QualityTier } from "./performance/qualityProfile";
 import { SectionGroup, groupZ } from "./performance/Culling";
 import { roadSectionZ } from "./performance/cullingRules";
 
-const ROAD_LEN = 760;
 const Z_START = ROAD_START;
-const Z_END = ROAD_END;
-const CROSS = [...CROSS_STREETS];
 
 const dummy = new THREE.Object3D();
 
-function inCross(z: number, margin = 0) {
-  return CROSS.some((c) => Math.abs(z - c) < CROSS_HALF + margin);
+function inCrossFor(z: number, crossList: readonly number[], margin = 0) {
+  return crossList.some((c) => Math.abs(z - c) < CROSS_HALF + margin);
 }
 
 /** Blocks between cross streets: [zFrom (higher), zTo (lower)] */
@@ -56,8 +63,20 @@ const curbMaterial = new THREE.MeshStandardMaterial({ color: "#b9b4aa", roughnes
  * more. The four corners of an intersection get a quarter-round kerb, which is
  * what makes a junction read as a junction rather than as a gap in a slab.
  */
-function Pavements() {
-  const strips = useMemo(() => createPavements(), []);
+function Pavements({ scope }: { scope: WorldScope }) {
+  const zEnd = roadEndForScope(scope);
+  const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
+  const strips = useMemo(() => {
+    const out = [];
+    for (const strip of createPavements()) {
+      const top = strip.z + strip.length / 2;
+      const bottom = Math.max(strip.z - strip.length / 2, zEnd);
+      const length = top - bottom;
+      if (length <= 0.5) continue;
+      out.push({ ...strip, z: (top + bottom) / 2, length });
+    }
+    return out;
+  }, [zEnd]);
   const tiles = useMemo(() => {
     // One texture per distinct strip length keeps the tiling by metres.
     const cache = new Map<string, THREE.Texture>();
@@ -75,14 +94,14 @@ function Pavements() {
   const corners = useMemo(() => {
     const result: Array<{ x: number; z: number }> = [];
     for (const avenue of SIDE_STREETS) {
-      for (const cross of CROSS_STREETS) {
+      for (const crossZ of cross) {
         for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-          result.push({ x: avenue + sx * (PAVEMENT_NEAR + 2), z: cross + sz * (CROSS_HALF + 2) });
+          result.push({ x: avenue + sx * (PAVEMENT_NEAR + 2), z: crossZ + sz * (CROSS_HALF + 2) });
         }
       }
     }
     return result;
-  }, []);
+  }, [cross]);
   useEffect(() => () => { for (const texture of new Set(tiles)) texture.dispose(); }, [tiles]);
   return (
     <group>
@@ -111,7 +130,14 @@ function Pavements() {
 }
 
 /* ------------------------------------------------------------------ road */
-function Road() {
+function Road({ scope }: { scope: WorldScope }) {
+  const zEnd = roadEndForScope(scope);
+  const roadLen = Z_START - zEnd;
+  const crossStreets = useMemo(() => crossStreetsForScope(scope), [scope]);
+  const blocks = useMemo(
+    () => BLOCKS.filter(([a]) => a > zEnd).map(([a, b]) => [Math.min(a, Z_START), Math.max(b, zEnd)] as [number, number]).filter(([a, b]) => a - b > 0.5),
+    [zEnd],
+  );
   const weather = useSettings((state) => state.preferences.weather);
   const time = useSettings((state) => state.preferences.timeOfDay);
   const surface = surfaceLighting(time, weather);
@@ -119,41 +145,43 @@ function Road() {
   const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
   // All maps have the same world-space repeat so aggregate, normals and
   // roughness align. Cross streets use a subtly different asphalt mix.
-  const arterial = useMemo(() => createAsphaltMaps("arterial", 2, ROAD_LEN / 7, anisotropy), [anisotropy]);
+  const arterial = useMemo(() => createAsphaltMaps("arterial", 2, roadLen / 7, anisotropy), [anisotropy, roadLen]);
   const cross = useMemo(() => createAsphaltMaps("cross", CITY_HALF_WIDTH * 2 / 7, CROSS_HALF * 2 / 7, anisotropy), [anisotropy]);
   useEffect(() => () => { disposeAsphaltMaps(arterial); disposeAsphaltMaps(cross); }, [arterial, cross]);
   const dashRef = useRef<THREE.InstancedMesh>(null);
   const zebraRef = useRef<THREE.InstancedMesh>(null);
   const crossZebraRef = useRef<THREE.InstancedMesh>(null);
   const tireSheenRef = useRef<THREE.InstancedMesh>(null);
-  const dashCount = Math.ceil(ROAD_LEN / 6) * 6;
-  const zebraCount = CROSS.length * 3 * 2 * 10;
+  const dashCount = Math.ceil(roadLen / 6) * 6;
+  const zebraCount = crossStreets.length * 3 * 2 * 10;
   const tireTracks = useMemo(() => {
     const offsets = [-5.95, -4.55, -2.45, -1.05, 1.05, 2.45, 4.55, 5.95];
-    return BLOCKS.flatMap(([a, b]) =>
+    return blocks.flatMap(([a, b]) =>
       offsets.map((x) => ({ x, z: (a + b) / 2, len: Math.max(1, a - b - 1) })),
     );
-  }, []);
+  }, [blocks]);
 
   useLayoutEffect(() => {
     const m = dashRef.current;
     if (m) {
       let i = 0;
-      for (let z = Z_START; z > Z_END; z -= 6) {
+      for (let z = Z_START; z > zEnd && i < dashCount; z -= 6) {
         for (const avenue of [-78, 0, 78]) for (const x of [-3.5, 3.5]) {
+          if (i >= dashCount) break;
           dummy.position.set(avenue + x, 0.012, z);
           dummy.rotation.set(-Math.PI / 2, 0, 0);
-          dummy.scale.set(1, inCross(z, 4) ? 0.0001 : 1, 1);
+          dummy.scale.set(1, inCrossFor(z, crossStreets, 4) ? 0.0001 : 1, 1);
           dummy.updateMatrix();
           m.setMatrixAt(i++, dummy.matrix);
         }
       }
+      m.count = i;
       m.instanceMatrix.needsUpdate = true;
     }
     const zb = zebraRef.current;
     if (zb) {
       let i = 0;
-      for (const c of CROSS) {
+      for (const c of crossStreets) {
         for (const avenue of [-78, 0, 78]) for (const side of [-1, 1]) {
           const z = c + side * (CROSS_HALF + 2.2);
           for (let k = 0; k < 10; k++) {
@@ -170,7 +198,7 @@ function Road() {
     const horizontal = crossZebraRef.current;
     if (horizontal) {
       let i = 0;
-      for (const c of CROSS) for (const avenue of [-78, 0, 78]) for (const side of [-1, 1]) {
+      for (const c of crossStreets) for (const avenue of [-78, 0, 78]) for (const side of [-1, 1]) {
         for (let k = 0; k < 10; k++) {
           // Pedestrians crossing the side avenue walk along x, so the bars lie across
           // that direction and the bar spacing runs along z. No extra yaw needed.
@@ -195,20 +223,20 @@ function Road() {
       sheen.instanceMatrix.needsUpdate = true;
       sheen.computeBoundingSphere();
     }
-  }, [tireTracks]);
+  }, [tireTracks, zEnd, crossStreets, dashCount]);
 
-  const zc = Z_START - ROAD_LEN / 2;
+  const zc = Z_START - roadLen / 2;
   const roadMat = (
     <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={arterial.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
   );
   return (
     <group>
       <mesh rotation-x={-Math.PI / 2} position={[0, 0, zc]} receiveShadow>
-        <planeGeometry args={[14, ROAD_LEN]} />
+        <planeGeometry args={[14, roadLen]} />
         {roadMat}
       </mesh>
       {/* cross streets */}
-      {CROSS.map((c) => (
+      {crossStreets.map((c) => (
         <mesh key={c} rotation-x={-Math.PI / 2} position={[0, 0.004, c]} receiveShadow>
           <planeGeometry args={[CITY_HALF_WIDTH * 2, CROSS_HALF * 2]} />
           <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.22, 0.22)} roughnessMap={cross.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
@@ -217,59 +245,59 @@ function Road() {
       {/* Two parallel avenues connect all the cross streets. */}
       {[-78, 78].map((x) => <group key={x}>
         <mesh rotation-x={-Math.PI / 2} position={[x, 0.001, zc]} receiveShadow>
-          <planeGeometry args={[14, ROAD_LEN]} />
+          <planeGeometry args={[14, roadLen]} />
           {roadMat}
         </mesh>
-        {BLOCKS.map(([a, b], i) => <group key={i}>
+        {blocks.map(([a, b], i) => <group key={i}>
           {[-0.18, 0.18].map((offset) => <mesh key={offset} rotation-x={-Math.PI / 2} position={[x + offset, 0.012, (a + b) / 2]}>
             <planeGeometry args={[0.12, Math.max(0.1, a - b - 1)]} />
             <meshStandardMaterial color="#d9a93a" roughness={0.8} />
           </mesh>)}
         </group>)}
       </group>)}
-      {CROSS.flatMap((z) => [[-118, -86], [-70, -8], [8, 70], [86, 118]].map(([a, b]) =>
+      {crossStreets.flatMap((z) => [[-118, -86], [-70, -8], [8, 70], [86, 118]].map(([a, b]) =>
         [-0.18, 0.18].map((offset) => <mesh key={`${z}-${a}-${offset}`} rotation-x={-Math.PI / 2} position={[(a + b) / 2, 0.013, z + offset]}>
           <planeGeometry args={[b - a, 0.12]} /><meshStandardMaterial color="#d9a93a" roughness={0.8} />
         </mesh>)))}
       {/* centre double yellow (broken at crossings) */}
-      {BLOCKS.map(([a, b], i) =>
+      {blocks.map(([a, b], i) =>
         [-0.18, 0.18].map((x) => (
           <mesh key={`${i}${x}`} rotation-x={-Math.PI / 2} position={[x, 0.012, (a + b) / 2]}>
-            <planeGeometry args={[0.12, a - b - 6]} />
+            <planeGeometry args={[0.12, Math.max(0.1, a - b - 6)]} />
             <meshStandardMaterial color="#d9a93a" roughness={0.7} />
           </mesh>
         ))
       )}
-      {BLOCKS.map(([a, b], i) => [-6.6, 6.6].map((x) => (
+      {blocks.map(([a, b], i) => [-6.6, 6.6].map((x) => (
         <mesh key={`${i}-${x}`} rotation-x={-Math.PI / 2} position={[x, 0.012, (a + b) / 2]}>
           <planeGeometry args={[0.12, a - b]} />
           <meshStandardMaterial color="#d8d8d2" roughness={0.7} />
         </mesh>
       )))}
       {/* Stop lines sit before each crosswalk, not across the intersection. */}
-      {CROSS.flatMap((c) => [-1, 1].map((side) => (
+      {crossStreets.flatMap((c) => [-1, 1].map((side) => (
         <mesh key={`${c}-${side}`} rotation-x={-Math.PI / 2} position={[side * 3.45, 0.015, c + side * (CROSS_HALF + 5)]}>
           <planeGeometry args={[6.6, 0.3]} />
           <meshStandardMaterial color="#d3d3ca" roughness={0.9} />
         </mesh>
       )))}
-      <instancedMesh ref={dashRef} args={[undefined, undefined, dashCount]}>
+      <instancedMesh ref={dashRef} args={[undefined, undefined, Math.max(1, dashCount)]}>
         <planeGeometry args={[0.14, 3]} />
         <meshStandardMaterial color="#e6e6e0" roughness={0.7} />
       </instancedMesh>
       {/* Bars are 3.2 m long and 0.7 m wide: walking direction is the long axis,
           stripes run across it. The cross-street bars were rotated 90 degrees, so
           the crossing read as stripes pointing along the roadway. */}
-      <instancedMesh ref={zebraRef} args={[undefined, undefined, zebraCount]}>
+      <instancedMesh ref={zebraRef} args={[undefined, undefined, Math.max(1, zebraCount)]}>
         <planeGeometry args={[0.7, 3.2]} />
         <meshStandardMaterial color="#e9e9e2" roughness={0.65} />
       </instancedMesh>
-      <instancedMesh ref={crossZebraRef} args={[undefined, undefined, zebraCount]}>
+      <instancedMesh ref={crossZebraRef} args={[undefined, undefined, Math.max(1, zebraCount)]}>
         <planeGeometry args={[3.2, 0.7]} />
         <meshStandardMaterial color="#e4e4dc" roughness={0.78} />
       </instancedMesh>
       {/* Polished tire-track sheen streaks along boulevard lanes catch low sun reflections. */}
-      <instancedMesh ref={tireSheenRef} args={[undefined, undefined, tireTracks.length]} receiveShadow>
+      <instancedMesh ref={tireSheenRef} args={[undefined, undefined, Math.max(1, tireTracks.length)]} receiveShadow>
         <planeGeometry />
         <meshStandardMaterial
           color="#1f2124"
@@ -285,7 +313,7 @@ function Road() {
       </instancedMesh>
       {/* ground */}
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, zc]} receiveShadow>
-        <planeGeometry args={[CITY_HALF_WIDTH * 2, ROAD_LEN]} />
+        <planeGeometry args={[CITY_HALF_WIDTH * 2, roadLen]} />
         <meshStandardMaterial color="#5c564d" roughness={1} />
       </mesh>
     </group>
@@ -294,21 +322,32 @@ function Road() {
 
 /* Street-scale geometry makes the roadway read as a maintained, lived-in surface
    rather than one repeating texture. Instancing keeps the added draw calls low. */
-function StreetDetail() {
+function StreetDetail({ scope }: { scope: WorldScope }) {
   const drains = useRef<THREE.InstancedMesh>(null);
-  useLayoutEffect(() => {
+  const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
+  const items = useMemo(() => {
+    const zEnd = roadEndForScope(scope);
+    const list: Array<{ x: number; z: number; hide: boolean }> = [];
     for (let i = 0; i < 40; i++) {
       const z = 45 - i * 18.5;
-      dummy.position.set(i % 2 ? -6.72 : 6.72, 0.02, z);
+      if (z < zEnd + 2) break;
+      list.push({ x: i % 2 ? -6.72 : 6.72, z, hide: inCrossFor(z, cross, 4) });
+    }
+    return list;
+  }, [scope, cross]);
+  useLayoutEffect(() => {
+    if (!drains.current) return;
+    items.forEach((item, i) => {
+      dummy.position.set(item.x, 0.02, item.z);
       dummy.rotation.set(-Math.PI / 2, 0, 0);
-      dummy.scale.setScalar(inCross(z, 4) ? 0.001 : 1);
+      dummy.scale.setScalar(item.hide ? 0.001 : 1);
       dummy.updateMatrix();
       drains.current!.setMatrixAt(i, dummy.matrix);
-    }
-    for (const mesh of [drains.current]) if (mesh) mesh.instanceMatrix.needsUpdate = true;
-  }, []);
+    });
+    drains.current.instanceMatrix.needsUpdate = true;
+  }, [items]);
   return <group>
-    <instancedMesh ref={drains} args={[undefined, undefined, 40]}>
+    <instancedMesh ref={drains} args={[undefined, undefined, Math.max(1, items.length)]}>
       <planeGeometry args={[0.45, 1.05]} />
       <meshStandardMaterial color="#303432" metalness={0.55} roughness={0.8} />
     </instancedMesh>
@@ -326,8 +365,12 @@ interface B {
   tank: boolean;
 }
 
-function Buildings() {
-  const data = useMemo(() => createBuildingLots(), []);
+function Buildings({ scope }: { scope: WorldScope }) {
+  const zEnd = roadEndForScope(scope);
+  const data = useMemo(
+    () => createBuildingLots().filter((b) => scope === "full" || b.z - b.w / 2 >= zEnd - 8),
+    [scope, zEnd],
+  );
 
   const groups = useMemo(() => {
     const byV: Record<number, B[]> = {};
@@ -391,11 +434,11 @@ function RooftopDetails({ list }: { list: B[] }) {
     for (const mesh of [walls.current, units.current, tanks.current, caps.current, legs.current]) mesh.instanceMatrix.needsUpdate = true;
   }, [list, tankBuildings]);
   return <>
-    <instancedMesh ref={walls} args={[undefined, undefined, list.length * 4]} material={parapetMat} castShadow><boxGeometry /></instancedMesh>
-    <instancedMesh ref={units} args={[undefined, undefined, list.length]} material={acMat} castShadow><boxGeometry /></instancedMesh>
-    <instancedMesh ref={tanks} args={[undefined, undefined, tankBuildings.length]} material={tankMat} castShadow><cylinderGeometry args={[1, 1, 1, 12]} /></instancedMesh>
-    <instancedMesh ref={caps} args={[undefined, undefined, tankBuildings.length]} material={tankMat} castShadow><coneGeometry args={[1, 1, 12]} /></instancedMesh>
-    <instancedMesh ref={legs} args={[undefined, undefined, tankBuildings.length * 4]} material={acMat}><boxGeometry /></instancedMesh>
+    <instancedMesh ref={walls} args={[undefined, undefined, Math.max(1, list.length * 4)]} material={parapetMat} castShadow><boxGeometry /></instancedMesh>
+    <instancedMesh ref={units} args={[undefined, undefined, Math.max(1, list.length)]} material={acMat} castShadow><boxGeometry /></instancedMesh>
+    <instancedMesh ref={tanks} args={[undefined, undefined, Math.max(1, tankBuildings.length)]} material={tankMat} castShadow><cylinderGeometry args={[1, 1, 1, 12]} /></instancedMesh>
+    <instancedMesh ref={caps} args={[undefined, undefined, Math.max(1, tankBuildings.length)]} material={tankMat} castShadow><coneGeometry args={[1, 1, 12]} /></instancedMesh>
+    <instancedMesh ref={legs} args={[undefined, undefined, Math.max(1, tankBuildings.length * 4)]} material={acMat}><boxGeometry /></instancedMesh>
   </>;
 }
 
@@ -500,15 +543,17 @@ const PALM_FRONDS = 19;
 /** Short runs of palms so each instanced batch can actually be culled. */
 const PALM_SECTION = 45;
 
-function Palms({ tier }: { tier: QualityTier }) {
+function Palms({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
   const quality = qualityProfile(tier);
+  const zEnd = roadEndForScope(scope);
+  const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
   const items = useMemo(() => {
     const r = rng(31);
     const arr: PalmItem[] = [];
     for (const avenue of [-78, 0, 78]) for (const side of [-1, 1]) {
       const spacing = avenue === 0 ? 24 : 44;
-      for (let z = Z_START - 6 + (side > 0 ? 0 : spacing / 2); z > Z_END; z -= spacing) {
-        if (inCross(z, 4)) continue;
+      for (let z = Z_START - 6 + (side > 0 ? 0 : spacing / 2); z > zEnd; z -= spacing) {
+        if (inCrossFor(z, cross, 4)) continue;
         // Height, lean and spin are drawn independently: folding them into one
         // number made every tall palm lean and face the same way as its neighbour.
         const height = r();
@@ -530,7 +575,7 @@ function Palms({ tier }: { tier: QualityTier }) {
       }
     }
     return arr;
-  }, []);
+  }, [zEnd, cross]);
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   // A section of a hundred metres did not cull: only a third of the palms were in
   // frame while seven of eight sections overlapped the frustum. Fronds are the
@@ -641,8 +686,8 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
 }
 
 /* ----------------------------------------------------------------- trees */
-function Trees({ tier }: { tier: QualityTier }) {
-  const items = useMemo(() => streetTrees(77), []);
+function Trees({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
+  const items = useMemo(() => streetTrees(77).filter((item) => inWorldScope(item.z, scope, 4)), [scope]);
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   return <>{sections.map((section) => (
     <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={qualityProfile(tier).tier === "high" ? 260 : 190}>
@@ -764,11 +809,11 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
 
 /* ----------------------------------------------------------------- lamps */
 const poleMat = new THREE.MeshStandardMaterial({ color: "#3b3f45", roughness: 0.5, metalness: 0.7 });
-function Lamps() {
+function Lamps({ scope }: { scope: WorldScope }) {
   const poles = useRef<THREE.InstancedMesh>(null);
   const arms = useRef<THREE.InstancedMesh>(null);
   const heads = useRef<THREE.InstancedMesh>(null);
-  const items = useMemo(createStreetLights, []);
+  const items = useMemo(() => createStreetLights().filter((l) => inWorldScope(l.z, scope, 4)), [scope]);
   const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const lampIntensity = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
@@ -869,25 +914,27 @@ function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
   </>;
 }
 
-function StreetProps() {
+function StreetProps({ scope }: { scope: WorldScope }) {
   const hydrants = useRef<THREE.InstancedMesh>(null);
   const hydrantCaps = useRef<THREE.InstancedMesh>(null);
   const hydrantNozzles = useRef<THREE.InstancedMesh>(null);
   const bins = useRef<THREE.InstancedMesh>(null);
+  const zEnd = roadEndForScope(scope);
+  const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
   const items = useMemo(() => {
     const r = rng(12);
     const hy: [number, number][] = [];
     const bn: [number, number][] = [];
-    for (let z = Z_START - 30; z > Z_END; z -= 57) {
-      if (inCross(z, 6)) continue;
+    for (let z = Z_START - 30; z > zEnd; z -= 57) {
+      if (inCrossFor(z, cross, 6)) continue;
       hy.push([(r() > 0.5 ? 1 : -1) * 7.6, z]);
     }
-    for (let z = Z_START - 45; z > Z_END; z -= 71) {
-      if (inCross(z, 6)) continue;
+    for (let z = Z_START - 45; z > zEnd; z -= 71) {
+      if (inCrossFor(z, cross, 6)) continue;
       bn.push([(r() > 0.5 ? 1 : -1) * 9.2, z]);
     }
     return { hy, bn };
-  }, []);
+  }, [zEnd, cross]);
   useLayoutEffect(() => {
     if (!hydrants.current || !hydrantCaps.current || !hydrantNozzles.current || !bins.current) return;
     items.hy.forEach(([x, z], i) => {
@@ -920,26 +967,26 @@ function StreetProps() {
   }, [items]);
 
   // traffic lights at intersections
-  const lights = useMemo(() => CROSS.flatMap((c, intersection) => [-78, 0, 78].flatMap((avenue) => [
+  const lights = useMemo(() => cross.flatMap((c, intersection) => [-78, 0, 78].flatMap((avenue) => [
     { x: avenue + 7.6, z: c + CROSS_HALF + 1, side: 1, intersection },
     { x: avenue - 7.6, z: c - CROSS_HALF - 1, side: -1, intersection },
-  ])), []);
+  ])), [cross]);
 
   return (
     <>
-      <instancedMesh ref={hydrants} args={[undefined, undefined, items.hy.length]} castShadow>
+      <instancedMesh ref={hydrants} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow>
         <cylinderGeometry args={[0.145, 0.195, 0.72, 10]} />
         <meshStandardMaterial color="#cc3226" roughness={0.42} metalness={0.25} />
       </instancedMesh>
-      <instancedMesh ref={hydrantCaps} args={[undefined, undefined, items.hy.length]} castShadow>
+      <instancedMesh ref={hydrantCaps} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow>
         <sphereGeometry args={[0.155, 10, 8]} />
         <meshStandardMaterial color="#d93a2e" roughness={0.38} metalness={0.28} />
       </instancedMesh>
-      <instancedMesh ref={hydrantNozzles} args={[undefined, undefined, items.hy.length]} castShadow>
+      <instancedMesh ref={hydrantNozzles} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow>
         <cylinderGeometry args={[0.06, 0.06, 0.36, 8]} />
         <meshStandardMaterial color="#c8b48a" roughness={0.35} metalness={0.75} />
       </instancedMesh>
-      <instancedMesh ref={bins} args={[undefined, undefined, items.bn.length]} castShadow>
+      <instancedMesh ref={bins} args={[undefined, undefined, Math.max(1, items.bn.length)]} castShadow>
         <cylinderGeometry args={[0.35, 0.32, 1.1, 10]} />
         <meshStandardMaterial color="#2e4a35" roughness={0.7} metalness={0.4} />
       </instancedMesh>
@@ -955,12 +1002,12 @@ const benchWood = new THREE.MeshStandardMaterial({ color: "#765c43", roughness: 
 const planterStone = new THREE.MeshStandardMaterial({ color: "#928b7e", roughness: 0.95 });
 const shrubMaterial = new THREE.MeshStandardMaterial({ color: "#405c36", roughness: 1 });
 
-function SidewalkFurniture() {
+function SidewalkFurniture({ scope }: { scope: WorldScope }) {
   const ad = useMemo(() => billboardTexture(["SUNSET", "CITY TRANSIT"], "#345a60", "#f5e8c8"), []);
   // The shelters sit fully on the pavement, clear of intersection crosswalks.
   // The same list drives the tree row, so a stop never shares its slab with a tree.
-  const stops = BUS_STOPS;
-  const planters = useMemo(() => streetPlanters(883), []);
+  const stops = useMemo(() => BUS_STOPS.filter((s) => inWorldScope(s.z, scope, 4)), [scope]);
+  const planters = useMemo(() => streetPlanters(883).filter((p) => inWorldScope(p.z, scope, 4)), [scope]);
   const pots = useRef<THREE.InstancedMesh>(null);
   const shrubs = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
@@ -981,10 +1028,10 @@ function SidewalkFurniture() {
     }
   }, [planters]);
   return <group>
-    <instancedMesh ref={pots} args={[undefined, undefined, planters.length]} material={planterStone} castShadow receiveShadow>
+    <instancedMesh ref={pots} args={[undefined, undefined, Math.max(1, planters.length)]} material={planterStone} castShadow receiveShadow>
       <boxGeometry args={[1, 0.55, 1]} />
     </instancedMesh>
-    <instancedMesh ref={shrubs} args={[undefined, undefined, planters.length]} material={shrubMaterial} castShadow>
+    <instancedMesh ref={shrubs} args={[undefined, undefined, Math.max(1, planters.length)]} material={shrubMaterial} castShadow>
       <icosahedronGeometry args={[0.75, 1]} />
     </instancedMesh>
     {stops.map(({ side, z }) => (
@@ -1020,11 +1067,12 @@ function SidewalkFurniture() {
 }
 
 /* Direction signs and backplates add readable street-level landmarks. */
-function StreetSigns() {
+function StreetSigns({ scope }: { scope: WorldScope }) {
   const boulevard = useMemo(() => billboardTexture(["SUNSET BLVD"], "#315b4a", "#f5f2e6"), []);
   const cross = useMemo(() => CROSS_STREET_NAMES.map((name) => billboardTexture([name], "#315b4a", "#f5f2e6")), []);
+  const crossList = useMemo(() => crossStreetsForScope(scope), [scope]);
   return <group>
-    {CROSS.flatMap((z, intersection) => [-78, 0, 78].map((avenue) => <group key={`${z}-${avenue}`} position={[avenue - 7.5, PAVEMENT_TOP, z + CROSS_HALF + 1]}>
+    {crossList.flatMap((z, intersection) => [-78, 0, 78].map((avenue) => <group key={`${z}-${avenue}`} position={[avenue - 7.5, PAVEMENT_TOP, z + CROSS_HALF + 1]}>
       <mesh position={[0, 2.1, 0]} material={poleMat} castShadow><cylinderGeometry args={[0.055, 0.08, 4.2, 7]} /></mesh>
       <mesh position={[0, 4.05, 0]}><boxGeometry args={[2.8, 0.5, 0.09]} /><meshStandardMaterial color="#315b4a" roughness={0.7} /></mesh>
       <mesh position={[0, 4.05, 0.05]}><planeGeometry args={[2.72, 0.46]} /><meshStandardMaterial map={boulevard} /></mesh>
@@ -1052,7 +1100,7 @@ function ServiceSign() {
 }
 
 /* ------------------------------------------------------------ billboards */
-function Billboards() {
+function Billboards({ scope }: { scope: WorldScope }) {
   const t1 = useMemo(() => billboardTexture(["FOR LEASE", "CALL 555-0109"]), []);
   const t2 = useMemo(() => billboardTexture(["VINEWOOD", "DINER · OPEN 24H"], "#1b2a44", "#ffd166"), []);
   const t3 = useMemo(() => billboardTexture(["SOLAR TOWER", "EAST DISTRICT"], "#2d604b", "#ffffff"), []);
@@ -1065,7 +1113,7 @@ function Billboards() {
     { t: t1, x: 11.4, y: 11, z: -330, ry: -Math.PI / 2 },
     { t: t5, x: 11.4, y: 10.5, z: -395, ry: -Math.PI / 2 },
     { t: t3, x: -11.4, y: 8, z: -440, ry: Math.PI / 2 },
-  ];
+  ].filter((b) => inWorldScope(b.z, scope, 4));
   return (
     <>
       {boards.map((b, i) => (
@@ -1121,8 +1169,8 @@ function Landmarks() {
 }
 
 /* ---------------------------------------------------- painted curb zones */
-function CurbZones() {
-  const zones = useMemo(createCurbZones, []);
+function CurbZones({ scope }: { scope: WorldScope }) {
+  const zones = useMemo(() => createCurbZones().filter((z) => inWorldScope(z.z, scope, 6)), [scope]);
   const redZones = useMemo(() => zones.filter((z) => z.kind === "red"), [zones]);
   const yellowZones = useMemo(() => zones.filter((z) => z.kind === "yellow"), [zones]);
   const redRef = useRef<THREE.InstancedMesh>(null);
@@ -1164,8 +1212,8 @@ const timberMat = new THREE.MeshStandardMaterial({ color: "#4e3e30", roughness: 
 const insulatorMat = new THREE.MeshStandardMaterial({ color: "#ced9dc", roughness: 0.25, metalness: 0.15 });
 const transformerMat = new THREE.MeshStandardMaterial({ color: "#687075", roughness: 0.65, metalness: 0.45 });
 
-function UtilityNetwork() {
-  const poles = useMemo(createUtilityPoles, []);
+function UtilityNetwork({ scope }: { scope: WorldScope }) {
+  const poles = useMemo(() => createUtilityPoles().filter((p) => inWorldScope(p.z, scope, 4)), [scope]);
   const transformers = useMemo(() => poles.filter((p) => p.hasTransformer), [poles]);
   const poleRef = useRef<THREE.InstancedMesh>(null);
   const armRef = useRef<THREE.InstancedMesh>(null);
@@ -1236,30 +1284,30 @@ function UtilityNetwork() {
   );
 }
 
-export function City({ tier }: { tier: QualityTier }) {
+export function City({ tier, scope = "full" }: { tier: QualityTier; scope?: WorldScope }) {
   return (
     <group>
-      <Road />
-      <Pavements />
-      <CurbZones />
-      <LotSurfaces />
-      <ParkedCars />
-      <StreetDetail />
-      <RoadWear />
-      <Manholes />
-      <Buildings />
-      <Plazas />
-      <Palms tier={tier} />
-      <Trees tier={tier} />
-      <Lamps />
-      <DistrictBanners />
-      <StreetProps />
-      <StreetSigns />
+      <Road scope={scope} />
+      <Pavements scope={scope} />
+      <CurbZones scope={scope} />
+      <LotSurfaces scope={scope} />
+      <ParkedCars scope={scope} />
+      <StreetDetail scope={scope} />
+      <RoadWear scope={scope} />
+      <Manholes scope={scope} />
+      <Buildings scope={scope} />
+      <Plazas scope={scope} />
+      <Palms tier={tier} scope={scope} />
+      <Trees tier={tier} scope={scope} />
+      <Lamps scope={scope} />
+      <DistrictBanners scope={scope} />
+      <StreetProps scope={scope} />
+      <StreetSigns scope={scope} />
       <ServiceSign />
-      <SidewalkFurniture />
-      <Billboards />
-      <UtilityNetwork />
-      <Landmarks />
+      <SidewalkFurniture scope={scope} />
+      <Billboards scope={scope} />
+      <UtilityNetwork scope={scope} />
+      {scope === "full" && <Landmarks />}
     </group>
   );
 }

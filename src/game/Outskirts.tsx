@@ -1,6 +1,15 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { ROAD_START, ROAD_END, SIDE_STREETS, CROSS_STREETS, CITY_HALF_WIDTH } from "./world";
+import {
+  ROAD_START,
+  ROAD_END,
+  SIDE_STREETS,
+  CITY_HALF_WIDTH,
+  crossStreetsForScope,
+  inWorldScope,
+  roadEndForScope,
+  type WorldScope,
+} from "./world";
 import { outskirtsHeight, isOutskirtsBuildingSite, houseWindowBands, HOUSE_WINDOW_BANDS } from "./outskirts";
 import { rng, asphaltTexture, billboardTexture } from "./textures";
 import { groupByGrid } from "./performance/sections";
@@ -37,26 +46,29 @@ function terrainGeometry(x0: number, x1: number, z0: number, z1: number) {
   return geometry;
 }
 
-function Hills() {
+function Hills({ scope }: { scope: WorldScope }) {
+  const zEnd = roadEndForScope(scope);
+  const southStart = scope === "district" ? -900 : -1320;
   const pieces = useMemo(() => [
-    terrainGeometry(-800, -CITY_HALF_WIDTH, ROAD_END, ROAD_START),
-    terrainGeometry(CITY_HALF_WIDTH, 800, ROAD_END, ROAD_START),
+    terrainGeometry(-800, -CITY_HALF_WIDTH, zEnd, ROAD_START),
+    terrainGeometry(CITY_HALF_WIDTH, 800, zEnd, ROAD_START),
     terrainGeometry(-800, 800, ROAD_START, 680),
-    terrainGeometry(-800, 800, -1320, ROAD_END),
-  ], []);
+    terrainGeometry(-800, 800, southStart, zEnd),
+  ], [zEnd, southStart]);
   return <group>{pieces.map((geometry, i) => <mesh key={i} geometry={geometry} receiveShadow>
     <meshStandardMaterial vertexColors roughness={1} />
   </mesh>)}</group>;
 }
 
 interface House { x: number; y: number; z: number; w: number; d: number; h: number; palette: number }
-function DistantNeighborhoods() {
+function DistantNeighborhoods({ scope }: { scope: WorldScope }) {
   const houses = useMemo(() => {
     const r = rng(711);
     const out: House[] = [];
     const add = (x: number, z: number) => {
       x += (r() - 0.5) * 12; z += (r() - 0.5) * 12;
       if (!isOutskirtsBuildingSite(x, z) || isSkylineReserved(x, z, 10)) return;
+      if (!inWorldScope(z, scope, 240)) return;
       out.push({ x, y: outskirtsHeight(x, z), z, w: 9 + r() * 8, d: 9 + r() * 7, h: 5 + r() * 9, palette: Math.floor(r() * palettes.length) });
     };
     for (const side of [-1, 1]) for (const x of [160, 205, 255, 310]) {
@@ -67,7 +79,7 @@ function DistantNeighborhoods() {
       for (let x = -290; x <= 290; x += 38) if (r() > 0.18) add(x, z);
     }
     return out;
-  }, []);
+  }, [scope]);
   const cells = useMemo(() => groupByGrid(houses), [houses]);
   return <>{cells.map((cell) => <HouseCell key={cell.key} houses={cell.items} />)}</>;
 }
@@ -102,7 +114,7 @@ function HouseCell({ houses }: { houses: House[] }) {
 }
 
 interface OutskirtsTree { x: number; z: number; y: number; size: number; shade: number }
-function OutskirtsTrees() {
+function OutskirtsTrees({ scope }: { scope: WorldScope }) {
   const trees = useMemo(() => {
     const r = rng(3141);
     const result: OutskirtsTree[] = [];
@@ -110,10 +122,11 @@ function OutskirtsTrees() {
       const x = (r() - 0.5) * 1100;
       const z = ROAD_END - 330 + r() * (ROAD_START - ROAD_END + 660);
       if (!isOutskirtsBuildingSite(x, z) || isSkylineReserved(x, z, 5) || r() < 0.24) continue;
+      if (!inWorldScope(z, scope, 260)) continue;
       result.push({ x, z, y: outskirtsHeight(x, z), size: 0.7 + r() * 1.3, shade: r() });
     }
     return result;
-  }, []);
+  }, [scope]);
   const cells = useMemo(() => groupByGrid(trees), [trees]);
   return <>{cells.map((cell) => <OutskirtsTreeCell key={cell.key} trees={cell.items} />)}</>;
 }
@@ -142,25 +155,29 @@ function OutskirtsTreeCell({ trees }: { trees: OutskirtsTree[] }) {
   </group>;
 }
 
-function RoadsBeyond() {
+function RoadsBeyond({ scope }: { scope: WorldScope }) {
+  const zEnd = roadEndForScope(scope);
+  const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
   const tex = useMemo(() => { const t = asphaltTexture().clone(); t.repeat.set(2, 14); t.needsUpdate = true; return t; }, []);
   return <group>
-    {SIDE_STREETS.flatMap((x) => [ROAD_START + 50, ROAD_END - 50].map((z) => <mesh key={`${x}-${z}`} position={[x, 0.035, z]} rotation-x={-Math.PI / 2}>
+    {SIDE_STREETS.flatMap((x) => [ROAD_START + 50, zEnd - 50].map((z) => <mesh key={`${x}-${z}`} position={[x, 0.035, z]} rotation-x={-Math.PI / 2}>
       <planeGeometry args={[14, 100]} /><meshStandardMaterial map={tex} roughness={0.9} />
     </mesh>))}
-    {CROSS_STREETS.flatMap((z) => [-1, 1].map((side) => <mesh key={`${z}-${side}`} position={[side * (CITY_HALF_WIDTH + 45), 0.035, z]} rotation-x={-Math.PI / 2} rotation-z={Math.PI / 2}>
+    {cross.flatMap((z) => [-1, 1].map((side) => <mesh key={`${z}-${side}`} position={[side * (CITY_HALF_WIDTH + 45), 0.035, z]} rotation-x={-Math.PI / 2} rotation-z={Math.PI / 2}>
       <planeGeometry args={[14, 90]} /><meshStandardMaterial map={tex} roughness={0.9} />
     </mesh>))}
   </group>;
 }
 
 /** Visible closures match the existing physical limits, rather than invisible walls. */
-function CityLimits() {
+function CityLimits({ scope }: { scope: WorldScope }) {
+  const zEnd = roadEndForScope(scope);
+  const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
   const sign = useMemo(() => billboardTexture(["ROAD CLOSED", "LOCAL ACCESS ONLY"], "#e9e0c9", "#9b3f25"), []);
   const barriers = useMemo(() => [
-    ...SIDE_STREETS.flatMap((x) => [{ x, z: ROAD_START - 0.5, yaw: 0 }, { x, z: ROAD_END + 0.5, yaw: Math.PI }]),
-    ...CROSS_STREETS.flatMap((z) => [{ x: CITY_HALF_WIDTH - 0.5, z, yaw: Math.PI / 2 }, { x: -CITY_HALF_WIDTH + 0.5, z, yaw: -Math.PI / 2 }]),
-  ], []);
+    ...SIDE_STREETS.flatMap((x) => [{ x, z: ROAD_START - 0.5, yaw: 0 }, { x, z: zEnd + 0.5, yaw: Math.PI }]),
+    ...cross.flatMap((z) => [{ x: CITY_HALF_WIDTH - 0.5, z, yaw: Math.PI / 2 }, { x: -CITY_HALF_WIDTH + 0.5, z, yaw: -Math.PI / 2 }]),
+  ], [zEnd, cross]);
   return <group>{barriers.map((b, i) => <group key={i} position={[b.x, 0, b.z]} rotation-y={b.yaw}>
     <mesh position={[0, 1, 0]}><boxGeometry args={[13.5, 0.36, 0.25]} /><meshStandardMaterial color="#e4dfd2" roughness={0.8} /></mesh>
     {[-5, -3, -1, 1, 3, 5].map((x) => <mesh key={x} position={[x, 1, 0.14]} rotation-z={-0.35}><planeGeometry args={[0.52, 0.37]} /><meshStandardMaterial color="#db7842" side={THREE.DoubleSide} /></mesh>)}
@@ -169,6 +186,6 @@ function CityLimits() {
   </group>)}</group>;
 }
 
-export function Outskirts() {
-  return <group><Hills /><RoadsBeyond /><DistantNeighborhoods /><OutskirtsTrees /><Skyline /><CityLimits /></group>;
+export function Outskirts({ scope = "full" }: { scope?: WorldScope }) {
+  return <group><Hills scope={scope} /><RoadsBeyond scope={scope} /><DistantNeighborhoods scope={scope} /><OutskirtsTrees scope={scope} /><Skyline /><CityLimits scope={scope} /></group>;
 }

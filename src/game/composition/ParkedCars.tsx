@@ -9,6 +9,7 @@ import {
   type VehicleArchetype,
 } from "../vehicles/vehicleVariants";
 import { SectionGroup } from "../performance/Culling";
+import { inWorldScope, type WorldScope } from "../world";
 
 const CAR_SECTION = 45;
 
@@ -63,8 +64,11 @@ function sectionsOf(cars: ParkedCar[]): Section[] {
   return [...map.values()].sort((a, b) => a.section - b.section);
 }
 
-export function ParkedCars({ surfaces }: { surfaces?: readonly LotSurface[] }) {
-  const sections = useMemo(() => sectionsOf(parkedCars(surfaces)), [surfaces]);
+export function ParkedCars({ surfaces, scope = "full" }: { surfaces?: readonly LotSurface[]; scope?: WorldScope }) {
+  const sections = useMemo(
+    () => sectionsOf(parkedCars(surfaces).filter((c) => inWorldScope(c.z, scope, 12))),
+    [surfaces, scope],
+  );
   return (
     <>
       {sections.map((section) => (

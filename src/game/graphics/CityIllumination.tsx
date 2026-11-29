@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { focusPosition } from "../store";
 import { closestStreetLights, createStreetLights, streetLightStrength } from "./streetLights";
 import { qualityProfile, type QualityTier } from "../performance/qualityProfile";
+import { inWorldScope, type WorldScope } from "../world";
 
 const MAX_LIGHTS = 4;
 const RADIUS = 75;
@@ -13,8 +14,19 @@ const RADIUS = 75;
  * point-light cost. The pool size comes from the quality profile, because every
  * additional dynamic light is paid for by every material in the scene.
  */
-export function CityIllumination({ intensity, tier }: { intensity: number; tier: QualityTier }) {
-  const lights = useMemo(createStreetLights, []);
+export function CityIllumination({
+  intensity,
+  tier,
+  scope = "full",
+}: {
+  intensity: number;
+  tier: QualityTier;
+  scope?: WorldScope;
+}) {
+  const lights = useMemo(
+    () => createStreetLights().filter((l) => inWorldScope(l.z, scope, 6)),
+    [scope],
+  );
   const pool = Math.min(MAX_LIGHTS, qualityProfile(tier).pointLights.streetLamps);
   const refs = useRef<THREE.PointLight[]>([]);
   const timer = useRef(0);
