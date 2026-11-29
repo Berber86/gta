@@ -1,6 +1,9 @@
 import { useMemo, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { buildBuildingGeometry } from "./buildingGeometry";
+import { ArchitectureDetails } from "./architecture/ArchitectureDetails";
+import { Storefronts } from "./storefronts/Storefronts";
+import { usesOriginalRoof } from "./architecture/design";
 import { useFrame } from "@react-three/fiber";
 import { signalClock, signalPhase } from "./trafficSignals";
 import { createStreetLights } from "./graphics/streetLights";
@@ -372,7 +375,9 @@ function Buildings() {
 
   return (
     <>
-      <RooftopDetails list={data} />
+      <RooftopDetails list={data.filter(usesOriginalRoof)} />
+      <ArchitectureDetails buildings={data} />
+      <Storefronts buildings={data} />
       {Object.entries(groups).map(([v, list]) => (
         <BuildingGroup key={v} variant={+v} list={list} />
       ))}
@@ -478,10 +483,6 @@ function BuildingDetails({ list, variant }: { list: B[]; variant: number }) {
 
 function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
   const f = useMemo(() => facadeTexture(variant), [variant]);
-  const shopSign = useMemo(() => {
-    const names = ["COAST COFFEE", "PACIFIC MARKET", "SUNSET AUTO", "THE CORNER", "CITY PHARMACY", "PALM BAKERY"];
-    return billboardTexture([names[variant], "BOULEVARD"], "#263a3a", "#f2e7cb");
-  }, [variant]);
   const facadeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
     map: f.map, emissiveMap: f.emissive, normalMap: f.normal, roughnessMap: f.roughness,
     normalScale: new THREE.Vector2(0.7, 0.7), emissive: new THREE.Color("#ffb67a"),
@@ -506,42 +507,6 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
         <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow />
         <mesh geometry={batch.roofs} material={roofMat} receiveShadow />
       </group>)}
-      {list.map((b, i) => (
-        <group key={i} position={[b.x, 0, b.z]}>
-          {Math.abs(b.x) < 26 && b.w > 8 && (
-            <group position={[-Math.sign(b.x) * (b.d / 2 + 0.08), 0, 0]}>
-              {/* Recessed shop windows, canopy and pilasters break up the flat facade. */}
-              <mesh position={[0, 1.55, 0]}>
-                <boxGeometry args={[0.12, 2.55, b.w - 1.2]} />
-                <meshStandardMaterial color="#263d46" metalness={0.35} roughness={0.22} />
-              </mesh>
-              <mesh position={[-Math.sign(b.x) * 0.5, 3.05, 0]} castShadow>
-                <boxGeometry args={[1.05, 0.16, b.w - 0.6]} />
-                <meshStandardMaterial color={variant % 2 ? "#384c4e" : "#8e6552"} roughness={0.75} />
-              </mesh>
-              <mesh position={[-Math.sign(b.x) * 0.13, 3.85, 0]} castShadow>
-                <boxGeometry args={[0.28, 0.18, b.w]} />
-                <meshStandardMaterial color="#b9ad98" roughness={0.85} />
-              </mesh>
-              {/* Individual signs and a recessed entry give the first floor a human scale. */}
-              <mesh position={[-Math.sign(b.x) * 0.14, 3.48, 0]} rotation-y={-Math.sign(b.x) * Math.PI / 2}>
-                <planeGeometry args={[Math.min(b.w - 1.5, 6), 0.85]} />
-                <meshStandardMaterial map={shopSign} roughness={0.8} />
-              </mesh>
-              <mesh position={[-Math.sign(b.x) * 0.1, 1.3, 0]}>
-                <boxGeometry args={[0.05, 2.25, 1.05]} />
-                <meshStandardMaterial color="#1c282b" metalness={0.25} roughness={0.3} />
-              </mesh>
-              {[-1, 0, 1].map((n) => (
-                <mesh key={n} position={[-Math.sign(b.x) * 0.08, 1.55, n * (b.w - 1.4) / 2]}>
-                  <boxGeometry args={[0.18, 2.7, 0.12]} />
-                  <meshStandardMaterial color="#bbb0a0" roughness={0.75} />
-                </mesh>
-              ))}
-            </group>
-          )}
-        </group>
-      ))}
     </>
   );
 }

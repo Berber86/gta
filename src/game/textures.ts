@@ -1,3 +1,4 @@
+import { facadePattern, paintFacadePattern } from "./architecture/facadePatterns";
 import * as THREE from "three";
 
 function mkCanvas(w: number, h: number) {
@@ -232,7 +233,8 @@ export function facadeTexture(variant: number): Facade {
   const st = FACADE_STYLES[variant % FACADE_STYLES.length];
   // Tile only upper-storey windows; actual storefronts are separate geometry at street level.
   const floors = 4;
-  const bays = 2;
+  const pattern = facadePattern(variant);
+  const bays = pattern.bays;
   const tileW = 7.2,
     tileH = 12.8;
   const w = 512,
@@ -278,6 +280,7 @@ export function facadeTexture(variant: number): Facade {
       }
     }
   }
+  paintFacadePattern(ctx, variant, w, h);
   // vertical grime streaks
   for (let i = 0; i < 20; i++) {
     const x = r() * w;
@@ -298,10 +301,12 @@ export function facadeTexture(variant: number): Facade {
     for (let b = 0; b < bays; b++) {
       for (let s = 0; s < 2; s++) {
         // two windows per bay
-        const ww = bayW * 0.3,
-          wh = floorH * 0.5;
-        const px = b * bayW + bayW * (0.12 + s * 0.46),
-          py = top + floorH * 0.26;
+        const windowWidth = pattern.windowWidth;
+        const windowHeight = pattern.windowHeight;
+        const ww = bayW * windowWidth,
+          wh = floorH * windowHeight;
+        const px = b * bayW + bayW * (0.10 + s * 0.48),
+          py = top + floorH * (1 - windowHeight) * 0.5;
         // recess in height map
         hctx.fillStyle = "#404040";
         hctx.fillRect(px - 4, py - 4, ww + 8, wh + 8);
@@ -344,7 +349,7 @@ export function facadeTexture(variant: number): Facade {
         ctx.fillRect(px - 4, py - 4, ww + 8, 2);
         ctx.fillStyle = st.frame;
         ctx.fillRect(px + ww / 2 - 2, py, 4, wh);
-        ctx.fillRect(px, py + wh * 0.45, ww, 3);
+        if (pattern.horizontalFrame) ctx.fillRect(px, py + wh * 0.45, ww, 3);
         if (lit) {
           ectx.fillStyle = `rgba(255,${180 + r() * 40},${110 + r() * 50},${0.7 + r() * 0.3})`;
           ectx.fillRect(px, py, ww, wh);
