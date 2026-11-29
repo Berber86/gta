@@ -9,6 +9,7 @@ import { ROAD_START, ROAD_END, CROSS_STREETS, SIDE_STREETS, CITY_HALF_WIDTH } fr
 import { signalClock, advanceTraffic, advanceCrossTraffic } from "./trafficSignals";
 import { rng } from "./textures";
 import { useQuality } from "./performance/QualityContext";
+import { resolveVehicleArchetype, type VehicleArchetype } from "./vehicles/vehicleVariants";
 
 export interface NPC {
   x: number;
@@ -19,6 +20,7 @@ export interface NPC {
   speed: number;
   baseSpeed: number;
   color: string;
+  archetype: VehicleArchetype;
 }
 
 const COLORS = ["#1b1f2a", "#c7c9cc", "#6b1d1d", "#1f3a63", "#2f2f2f", "#8a6d3b", "#e8e6e1", "#294d2a"];
@@ -41,6 +43,7 @@ const avenueTraffic: NPC[] = Array.from({ length: 30 }, (_, i) => {
     speed: sp,
     baseSpeed: sp,
     color: COLORS[Math.floor(r() * COLORS.length)],
+    archetype: resolveVehicleArchetype(i * 0.73 + r()),
   };
 });
 
@@ -54,6 +57,7 @@ const crossTraffic: NPC[] = CROSS_STREETS.map((z, i) => ({
   speed: 10 + i % 3,
   baseSpeed: 10 + i % 3,
   color: COLORS[(i * 3 + 1) % COLORS.length],
+  archetype: resolveVehicleArchetype(i * 1.19 + 0.35),
 }));
 
 export const traffic: NPC[] = [...avenueTraffic, ...crossTraffic];
@@ -144,7 +148,14 @@ function NpcCar({ npc, detail, castShadow }: { npc: NPC; detail: boolean; castSh
 
   return (
     <group ref={g}>
-      <CarModel ref={m} color={npc.color} castShadow={castShadow} detail={detail && !isFar} far={isFar} />
+      <CarModel
+        ref={m}
+        color={npc.color}
+        archetype={npc.archetype}
+        castShadow={castShadow}
+        detail={detail && !isFar}
+        far={isFar}
+      />
     </group>
   );
 }

@@ -13,6 +13,7 @@ import { Monument } from "./architecture/Monument";
 import { LotSurfaces } from "./composition/LotSurfaces";
 import { ParkedCars } from "./composition/ParkedCars";
 import { createPavements, PALM_DEPTH, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
+import { createCatenaryWirePoints, createCurbZones, createUtilityPoles } from "./composition/utilityLines";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
@@ -124,8 +125,15 @@ function Road() {
   const dashRef = useRef<THREE.InstancedMesh>(null);
   const zebraRef = useRef<THREE.InstancedMesh>(null);
   const crossZebraRef = useRef<THREE.InstancedMesh>(null);
+  const tireSheenRef = useRef<THREE.InstancedMesh>(null);
   const dashCount = Math.ceil(ROAD_LEN / 6) * 6;
   const zebraCount = CROSS.length * 3 * 2 * 10;
+  const tireTracks = useMemo(() => {
+    const offsets = [-5.95, -4.55, -2.45, -1.05, 1.05, 2.45, 4.55, 5.95];
+    return BLOCKS.flatMap(([a, b]) =>
+      offsets.map((x) => ({ x, z: (a + b) / 2, len: Math.max(1, a - b - 1) })),
+    );
+  }, []);
 
   useLayoutEffect(() => {
     const m = dashRef.current;
@@ -175,7 +183,19 @@ function Road() {
       }
       horizontal.instanceMatrix.needsUpdate = true;
     }
-  }, []);
+    const sheen = tireSheenRef.current;
+    if (sheen) {
+      tireTracks.forEach((track, idx) => {
+        dummy.position.set(track.x, 0.006, track.z);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
+        dummy.scale.set(0.62, track.len, 1);
+        dummy.updateMatrix();
+        sheen.setMatrixAt(idx, dummy.matrix);
+      });
+      sheen.instanceMatrix.needsUpdate = true;
+      sheen.computeBoundingSphere();
+    }
+  }, [tireTracks]);
 
   const zc = Z_START - ROAD_LEN / 2;
   const roadMat = (
@@ -247,6 +267,21 @@ function Road() {
       <instancedMesh ref={crossZebraRef} args={[undefined, undefined, zebraCount]}>
         <planeGeometry args={[3.2, 0.7]} />
         <meshStandardMaterial color="#e4e4dc" roughness={0.78} />
+      </instancedMesh>
+      {/* Polished tire-track sheen streaks along boulevard lanes catch low sun reflections. */}
+      <instancedMesh ref={tireSheenRef} args={[undefined, undefined, tireTracks.length]} receiveShadow>
+        <planeGeometry />
+        <meshStandardMaterial
+          color="#1f2124"
+          transparent
+          opacity={weather === "rain" ? 0.34 : 0.14}
+          roughness={weather === "rain" ? 0.14 : 0.32}
+          metalness={0.04}
+          envMapIntensity={weather === "rain" ? 1.8 : 1.15}
+          depthWrite={false}
+          polygonOffset
+          polygonOffsetFactor={-1}
+        />
       </instancedMesh>
       {/* ground */}
       <mesh rotation-x={-Math.PI / 2} position={[0, -0.02, zc]} receiveShadow>
@@ -517,6 +552,9 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
   const fronds = Math.min(PALM_FRONDS, qualityProfile(tier).palmFronds);
   const frond = useMemo(() => frondTexture(), []);
   const bark = useMemo(() => barkTexture(true), []);
+  const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
+  const isWarmSun = timeOfDay === "sunset" || timeOfDay === "morning";
+  const isNight = timeOfDay === "night";
   // Blade and trunk tessellation follow the tier: a full blade costs 72
   // triangles, a simple one 24, and at four times fewer fronds on a phone the
   // saved triangles are the largest single win in the scene.
@@ -588,7 +626,15 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
         <meshStandardMaterial vertexColors roughness={0.95} />
       </instancedMesh>
       <instancedMesh ref={frondMesh} args={[frondGeometry, undefined, items.length * PALM_FRONDS]} castShadow>
-        <meshStandardMaterial map={frond} alphaTest={0.5} side={THREE.DoubleSide} roughness={0.82} />
+        <meshStandardMaterial
+          map={frond}
+          alphaTest={0.5}
+          side={THREE.DoubleSide}
+          roughness={0.72}
+          emissive={isNight ? "#0d1a0d" : isWarmSun ? "#758c30" : "#3a5c22"}
+          emissiveMap={frond}
+          emissiveIntensity={isNight ? 0.05 : isWarmSun ? 0.34 : 0.14}
+        />
       </instancedMesh>
     </>
   );
@@ -825,6 +871,8 @@ function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
 
 function StreetProps() {
   const hydrants = useRef<THREE.InstancedMesh>(null);
+  const hydrantCaps = useRef<THREE.InstancedMesh>(null);
+  const hydrantNozzles = useRef<THREE.InstancedMesh>(null);
   const bins = useRef<THREE.InstancedMesh>(null);
   const items = useMemo(() => {
     const r = rng(12);
@@ -841,22 +889,33 @@ function StreetProps() {
     return { hy, bn };
   }, []);
   useLayoutEffect(() => {
-    if (!hydrants.current || !bins.current) return;
+    if (!hydrants.current || !hydrantCaps.current || !hydrantNozzles.current || !bins.current) return;
     items.hy.forEach(([x, z], i) => {
-      // Both of these stand on the pavement, so their bases go on the slab and
-      // not 0.1 m below it, which used to swallow the bottom of the barrel.
-      dummy.position.set(x, PAVEMENT_TOP + 0.45, z);
+      dummy.position.set(x, PAVEMENT_TOP + 0.36, z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       hydrants.current!.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(x, PAVEMENT_TOP + 0.76, z);
+      dummy.updateMatrix();
+      hydrantCaps.current!.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(x, PAVEMENT_TOP + 0.56, z);
+      dummy.rotation.set(Math.PI / 2, 0, 0);
+      dummy.updateMatrix();
+      hydrantNozzles.current!.setMatrixAt(i, dummy.matrix);
     });
     items.bn.forEach(([x, z], i) => {
       dummy.position.set(x, PAVEMENT_TOP + 0.55, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       bins.current!.setMatrixAt(i, dummy.matrix);
     });
     hydrants.current.instanceMatrix.needsUpdate = true;
+    hydrantCaps.current.instanceMatrix.needsUpdate = true;
+    hydrantNozzles.current.instanceMatrix.needsUpdate = true;
     bins.current.instanceMatrix.needsUpdate = true;
   }, [items]);
 
@@ -869,8 +928,16 @@ function StreetProps() {
   return (
     <>
       <instancedMesh ref={hydrants} args={[undefined, undefined, items.hy.length]} castShadow>
-        <cylinderGeometry args={[0.16, 0.2, 0.9, 10]} />
-        <meshStandardMaterial color="#c8352b" roughness={0.55} metalness={0.3} />
+        <cylinderGeometry args={[0.145, 0.195, 0.72, 10]} />
+        <meshStandardMaterial color="#cc3226" roughness={0.42} metalness={0.25} />
+      </instancedMesh>
+      <instancedMesh ref={hydrantCaps} args={[undefined, undefined, items.hy.length]} castShadow>
+        <sphereGeometry args={[0.155, 10, 8]} />
+        <meshStandardMaterial color="#d93a2e" roughness={0.38} metalness={0.28} />
+      </instancedMesh>
+      <instancedMesh ref={hydrantNozzles} args={[undefined, undefined, items.hy.length]} castShadow>
+        <cylinderGeometry args={[0.06, 0.06, 0.36, 8]} />
+        <meshStandardMaterial color="#c8b48a" roughness={0.35} metalness={0.75} />
       </instancedMesh>
       <instancedMesh ref={bins} args={[undefined, undefined, items.bn.length]} castShadow>
         <cylinderGeometry args={[0.35, 0.32, 1.1, 10]} />
@@ -989,10 +1056,14 @@ function Billboards() {
   const t1 = useMemo(() => billboardTexture(["FOR LEASE", "CALL 555-0109"]), []);
   const t2 = useMemo(() => billboardTexture(["VINEWOOD", "DINER · OPEN 24H"], "#1b2a44", "#ffd166"), []);
   const t3 = useMemo(() => billboardTexture(["SOLAR TOWER", "EAST DISTRICT"], "#2d604b", "#ffffff"), []);
+  const t4 = useMemo(() => billboardTexture(["BEACH CLUB", "SUNSET PIER"], "#6a2038", "#ffe29a"), []);
+  const t5 = useMemo(() => billboardTexture(["MAZE BANK", "DOWNTOWN TOWER"], "#1d3142", "#f6f2e9"), []);
   const boards = [
     { t: t1, x: 11.4, y: 9, z: -70, ry: -Math.PI / 2 },
+    { t: t4, x: -11.4, y: 10.5, z: -140, ry: Math.PI / 2 },
     { t: t2, x: -11.4, y: 8, z: -210, ry: Math.PI / 2 },
     { t: t1, x: 11.4, y: 11, z: -330, ry: -Math.PI / 2 },
+    { t: t5, x: 11.4, y: 10.5, z: -395, ry: -Math.PI / 2 },
     { t: t3, x: -11.4, y: 8, z: -440, ry: Math.PI / 2 },
   ];
   return (
@@ -1049,30 +1120,119 @@ function Landmarks() {
   </>;
 }
 
+/* ---------------------------------------------------- painted curb zones */
+function CurbZones() {
+  const zones = useMemo(createCurbZones, []);
+  const redZones = useMemo(() => zones.filter((z) => z.kind === "red"), [zones]);
+  const yellowZones = useMemo(() => zones.filter((z) => z.kind === "yellow"), [zones]);
+  const redRef = useRef<THREE.InstancedMesh>(null);
+  const yellowRef = useRef<THREE.InstancedMesh>(null);
+
+  useLayoutEffect(() => {
+    const place = (mesh: THREE.InstancedMesh | null, list: typeof redZones) => {
+      if (!mesh) return;
+      list.forEach((zone, i) => {
+        dummy.position.set(zone.x, 0.08, zone.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(0.125, 0.156, zone.length);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    };
+    place(redRef.current, redZones);
+    place(yellowRef.current, yellowZones);
+  }, [redZones, yellowZones]);
+
+  return (
+    <>
+      <instancedMesh ref={redRef} args={[undefined, undefined, Math.max(1, redZones.length)]}>
+        <boxGeometry />
+        <meshStandardMaterial color="#b93328" roughness={0.78} />
+      </instancedMesh>
+      <instancedMesh ref={yellowRef} args={[undefined, undefined, Math.max(1, yellowZones.length)]}>
+        <boxGeometry />
+        <meshStandardMaterial color="#d49c26" roughness={0.78} />
+      </instancedMesh>
+    </>
+  );
+}
+
 /* ----------------------------------------------------------- power lines */
-function PowerLines() {
-  const geo = useMemo(() => {
-    const pts: number[] = [];
-    for (let z = Z_START; z > Z_END; z -= 34) {
-      for (const y of [8.9, 9.4]) {
-        const seg = 8;
-        for (let s = 0; s < seg; s++) {
-          const za = z - (s / seg) * 34,
-            zb = z - ((s + 1) / seg) * 34;
-          const sagA = Math.sin((s / seg) * Math.PI) * 0.7,
-            sagB = Math.sin(((s + 1) / seg) * Math.PI) * 0.7;
-          pts.push(-7.4, y - sagA, za, -7.4, y - sagB, zb);
-        }
-      }
-    }
+const timberMat = new THREE.MeshStandardMaterial({ color: "#4e3e30", roughness: 0.94 });
+const insulatorMat = new THREE.MeshStandardMaterial({ color: "#ced9dc", roughness: 0.25, metalness: 0.15 });
+const transformerMat = new THREE.MeshStandardMaterial({ color: "#687075", roughness: 0.65, metalness: 0.45 });
+
+function UtilityNetwork() {
+  const poles = useMemo(createUtilityPoles, []);
+  const transformers = useMemo(() => poles.filter((p) => p.hasTransformer), [poles]);
+  const poleRef = useRef<THREE.InstancedMesh>(null);
+  const armRef = useRef<THREE.InstancedMesh>(null);
+  const insRef = useRef<THREE.InstancedMesh>(null);
+  const txRef = useRef<THREE.InstancedMesh>(null);
+
+  const wireGeo = useMemo(() => {
+    const pts = createCatenaryWirePoints(poles);
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
     return g;
-  }, []);
+  }, [poles]);
+  useEffect(() => () => wireGeo.dispose(), [wireGeo]);
+
+  useLayoutEffect(() => {
+    if (!poleRef.current || !armRef.current || !insRef.current || !txRef.current) return;
+    poles.forEach((p, i) => {
+      dummy.position.set(p.x, PAVEMENT_TOP + p.height * 0.5, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, p.height, 1);
+      dummy.updateMatrix();
+      poleRef.current!.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(p.x, PAVEMENT_TOP + p.height - 0.42, p.z);
+      dummy.scale.set(1.85, 0.11, 0.11);
+      dummy.updateMatrix();
+      armRef.current!.setMatrixAt(i, dummy.matrix);
+
+      const offsets = [-0.78, 0, 0.78];
+      offsets.forEach((dx, k) => {
+        dummy.position.set(p.x + dx, PAVEMENT_TOP + p.height - 0.31, p.z);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        insRef.current!.setMatrixAt(i * 3 + k, dummy.matrix);
+      });
+    });
+    transformers.forEach((p, i) => {
+      dummy.position.set(p.x + p.side * 0.34, PAVEMENT_TOP + p.height - 2.05, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      txRef.current!.setMatrixAt(i, dummy.matrix);
+    });
+    for (const m of [poleRef.current, armRef.current, insRef.current, txRef.current]) {
+      m.instanceMatrix.needsUpdate = true;
+      m.computeBoundingSphere();
+    }
+  }, [poles, transformers]);
+
   return (
-    <lineSegments geometry={geo}>
-      <lineBasicMaterial color="#141414" />
-    </lineSegments>
+    <>
+      <instancedMesh ref={poleRef} args={[undefined, undefined, poles.length]} material={timberMat} castShadow>
+        <cylinderGeometry args={[0.11, 0.17, 1, 8]} />
+      </instancedMesh>
+      <instancedMesh ref={armRef} args={[undefined, undefined, poles.length]} material={timberMat} castShadow>
+        <boxGeometry />
+      </instancedMesh>
+      <instancedMesh ref={insRef} args={[undefined, undefined, poles.length * 3]} material={insulatorMat}>
+        <cylinderGeometry args={[0.045, 0.055, 0.16, 6]} />
+      </instancedMesh>
+      <instancedMesh ref={txRef} args={[undefined, undefined, Math.max(1, transformers.length)]} material={transformerMat} castShadow>
+        <cylinderGeometry args={[0.24, 0.24, 0.85, 10]} />
+      </instancedMesh>
+      <lineSegments geometry={wireGeo}>
+        <lineBasicMaterial color="#18181a" />
+      </lineSegments>
+    </>
   );
 }
 
@@ -1081,6 +1241,7 @@ export function City({ tier }: { tier: QualityTier }) {
     <group>
       <Road />
       <Pavements />
+      <CurbZones />
       <LotSurfaces />
       <ParkedCars />
       <StreetDetail />
@@ -1097,7 +1258,7 @@ export function City({ tier }: { tier: QualityTier }) {
       <ServiceSign />
       <SidewalkFurniture />
       <Billboards />
-      <PowerLines />
+      <UtilityNetwork />
       <Landmarks />
     </group>
   );

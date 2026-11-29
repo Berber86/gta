@@ -13,16 +13,16 @@ export interface SurfaceLighting {
 }
 
 const WINDOW_EMISSION: Record<TimeOfDay, number> = {
-  morning: 0.08,
+  morning: 0.09,
   day: 0.025,
-  sunset: 0.65,
-  night: 1.6,
+  sunset: 0.76,
+  night: 1.65,
 };
 const SHOP_EMISSION: Record<TimeOfDay, number> = {
-  morning: 0.05,
+  morning: 0.06,
   day: 0.015,
-  sunset: 0.24,
-  night: 0.65,
+  sunset: 0.38,
+  night: 0.78,
 };
 
 export function surfaceLighting(time: TimeOfDay, weather: WeatherMode): SurfaceLighting {
@@ -31,12 +31,12 @@ export function surfaceLighting(time: TimeOfDay, weather: WeatherMode): SurfaceL
   return {
     windowEmission: WINDOW_EMISSION[time] ?? WINDOW_EMISSION.sunset,
     shopEmission: SHOP_EMISSION[time] ?? SHOP_EMISSION.sunset,
-    asphaltTint: rain ? "#b7bec0" : "#ffffff",
-    asphaltRoughness: rain ? 0.52 : 1,
+    asphaltTint: rain ? "#adb6ba" : "#ffffff",
+    asphaltRoughness: rain ? 0.38 : 0.92,
     // Water and asphalt are dielectrics; the wet look comes from smoothness and environment.
     asphaltMetalness: 0,
-    asphaltEnvironment: rain ? 1.0 : 0.65,
-    reflectionSun: (night ? 0.6 : 2.5) * (rain ? 0.4 : 1),
-    reflectionSky: (night ? 0.2 : 0.6) * (rain ? 0.75 : 1),
+    asphaltEnvironment: rain ? 1.35 : 0.85,
+    reflectionSun: (night ? 0.65 : 2.8) * (rain ? 0.42 : 1),
+    reflectionSky: (night ? 0.22 : 0.7) * (rain ? 0.78 : 1),
   };
 }

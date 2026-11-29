@@ -3,6 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { CarModelHandle } from "./CarModel";
 import { PlayerVehicle } from "./PlayerVehicle";
+import { TireEffects } from "./vehicles/TireEffects";
 import { car, input, useGame } from "./store";
 import { traffic } from "./Traffic";
 import { isDriveable } from "./world";
@@ -11,6 +12,7 @@ import { useNavigation } from "./navigation/store";
 import { useSettings } from "./settings/store";
 import { cameraDistance } from "./settings/preferences";
 import { recordDriving, recordImpact } from "./telemetry/store";
+import { soundEngine } from "./audio/soundEngine";
 
 const MAX_SPEED = 52; // m/s (~187 km/h)
 
@@ -77,6 +79,7 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
         if (Math.abs(car.speed) > 3 && car.hitCooldown <= 0) {
           st.addDamage(Math.min(4, Math.abs(car.speed) * 0.12));
           recordImpact();
+          soundEngine.playImpact(Math.min(0.85, Math.abs(car.speed) / 22));
           shake.current = 0.25;
           car.hitCooldown = 0.5;
         }
@@ -95,6 +98,7 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
             const rel = Math.hypot(playerVX - (t.axis === "x" ? t.dir * t.speed : 0), playerVZ - (t.axis === "z" ? t.dir * t.speed : 0));
             st.addDamage(6 + rel * 0.7);
             recordImpact();
+            soundEngine.playImpact(Math.min(1, 0.35 + rel / 28));
             car.speed *= 0.35;
             const pushedX = car.x - Math.sign(dx || 1) * 0.6;
             if (isDriveable(pushedX, car.z)) car.x = pushedX;
@@ -139,6 +143,15 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
     }
     model.current?.setWheels(car.wheelSpin, car.steerVis);
     model.current?.setBrake(isDrivingMode && brake > 0 && car.speed > 0.5);
+    soundEngine.updateFrame({
+      active: st.phase === "playing" && !st.paused,
+      driving: isDrivingMode,
+      speedAbs: Math.abs(car.speed),
+      throttle,
+      braking: brake > 0 && car.speed > 0.5,
+      steeringAbs: Math.abs(steerIn),
+      raining: preferences.weather === "rain",
+    });
 
     if (!isDrivingMode) return;
 
@@ -169,8 +182,11 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
   });
 
   return (
-    <group ref={root}>
-      <PlayerVehicle ref={model} color={vehicleColor} allowHeadlights={headlights} />
-    </group>
+    <>
+      <group ref={root}>
+        <PlayerVehicle ref={model} color={vehicleColor} allowHeadlights={headlights} />
+      </group>
+      <TireEffects />
+    </>
   );
 }

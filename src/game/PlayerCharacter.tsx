@@ -6,6 +6,7 @@ import { traffic } from "./Traffic";
 import { useNavigation } from "./navigation/store";
 import { useSettings } from "./settings/store";
 import { recordDriving, recordImpact } from "./telemetry/store";
+import { soundEngine } from "./audio/soundEngine";
 import { createHeroTextures } from "./player/heroTextures";
 import { createHeroRig } from "./player/heroRig";
 import { computeHeroPose } from "./player/heroPose";
@@ -46,6 +47,8 @@ export function PlayerCharacter() {
   const navTimer = useRef(0);
   const shake = useRef(0);
   const turnHint = useRef(0);
+  const prevMode = useRef(useGame.getState().playerMode);
+  const lastStepIndex = useRef(0);
 
   const textures = useMemo(() => createHeroTextures(), []);
   const heroRig = useMemo(() => createHeroRig(textures), [textures]);
@@ -62,6 +65,13 @@ export function PlayerCharacter() {
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const st = useGame.getState();
+    if (st.phase === "playing" && st.playerMode !== prevMode.current) {
+      prevMode.current = st.playerMode;
+      soundEngine.playCarDoor();
+      lastStepIndex.current = Math.floor(player.gait / Math.PI);
+    } else if (st.phase !== "playing") {
+      prevMode.current = st.playerMode;
+    }
     const walkingMode = st.phase === "playing" && st.playerMode === "walking";
 
     if (root.current) root.current.visible = walkingMode;
@@ -143,6 +153,7 @@ export function PlayerCharacter() {
           if (t.speed > 2.5 && player.hitCooldown <= 0) {
             st.addDamage(Math.min(12, 3 + t.speed * 0.45));
             recordImpact();
+            soundEngine.playImpact(0.55);
             shake.current = 0.55;
             player.hitCooldown = 0.8;
             t.speed = Math.max(1.5, t.speed * 0.35);
@@ -158,6 +169,11 @@ export function PlayerCharacter() {
       player.idleTime += dt;
       player.gait = advanceStrideGait(player.gait, actualSpeed, dt);
       const moving = actualSpeed > 0.25;
+      const stepIndex = Math.floor(player.gait / Math.PI);
+      if (moving && stepIndex !== lastStepIndex.current) {
+        lastStepIndex.current = stepIndex;
+        soundEngine.playFootstep(intent.sprint);
+      }
       player.moveBlend = dampScalar(player.moveBlend, moving ? 1 : 0, moving ? 14 : 10, dt);
 
       recordDriving({ x: player.x, z: player.z }, actualSpeed * 3.6, dt);

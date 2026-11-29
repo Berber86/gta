@@ -11,6 +11,7 @@ import { MapPanel } from "./ui/MapPanel";
 import { SettingsPanel } from "./ui/SettingsPanel";
 import { PausePanel } from "./ui/PausePanel";
 import { NavigationBanner } from "./ui/NavigationBanner";
+import { soundEngine, useSoundEnabled } from "./audio/soundEngine";
 
 type Key = "left" | "right" | "gas" | "stop";
 
@@ -228,6 +229,7 @@ function useKeyboard() {
       if (state.phase === "playing" && !state.paused) state.setPaused(true);
     };
     const down = (e: KeyboardEvent) => {
+      soundEngine.unlock();
       const state = useGame.getState();
       if (e.code === "Escape" && state.phase === "playing" && !state.mapOpen && !state.settingsOpen) {
         if (!e.repeat) state.setPaused(!state.paused);
@@ -274,11 +276,14 @@ function useKeyboard() {
         clearKeyboard();
       }
     });
+    const onFirstPointer = () => soundEngine.unlock();
+    window.addEventListener("pointerdown", onFirstPointer, { passive: true });
     window.addEventListener("blur", onBlur);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     return () => {
       unsubscribe();
+      window.removeEventListener("pointerdown", onFirstPointer);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
@@ -463,6 +468,7 @@ function FpsCounter() {
 
 export function HUD() {
   useKeyboard();
+  const soundOn = useSoundEnabled();
   const phase = useGame((s) => s.phase);
   const playerMode = useGame((s) => s.playerMode);
   const damage = useGame((s) => s.damage);
@@ -481,6 +487,16 @@ export function HUD() {
           <MiniMap />
           <div className="game-hud-actions">
             <button onClick={(e) => { useGame.getState().setMapOpen(true); e.currentTarget.blur(); }} aria-label="Открыть карту">КАРТА <span>M</span></button>
+            <button
+              onClick={(e) => {
+                soundEngine.toggle();
+                e.currentTarget.blur();
+              }}
+              aria-label={soundOn ? "Выключить звук" : "Включить звук"}
+              title={soundOn ? "Звук вкл." : "Звук выкл."}
+            >
+              {soundOn ? "🔊" : "🔇"}
+            </button>
             <button onClick={(e) => { useGame.getState().setPaused(true); e.currentTarget.blur(); }} aria-label="Пауза">Ⅱ</button>
           </div>
           <StatusCard damage={damage} />

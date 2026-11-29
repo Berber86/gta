@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import { CarModel, type CarModelHandle } from "./CarModel";
 import { createCarMaterials, materialFor } from "./carMaterials";
+import { getVehicleGlowTexture } from "./vehicles/vehicleGlow";
 import { contactShadowTexture } from "./textures";
 import { useGame } from "./store";
 import { useSettings } from "./settings/store";
@@ -29,8 +30,15 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
   const { scene } = useGLTF(CAR_URL, DRACO_PATH) as unknown as { scene: THREE.Group };
   const group = useRef<THREE.Group>(null);
   const wheels = useRef<THREE.Object3D[]>([]);
-  const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: "#300000", emissive: "#ff2020", emissiveIntensity: 2.2, toneMapped: false }), []);
+  const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: "#300000", emissive: "#ff2020", emissiveIntensity: 2.8, toneMapped: false }), []);
+  useEffect(() => () => tail.dispose(), [tail]);
+  const tailSpriteL = useRef<THREE.Sprite>(null);
+  const tailSpriteR = useRef<THREE.Sprite>(null);
+  const glowTex = useMemo(() => getVehicleGlowTexture(), []);
   const contact = useMemo(() => contactShadowTexture(), []);
+  const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
+  const weather = useSettings((s) => s.preferences.weather);
+  const lowLight = timeOfDay === "sunset" || timeOfDay === "night" || weather === "rain";
 
   // Every part gets a material chosen for what it is. Before, three names out of
   // thirty were replaced and the rest kept the model's `metallic 0.2 / roughness
@@ -70,7 +78,10 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
       });
     },
     setBrake(on) {
-      tail.emissiveIntensity = on ? 9 : 2.2;
+      tail.emissiveIntensity = on ? 10 : lowLight ? 3.2 : 2.2;
+      const s = on ? 1.05 : 0.64;
+      if (tailSpriteL.current) tailSpriteL.current.scale.set(s, s * 0.56, 1);
+      if (tailSpriteR.current) tailSpriteR.current.scale.set(s, s * 0.56, 1);
     },
     get group() {
       return group.current;
@@ -103,13 +114,49 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
           <primitive object={l.target} />
         </group>
       ))}
-      {/* round tail lamps */}
+      {/* round tail lamps + crimson corona */}
       {[-0.58, 0.58].map((x) => (
         <mesh key={x} position={[x, 0.78, 2.22]} rotation-x={Math.PI / 2}>
           <cylinderGeometry args={[0.1, 0.1, 0.04, 16]} />
           <primitive object={tail} attach="material" />
         </mesh>
       ))}
+      {glowTex && (
+        <>
+          <sprite ref={tailSpriteL} position={[-0.58, 0.78, 2.28]} scale={[0.64, 0.36, 1]}>
+            <spriteMaterial
+              map={glowTex}
+              color="#ff281e"
+              transparent
+              opacity={lowLight ? 0.62 : 0.25}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </sprite>
+          <sprite ref={tailSpriteR} position={[0.58, 0.78, 2.28]} scale={[0.64, 0.36, 1]}>
+            <spriteMaterial
+              map={glowTex}
+              color="#ff281e"
+              transparent
+              opacity={lowLight ? 0.62 : 0.25}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </sprite>
+        </>
+      )}
+      {/* Rear license plate + subtle warm backlight */}
+      <mesh position={[0, 0.53, 2.21]}>
+        <boxGeometry args={[0.48, 0.13, 0.025]} />
+        <meshStandardMaterial
+          color="#f3f1e8"
+          emissive="#fff2d0"
+          emissiveIntensity={lowLight ? 0.55 : 0.08}
+          roughness={0.45}
+        />
+      </mesh>
     </group>
   );
 });
@@ -131,7 +178,7 @@ export const PlayerVehicle = forwardRef<CarModelHandle, { color: string; allowHe
   }));
   const procedural = (
     <group rotation-y={Math.PI}>
-      <CarModel ref={fallback} color={color} headlights={headlights} />
+      <CarModel ref={fallback} color={color} archetype="coupe" headlights={headlights} />
     </group>
   );
   return (

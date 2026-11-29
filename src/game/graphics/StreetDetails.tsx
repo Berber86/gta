@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { createDrainLayout, createRoadArrows, createSidewalkDebris, createSpeedSigns } from "./streetDetails";
-import { arrowTexture, debrisTexture, drainTexture, speedSignTexture } from "./streetTextures";
+import { createWarningSigns } from "../composition/utilityLines";
+import { arrowTexture, debrisTexture, drainTexture, speedSignTexture, warningSignTexture } from "./streetTextures";
+import { PAVEMENT_TOP } from "../composition/lotSurfaces";
 
 const dummy = new THREE.Object3D();
 const shade = new THREE.Color();
@@ -110,11 +112,47 @@ function SidewalkDebris() {
   </instancedMesh>;
 }
 
+function WarningSigns() {
+  const posts = useRef<THREE.InstancedMesh>(null);
+  const signs = useRef<THREE.InstancedMesh>(null);
+  const layout = useMemo(createWarningSigns, []);
+  const texture = useMemo(warningSignTexture, []);
+  useEffect(() => () => texture.dispose(), [texture]);
+  useLayoutEffect(() => {
+    if (!posts.current || !signs.current) return;
+    layout.forEach((sign, index) => {
+      dummy.position.set(sign.x, PAVEMENT_TOP + 1.35, sign.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(0.06, 2.7, 0.06);
+      dummy.updateMatrix();
+      posts.current!.setMatrixAt(index, dummy.matrix);
+      dummy.position.set(sign.x, PAVEMENT_TOP + 2.55, sign.z + (sign.yaw === 0 ? 0.045 : -0.045));
+      dummy.rotation.set(0, sign.yaw, 0);
+      dummy.scale.set(0.76, 0.76, 1);
+      dummy.updateMatrix();
+      signs.current!.setMatrixAt(index, dummy.matrix);
+    });
+    posts.current.instanceMatrix.needsUpdate = true;
+    signs.current.instanceMatrix.needsUpdate = true;
+  }, [layout]);
+  return <>
+    <instancedMesh ref={posts} args={[undefined, undefined, layout.length]} castShadow>
+      <boxGeometry />
+      <meshStandardMaterial color="#585f5d" roughness={0.55} metalness={0.55} />
+    </instancedMesh>
+    <instancedMesh ref={signs} args={[undefined, undefined, layout.length]}>
+      <planeGeometry />
+      <meshStandardMaterial map={texture} transparent alphaTest={0.25} roughness={0.68} side={THREE.DoubleSide} />
+    </instancedMesh>
+  </>;
+}
+
 export function StreetDetails() {
   return <group>
     <RoadArrows />
     <RoadDrains />
     <SpeedSigns />
+    <WarningSigns />
     <SidewalkDebris />
   </group>;
 }

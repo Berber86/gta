@@ -1,0 +1,703 @@
+import * as THREE from "three";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+export type VehicleArchetype = "sedan" | "coupe" | "suv" | "pickup";
+
+export const VEHICLE_ARCHETYPES: readonly VehicleArchetype[] = ["sedan", "coupe", "suv", "pickup"];
+
+export interface VehicleDimensions {
+  halfWidth: number;
+  halfLength: number;
+  wheelX: number;
+  frontAxleZ: number;
+  rearAxleZ: number;
+  wheelRadius: number;
+  wheelWidth: number;
+  headlightY: number;
+  headlightZ: number;
+  headlightSpan: number;
+  taillightY: number;
+  taillightZ: number;
+  taillightSpan: number;
+}
+
+export interface VehicleVariantGeometry {
+  archetype: VehicleArchetype;
+  dims: VehicleDimensions;
+  body: THREE.BufferGeometry;
+  glass: THREE.BufferGeometry;
+  trim: THREE.BufferGeometry;
+  chrome: THREE.BufferGeometry;
+  taillights: THREE.BufferGeometry;
+  headlights: THREE.BufferGeometry;
+  plate: THREE.BufferGeometry;
+}
+
+interface ArchetypeSpec {
+  dims: VehicleDimensions;
+  bodyWidth: number;
+  bodyBevel: number;
+  bodyBevelThickness: number;
+  beltY: number;
+  roofY: number;
+  hoodZ: number;
+  windshieldBaseZ: number;
+  roofFrontZ: number;
+  roofRearZ: number;
+  rearGlassBaseZ: number;
+  trunkEndZ: number;
+  noseZ: number;
+  tailZ: number;
+  hoodHeight: number;
+  noseHeight: number;
+  trunkHeight: number;
+  tailHeight: number;
+  sillY: number;
+  archRadius: number;
+  noseTaper: number;
+  tailTaper: number;
+  glassWidth: number;
+  tumblehome: number;
+  hasSpoiler: boolean;
+  hasRoofRails: boolean;
+  hasTruckBed: boolean;
+  tailBarFullWidth: boolean;
+}
+
+const SPECS: Record<VehicleArchetype, ArchetypeSpec> = {
+  sedan: {
+    dims: {
+      halfWidth: 0.91,
+      halfLength: 2.34,
+      wheelX: 0.87,
+      frontAxleZ: 1.44,
+      rearAxleZ: -1.44,
+      wheelRadius: 0.34,
+      wheelWidth: 0.24,
+      headlightY: 0.69,
+      headlightZ: 2.38,
+      headlightSpan: 0.62,
+      taillightY: 0.84,
+      taillightZ: -2.38,
+      taillightSpan: 0.65,
+    },
+    bodyWidth: 1.82,
+    bodyBevel: 0.04,
+    bodyBevelThickness: 0.065,
+    beltY: 1.0,
+    roofY: 1.46,
+    hoodZ: 2.08,
+    windshieldBaseZ: 1.12,
+    roofFrontZ: 0.42,
+    roofRearZ: -0.56,
+    rearGlassBaseZ: -1.48,
+    trunkEndZ: -2.26,
+    noseZ: 2.34,
+    tailZ: -2.34,
+    hoodHeight: 0.84,
+    noseHeight: 0.56,
+    trunkHeight: 0.98,
+    tailHeight: 0.72,
+    sillY: 0.29,
+    archRadius: 0.44,
+    noseTaper: 0.14,
+    tailTaper: 0.1,
+    glassWidth: 1.64,
+    tumblehome: 0.17,
+    hasSpoiler: false,
+    hasRoofRails: false,
+    hasTruckBed: false,
+    tailBarFullWidth: false,
+  },
+  coupe: {
+    dims: {
+      halfWidth: 0.93,
+      halfLength: 2.28,
+      wheelX: 0.89,
+      frontAxleZ: 1.42,
+      rearAxleZ: -1.38,
+      wheelRadius: 0.345,
+      wheelWidth: 0.26,
+      headlightY: 0.62,
+      headlightZ: 2.33,
+      headlightSpan: 0.64,
+      taillightY: 0.81,
+      taillightZ: -2.33,
+      taillightSpan: 0.74,
+    },
+    bodyWidth: 1.86,
+    bodyBevel: 0.045,
+    bodyBevelThickness: 0.075,
+    beltY: 0.94,
+    roofY: 1.33,
+    hoodZ: 2.04,
+    windshieldBaseZ: 1.0,
+    roofFrontZ: 0.26,
+    roofRearZ: -0.48,
+    rearGlassBaseZ: -1.68,
+    trunkEndZ: -2.22,
+    noseZ: 2.28,
+    tailZ: -2.28,
+    hoodHeight: 0.76,
+    noseHeight: 0.48,
+    trunkHeight: 0.96,
+    tailHeight: 0.7,
+    sillY: 0.25,
+    archRadius: 0.45,
+    noseTaper: 0.18,
+    tailTaper: 0.12,
+    glassWidth: 1.66,
+    tumblehome: 0.21,
+    hasSpoiler: true,
+    hasRoofRails: false,
+    hasTruckBed: false,
+    tailBarFullWidth: true,
+  },
+  suv: {
+    dims: {
+      halfWidth: 0.93,
+      halfLength: 2.34,
+      wheelX: 0.89,
+      frontAxleZ: 1.45,
+      rearAxleZ: -1.42,
+      wheelRadius: 0.39,
+      wheelWidth: 0.27,
+      headlightY: 0.84,
+      headlightZ: 2.39,
+      headlightSpan: 0.66,
+      taillightY: 0.98,
+      taillightZ: -2.39,
+      taillightSpan: 0.69,
+    },
+    bodyWidth: 1.86,
+    bodyBevel: 0.045,
+    bodyBevelThickness: 0.06,
+    beltY: 1.12,
+    roofY: 1.72,
+    hoodZ: 2.1,
+    windshieldBaseZ: 1.12,
+    roofFrontZ: 0.56,
+    roofRearZ: -1.62,
+    rearGlassBaseZ: -2.14,
+    trunkEndZ: -2.28,
+    noseZ: 2.34,
+    tailZ: -2.34,
+    hoodHeight: 1.04,
+    noseHeight: 0.68,
+    trunkHeight: 1.16,
+    tailHeight: 0.8,
+    sillY: 0.35,
+    archRadius: 0.49,
+    noseTaper: 0.12,
+    tailTaper: 0.07,
+    glassWidth: 1.68,
+    tumblehome: 0.14,
+    hasSpoiler: false,
+    hasRoofRails: true,
+    hasTruckBed: false,
+    tailBarFullWidth: true,
+  },
+  pickup: {
+    dims: {
+      halfWidth: 0.93,
+      halfLength: 2.35,
+      wheelX: 0.89,
+      frontAxleZ: 1.46,
+      rearAxleZ: -1.44,
+      wheelRadius: 0.395,
+      wheelWidth: 0.27,
+      headlightY: 0.86,
+      headlightZ: 2.39,
+      headlightSpan: 0.67,
+      taillightY: 0.94,
+      taillightZ: -2.39,
+      taillightSpan: 0.72,
+    },
+    bodyWidth: 1.86,
+    bodyBevel: 0.035,
+    bodyBevelThickness: 0.05,
+    beltY: 1.12,
+    roofY: 1.71,
+    hoodZ: 2.12,
+    windshieldBaseZ: 1.14,
+    roofFrontZ: 0.58,
+    roofRearZ: -0.48,
+    rearGlassBaseZ: -0.62,
+    trunkEndZ: -2.3,
+    noseZ: 2.35,
+    tailZ: -2.35,
+    hoodHeight: 1.06,
+    noseHeight: 0.7,
+    trunkHeight: 1.13,
+    tailHeight: 0.78,
+    sillY: 0.37,
+    archRadius: 0.5,
+    noseTaper: 0.1,
+    tailTaper: 0.05,
+    glassWidth: 1.68,
+    tumblehome: 0.11,
+    hasSpoiler: false,
+    hasRoofRails: false,
+    hasTruckBed: true,
+    tailBarFullWidth: false,
+  },
+};
+
+const cache = new Map<VehicleArchetype, VehicleVariantGeometry>();
+
+export function resolveVehicleArchetype(seed: number): VehicleArchetype {
+  const safe = Number.isFinite(seed) ? Math.abs(seed) : 0;
+  const hash = Math.abs(Math.sin(safe * 78.233 + 0.37) * 43758.5453);
+  const idx = Math.floor(hash) % VEHICLE_ARCHETYPES.length;
+  return VEHICLE_ARCHETYPES[idx] ?? "sedan";
+}
+
+export function getVehicleDimensions(archetype: VehicleArchetype): VehicleDimensions {
+  return SPECS[archetype].dims;
+}
+
+function normalizeGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const clean = geo.index ? geo.toNonIndexed() : geo;
+  for (const name of Object.keys(clean.attributes)) {
+    if (name !== "position" && name !== "normal") clean.deleteAttribute(name);
+  }
+  if (!clean.getAttribute("normal")) clean.computeVertexNormals();
+  return clean;
+}
+
+function mergeClean(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const prepared = parts.map(normalizeGeometry);
+  const merged = mergeGeometries(prepared, false);
+  for (const part of prepared) part.dispose();
+  if (!merged) throw new Error("Failed to merge vehicle geometry");
+  merged.computeBoundingSphere();
+  merged.computeBoundingBox();
+  return merged;
+}
+
+function makeBox(w: number, h: number, d: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d);
+  if (rx) g.rotateX(rx);
+  if (ry) g.rotateY(ry);
+  if (rz) g.rotateZ(rz);
+  g.translate(x, y, z);
+  return g;
+}
+
+function makeCyl(rt: number, rb: number, h: number, segs: number, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(rt, rb, h, segs);
+  if (rx) g.rotateX(rx);
+  if (ry) g.rotateY(ry);
+  if (rz) g.rotateZ(rz);
+  g.translate(x, y, z);
+  return g;
+}
+
+/**
+ * Width profile along Z for curved nose/tail wrap + sculpted fender bulges.
+ */
+function flankSculpt(x: number, y: number, z: number, spec: ArchetypeSpec): number {
+  const half = spec.bodyWidth / 2;
+  const nx = Math.abs(x) / Math.max(0.1, half);
+  let scale = 1;
+
+  // Plan-view front nose taper (+Z)
+  if (z > spec.windshieldBaseZ) {
+    const t = Math.max(0, Math.min(1, (z - spec.windshieldBaseZ) / (spec.noseZ - spec.windshieldBaseZ)));
+    scale -= spec.noseTaper * Math.pow(t, 2.2) * Math.min(1, nx);
+  }
+  // Plan-view rear tail taper (-Z)
+  if (z < spec.roofRearZ - 0.3) {
+    const start = spec.roofRearZ - 0.3;
+    const t = Math.max(0, Math.min(1, (start - z) / (start - spec.tailZ)));
+    scale -= spec.tailTaper * Math.pow(t, 2.4) * Math.min(1, nx);
+  }
+
+  // Wheel arch lip flare around both axles
+  const frontDist = Math.abs(z - spec.dims.frontAxleZ);
+  const rearDist = Math.abs(z - spec.dims.rearAxleZ);
+  const archSpan = spec.archRadius + 0.14;
+  const nearWheel = Math.max(
+    frontDist < archSpan ? Math.cos((frontDist / archSpan) * Math.PI * 0.5) : 0,
+    rearDist < archSpan ? Math.cos((rearDist / archSpan) * Math.PI * 0.5) : 0,
+  );
+  if (nearWheel > 0 && y > spec.sillY && y < spec.beltY) {
+    scale += 0.032 * nearWheel * Math.pow(nx, 2);
+  }
+
+  return x * scale;
+}
+
+function extrudeSculptedBody(spec: ArchetypeSpec): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  const {
+    sillY,
+    beltY,
+    hoodZ,
+    windshieldBaseZ,
+    trunkEndZ,
+    noseZ,
+    tailZ,
+    hoodHeight,
+    noseHeight,
+    trunkHeight,
+    tailHeight,
+    archRadius,
+    dims,
+  } = spec;
+
+  s.moveTo(tailZ + 0.08, sillY + 0.09);
+  s.lineTo(tailZ, tailHeight * 0.72);
+  if (spec.hasTruckBed) {
+    // Low bed floor behind crew cab; side walls and tailgate are added as painted panels
+    const bedFloorY = beltY - 0.28;
+    s.quadraticCurveTo(tailZ - 0.04, bedFloorY, trunkEndZ, bedFloorY);
+    s.lineTo(spec.rearGlassBaseZ - 0.08, bedFloorY);
+    s.lineTo(spec.rearGlassBaseZ + 0.04, beltY + 0.02);
+  } else {
+    s.quadraticCurveTo(tailZ - 0.04, tailHeight, trunkEndZ, trunkHeight);
+  }
+  s.lineTo(windshieldBaseZ, beltY);
+  s.quadraticCurveTo((windshieldBaseZ + hoodZ) * 0.5, (beltY + hoodHeight) * 0.5 + 0.02, hoodZ, hoodHeight);
+  s.quadraticCurveTo(noseZ + 0.04, (hoodHeight + noseHeight) * 0.5, noseZ, noseHeight);
+  s.lineTo(noseZ - 0.06, sillY + 0.06);
+  s.lineTo(dims.frontAxleZ + archRadius, sillY);
+  s.absarc(dims.frontAxleZ, dims.wheelRadius * 0.94, archRadius, 0, Math.PI, false);
+  s.lineTo(dims.rearAxleZ + archRadius, sillY);
+  s.absarc(dims.rearAxleZ, dims.wheelRadius * 0.94, archRadius, 0, Math.PI, false);
+  s.lineTo(tailZ + 0.16, sillY + 0.04);
+  s.closePath();
+
+  const depth = spec.bodyWidth - spec.bodyBevel * 2;
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: spec.bodyBevelThickness,
+    bevelSize: spec.bodyBevel,
+    bevelSegments: 4,
+    curveSegments: 16,
+  });
+  g.rotateY(-Math.PI / 2);
+  g.translate(depth / 2, 0, 0);
+
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const ox = pos.getX(i);
+    const oy = pos.getY(i);
+    const oz = pos.getZ(i);
+    const nx = flankSculpt(ox, oy, oz, spec);
+    // Subtle hood & roof-shoulder crown camber across center X
+    const centerFactor = 1 - Math.min(1, Math.pow(Math.abs(nx) / (spec.bodyWidth * 0.5), 2));
+    let ny = oy;
+    if (oy > spec.hoodHeight - 0.08 && oz > spec.windshieldBaseZ) {
+      ny += 0.028 * centerFactor;
+    }
+    if (oy > spec.beltY - 0.08) {
+      const t = Math.min(1, (oy - (spec.beltY - 0.08)) / 0.3);
+      pos.setX(i, nx * (1 - 0.045 * t));
+    } else {
+      pos.setX(i, nx);
+    }
+    pos.setY(i, ny);
+  }
+  g.deleteAttribute("normal");
+  g.deleteAttribute("uv");
+  const merged = mergeVertices(g, 1e-3);
+  g.dispose();
+  merged.computeVertexNormals();
+  return merged;
+}
+
+function cabinHalfWidthAtY(y: number, spec: ArchetypeSpec): number {
+  const baseHalf = spec.glassWidth / 2;
+  const span = Math.max(0.15, spec.roofY - spec.beltY);
+  const t = Math.max(0, Math.min(1.1, (y - spec.beltY) / span));
+  return baseHalf * (1 - spec.tumblehome * t);
+}
+
+function greenhouseZBounds(y: number, spec: ArchetypeSpec): { front: number; rear: number } {
+  const span = Math.max(0.15, spec.roofY - spec.beltY);
+  const t = Math.max(0, Math.min(1, (y - spec.beltY) / span));
+  const front = THREE.MathUtils.lerp(spec.windshieldBaseZ, spec.roofFrontZ, Math.pow(t, 0.9));
+  const rear = THREE.MathUtils.lerp(spec.rearGlassBaseZ, spec.roofRearZ, Math.pow(t, 0.92));
+  return { front, rear };
+}
+
+function extrudeGreenhouse(spec: ArchetypeSpec): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  const baseY = spec.beltY - 0.03;
+  s.moveTo(spec.rearGlassBaseZ, baseY);
+  s.quadraticCurveTo(
+    (spec.rearGlassBaseZ + spec.roofRearZ) * 0.5 - 0.05,
+    (spec.beltY + spec.roofY) * 0.5 + 0.05,
+    spec.roofRearZ,
+    spec.roofY - 0.02,
+  );
+  s.lineTo(spec.roofFrontZ, spec.roofY - 0.02);
+  s.quadraticCurveTo(
+    (spec.roofFrontZ + spec.windshieldBaseZ) * 0.5 + 0.04,
+    (spec.beltY + spec.roofY) * 0.5 + 0.04,
+    spec.windshieldBaseZ,
+    baseY,
+  );
+  s.closePath();
+
+  const bevel = 0.04;
+  const depth = spec.glassWidth - bevel * 2;
+  const g = new THREE.ExtrudeGeometry(s, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 3,
+    curveSegments: 12,
+  });
+  g.rotateY(-Math.PI / 2);
+  g.translate(depth / 2, 0, 0);
+
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const ox = pos.getX(i);
+    const oy = pos.getY(i);
+    const oz = pos.getZ(i);
+    const span = Math.max(0.15, spec.roofY - spec.beltY);
+    const t = Math.max(0, Math.min(1.1, (oy - spec.beltY) / span));
+    const widthScale = 1 - spec.tumblehome * t;
+    // Slight curved windshield/rear wrap in plan view
+    const xFrac = Math.min(1, Math.abs(ox) / Math.max(0.1, spec.glassWidth * 0.5));
+    let nz = oz;
+    if (oz > (spec.roofFrontZ + spec.windshieldBaseZ) * 0.5) {
+      nz -= 0.065 * Math.pow(xFrac, 2);
+    } else if (oz < (spec.roofRearZ + spec.rearGlassBaseZ) * 0.5) {
+      nz += 0.05 * Math.pow(xFrac, 2);
+    }
+    pos.setX(i, ox * widthScale);
+    pos.setZ(i, nz);
+  }
+  g.deleteAttribute("normal");
+  g.deleteAttribute("uv");
+  const merged = mergeVertices(g, 1e-3);
+  g.dispose();
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/**
+ * Sweep clean painted roof cap & A/C pillars using the exact greenhouse curves
+ * so there are zero boxy slabs or pillar gaps.
+ */
+function buildBodyRoofAndPillars(spec: ArchetypeSpec): THREE.BufferGeometry[] {
+  const parts: THREE.BufferGeometry[] = [];
+  const roofHalfW = cabinHalfWidthAtY(spec.roofY, spec);
+  const roofLen = Math.max(0.55, spec.roofFrontZ - spec.roofRearZ + 0.08);
+  const roofMidZ = (spec.roofFrontZ + spec.roofRearZ) * 0.5;
+
+  // Crowned roof cap (slightly wider than glass edge so seams stay crisp)
+  const roof = new THREE.BoxGeometry(roofHalfW * 2.04, 0.068, roofLen + 0.04, 4, 1, 4);
+  const rPos = roof.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < rPos.count; i++) {
+    const x = rPos.getX(i);
+    const y = rPos.getY(i);
+    const z = rPos.getZ(i);
+    const nx = x / Math.max(0.1, roofHalfW);
+    const nz = z / Math.max(0.1, roofLen * 0.5);
+    const dome = (1 - Math.min(1, nx * nx * 0.65 + nz * nz * 0.35)) * 0.025;
+    rPos.setY(i, y + dome);
+  }
+  roof.translate(0, spec.roofY - 0.015, roofMidZ);
+  roof.computeVertexNormals();
+  parts.push(roof);
+
+  // Swept A-pillars and C-pillars following the exact glass edge
+  const steps = 4;
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < steps; i++) {
+      const t0 = i / steps;
+      const t1 = (i + 1) / steps;
+      const y0 = THREE.MathUtils.lerp(spec.beltY, spec.roofY - 0.01, t0);
+      const y1 = THREE.MathUtils.lerp(spec.beltY, spec.roofY - 0.01, t1);
+      const x0 = side * (cabinHalfWidthAtY(y0, spec) - 0.02);
+      const x1 = side * (cabinHalfWidthAtY(y1, spec) - 0.02);
+      const z0 = greenhouseZBounds(y0, spec);
+      const z1 = greenhouseZBounds(y1, spec);
+
+      // A pillar segment
+      parts.push(pillarBeam(
+        new THREE.Vector3(x0, y0, z0.front - 0.03),
+        new THREE.Vector3(x1, y1, z1.front - 0.03),
+        0.065,
+        0.075,
+      ));
+      // C pillar segment (thicker on coupe/sedan/SUV)
+      parts.push(pillarBeam(
+        new THREE.Vector3(x0, y0, z0.rear + 0.03),
+        new THREE.Vector3(x1, y1, z1.rear + 0.03),
+        spec.hasTruckBed ? 0.075 : spec.hasSpoiler ? 0.13 : 0.105,
+        0.08,
+      ));
+    }
+    // Roof side drip rails
+    parts.push(makeBox(0.055, 0.04, roofLen + 0.04, side * (roofHalfW - 0.015), spec.roofY - 0.025, roofMidZ));
+  }
+
+  // Archetype-specific sculptural body accents
+  if (spec.hasSpoiler) {
+    // Rear decklid ducktail spoiler on coupe
+    parts.push(makeBox(spec.bodyWidth * 0.84, 0.05, 0.2, 0, spec.trunkHeight + 0.025, spec.trunkEndZ + 0.08, 0.24, 0, 0));
+  }
+  if (spec.hasTruckBed) {
+    // Left & right raised cargo bed side walls + painted tailgate
+    const bedWallH = 0.32;
+    const bedMidY = spec.beltY - bedWallH * 0.5 + 0.02;
+    const bedLen = Math.abs(spec.tailZ - spec.rearGlassBaseZ) - 0.02;
+    const bedCenterZ = (spec.rearGlassBaseZ + spec.tailZ) * 0.5;
+    for (const side of [-1, 1]) {
+      parts.push(makeBox(0.14, bedWallH, bedLen, side * (spec.bodyWidth * 0.445), bedMidY, bedCenterZ));
+    }
+    parts.push(makeBox(spec.bodyWidth * 0.94, bedWallH + 0.04, 0.12, 0, bedMidY - 0.01, spec.tailZ - spec.bodyBevel + 0.05));
+  }
+  return parts;
+}
+
+function pillarBeam(a: THREE.Vector3, b: THREE.Vector3, thickZ: number, thickX: number): THREE.BufferGeometry {
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = Math.max(0.05, dir.length());
+  const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+  const g = new THREE.BoxGeometry(thickX, len + 0.02, thickZ);
+  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  g.applyQuaternion(quat);
+  g.translate(mid.x, mid.y, mid.z);
+  return g;
+}
+
+function buildTrimParts(spec: ArchetypeSpec): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const half = spec.bodyWidth / 2;
+
+  // B-pillars & window beltline trim
+  for (const side of [-1, 1]) {
+    const xMid = side * cabinHalfWidthAtY((spec.beltY + spec.roofY) * 0.5, spec);
+    const bZ = spec.hasTruckBed ? 0.02 : -0.14;
+    parts.push(makeBox(0.045, spec.roofY - spec.beltY - 0.02, 0.085, xMid, (spec.beltY + spec.roofY) * 0.5, bZ));
+    // Side skirt rocker bar
+    parts.push(makeBox(0.06, 0.08, 1.9, side * (half - 0.02), spec.sillY + 0.03, 0.02));
+    // Side mirror pod
+    const mirrorX = side * (half + 0.09);
+    parts.push(makeBox(0.17, 0.09, 0.14, mirrorX, spec.beltY + 0.07, spec.windshieldBaseZ - 0.25));
+    // Door shut lines
+    for (const doorZ of spec.hasTruckBed ? [-0.48, 0.65] : [-0.66, 0.7]) {
+      parts.push(makeBox(0.015, spec.beltY - spec.sillY - 0.1, 0.018, side * (half + 0.005), (spec.beltY + spec.sillY) * 0.5, doorZ));
+    }
+  }
+
+  // Front radiator grille + lower splitter (positioned proud of body bevel)
+  const frontFaceZ = spec.noseZ + spec.bodyBevel;
+  const rearFaceZ = spec.tailZ - spec.bodyBevel;
+  parts.push(makeBox(0.86, 0.22, 0.06, 0, spec.noseHeight + 0.02, frontFaceZ - 0.01));
+  parts.push(makeBox(spec.bodyWidth * 0.78, 0.065, 0.14, 0, spec.sillY + 0.04, frontFaceZ - 0.03));
+  // Rear diffuser valance
+  parts.push(makeBox(spec.bodyWidth * 0.76, 0.13, 0.09, 0, spec.sillY + 0.07, rearFaceZ + 0.02));
+
+  // SUV roof rails
+  if (spec.hasRoofRails) {
+    const railX = cabinHalfWidthAtY(spec.roofY, spec) - 0.08;
+    const railLen = spec.roofFrontZ - spec.roofRearZ - 0.18;
+    const railZ = (spec.roofFrontZ + spec.roofRearZ) * 0.5;
+    for (const side of [-1, 1]) {
+      parts.push(makeBox(0.05, 0.055, railLen, side * railX, spec.roofY + 0.045, railZ));
+    }
+  }
+
+  // Pickup truck bed dark floor liner (clear of extruded bed floor bevel)
+  if (spec.hasTruckBed) {
+    parts.push(makeBox(spec.bodyWidth * 0.74, 0.03, 1.48, 0, spec.beltY - 0.225, -1.48));
+  }
+
+  return mergeClean(parts);
+}
+
+function buildChromeParts(spec: ArchetypeSpec): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const half = spec.bodyWidth / 2;
+  const frontFaceZ = spec.noseZ + spec.bodyBevel;
+  const rearFaceZ = spec.tailZ - spec.bodyBevel;
+  // Front grille accent slats & badge
+  parts.push(makeBox(0.82, 0.022, 0.025, 0, spec.noseHeight + 0.06, frontFaceZ + 0.015));
+  parts.push(makeBox(0.82, 0.022, 0.025, 0, spec.noseHeight - 0.02, frontFaceZ + 0.015));
+  parts.push(makeCyl(0.055, 0.055, 0.025, 12, 0, spec.noseHeight + 0.02, frontFaceZ + 0.022, Math.PI / 2, 0, 0));
+  // Door handles
+  for (const side of [-1, 1]) {
+    parts.push(makeBox(0.03, 0.035, 0.18, side * (half + 0.008), spec.beltY - 0.13, 0.06));
+    if (!spec.hasSpoiler) {
+      parts.push(makeBox(0.03, 0.035, 0.18, side * (half + 0.008), spec.beltY - 0.13, -0.78));
+    }
+  }
+  // Dual exhaust tips
+  for (const side of [-1, 1]) {
+    parts.push(makeCyl(0.048, 0.048, 0.12, 10, side * 0.52, spec.sillY + 0.05, rearFaceZ - 0.02, Math.PI / 2, 0, 0));
+  }
+  return mergeClean(parts);
+}
+
+function buildHeadlights(spec: ArchetypeSpec): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const { headlightY, headlightSpan } = spec.dims;
+  const frontFaceZ = spec.noseZ + spec.bodyBevel;
+  for (const side of [-1, 1]) {
+    parts.push(makeBox(0.4, 0.095, 0.065, side * headlightSpan, headlightY, frontFaceZ - 0.01, 0, side * 0.24, 0));
+  }
+  return mergeClean(parts);
+}
+
+function buildTaillights(spec: ArchetypeSpec): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const { taillightY, taillightSpan } = spec.dims;
+  const rearFaceZ = spec.tailZ - spec.bodyBevel;
+  if (spec.tailBarFullWidth) {
+    // Sleek full-width LED light bar + brighter side clusters
+    parts.push(makeBox(taillightSpan * 2.1, 0.06, 0.05, 0, taillightY, rearFaceZ - 0.005));
+    for (const side of [-1, 1]) {
+      parts.push(makeBox(0.36, 0.11, 0.06, side * taillightSpan, taillightY, rearFaceZ - 0.005, 0, -side * 0.14, 0));
+    }
+  } else {
+    for (const side of [-1, 1]) {
+      parts.push(makeBox(0.42, 0.12, 0.06, side * taillightSpan, taillightY, rearFaceZ - 0.005, 0, -side * 0.12, 0));
+    }
+  }
+  return mergeClean(parts);
+}
+
+function buildPlate(spec: ArchetypeSpec): THREE.BufferGeometry {
+  const rearFaceZ = spec.tailZ - spec.bodyBevel;
+  return makeBox(0.48, 0.13, 0.03, 0, spec.sillY + 0.28, rearFaceZ - 0.008);
+}
+
+export function getVehicleVariant(archetype: VehicleArchetype): VehicleVariantGeometry {
+  const existing = cache.get(archetype);
+  if (existing) return existing;
+
+  const spec = SPECS[archetype];
+  const shell = extrudeSculptedBody(spec);
+  const roofAndPillars = buildBodyRoofAndPillars(spec);
+  const body = mergeClean([shell, ...roofAndPillars]);
+  const glass = extrudeGreenhouse(spec);
+  const trim = buildTrimParts(spec);
+  const chrome = buildChromeParts(spec);
+  const taillights = buildTaillights(spec);
+  const headlights = buildHeadlights(spec);
+  const plate = buildPlate(spec);
+
+  const result: VehicleVariantGeometry = {
+    archetype,
+    dims: spec.dims,
+    body,
+    glass,
+    trim,
+    chrome,
+    taillights,
+    headlights,
+    plate,
+  };
+  cache.set(archetype, result);
+  return result;
+}

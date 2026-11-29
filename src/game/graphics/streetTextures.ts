@@ -79,6 +79,46 @@ export function speedSignTexture(): THREE.CanvasTexture {
   return texture(element);
 }
 
+/** Yellow diamond pedestrian-crossing warning sign (`images.jpg` street detail). */
+export function warningSignTexture(): THREE.CanvasTexture {
+  const [element, ctx] = canvas(128, 128);
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.save();
+  ctx.translate(64, 64);
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = "#e8b326";
+  ctx.strokeStyle = "#222426";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(-42, -42, 84, 84, 7);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Simple bold crossing pictogram
+  ctx.fillStyle = "#1b1d1f";
+  ctx.beginPath();
+  ctx.arc(64, 38, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 5.5;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#1b1d1f";
+  ctx.beginPath();
+  ctx.moveTo(64, 46);
+  ctx.lineTo(63, 66);
+  ctx.lineTo(52, 85);
+  ctx.moveTo(63, 66);
+  ctx.lineTo(74, 85);
+  ctx.moveTo(52, 56);
+  ctx.lineTo(75, 53);
+  ctx.stroke();
+  // Dashed crosswalk lines below feet
+  ctx.fillRect(42, 91, 10, 4);
+  ctx.fillRect(59, 91, 10, 4);
+  ctx.fillRect(76, 91, 10, 4);
+  return texture(element);
+}
+
 /** A small collection of paper and leaf silhouettes for sidewalk clutter. */
 export function debrisTexture(seed = 711): THREE.CanvasTexture {
   const [element, ctx] = canvas(128, 128);

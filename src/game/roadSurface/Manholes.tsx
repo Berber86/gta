@@ -55,14 +55,21 @@ function manholeTexture(): THREE.CanvasTexture {
 
 export function Manholes() {
   const ref = useRef<THREE.InstancedMesh>(null);
+  const apronRef = useRef<THREE.InstancedMesh>(null);
   const covers = useMemo(createManholes, []);
   const texture = useMemo(manholeTexture, []);
   useEffect(() => () => texture.dispose(), [texture]);
   useLayoutEffect(() => {
-    if (!ref.current) return;
+    if (!ref.current || !apronRef.current) return;
     const object = new THREE.Object3D();
     const color = new THREE.Color();
     covers.forEach((cover, index) => {
+      object.position.set(cover.x, 0.015, cover.z);
+      object.rotation.set(-Math.PI / 2, 0, 0);
+      object.scale.set(cover.radius * 3.1, cover.radius * 3.1, 1);
+      object.updateMatrix();
+      apronRef.current!.setMatrixAt(index, object.matrix);
+
       object.position.set(cover.x, 0.019, cover.z);
       object.rotation.set(-Math.PI / 2, 0, cover.rotation);
       object.scale.set(cover.radius * 2, cover.radius * 2, 1);
@@ -71,12 +78,22 @@ export function Manholes() {
       color.setScalar(cover.shade);
       ref.current!.setColorAt(index, color);
     });
+    apronRef.current.instanceMatrix.needsUpdate = true;
+    apronRef.current.computeBoundingSphere();
     ref.current.instanceMatrix.needsUpdate = true;
     if (ref.current.instanceColor) ref.current.instanceColor.needsUpdate = true;
     ref.current.computeBoundingSphere();
   }, [covers]);
-  return <instancedMesh ref={ref} args={[undefined, undefined, covers.length]}>
-    <planeGeometry />
-    <meshStandardMaterial map={texture} transparent alphaTest={0.5} metalness={0.65} roughness={0.72} />
-  </instancedMesh>;
+  return (
+    <>
+      <instancedMesh ref={apronRef} args={[undefined, undefined, covers.length]} receiveShadow>
+        <planeGeometry />
+        <meshStandardMaterial color="#8f8b82" roughness={0.94} polygonOffset polygonOffsetFactor={-1} />
+      </instancedMesh>
+      <instancedMesh ref={ref} args={[undefined, undefined, covers.length]}>
+        <planeGeometry />
+        <meshStandardMaterial map={texture} transparent alphaTest={0.5} metalness={0.65} roughness={0.72} />
+      </instancedMesh>
+    </>
+  );
 }
