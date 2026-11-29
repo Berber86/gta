@@ -5,6 +5,8 @@ import { batchStorefronts, type ShopMaterial, type StoreBoxBatch, type StorePane
 import { createStoreTextures } from "./textures";
 import { surfaceLighting } from "../graphics/surfaceLighting";
 import { useSettings } from "../settings/store";
+import { SectionGroup, groupZ } from "../performance/Culling";
+import { useQuality } from "../performance/QualityContext";
 
 interface MaterialDefinition {
   color: string;
@@ -70,17 +72,27 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture: THREE
 
 /** Designed facades replace the original dark monolithic storefront blocks. */
 export function Storefronts({ buildings }: { buildings: readonly BuildingInput[] }) {
-  const batches = useMemo(() => batchStorefronts(buildings), [buildings]);
+  const quality = useQuality();
+  // Wider sections mean fewer instanced meshes on the tiers that need it.
+  const sectionSize = quality.tier === "high" ? 100 : 220;
+  const batches = useMemo(() => batchStorefronts(buildings, sectionSize), [buildings, sectionSize]);
   const textures = useMemo(createStoreTextures, []);
   useEffect(() => () => {
     for (const texture of [...textures.windows, ...textures.signs]) texture.dispose();
   }, [textures]);
   return <>
-    {batches.boxes.map((batch) => <BoxBatch key={batch.key} batch={batch} />)}
-    {batches.panels.map((batch) => <PanelBatch
-      key={batch.key}
-      batch={batch}
-      texture={batch.kind === "window" ? textures.windows[batch.style] : textures.signs[batch.style]}
-    />)}
+    {batches.boxes.map((batch) => (
+      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)}>
+        <BoxBatch batch={batch} />
+      </SectionGroup>
+    ))}
+    {batches.panels.map((batch) => (
+      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={260}>
+        <PanelBatch
+          batch={batch}
+          texture={batch.kind === "window" ? textures.windows[batch.style] : textures.signs[batch.style]}
+        />
+      </SectionGroup>
+    ))}
   </>;
 }

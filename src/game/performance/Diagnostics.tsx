@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { RenderMetrics } from "./metrics";
 
 /** Optional opt-in metrics include shadow and post-processing passes. */
-export function Diagnostics() {
+export function Diagnostics({ tier }: { tier?: string }) {
   const gl = useThree((state) => state.gl);
   const metrics = useMemo(() => new RenderMetrics(5), []);
   useEffect(() => {
@@ -25,6 +25,7 @@ export function Diagnostics() {
     const report = metrics.add(delta, sample);
     if (report) console.info("[GTA render diagnostics]", {
       ...report,
+      tier,
       pixelRatio: gl.getPixelRatio(),
       bufferWidth: gl.domElement.width,
       bufferHeight: gl.domElement.height,

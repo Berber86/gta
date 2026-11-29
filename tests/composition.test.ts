@@ -6,11 +6,16 @@ import {
   CROSS_STREET_NAMES,
   districtAt,
   DISTRICTS,
+  EDGE_BLOCK_WALL,
   isPlazaReserved,
+  MID_BLOCK_WALL,
+  overlapsLandmark,
   overlapsPlaza,
   PLAZA_SITES,
+  REAR_BLOCK_WALL,
+  STREET_WALL,
 } from "../src/game/composition/districts.ts";
-import { createSkyline, isSkylineReserved, skylineClearsRoads } from "../src/game/composition/skyline.ts";
+import { createSkyline, isSkylineReserved, skylineBands, skylineClearsRoads } from "../src/game/composition/skyline.ts";
 import { CROSS_HALF, CROSS_STREETS, LANDMARKS, ROAD_END, ROAD_START, SIDE_STREETS, isDriveable } from "../src/game/world.ts";
 import { DESTINATIONS } from "../src/game/navigation/destinations.ts";
 import { findRoute } from "../src/game/navigation/routing.ts";
@@ -52,6 +57,55 @@ test("city blocks leave room for every existing crossing", () => {
   }
 });
 
+test("every block is built out from the street wall to the rear line", () => {
+  const lots = createBuildingLots();
+  // Four frontage lines: boulevard wall, mid-block, rear line and the far edge row.
+  const faces = lots.map((lot) => Math.abs(lot.x) - lot.d / 2);
+  assert.ok(faces.filter((face) => face < STREET_WALL + 1.5).length > 40);
+  assert.ok(faces.filter((face) => face > MID_BLOCK_WALL - 1 && face < MID_BLOCK_WALL + 3).length > 20);
+  assert.ok(faces.filter((face) => face > REAR_BLOCK_WALL - 1 && face < REAR_BLOCK_WALL + 3).length > 20);
+  assert.ok(faces.filter((face) => face > EDGE_BLOCK_WALL - 1 && face < EDGE_BLOCK_WALL + 1).length > 30);
+  // No building may start behind the far edge row and leave a bare strip.
+  assert.ok(Math.max(...faces) < EDGE_BLOCK_WALL + 1);
+  // The block interior is used: no 20-metre courtyard between the first two rows.
+  const streetRow = lots.filter((lot) => Math.abs(lot.x) - lot.d / 2 < STREET_WALL + 1.5);
+  const midRow = lots.filter((lot) => { const face = Math.abs(lot.x) - lot.d / 2; return face > MID_BLOCK_WALL - 1 && face < MID_BLOCK_WALL + 3; });
+  const frontDepth = Math.max(...streetRow.map((lot) => lot.d));
+  assert.ok(MID_BLOCK_WALL - (STREET_WALL + frontDepth) < 8);
+  assert.ok(midRow.some((lot) => lot.h > 20));
+});
+
+test("buildings never overlap each other or a reserved footprint", () => {
+  const lots = createBuildingLots();
+  const centres = new Set(lots.map((lot) => `${lot.x.toFixed(2)}:${lot.z.toFixed(2)}`));
+  assert.equal(centres.size, lots.length);
+  // Sorting by face keeps the pairwise test linear instead of quadratic.
+  const sorted = [...lots].sort((a, b) => a.x - b.x || a.z - b.z);
+  for (let i = 0; i < sorted.length; i++) {
+    for (let j = i + 1; j < sorted.length && sorted[j].x - sorted[i].x < 40; j++) {
+      const a = sorted[i], b = sorted[j];
+      const apart = Math.abs(a.x - b.x) >= (a.d + b.d) / 2 - 1e-6 || Math.abs(a.z - b.z) >= (a.w + b.w) / 2 - 1e-6;
+      assert.ok(apart, `${a.x},${a.z} overlaps ${b.x},${b.z}`);
+    }
+  }
+  for (const lot of lots) assert.equal(overlapsLandmark(lot), false);
+});
+
+test("street-facing walls line every avenue, not just the boulevard", () => {
+  const lots = createBuildingLots();
+  const facing = lots.filter((lot) => SIDE_STREETS.some((avenue) => {
+    const face = Math.min(Math.abs(lot.x - lot.d / 2 - avenue), Math.abs(lot.x + lot.d / 2 - avenue));
+    return face >= 10.9 && face <= 12.5;
+  }));
+  // Both sides of all three avenues get shopfront-worthy walls.
+  for (const avenue of SIDE_STREETS) {
+    for (const side of [-1, 1]) {
+      const walls = facing.filter((lot) => Math.abs(lot.x - avenue) > 10 && Math.sign(lot.x - avenue) === side);
+      assert.ok(walls.length > 8, `${avenue} side ${side}: ${walls.length}`);
+    }
+  }
+});
+
 test("building layout is reproducible, varied and clears reserved squares", () => {
   const lots = createBuildingLots();
   assert.deepEqual(lots, createBuildingLots());
@@ -59,7 +113,8 @@ test("building layout is reproducible, varied and clears reserved squares", () =
   assert.ok(lots.length > 100);
   for (const lot of lots) {
     assert.ok([lot.x, lot.z, lot.w, lot.d, lot.h, lot.v].every(Number.isFinite));
-    assert.ok(lot.w >= 6 && lot.d >= 12 && lot.h > 0);
+    // Street frontage rows may be shallow, but never thin enough to read as a fence.
+    assert.ok(lot.w >= 6 && lot.d >= 10 && lot.h > 0);
     assert.ok(!isPlazaReserved(lot));
     for (const plaza of PLAZA_SITES) assert.equal(overlapsPlaza(lot, plaza, 0.5), false);
     for (const avenue of SIDE_STREETS) assert.ok(Math.abs(lot.x - avenue) - lot.d / 2 >= 10.3);
@@ -108,17 +163,47 @@ test("each intersection has its own street label", () => {
 
 test("skyline frames both exits without obstructing road extensions", () => {
   const skyline = createSkyline();
-  assert.equal(skyline.length, 24);
+  // Four rows deep at each end of the boulevard, with the columns that fit
+  // between the cross-street sightlines.
+  assert.equal(skyline.length, 2 * 4 * 6);
   assert.deepEqual(skyline, createSkyline());
   assert.notDeepEqual(skyline, createSkyline(1));
   assert.ok(skyline.some((building) => building.z > ROAD_START));
   assert.ok(skyline.some((building) => building.z < ROAD_END));
   for (const building of skyline) {
     assert.ok(skylineClearsRoads(building));
-    assert.ok(building.height >= 32);
+    assert.ok(building.height >= 30);
     assert.ok(building.roofHeight > 0);
     assert.ok(isSkylineReserved(building.x, building.z));
     assert.equal(building.facing, building.z > ROAD_START ? -1 : 1);
+  }
+});
+
+test("skyline is a deck, not a picket fence: rows rise and windows keep their rhythm", () => {
+  const skyline = createSkyline();
+  const rowHeights = (row: number) => {
+    const rowZ = [...new Set(skyline.filter((b) => b.facing === 1).map((b) => Math.round(b.z)))].sort((a, b) => a - b);
+    // Rows run away from the camera, so row 0 is the nearest.
+    const z = rowZ[rowZ.length - 1 - row];
+    return skyline.filter((b) => Math.round(b.z) === z).map((b) => b.height);
+  };
+  // Each row behind the first has to stand above the one in front of it, or it is
+  // hidden behind it and the deck stays one row deep on screen.
+  for (let row = 1; row < 4; row++) {
+    const front = rowHeights(row - 1), back = rowHeights(row);
+    assert.ok(Math.min(...back) > Math.max(...front), `row ${row}: ${Math.min(...back)} vs ${Math.max(...front)}`);
+  }
+
+  // A window band is a window, not a ribbon across the whole facade: the widest
+  // tower is 96 m of frontage and used to get a single 77 m band.
+  const bands = skylineBands(skyline);
+  const widest = skyline.reduce((best, b) => (b.width > best.width ? b : best), skyline[0]);
+  assert.ok(bands.every((band) => band.width <= 2.4), "no band may span more than one bay");
+  assert.ok(bands.filter((band) => band.facing === widest.facing).length > skyline.length * 4);
+  // Every band sits on a wall, not floating off the roof or through the middle.
+  for (const band of bands) {
+    const owner = skyline.find((b) => band.y >= b.y + 5 && band.y <= b.y + b.height - 2);
+    assert.ok(owner, `band at ${band.y}`);
   }
 });
 

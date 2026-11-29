@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Sky, Environment, Lightformer, PerformanceMonitor, Clouds, Cloud } from "@react-three/drei";
+import { Environment, Lightformer } from "@react-three/drei";
 import { EffectComposer, Bloom, Vignette, SMAA, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
 import * as THREE from "three";
 import { City } from "./City";
@@ -9,17 +9,23 @@ import { PlayerCar } from "./PlayerCar";
 import { Traffic } from "./Traffic";
 import { Pedestrians } from "./cityLife/Pedestrians";
 import { useGame } from "./store";
+import { car as playerCarState } from "./store";
 import { FpsSampler } from "./fps";
 import { useSettings } from "./settings/store";
 import { RouteOverlay } from "./navigation/RouteOverlay";
-import { getAtmosphere, normalizedDirection, weatherLighting, type AtmosphereProfile } from "./graphics/atmosphere";
+import { getAtmosphere, normalizedDirection, shadowDirection, shadowExtent, starOpacity, weatherLighting, type AtmosphereProfile } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
 import { createSkyTexture } from "./graphics/skyTexture";
 import { WeatherEffects } from "./graphics/WeatherEffects";
 import { CityIllumination } from "./graphics/CityIllumination";
-import { NightSky } from "./graphics/NightSky";
+import { SkyDome } from "./graphics/SkyDome";
 import { StreetDetails } from "./graphics/StreetDetails";
 import { requestedPixelRatio } from "./performance/quality";
+import { PIXEL_BUDGETS, pixelRatioFor } from "./performance/dynamicResolution";
+import { CLOUDS_PER_SLOT, CloudCover } from "./graphics/Clouds";
+import { qualityProfile, resolveTier, type QualityTier } from "./performance/qualityProfile";
+import { ShadowController } from "./performance/ShadowController";
+import { QualityContext } from "./performance/QualityContext";
 import { ResolutionController } from "./performance/ResolutionController";
 import { Diagnostics } from "./performance/Diagnostics";
 
@@ -43,46 +49,68 @@ function FrameRateMonitor() {
   return null;
 }
 
-function Lighting({ profile, low }: { profile: AtmosphereProfile; low: boolean }) {
+/** Keeps the React state in sync with the canvas size so the pixel budget is real. */
+function RendererSize({ onSize }: { onSize: (size: { width: number; height: number }) => void }) {
+  const size = useThree((state) => state.size);
+  useEffect(() => { onSize({ width: size.width, height: size.height }); }, [onSize, size.width, size.height]);
+  return null;
+}
+
+/**
+ * The shadow frustum is only 80 m across, so it has to travel with the player:
+ * a fixed rig left the car unlit-shadowed and the kerb shadows coarse. The light
+ * and its target move together, snapped to a texel-sized grid so the shadow edges
+ * do not crawl while driving.
+ */
+function ShadowFollow({ target, profile }: { target: React.RefObject<THREE.DirectionalLight | null>; profile: AtmosphereProfile }) {
+  const extent = shadowExtent(profile);
+  const mapSize = 2048;
+  const texel = (extent * 2) / mapSize;
+  useFrame(() => {
+    const light = target.current;
+    if (!light) return;
+    // Snap the anchor to the texel grid in light space; without this the whole
+    // shadow map shimmers as the car creeps forward.
+    const anchorX = Math.round(playerCarState.x / texel) * texel;
+    const anchorZ = Math.round(playerCarState.z / texel) * texel;
+    const direction = shadowDirection(profile.sunDirection);
+    light.position.set(anchorX + direction.x * 70, direction.y * 70, anchorZ + direction.z * 70);
+    light.target.position.set(anchorX, 0, anchorZ);
+    light.target.updateMatrixWorld();
+  }, -2);
+  return null;
+}
+
+function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: QualityTier }) {
   const sun = useRef<THREE.DirectionalLight>(null);
+  const quality = qualityProfile(tier);
+  // The shadow frustum depends on the preset, so it has to follow both props.
   useLayoutEffect(() => {
     const l = sun.current;
     if (!l) return;
     // R3F does not refresh the shadow camera projection after prop changes -> do it manually
     const c = l.shadow.camera;
-    c.left = -46;
-    c.right = 46;
-    c.top = 46;
-    c.bottom = -46;
+    const extent = shadowExtent(profile);
+    c.left = -extent;
+    c.right = extent;
+    c.top = extent;
+    c.bottom = -extent;
     c.near = 5;
-    c.far = 220;
+    c.far = 260;
     c.updateProjectionMatrix();
-    const size = low ? 1024 : 2048;
-    if (l.shadow.mapSize.x !== size || l.shadow.mapSize.y !== size) {
-      l.shadow.map?.dispose();
-      l.shadow.map = null;
-      l.shadow.mapSize.set(size, size);
-    }
-    l.shadow.autoUpdate = !low;
-    l.shadow.bias = -0.00025;
-    l.shadow.normalBias = 0.025;
+    l.shadow.bias = -0.0004;
+    l.shadow.normalBias = 0.035;
     l.shadow.needsUpdate = true;
-  }, [low]);
-  const shadowTimer = useRef(0);
-  useFrame((_, delta) => {
-    if (!low || !sun.current) return;
-    shadowTimer.current += delta;
-    if (shadowTimer.current >= 1 / 20) {
-      sun.current.shadow.needsUpdate = true;
-      shadowTimer.current = 0;
-    }
-  });
+  }, [profile]);
   return (
     <>
-      <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[profile.sunDirection.x * 70, profile.sunDirection.y * 70, profile.sunDirection.z * 70]} castShadow />
+      <ShadowController target={sun} tier={tier} />
+      <ShadowFollow target={sun} profile={profile} />
+      <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[shadowDirection(profile.sunDirection).x * 70, shadowDirection(profile.sunDirection).y * 70, shadowDirection(profile.sunDirection).z * 70]} castShadow />
       <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
+      <SkyFill profile={profile} />
       <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
-      <PlayerCar sun={sun} sunDirection={normalizedDirection(profile.sunDirection)} />
+      <PlayerCar headlights={quality.pointLights.headlights} />
     </>
   );
 }
@@ -91,7 +119,8 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
   const grad = useMemo(() => createSkyTexture(profile), [profile]);
   const sun = useMemo(() => {
     const direction = normalizedDirection(profile.sunDirection);
-    return [direction.x * 90, direction.y * 90, direction.z * 90] as [number, number, number];
+    // Keep the reflector on the visible disc even when the light rig is lifted.
+    return [direction.x * 90, Math.max(direction.y, 0.12) * 90, direction.z * 90] as [number, number, number];
   }, [profile]);
   useEffect(() => () => grad.dispose(), [grad]);
   const reflection = surfaceLighting(profile.id, useSettings((state) => state.preferences.weather));
@@ -109,15 +138,24 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
   );
 }
 
-function SkyClouds({ profile }: { profile: AtmosphereProfile }) {
+/** Cloud deck: sheets placed by elevation angle, one instanced draw per cell. */
+/**
+ * Fill light bounced from the sky, opposite the sun. Without it the shaded
+ * facades and the side of the car facing the camera collapse to near black at
+ * sunset, which is what made the old preset look like a flat noon render.
+ */
+function SkyFill({ profile }: { profile: AtmosphereProfile }) {
+  const direction = useMemo(() => {
+    const sun = normalizedDirection(profile.sunDirection);
+    const horizontal = Math.hypot(sun.x, sun.z) || 1;
+    return { x: (sun.x / horizontal) * 55, y: 40, z: (sun.z / horizontal) * 55 };
+  }, [profile]);
   return (
-    <Clouds material={THREE.MeshBasicMaterial} limit={200}>
-      <Cloud seed={1} segments={14} bounds={[120, 8, 40]} volume={50} color={profile.cloudColor} opacity={profile.cloudOpacity} speed={0.05} fade={400} position={[-80, 110, -420]} />
-      <Cloud seed={2} segments={12} bounds={[90, 6, 30]} volume={40} color={profile.cloudColor} opacity={profile.cloudOpacity * 0.9} speed={0.05} fade={400} position={[120, 130, -520]} />
-      <Cloud seed={3} segments={10} bounds={[70, 6, 30]} volume={35} color={profile.cloudColor} opacity={profile.cloudOpacity * 0.85} speed={0.05} fade={400} position={[30, 95, -300]} />
-      <Cloud seed={4} segments={12} bounds={[120, 8, 40]} volume={50} color={profile.cloudColor} opacity={profile.cloudOpacity} speed={0.05} fade={400} position={[-60, 120, -800]} />
-      <Cloud seed={5} segments={10} bounds={[80, 6, 30]} volume={40} color={profile.cloudColor} opacity={profile.cloudOpacity * 0.85} speed={0.05} fade={400} position={[160, 100, -150]} />
-    </Clouds>
+    <directionalLight
+      color={profile.skyColor}
+      intensity={profile.hemisphereIntensity * 0.55}
+      position={[direction.x, direction.y, direction.z]}
+    />
   );
 }
 
@@ -131,11 +169,12 @@ function Exposure({ value }: { value: number }) {
   return null;
 }
 
-function Effects({ low, bloom }: { low: boolean; bloom: number }) {
+function Effects({ tier, bloom }: { tier: QualityTier; bloom: number }) {
+  const quality = qualityProfile(tier);
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
-      {low ? <></> : <N8AO aoRadius={1.15} intensity={1.35} distanceFalloff={1.0} quality="low" halfRes color="#1a1008" />}
-      <Bloom resolutionScale={low ? 0.35 : 0.5} intensity={low ? bloom * 0.5 : bloom * 0.7} luminanceThreshold={1.3} luminanceSmoothing={0.2} mipmapBlur radius={0.65} />
+      {quality.ao ? <N8AO aoRadius={1.15} intensity={1.35} distanceFalloff={1.0} quality="low" halfRes color="#1a1008" /> : <></>}
+      <Bloom resolutionScale={quality.tier === "high" ? 0.5 : 0.35} intensity={bloom * 0.7 * quality.bloom} luminanceThreshold={1.3} luminanceSmoothing={0.2} mipmapBlur radius={0.65} />
       <HueSaturation saturation={0.04} />
       <BrightnessContrast contrast={0.07} brightness={0} />
       <Vignette eskil={false} offset={0.3} darkness={0.4} />
@@ -144,32 +183,47 @@ function Effects({ low, bloom }: { low: boolean; bloom: number }) {
   );
 }
 
+/**
+ * Resolution and quality are decided here and nowhere else:
+ * - the quality tier comes from the player's setting (high / medium /
+ *   performance); nothing lowers it while driving,
+ * - the drawing buffer keeps a pixel budget per tier, so a dense phone screen
+ *   does not render nine times the pixels of a desktop canvas while the chosen
+ *   sharpness still means what it says.
+ */
 export function Scene() {
-  const touch = navigator.maxTouchPoints > 0;
-  const [deviceRatio, setDeviceRatio] = useState(() => window.devicePixelRatio);
+  const [deviceRatio, setDeviceRatio] = useState(() => (typeof window === "undefined" ? 1 : window.devicePixelRatio));
   useEffect(() => {
     const update = () => setDeviceRatio(window.devicePixelRatio);
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
   }, []);
-  const [adaptiveLow, setAdaptiveLow] = useState(touch);
   const graphics = useSettings((s) => s.preferences.graphics);
   const resolution = useSettings((s) => s.preferences.resolution);
-  const pixelRatio = requestedPixelRatio(resolution, deviceRatio);
+  const tier = resolveTier(graphics);
+  const requested = requestedPixelRatio(resolution, deviceRatio);
+
+  // Budget and GPU clamp: never allocate past what the framebuffer allows.
   const [fitted, setFitted] = useState<{ requested: number; value: number } | null>(null);
-  const onResolutionFit = useCallback((requested: number, value: number) => {
-    setFitted((old) => old?.requested === requested && old.value === value ? old : { requested, value });
+  const onResolutionFit = useCallback((requestedRatio: number, value: number) => {
+    setFitted((old) => old?.requested === requestedRatio && old.value === value ? old : { requested: requestedRatio, value });
   }, []);
-  const actualRatio = fitted?.requested === pixelRatio ? fitted.value : pixelRatio;
+  const clamped = fitted?.requested === requested ? fitted.value : requested;
+  const [size, setSize] = useState({ width: 1280, height: 720 });
+  const ratio = pixelRatioFor(clamped, size.width, size.height, {
+    maxPixels: PIXEL_BUDGETS[tier],
+    minRatio: 0.5,
+    maxRatio: clamped,
+  });
+
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
   const profile = useMemo(() => weatherLighting(getAtmosphere(timeOfDay), weather), [timeOfDay, weather]);
-  const low = graphics === "performance" || (graphics === "auto" && adaptiveLow);
   const sunDirection = normalizedDirection(profile.sunDirection);
   return (
     <Canvas
       shadows="soft"
-      dpr={actualRatio}
+      dpr={ratio}
       camera={{ fov: 60, near: 0.3, far: 1600, position: [0, 3, 8] }}
       gl={{
         antialias: false,
@@ -181,42 +235,40 @@ export function Scene() {
       }}
       style={{ position: "absolute", inset: 0, touchAction: "none" }}
     >
-      <ResolutionController requested={pixelRatio} onFit={onResolutionFit} />
+      <QualityContext.Provider value={tier}>
+      <RendererSize onSize={setSize} />
+      <ResolutionController requested={requested} onFit={onResolutionFit} />
       <FrameRateMonitor />
-      <PerformanceMonitor
-        bounds={() => [34, 55]}
-        onDecline={() => {
-          if (useSettings.getState().preferences.graphics === "auto" && !useGame.getState().paused) {
-            setAdaptiveLow(true);
-          }
-        }}
-        onIncline={() => {
-          if (useSettings.getState().preferences.graphics === "auto" && !useGame.getState().paused) {
-            setAdaptiveLow(false);
-          }
-        }}
-      />
       <color attach="background" args={[profile.backgroundColor]} />
       <fog attach="fog" args={[profile.fogColor, profile.fogNear, profile.fogFar]} />
       <Exposure value={profile.exposure} />
-      {timeOfDay === "night"
-        ? <NightSky top={profile.skyTop} horizon={profile.skyHorizon} ground={profile.skyGround} />
-        : <Sky distance={4000} sunPosition={[sunDirection.x, sunDirection.y, sunDirection.z]} turbidity={profile.skyTurbidity} rayleigh={profile.skyRayleigh} mieCoefficient={0.004} mieDirectionalG={0.85} />}
+      <SkyDome
+        top={profile.skyTop}
+        middle={profile.skyMiddle}
+        horizon={profile.skyHorizon}
+        ground={profile.skyGround}
+        sunDirection={sunDirection}
+        sunGlow={profile.sunGlow}
+        sunDisc={profile.sunDisc}
+        stars={starOpacity(profile)}
+        horizonPower={profile.horizonPower}
+      />
       <Suspense fallback={null}>
         <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
-        <SkyClouds profile={profile} />
-        <Lighting profile={profile} low={low} />
-        {profile.streetLights > 0 && <CityIllumination intensity={profile.streetLights} low={low} />}
-        <WeatherEffects weather={weather} stars={profile.stars} low={low} night={timeOfDay === "night"} />
-        <City />
+        <CloudCover profile={profile} count={qualityProfile(tier).clouds * CLOUDS_PER_SLOT} />
+        <Lighting profile={profile} tier={tier} />
+        {profile.streetLights > 0 && <CityIllumination intensity={profile.streetLights} tier={tier} />}
+        <WeatherEffects weather={weather} stars={starOpacity(profile)} low={tier === "low"} night={timeOfDay === "night"} />
+        <City tier={tier} />
         <StreetDetails />
         <Outskirts />
         <RouteOverlay />
         <Traffic />
         <Pedestrians />
       </Suspense>
-      <Effects low={low} bloom={profile.bloom} />
-      {new URLSearchParams(window.location.search).get("perf") === "1" && <Diagnostics />}
+      <Effects tier={tier} bloom={profile.bloom} />
+      {new URLSearchParams(window.location.search).get("perf") === "1" && <Diagnostics tier={tier} />}
+      </QualityContext.Provider>
     </Canvas>
   );
 }

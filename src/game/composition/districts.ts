@@ -84,47 +84,118 @@ function variant(random: Random, district: District): number {
   return random.pick(district.facadeVariants) ?? 0;
 }
 
-/** Preserve the road grid while varying the masses and reserving focal-point lots. */
+/**
+ * Street frontage lines, measured from the central avenue centre.
+ * Band A is the shopfront wall right behind the pavement; B is the taller
+ * second row; C closes the block before the side avenue corridor, whose
+ * sidewalks span 67.7..88.3; D is the low edge row beyond it, which leaves the
+ * silhouette of the core visible.
+ */
+export const STREET_WALL = 11.3;
+export const MID_BLOCK_WALL = 30;
+export const REAR_BLOCK_WALL = 52;
+export const EDGE_BLOCK_WALL = 89.3;
+/** No building face may enter the drivable margin around an avenue centre. */
+export const MIN_FRONTAGE = 10.3;
+
+export interface RowSpec {
+  /** Distance from the avenue centre to the building face. */
+  front: number;
+  width: readonly [number, number];
+  depth: readonly [number, number];
+  /** Between neighbouring buildings in a row: a tight seam or a service alley. */
+  gap: readonly [number, number];
+  alleyChance: number;
+  alley: readonly [number, number];
+  tankChance: number;
+}
+
+const ROWS: readonly RowSpec[] = [
+  { front: STREET_WALL, width: [7, 21], depth: [11, 17], gap: [0.15, 0.9], alleyChance: 0.14, alley: [2.6, 4.4], tankChance: 0.25 },
+  { front: MID_BLOCK_WALL, width: [8, 20], depth: [13, 18], gap: [0.4, 2.2], alleyChance: 0.12, alley: [3, 5], tankChance: 0.2 },
+  { front: REAR_BLOCK_WALL, width: [10, 24], depth: [12, 14], gap: [1.2, 4], alleyChance: 0.1, alley: [3, 5], tankChance: 0.1 },
+];
+
+const EDGE_ROW: RowSpec = { front: EDGE_BLOCK_WALL, width: [16, 24], depth: [18, 26], gap: [2, 6], alleyChance: 0.05, alley: [4, 6], tankChance: 0 };
+
+/** Landmark footprints: the layouts keep a margin so nothing grows inside them. */
+const LANDMARK_HALF: readonly [number, number][] = [[15, 19], [16, 20]];
+
+export function overlapsLandmark(building: Pick<BuildingLot, "x" | "z" | "w" | "d">, margin = 2): boolean {
+  return LANDMARKS.some((landmark, index) => {
+    const [halfDepth, halfWidth] = LANDMARK_HALF[index] ?? [15, 19];
+    return Math.abs(building.x - landmark.x) < building.d / 2 + halfDepth + margin
+      && Math.abs(building.z - landmark.z) < building.w / 2 + halfWidth + margin;
+  });
+}
+
+function floorsFor(district: District, row: RowSpec, random: Random): number {
+  if (row.front === STREET_WALL) return floors(random, district.innerFloors);
+  if (row.front === MID_BLOCK_WALL) return floors(random, district.outerFloors);
+  if (row.front === REAR_BLOCK_WALL) return floors(random, [2, Math.max(2, Math.min(4, district.outerFloors[1] - 3))]);
+  return floors(random, [2, Math.max(2, Math.min(5, district.innerFloors[1]))]);
+}
+
+/**
+ * Preserve the road grid while varying the masses and reserving focal-point lots.
+ *
+ * Every block is filled by three frontage rows instead of one deep slab with a
+ * bare courtyard, and the side avenues get a wall on both sides. Rows are placed
+ * by their face line, so buildings never intrude into a drivable corridor and
+ * never overlap each other.
+ */
 export function createBuildingLots(seed = 99): BuildingLot[] {
   const random = new Random(seed);
   const list: BuildingLot[] = [];
+  const push = (lot: BuildingLot) => {
+    if (isPlazaReserved(lot) || overlapsLandmark(lot)) return;
+    list.push(lot);
+  };
+
   for (const side of [-1, 1]) {
     for (const [a, b] of createCityBlocks()) {
-      let z = a - 1;
+      for (const row of ROWS) {
+        let z = a - 1;
+        while (z > b + 6) {
+          const width = Math.min(row.width[0] + random.next() * (row.width[1] - row.width[0]), z - b - 1);
+          if (width < 6) break;
+          const centerZ = z - width / 2;
+          const district = districtAt(centerZ);
+          const depth = row.depth[0] + random.next() * (row.depth[1] - row.depth[0]);
+          // Slight setback variation keeps the wall from looking extruded, while
+          // the face stays at or behind the frontage line.
+          const setback = row.front === STREET_WALL ? random.next() * 0.5 : random.next() * 1.4;
+          push({
+            x: side * (row.front + setback + depth / 2),
+            z: centerZ,
+            w: width,
+            d: depth,
+            h: floorsFor(district, row, random) * 3.2,
+            v: variant(random, district),
+            tank: random.chance(row.tankChance),
+          });
+          const alley = random.chance(row.alleyChance) ? row.alley : row.gap;
+          z -= width + alley[0] + random.next() * (alley[1] - alley[0]);
+        }
+      }
+      // The low edge row lines the far side of each side avenue.
+      let z = a - 6;
       while (z > b + 6) {
-        const width = Math.min(9 + random.next() * 14, z - b - 1);
-        if (width < 6) break;
-        const depth = 12 + random.next() * 8;
+        const width = Math.min(EDGE_ROW.width[0] + random.next() * (EDGE_ROW.width[1] - EDGE_ROW.width[0]), z - b - 1);
+        if (width < 8) break;
         const centerZ = z - width / 2;
         const district = districtAt(centerZ);
-        const inner: BuildingLot = {
-          x: side * (11.3 + depth / 2), z: centerZ, w: width, d: depth,
-          h: floors(random, district.innerFloors) * 3.2, v: variant(random, district), tank: random.chance(0.25),
-        };
-        const outerDepth = 15 + random.next() * 6;
-        const outer: BuildingLot = {
-          x: side * (35 + outerDepth / 2), z: centerZ, w: Math.max(6, width - 2), d: outerDepth,
-          h: floors(random, district.outerFloors) * 3.2, v: variant(random, district), tank: random.chance(0.2),
-        };
-        const nearLandmark = LANDMARKS.some((landmark) => Math.sign(landmark.x) === side && Math.abs(centerZ - landmark.z) < 32);
-        if (!nearLandmark) {
-          if (!isPlazaReserved(inner)) list.push(inner);
-          if (!isPlazaReserved(outer)) list.push(outer);
-        }
-        z -= width + 0.6 + random.next() * 3;
-      }
-    }
-  }
-  // Keep the city edge lower than the business core to reveal its silhouette.
-  for (const side of [-1, 1]) {
-    for (const [a, b] of createCityBlocks()) {
-      for (let z = a - 12; z > b + 12; z -= 24) {
-        const district = districtAt(z);
-        list.push({
-          x: side * 104, z, w: 18 + random.next() * 4, d: 20,
-          h: Math.min(8, floors(random, district.outerFloors)) * 3.2,
-          v: variant(random, district), tank: false,
+        const depth = EDGE_ROW.depth[0] + random.next() * (EDGE_ROW.depth[1] - EDGE_ROW.depth[0]);
+        push({
+          x: side * (EDGE_ROW.front + depth / 2),
+          z: centerZ,
+          w: width,
+          d: depth,
+          h: floorsFor(district, EDGE_ROW, random) * 3.2,
+          v: variant(random, district),
+          tank: false,
         });
+        z -= width + EDGE_ROW.gap[0] + random.next() * (EDGE_ROW.gap[1] - EDGE_ROW.gap[0]);
       }
     }
   }

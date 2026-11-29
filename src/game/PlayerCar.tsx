@@ -10,15 +10,18 @@ import { useNavigation } from "./navigation/store";
 import { useSettings } from "./settings/store";
 import { cameraDistance } from "./settings/preferences";
 import { recordDriving, recordImpact } from "./telemetry/store";
-import type { Direction3 } from "./graphics/atmosphere";
 
 const MAX_SPEED = 52; // m/s (~187 km/h)
 
-const tmpV = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 
-export function PlayerCar({ sun, sunDirection }: { sun: React.RefObject<THREE.DirectionalLight | null>; sunDirection: Direction3 }) {
+/**
+ * The shadow rig lives in Scene (ShadowFollow); this component only drives the
+ * camera and the input. It used to move the sun as well, which fought the rig and
+ * made the shadow edges crawl.
+ */
+export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
   const model = useRef<CarModelHandle>(null);
   const root = useRef<THREE.Group>(null);
   const { camera } = useThree();
@@ -154,19 +157,13 @@ export function PlayerCar({ sun, sunDirection }: { sun: React.RefObject<THREE.Di
       cam.updateProjectionMatrix();
     }
 
-    // ---- sun follows the car so shadows stay crisp
-    const sunL = sun.current;
-    if (sunL) {
-      tmpV.set(car.x + fwdX * 10, 0, car.z + fwdZ * 10);
-      sunL.position.set(tmpV.x + sunDirection.x * 70, sunDirection.y * 70, tmpV.z + sunDirection.z * 70);
-      sunL.target.position.copy(tmpV);
-      sunL.target.updateMatrixWorld();
-    }
+    // The shadow rig (ShadowFollow in Scene) is the only thing moving the sun; a
+    // second mover here made the shadow edges crawl against each other.
   });
 
   return (
     <group ref={root}>
-      <PlayerVehicle ref={model} color={vehicleColor} />
+      <PlayerVehicle ref={model} color={vehicleColor} allowHeadlights={headlights} />
     </group>
   );
 }

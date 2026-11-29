@@ -1,4 +1,5 @@
 import { facadePattern, paintFacadePattern } from "./architecture/facadePatterns";
+import { paintRecessedWindow, revealMetrics } from "./architecture/windowReveal";
 import * as THREE from "three";
 
 function mkCanvas(w: number, h: number) {
@@ -227,9 +228,27 @@ function heightToNormal(height: HTMLCanvasElement, strength = 2.5) {
   return out;
 }
 
-export function facadeTexture(variant: number): Facade {
+/**
+ * Facades are the one texture the player sees at a grazing angle for hundreds of
+ * metres down a street, so they want the device's full anisotropy. The textures
+ * are cached once by variant, so the value is pinned on first request; four taps
+ * (the old constant) let the window grid blur into a wash by the second block.
+ */
+export function facadeTexture(variant: number, anisotropy = 4): Facade {
   const key = `facade${variant}`;
-  if (cache[key]) return cache[key];
+  const cached = cache[key];
+  // The anisotropy comes from the device, and a texture's sampler state is
+  // mutable: raise it on the cached maps instead of building a second facade for
+  // the same variant, which would double the facade atlas on a phone.
+  if (cached) {
+    if (anisotropy > cached.map.anisotropy) {
+      for (const texture of [cached.map, cached.emissive, cached.normal, cached.roughness]) {
+        texture.anisotropy = anisotropy;
+        texture.needsUpdate = true;
+      }
+    }
+    return cached;
+  }
   const st = FACADE_STYLES[variant % FACADE_STYLES.length];
   // Tile only upper-storey windows; actual storefronts are separate geometry at street level.
   const floors = 4;
@@ -295,65 +314,41 @@ export function facadeTexture(variant: number): Facade {
 
   const floorH = h / floors;
   const bayW = w / bays;
+  // A window has to keep the same physical reveal on every tile, so the
+  // measurements come from the texture's pixels-per-metre, not from its height.
+  const metrics = revealMetrics(w / tileW);
 
   for (let f = 0; f < floors; f++) {
     const top = h - (f + 1) * floorH;
     for (let b = 0; b < bays; b++) {
       for (let s = 0; s < 2; s++) {
-        // two windows per bay
+        // Two windows per bay, each a punched opening with its own casing and
+        // sill rather than a rectangle painted onto the wall.
         const windowWidth = pattern.windowWidth;
         const windowHeight = pattern.windowHeight;
         const ww = bayW * windowWidth,
           wh = floorH * windowHeight;
         const px = b * bayW + bayW * (0.10 + s * 0.48),
           py = top + floorH * (1 - windowHeight) * 0.5;
-        // recess in height map
-        hctx.fillStyle = "#404040";
-        hctx.fillRect(px - 4, py - 4, ww + 8, wh + 8);
-        // sill
-        hctx.fillStyle = "#c8c8c8";
-        hctx.fillRect(px - 8, py + wh + 4, ww + 16, 8);
-        ctx.fillStyle = "rgba(0,0,0,0.25)";
-        ctx.fillRect(px - 8, py + wh + 4, ww + 16, 8);
-        // A dark reveal and a lighter frame give the glass depth even at a distance.
-        ctx.fillStyle = "rgba(20,24,27,0.35)";
-        ctx.fillRect(px - 8, py - 8, ww + 16, wh + 16);
-        ctx.fillStyle = st.frame;
-        ctx.fillRect(px - 4, py - 4, ww + 8, wh + 8);
         const lit = r() < st.litChance;
-        const g = ctx.createLinearGradient(px, py, px + ww, py + wh);
-        g.addColorStop(0, "#4d5d6e");
-        g.addColorStop(0.5, st.glass);
-        g.addColorStop(1, "#3a4855");
-        ctx.fillStyle = g;
-        ctx.fillRect(px, py, ww, wh);
-        rctx.fillStyle = "#303030";
-        rctx.fillRect(px, py, ww, wh);
-        // Curtains and blinds vary by window; subtle diagonal reflection suggests sky.
-        if (r() < 0.4) {
-          const blindHeight = wh * (0.25 + r() * 0.55);
-          ctx.fillStyle = "rgba(198,194,181,0.38)";
-          ctx.fillRect(px, py, ww, blindHeight);
-          ctx.fillStyle = "rgba(45,54,57,0.16)";
-          for (let y = py + 4; y < py + blindHeight; y += 7) ctx.fillRect(px, y, ww, 1);
-        }
-        {
-          ctx.save();
-          ctx.beginPath(); ctx.rect(px, py, ww, wh); ctx.clip();
-          ctx.fillStyle = "rgba(190,217,224,0.12)";
-          ctx.beginPath(); ctx.moveTo(px - 5, py + wh * 0.2); ctx.lineTo(px + ww, py - 6);
-          ctx.lineTo(px + ww, py + wh * 0.15); ctx.lineTo(px - 5, py + wh * 0.42); ctx.fill();
-          ctx.restore();
-        }
-        ctx.fillStyle = "rgba(220,211,195,0.36)";
-        ctx.fillRect(px - 4, py - 4, ww + 8, 2);
-        ctx.fillStyle = st.frame;
-        ctx.fillRect(px + ww / 2 - 2, py, 4, wh);
-        if (pattern.horizontalFrame) ctx.fillRect(px, py + wh * 0.45, ww, 3);
-        if (lit) {
-          ectx.fillStyle = `rgba(255,${180 + r() * 40},${110 + r() * 50},${0.7 + r() * 0.3})`;
-          ectx.fillRect(px, py, ww, wh);
-        }
+        paintRecessedWindow(
+          { albedo: ctx, height: hctx, roughness: rctx, emissive: ectx },
+          {
+            opening: { x: px, y: py, width: ww, height: wh },
+            metrics,
+            trim: pattern.surround,
+            joinery: st.frame,
+            glass: st.glass,
+            wallHeight: 0.5,
+            glassHeight: 0.25,
+            trimHeight: 0.66,
+            random: r,
+            blind: r() < 0.4 ? 0.25 + r() * 0.55 : 0,
+            transom: pattern.horizontalFrame,
+            outlined: pattern.deep,
+            lit: lit ? `rgba(255,${Math.round(180 + r() * 40)},${Math.round(110 + r() * 50)},${(0.7 + r() * 0.3).toFixed(2)})` : null,
+          },
+        );
       }
     }
     // floor slab / cornice line
@@ -366,7 +361,7 @@ export function facadeTexture(variant: number): Facade {
     const t = new THREE.CanvasTexture(cv);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = anisotropy;
     return t;
   };
   const f: Facade = {
@@ -382,45 +377,93 @@ export function facadeTexture(variant: number): Facade {
   return f;
 }
 
-/** Irregular leaf clusters with fine twigs; alpha-cut cards cast dappled shadows. */
+/**
+ * Leaf colour for a street-tree crown: opaque, tiled, and mid-toned.
+ *
+ * It used to be painted onto a transparent canvas, and the crown drew it without
+ * an alpha test. Every pixel the brush did not reach stayed black, so a crown was
+ * a black sphere with green smudges on it -- the "charred tree" in the screenshots.
+ * The opaque undercoat guarantees there is nothing black to show through: gaps
+ * between leaf clusters read as darker foliage, and the canopy shader adds the
+ * shade. All of the detail is in colour, never in alpha, because an opaque
+ * undercoat plus an alpha test would cut nothing at all.
+ */
 export function foliageTexture() {
   if (cache.foliage) return cache.foliage;
   const size = 512;
   const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
   const r = rng(42);
-  // Branchlets radiate through the cluster instead of a single solid green disc.
-  for (let branch = 0; branch < 30; branch++) {
-    const angle = r() * Math.PI * 2;
-    const startX = size / 2 + (r() - 0.5) * 90;
-    const startY = size / 2 + (r() - 0.5) * 90;
-    const length = 100 + r() * 130;
-    const endX = startX + Math.cos(angle) * length;
-    const endY = startY + Math.sin(angle) * length;
-    ctx.strokeStyle = "#424632";
-    ctx.lineWidth = 1.5 + r() * 2;
-    ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(endX, endY); ctx.stroke();
-    for (let leaf = 0; leaf < 22; leaf++) {
-      const along = 0.15 + r() * 0.85;
-      const spread = (r() - 0.5) * (35 + 20 * along);
-      const x = startX + (endX - startX) * along - Math.sin(angle) * spread;
-      const y = startY + (endY - startY) * along + Math.cos(angle) * spread;
-      const lengthLeaf = 9 + r() * 12;
-      const leafAngle = angle + (r() - 0.5) * 2.2;
-      const light = 0.65 + r() * 0.65;
-      ctx.fillStyle = `rgb(${Math.round(53 * light)},${Math.round(91 * light)},${Math.round(38 * light)})`;
+  // Opaque, mottled base: nothing here is ever transparent, because a crown is a
+  // solid mass and a gap in the texture would show as a hole in the tree.
+  // Sunlit foliage is a mid tone, not a shadow: shade is the shader's job, and a
+  // dark map multiplied by a dark light term is what made every crown read as a
+  // black ball. Measured in linear light this base is around 0.22 green.
+  ctx.fillStyle = "#7d9a52";
+  ctx.fillRect(0, 0, size, size);
+  for (let blob = 0; blob < 120; blob++) {
+    const x = r() * size, y = r() * size;
+    const radius = 30 + r() * 84;
+    const light = 0.72 + r() * 0.5;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    g.addColorStop(0, `rgba(${Math.round(132 * light)},${Math.round(164 * light)},${Math.round(84 * light)},0.55)`);
+    g.addColorStop(1, "rgba(110,136,70,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+  }
+  // Leaf clusters: short fans of small pointed leaves, not single ellipses. A
+  // cluster of five reads as foliage at thirty metres where a lone ellipse reads
+  // as a smudge, and the pale leaf backs catch the sunset from above.
+  for (let cluster = 0; cluster < 260; cluster++) {
+    const cx = r() * size, cy = r() * size;
+    const count = 4 + Math.floor(r() * 5);
+    const baseAngle = r() * Math.PI * 2;
+    for (let leaf = 0; leaf < count; leaf++) {
+      const angle = baseAngle + (leaf / count - 0.5) * 1.9 + (r() - 0.5) * 0.4;
+      const length = 7 + r() * 13;
+      const width = length * (0.22 + r() * 0.14);
+      // Sun-facing leaves near the top of the cluster are lighter than the ones
+      // underneath, which is the only shading a flat texture can carry.
+      const light = 0.66 + r() * 0.62;
+      ctx.fillStyle = `rgb(${Math.round(126 * light)},${Math.round(158 * light)},${Math.round(78 * light)})`;
+      ctx.save();
+      ctx.translate(cx + Math.cos(angle) * r() * 10, cy + Math.sin(angle) * r() * 10);
+      ctx.rotate(angle);
       ctx.beginPath();
-      ctx.ellipse(x, y, lengthLeaf, lengthLeaf * (0.32 + r() * 0.15), leafAngle, 0, Math.PI * 2);
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(length * 0.45, -width, length, 0);
+      ctx.quadraticCurveTo(length * 0.45, width, 0, 0);
       ctx.fill();
-      if (r() > 0.5) {
-        ctx.strokeStyle = "rgba(205,210,145,0.22)"; ctx.lineWidth = 0.7;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(leafAngle) * lengthLeaf * 0.7, y + Math.sin(leafAngle) * lengthLeaf * 0.7); ctx.stroke();
-      }
+      ctx.restore();
     }
+  }
+  // A few twigs threading through, so the mass is not a sponge.
+  for (let twig = 0; twig < 46; twig++) {
+    const x = r() * size, y = r() * size;
+    const angle = r() * Math.PI * 2;
+    const length = 60 + r() * 120;
+    ctx.strokeStyle = "rgba(96,84,56,0.42)";
+    ctx.lineWidth = 1.2 + r() * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(
+      x + Math.cos(angle + 0.6) * length * 0.5, y + Math.sin(angle + 0.6) * length * 0.5,
+      x + Math.cos(angle) * length, y + Math.sin(angle) * length,
+    );
+    ctx.stroke();
+  }
+  // Warm highlights from the low sun on the outer leaves.
+  for (let i = 0; i < 220; i++) {
+    const x = r() * size, y = r() * size;
+    ctx.fillStyle = `rgba(226,230,164,${0.06 + r() * 0.18})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 1.5 + r() * 5, 1 + r() * 3, r() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
   cache.foliage = t;
   return t;
 }
@@ -473,45 +516,120 @@ export function roadNormalTexture() {
   return t;
 }
 
+/**
+ * One palm frond, painted as a rachis with individual leaflets.
+ *
+ * The old blade was a single tapered ribbon with the leaflets drawn as a filled
+ * silhouette, so the alpha edge was one smooth curve: up close it was a green
+ * paddle, and the tip of that ribbon is what appeared in the screenshots as a
+ * dotted line detached from the crown. Leaflets here are separate shapes with
+ * real gaps between them, they shorten and steepen towards the tip, and the tip
+ * itself is solid, so nothing ever floats.
+ *
+ * The texture is drawn once and stretched along the blade, so the gaps are what
+ * gives the crown its ragged silhouette from the road.
+ */
 export function frondTexture() {
   if (cache.frond) return cache.frond;
-  const w = 512, h = 256;
+  const w = 1024, h = 256;
   const c = mkCanvas(w, h);
   const ctx = c.getContext("2d")!;
   const r = rng(5);
-  // Individual tapered leaflets leave irregular gaps instead of a flat green slab.
-  for (let i = 0; i < 48; i++) {
-    const t = (i + 0.5) / 48;
-    const x = 12 + t * (w - 48);
-    const envelope = Math.pow(Math.sin(Math.PI * t), 0.65);
+  ctx.clearRect(0, 0, w, h);
+  const midY = h / 2;
+
+  // Leaflets first, so the rachis covers their roots and there is no seam.
+  const leafletCount = 64;
+  for (let i = 0; i < leafletCount; i++) {
+    const t = (i + 0.5) / leafletCount;
+    const x = 10 + t * (w - 24);
+    // Long in the middle, short and steep at both ends, which is what a real
+    // frond does; the steep ends are what break the outline.
+    const envelope = Math.pow(Math.sin(Math.PI * Math.pow(t, 0.92)), 0.55);
+    const droop = 0.18 + t * 0.85;
     for (const dir of [-1, 1]) {
-      const length = (18 + 92 * envelope) * (0.9 + r() * 0.2);
-      const sweep = 15 + 22 * t + r() * 8;
-      const width = 3 + 3 * envelope + r() * 2;
-      const shade = 0.75 + r() * 0.5;
-      ctx.fillStyle = `rgb(${Math.round(54 * shade)},${Math.round(112 * shade)},${Math.round(43 * shade)})`;
+      const length = (12 + 104 * envelope) * (0.88 + r() * 0.2);
+      // Overlapping roots: a frond is not a comb. The middle leaflets are wide
+      // enough to touch their neighbours, which is what closes the blade the way
+      // a real one closes, and the ends stay thin so the outline breaks.
+      const baseHalf = 3.4 + 7.4 * envelope;
+      const tipX = x + length * (0.34 + 0.3 * (1 - envelope)) * (dir > 0 ? 1 : -1) * 0.35;
+      const tipY = midY + dir * length * (0.55 + droop * 0.5);
+      const shade = 0.72 + r() * 0.52;
+      const green = `rgb(${Math.round(58 * shade)},${Math.round(114 * shade)},${Math.round(46 * shade)})`;
+      ctx.fillStyle = green;
       ctx.beginPath();
-      ctx.moveTo(x - width, h / 2);
-      ctx.quadraticCurveTo(x + sweep * 0.4 - width, h / 2 + dir * length * 0.65, x + sweep, h / 2 + dir * length);
-      ctx.quadraticCurveTo(x + sweep * 0.6 + width, h / 2 + dir * length * 0.48, x + width, h / 2);
+      ctx.moveTo(x - baseHalf, midY);
+      ctx.quadraticCurveTo(x + 2, midY + dir * length * 0.34, tipX, tipY);
+      ctx.quadraticCurveTo(x + baseHalf * 1.7, midY + dir * length * 0.3, x + baseHalf, midY);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = "rgba(181,185,95,0.22)";
+      // Midrib on the leaflet: one light line, the cheapest way to make a flat
+      // shape read as a folded leaf from thirty metres.
+      ctx.strokeStyle = "rgba(186,196,104,0.26)";
       ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x, h / 2); ctx.lineTo(x + sweep * 0.85, h / 2 + dir * length * 0.85); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x, midY);
+      ctx.quadraticCurveTo(x + (tipX - x) * 0.5, midY + dir * length * 0.2, tipX, tipY);
+      ctx.stroke();
     }
   }
-  const sg = ctx.createLinearGradient(0, 0, w, 0);
-  sg.addColorStop(0, "#8a7a3e");
-  sg.addColorStop(1, "#5c6a2a");
-  ctx.strokeStyle = sg;
-  ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w - 6, h / 2); ctx.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  cache.frond = t;
-  return t;
+
+  // Solid spine: a strip of leaf either side of the rachis running the whole
+  // length. Leaflet gaps and the rachis line are both thinner than one texel once
+  // the blade is thirty metres away, and without this the frond mips down to a
+  // dotted rail hanging off the crown instead of a shrinking blade.
+  ctx.fillStyle = "#4f6a2c";
+  ctx.beginPath();
+  ctx.moveTo(0, midY - 11);
+  ctx.lineTo(w, midY - 6);
+  ctx.lineTo(w, midY + 6);
+  ctx.lineTo(0, midY + 11);
+  ctx.closePath();
+  ctx.fill();
+
+  // Solid tip: the blade geometry narrows to a point at its far end, and any
+  // alpha there survives sampling as a dotted line drifting away from the crown.
+  // A wedge that is wide enough to survive the coarsest mip the blade will ever
+  // be drawn at keeps the tip attached all the way out to the horizon.
+  const tipGradient = ctx.createLinearGradient(w * 0.82, 0, w, 0);
+  tipGradient.addColorStop(0, "rgba(88,112,50,0)");
+  tipGradient.addColorStop(1, "rgba(88,112,50,1)");
+  ctx.fillStyle = tipGradient;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.82, midY);
+  ctx.lineTo(w, midY - 40);
+  ctx.lineTo(w, midY + 40);
+  ctx.closePath();
+  ctx.fill();
+
+  // Rachis: tapered from the crown to the tip, and stopped short of the very end
+  // so the last leaflets carry the tip instead of a bare stem.
+  const rachis = ctx.createLinearGradient(0, 0, w, 0);
+  rachis.addColorStop(0, "#8f8445");
+  rachis.addColorStop(0.75, "#6b7a35");
+  rachis.addColorStop(1, "#5f6f30");
+  ctx.strokeStyle = rachis;
+  ctx.lineCap = "round";
+  for (let i = 0; i < 40; i++) {
+    const t = i / 40;
+    ctx.lineWidth = 7.5 * (1 - t) + 1.6;
+    ctx.beginPath();
+    ctx.moveTo(t * (w - 30), midY + Math.sin(t * 3) * 1.5);
+    ctx.lineTo((t + 1 / 40) * (w - 30), midY + Math.sin((t + 1 / 40) * 3) * 1.5);
+    ctx.stroke();
+  }
+
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  // A blade is a sliver of leaflet and gap: the sharpest filtering the device
+  // offers keeps it from dissolving into the dotted line that used to hang off
+  // every palm once mipmaps kicked in.
+  texture.anisotropy = 16;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  cache.frond = texture;
+  return texture;
 }
 
 export function billboardTexture(lines: string[], bg = "#f3efe6", fg = "#c62828") {
@@ -543,18 +661,48 @@ export function billboardTexture(lines: string[], bg = "#f3efe6", fg = "#c62828"
   return t;
 }
 
+/**
+ * Soft shadow under a car. The old one was a circular gradient painted on a square
+ * canvas, which left a visible square of dark tint around a car on a bright road;
+ * this is an elongated pool that follows the body, with a darker core under the
+ * sills and a long soft falloff ahead and behind.
+ */
 export function contactShadowTexture() {
   if (cache.contact) return cache.contact;
-  const s = 128;
-  const c = mkCanvas(s, s);
+  const w = 128, h = 256;
+  const c = mkCanvas(w, h);
   const ctx = c.getContext("2d")!;
-  const g = ctx.createRadialGradient(s / 2, s / 2, s * 0.1, s / 2, s / 2, s / 2);
-  g.addColorStop(0, "rgba(0,0,0,0.85)");
-  g.addColorStop(0.6, "rgba(0,0,0,0.4)");
-  g.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, s, s);
+  ctx.clearRect(0, 0, w, h);
+  // Body-following core: one circular gradient, stretched along the car's length.
+  // Drawn in a local space centred on the canvas, or the stretch would pull the
+  // pool off the middle and leave a bright band at one end.
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.scale(1, h / w);
+  const radius = w / 2;
+  const core = ctx.createRadialGradient(0, 0, 4, 0, 0, radius);
+  core.addColorStop(0, "rgba(0,0,0,0.92)");
+  core.addColorStop(0.55, "rgba(0,0,0,0.72)");
+  core.addColorStop(0.85, "rgba(0,0,0,0.28)");
+  core.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  // A band under the sills: real contact is darkest along the wheels, not at the
+  // centre of a symmetric pool.
+  const sills = ctx.createLinearGradient(0, 0, w, 0);
+  sills.addColorStop(0, "rgba(0,0,0,0)");
+  sills.addColorStop(0.5, "rgba(0,0,0,0.35)");
+  sills.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.save();
+  ctx.globalCompositeOperation = "source-atop";
+  ctx.fillStyle = sills;
+  ctx.fillRect(0, h * 0.18, w, h * 0.64);
+  ctx.restore();
   const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
   cache.contact = t;
   return t;
 }
@@ -575,4 +723,186 @@ export function skyGradientTexture() {
   t.colorSpace = THREE.SRGBColorSpace;
   cache.skyGrad = t;
   return t;
+}
+
+/**
+ * Landmarks used to be plain painted boxes: a coloured slab up to fifty metres
+ * tall with no opening anywhere, which is what "bald facade" means from the
+ * road. They are single large volumes, so the window grid has to be painted for
+ * them: three kinds, each tiled in metres so the storey height matches the shop
+ * blocks. A glass hall gets a curtain wall instead of punched stone openings.
+ */
+export type MonumentKind = "tower" | "hall" | "clock";
+
+interface MonumentStyle {
+  wall: string;
+  trim: string;
+  glass: string;
+  /** Curtain wall: floor-to-ceiling glazing with slim mullions. */
+  curtain: boolean;
+  tileW: number;
+  /** Metres per texture repeat. */
+  tileH: number;
+  /** Storeys inside one repeat; tileH / storeys is the storey height. */
+  storeys: number;
+  bays: number;
+  /** Window width and height as a share of the bay and the storey. */
+  window: readonly [number, number];
+}
+
+const MONUMENT_STYLES: Record<MonumentKind, MonumentStyle> = {
+  // One storey is 3.6 m on every kind, so a landmark keeps the same floor rhythm
+  // as the shop blocks instead of squashing four floors into a seven-metre tower.
+  tower: { wall: "#cdbda2", trim: "#b09a7f", glass: "#33454f", curtain: false, tileW: 12, tileH: 3.6 * 4, storeys: 4, bays: 3, window: [0.36, 0.68] },
+  hall: { wall: "#2f4a55", trim: "#4d6a74", glass: "#2b4a57", curtain: true, tileW: 10.8, tileH: 3.6 * 3, storeys: 3, bays: 4, window: [0.86, 0.9] },
+  clock: { wall: "#cdbfa6", trim: "#ab967c", glass: "#3a4a54", curtain: false, tileW: 4.4, tileH: 3.6 * 2, storeys: 2, bays: 1, window: [0.34, 0.62] },
+};
+
+export function monumentFacade(kind: MonumentKind, anisotropy = 4): Facade {
+  const key = `monument:${kind}`;
+  if (cache[key]) return cache[key];
+  const style = MONUMENT_STYLES[kind];
+  const storeys = style.storeys;
+  const w = 512;
+  const h = 512;
+  const c = mkCanvas(w, h);
+  const e = mkCanvas(w, h);
+  const hm = mkCanvas(w, h);
+  const ro = mkCanvas(w, h);
+  const ctx = c.getContext("2d")!;
+  const ectx = e.getContext("2d")!;
+  const hctx = hm.getContext("2d")!;
+  const rctx = ro.getContext("2d")!;
+  const r = rng(kind === "tower" ? 613 : kind === "hall" ? 617 : 619);
+  const floorH = h / storeys;
+
+  ctx.fillStyle = style.wall;
+  ctx.fillRect(0, 0, w, h);
+  hctx.fillStyle = "#808080";
+  hctx.fillRect(0, 0, w, h);
+  rctx.fillStyle = style.curtain ? "#4a4a4a" : "#d4d4d4";
+  rctx.fillRect(0, 0, w, h);
+  ectx.fillStyle = "#000";
+  ectx.fillRect(0, 0, w, h);
+
+  // Ashlar courses; a curtain wall gets regular panel joints instead.
+  ctx.strokeStyle = "rgba(74,62,48,0.15)";
+  ctx.lineWidth = 2;
+  if (style.curtain) {
+    for (let y = 0; y <= h; y += floorH / 2) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    for (let x = 0; x <= w; x += w / 6) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+  } else {
+    const courses = 12;
+    for (let row = 0; row < courses; row++) {
+      const y = row * h / courses;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      for (let column = -1; column <= 4; column++) {
+        const x = (column + (row % 2) * 0.5) * w / 4;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + h / courses);
+      }
+      ctx.stroke();
+    }
+  }
+  // Vertical grime streaks, stronger on the plain masonry.
+  for (let i = 0; i < (style.curtain ? 8 : 16); i++) {
+    const x = r() * w;
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "rgba(50,40,28,0)");
+    g.addColorStop(1, `rgba(50,40,28,${0.05 + r() * (style.curtain ? 0.05 : 0.1)})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, 5 + r() * 14, h);
+  }
+
+  const bayW = w / style.bays;
+  for (let f = 0; f < storeys; f++) {
+    const top = h - (f + 1) * floorH;
+    const ww = bayW * style.window[0];
+    const wh = floorH * style.window[1];
+    const py = top + (floorH - wh) * 0.5;
+    for (let b = 0; b < style.bays; b++) {
+      const px = b * bayW + (bayW - ww) / 2;
+      if (style.curtain) {
+        // Curtain wall: a continuous panel between slim mullions, no stone reveal.
+        hctx.fillStyle = "#5a5a5a";
+        hctx.fillRect(px, py - floorH * 0.02, ww, wh + floorH * 0.04);
+        const g = ctx.createLinearGradient(px, py, px + ww, py + wh);
+        g.addColorStop(0, "#4b6a78");
+        g.addColorStop(0.5, style.glass);
+        g.addColorStop(1, "#1d3138");
+        ctx.fillStyle = g;
+        ctx.fillRect(px, py - floorH * 0.02, ww, wh + floorH * 0.04);
+        rctx.fillStyle = "#232323";
+        rctx.fillRect(px, py, ww, wh);
+        ctx.fillStyle = style.trim;
+        ctx.fillRect(px - 3, py - floorH * 0.02, 6, wh + floorH * 0.04);
+        if (r() < 0.3) {
+          const g2 = ctx.createLinearGradient(px, py, px + ww, py + wh);
+          g2.addColorStop(0, "rgba(214,236,240,0.22)");
+          g2.addColorStop(0.5, "rgba(214,236,240,0)");
+          ctx.fillStyle = g2;
+          ctx.fillRect(px, py, ww, wh);
+        }
+        if (r() < 0.22) {
+          ectx.fillStyle = `rgba(255,${190 + r() * 30},${128 + r() * 40},${0.5 + r() * 0.3})`;
+          ectx.fillRect(px, py, ww, wh);
+        }
+        continue;
+      }
+      // Punched opening: sunk into the stone, with a lighter lintel and sill.
+      // The relief is built from metres-per-metre of the tile, so a 4.4 m clock
+      // shaft gets the same 15 cm reveal as a twelve-metre tower.
+      paintRecessedWindow(
+        { albedo: ctx, height: hctx, roughness: rctx, emissive: ectx },
+        {
+          opening: { x: px, y: py, width: ww, height: wh },
+          metrics: revealMetrics(w / style.tileW),
+          trim: style.trim,
+          joinery: style.trim,
+          glass: style.glass,
+          wallHeight: 0.5,
+          glassHeight: 0.24,
+          trimHeight: 0.7,
+          random: r,
+          blind: r() < 0.34 ? 0.2 + r() * 0.5 : 0,
+          transom: true,
+          outlined: true,
+          // Room light, clipped to the glazing instead of the whole opening.
+          lit: r() < 0.34
+            ? `rgba(255,${Math.round(186 + r() * 34)},${Math.round(120 + r() * 40)},${(0.65 + r() * 0.3).toFixed(2)})`
+            : null,
+        },
+      );
+    }
+    // Storey band, kept inside the tile so it never doubles into the next floor.
+    ctx.fillStyle = "rgba(58,48,38,0.16)";
+    ctx.fillRect(0, top + floorH - 4, w, 4);
+    hctx.fillStyle = "#b0b0b0";
+    hctx.fillRect(0, top + floorH - 6, w, 6);
+  }
+
+  const mk = (canvas: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = anisotropy;
+    return t;
+  };
+  const facade: Facade = {
+    map: mk(c, true),
+    emissive: mk(e, true),
+    normal: mk(heightToNormal(hm, 2.4), false),
+    roughness: mk(ro, false),
+    tileW: style.tileW,
+    tileH: style.tileH,
+    floors: storeys,
+  };
+  cache[key] = facade;
+  return facade;
 }

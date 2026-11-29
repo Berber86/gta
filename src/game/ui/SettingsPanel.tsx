@@ -5,6 +5,7 @@ import { VEHICLE_COLORS, type CameraMode, type GraphicsMode, type SpeedUnit } fr
 import { Modal } from "./Modal";
 import type { ResolutionMode } from "../performance/quality";
 import { TIME_OPTIONS, type TimeOfDay, type WeatherMode } from "../graphics/atmosphere";
+import { resolveTier, tierSummary } from "../performance/qualityProfile";
 
 export function SettingsPanel() {
   const close = useCallback(() => useGame.getState().setSettingsOpen(false), []);
@@ -17,16 +18,17 @@ export function SettingsPanel() {
         <section className="settings-section">
           <div>
             <h3>Изображение</h3>
-            <p>Качество можно изменить без перезапуска игры.</p>
+            <p>Качество можно изменить без перезапуска игры. Игра не меняет выбранный уровень сама, даже если начнёт тормозить.</p>
           </div>
           <label className="settings-row">
             <span>Графика</span>
             <select value={preferences.graphics} onChange={(event) => setPreference("graphics", event.target.value as GraphicsMode)}>
-              <option value="auto">Автоматически</option>
               <option value="high">Высокая</option>
+              <option value="medium">Средняя</option>
               <option value="performance">Производительность</option>
             </select>
           </label>
+          <p className="weather-description" data-testid="graphics-summary">{tierSummary(resolveTier(preferences.graphics))}</p>
           <label className="settings-row">
             <span>Чёткость</span>
             <select value={preferences.resolution} onChange={(event) => setPreference("resolution", event.target.value as ResolutionMode)}>
@@ -35,7 +37,7 @@ export function SettingsPanel() {
               <option value="maximum">Максимальная</option>
             </select>
           </label>
-          <p className="weather-description">Более высокая чёткость увеличивает нагрузку. Разрешение больше не снижается автоматически при низком FPS.</p>
+          <p className="weather-description">Более высокая чёткость увеличивает нагрузку. Разрешение не снижается автоматически при низком FPS: на телефоне оно ограничено бюджетом пикселей выбранного уровня графики, и это значение не меняется во время игры.</p>
           <label className="settings-row">
             <span>Время суток</span>
             <select value={preferences.timeOfDay} onChange={(event) => setPreference("timeOfDay", event.target.value as TimeOfDay)}>

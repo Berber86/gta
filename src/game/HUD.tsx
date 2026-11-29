@@ -103,24 +103,51 @@ function useKeyboard() {
   }, []);
 }
 
-function Speedo() {
+/**
+ * Speed and damage, as one readout.
+ *
+ * The damage bar used to be a 80x8 px strip pinned to the right of the speedo,
+ * with its label above it: at 390 px tall it was the smallest thing on the HUD,
+ * and it was 80 px of window showing a number nobody could read. The two now
+ * share one card -- the ring, the speed, and a damage bar underneath with the
+ * percentage spelled out -- so the pair is a block that the top row can order
+ * around the notch instead of two things fighting for the same corner.
+ */
+function Speedo({ damage }: { damage: number }) {
   const speed = useGame((s) => s.speedKmh);
   const unit = useSettings((s) => s.preferences.unit);
   const pct = Math.min(speed / 190, 1);
   const r = 34;
   const c = 2 * Math.PI * r;
   return (
-    <div className="relative w-24 h-24 sm:w-28 sm:h-28">
-      <svg viewBox="0 0 90 90" className="w-full h-full -rotate-[135deg]">
-        <circle cx="45" cy="45" r={r} fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="6" strokeDasharray={`${c * 0.75} ${c}`} strokeLinecap="round" />
-        <circle cx="45" cy="45" r={r} fill="none" stroke={pct > 0.8 ? "#ff5a3c" : "#ffd166"} strokeWidth="6" strokeDasharray={`${c * 0.75 * pct} ${c}`} strokeLinecap="round" style={{ transition: "stroke-dasharray 0.12s linear" }} />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl sm:text-3xl font-black tabular-nums text-white drop-shadow">{displaySpeed(speed, unit)}</span>
-        <span className="text-[10px] uppercase tracking-widest text-white/60 -mt-1">{unit === "mph" ? "миль/ч" : "км/ч"}</span>
+    <div className="hud-card flex items-center gap-2 sm:gap-3">
+      <div className="relative w-16 h-16 sm:w-20 sm:h-20 shrink-0">
+        <svg viewBox="0 0 90 90" className="w-full h-full -rotate-[135deg]" aria-hidden>
+          <circle cx="45" cy="45" r={r} fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="6" strokeDasharray={`${c * 0.75} ${c}`} strokeLinecap="round" />
+          <circle cx="45" cy="45" r={r} fill="none" stroke={pct > 0.8 ? "#ff5a3c" : "#ffd166"} strokeWidth="6" strokeDasharray={`${c * 0.75 * pct} ${c}`} strokeLinecap="round" style={{ transition: "stroke-dasharray 0.12s linear" }} />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-xl sm:text-2xl font-black tabular-nums text-white drop-shadow leading-none">{displaySpeed(speed, unit)}</span>
+          <span className="text-[9px] uppercase tracking-widest text-white/60">{unit === "mph" ? "миль/ч" : "км/ч"}</span>
+        </div>
+      </div>
+      <div className="flex flex-col gap-1 min-w-[74px]">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[9px] uppercase tracking-[.15em] text-white/60">Повреждения</span>
+          <span className="text-[10px] font-bold tabular-nums text-white/80">{Math.round(damage)}%</span>
+        </div>
+        <div className="h-2 rounded-full bg-white/15 overflow-hidden">
+          <div className="h-full rounded-full transition-[width]" style={{ width: `${damage}%`, background: damage > 70 ? "#ff604c" : "#e8bd70" }} />
+        </div>
       </div>
     </div>
   );
+}
+
+/** Landmark labels flip to the left of their dot near the map edge instead of
+ * being cut off by the frame. */
+function landmarkLabelOnLeft(landmarkX: number, viewX: number, viewWidth: number): boolean {
+  return landmarkX - viewX > viewWidth * 0.62;
 }
 
 function MiniMap() {
@@ -128,14 +155,26 @@ function MiniMap() {
   const z = useGame((s) => s.mapZ);
   const heading = useGame((s) => s.mapHeading);
   const route = useNavigation((s) => s.route);
-  return <div className="absolute top-3 left-3 sm:left-4 rounded-xl overflow-hidden border border-white/20 bg-[#1c2829]/90 shadow-lg">
+  return <div className="hud-card hud-card--map !p-0 overflow-hidden !rounded-xl">
     <div className="px-2 pt-1 text-[9px] uppercase tracking-[.2em] text-amber-200/90">Город · свободная езда</div>
-    <svg className="w-28 h-24 sm:w-40 sm:h-32" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
+    <svg className="w-24 h-20 sm:w-32 sm:h-24" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
       <rect x={-CITY_HALF_WIDTH} y={ROAD_END} width={CITY_HALF_WIDTH * 2} height={ROAD_START - ROAD_END} fill="#4a5a4d" />
       {SIDE_STREETS.map((road) => <rect key={road} x={road - 7} y={ROAD_END} width="14" height={ROAD_START - ROAD_END} fill="#8f9890" />)}
       {CROSS_STREETS.map((road) => <rect key={road} x={-CITY_HALF_WIDTH} y={road - 8} width={CITY_HALF_WIDTH * 2} height="16" fill="#8f9890" />)}
       {route && <polyline points={route.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="#80e7df" strokeWidth="2.5" />}
-      {LANDMARKS.map((landmark) => <g key={landmark.name}><circle cx={landmark.x} cy={landmark.z} r="4" fill="#efbd65" /><text x={landmark.x + 6} y={landmark.z + 2} fontSize="7" fill="white">{landmark.name}</text></g>)}
+      {LANDMARKS.map((landmark) => {
+        const left = landmarkLabelOnLeft(landmark.x, x - 85, 170);
+        return <g key={landmark.name}>
+          <circle cx={landmark.x} cy={landmark.z} r="4" fill="#efbd65" />
+          <text
+            x={landmark.x + (left ? -6 : 6)}
+            y={landmark.z + 2}
+            fontSize="7"
+            fill="white"
+            textAnchor={left ? "end" : "start"}
+          >{landmark.name}</text>
+        </g>;
+      })}
       <g transform={`translate(${x} ${z}) rotate(${-heading * 180 / Math.PI})`}><path d="M 0 -7 L 5 5 L 0 3 L -5 5 Z" fill="#fff" stroke="#1c2829" strokeWidth="1" /></g>
     </svg>
   </div>;
@@ -145,7 +184,7 @@ function FpsCounter() {
   const fps = useGame((s) => s.fps);
   const show = useSettings((s) => s.preferences.showFps);
   if (!show) return null;
-  return <div className="absolute z-40 top-2 right-3 rounded-md border border-white/15 bg-black/60 px-2 py-1 text-[11px] font-semibold tabular-nums tracking-wide text-white/90" aria-label={`Частота кадров: ${fps === null ? "измерение" : fps}`}>
+  return <div className="hud-fps" aria-label={`Частота кадров: ${fps === null ? "измерение" : fps}`}>
     <span className={fps !== null && fps < 30 ? "text-amber-300" : "text-emerald-300"}>{fps ?? "—"}</span> FPS
   </div>;
 }
@@ -161,29 +200,29 @@ export function HUD() {
   const showTouch = useSettings((s) => s.preferences.showTouchControls);
 
   return (
-    <div className="absolute inset-0 pointer-events-none font-sans">
+    <div className="game-hud">
       {phase === "playing" && <>
-        <MiniMap />
-        <NavigationBanner />
-        <div className="game-hud-actions">
-          <button onClick={() => useGame.getState().setMapOpen(true)} aria-label="Открыть карту">КАРТА <span>M</span></button>
-          <button onClick={() => useGame.getState().setPaused(true)} aria-label="Пауза">Ⅱ</button>
-        </div>
-        <div className="absolute top-10 right-4 flex items-start gap-3">
-          <div className="flex flex-col items-end mt-2">
-            <div className="text-[10px] uppercase tracking-widest text-white/70 mb-1">Повреждения</div>
-            <div className="w-20 sm:w-28 h-2 rounded-full bg-white/15 overflow-hidden">
-              <div className="h-full rounded-full transition-all" style={{ width: `${damage}%`, background: damage > 70 ? "#ff604c" : "#e8bd70" }} />
-            </div>
+        {/* One flex row across the top, instead of four absolutely positioned
+            things fighting over the same two corners. The row is inset by the
+            safe area, so nothing ends up under a notch or a rounded edge, and
+            the pause button moves in beside the map button rather than sitting
+            alone in the middle of the screen where the FPS counter was. */}
+        <div className="game-hud__top">
+          <MiniMap />
+          <div className="game-hud-actions">
+            <button onClick={() => useGame.getState().setMapOpen(true)} aria-label="Открыть карту">КАРТА <span>M</span></button>
+            <button onClick={() => useGame.getState().setPaused(true)} aria-label="Пауза">Ⅱ</button>
           </div>
-          <Speedo />
+          <Speedo damage={damage} />
+          <FpsCounter />
         </div>
+        <NavigationBanner />
       </>}
 
       {/* touch controls */}
       {phase === "playing" && !paused && showTouch && (
-        <div className="absolute inset-x-0 bottom-0 pointer-events-auto">
-          <div className="absolute left-4 bottom-4 flex gap-3">
+        <div className="game-hud__touch pointer-events-auto">
+          <div className="game-hud__touch-left">
             <TouchButton k="left" className="w-20 h-20 sm:w-24 sm:h-24 text-4xl">
               ◀
             </TouchButton>
@@ -191,7 +230,7 @@ export function HUD() {
               ▶
             </TouchButton>
           </div>
-          <div className="absolute right-4 bottom-4 flex gap-3 items-end">
+          <div className="game-hud__touch-right">
             <TouchButton k="stop" className="w-20 h-16 sm:w-24 sm:h-20 text-xs font-bold tracking-widest">
               ТОРМОЗ
             </TouchButton>

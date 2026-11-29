@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ROAD_START, ROAD_END, SIDE_STREETS, CROSS_STREETS, CITY_HALF_WIDTH } from "./world";
-import { outskirtsHeight, isOutskirtsBuildingSite } from "./outskirts";
+import { outskirtsHeight, isOutskirtsBuildingSite, houseWindowBands, HOUSE_WINDOW_BANDS } from "./outskirts";
 import { rng, asphaltTexture, billboardTexture } from "./textures";
 import { groupByGrid } from "./performance/sections";
 import { isSkylineReserved } from "./composition/skyline";
@@ -10,6 +10,7 @@ import { Skyline } from "./composition/Skyline";
 const dummy = new THREE.Object3D();
 const color = new THREE.Color();
 const palettes = ["#bcae97", "#c8bba5", "#afa79c", "#c6b196", "#a29d8e", "#d1c5b1"];
+
 
 /** Grid strips meet exactly on shared vertices, avoiding cracks at city edges. */
 function terrainGeometry(x0: number, x1: number, z0: number, z1: number) {
@@ -82,8 +83,13 @@ function HouseCell({ houses }: { houses: House[] }) {
       bodies.current!.setMatrixAt(i, dummy.matrix); bodies.current!.setColorAt(i, color.set(palettes[h.palette]));
       dummy.position.set(h.x, h.y + h.h + 1, h.z); dummy.rotation.set(0, Math.PI / 4, 0);
       dummy.scale.set(h.w * 0.72, 2, h.d * 0.72); dummy.updateMatrix(); roofs.current!.setMatrixAt(i, dummy.matrix);
-      dummy.rotation.set(0, 0, 0); dummy.position.set(h.x, h.y + h.h * 0.55, h.z + h.d / 2 + 0.02);
-      dummy.scale.set(h.w * 0.65, 1.2, 1); dummy.updateMatrix(); windows.current!.setMatrixAt(i, dummy.matrix);
+      houseWindowBands(h).forEach((band, k) => {
+        dummy.rotation.set(0, band.rotation, 0);
+        dummy.position.set(band.x, band.y, band.z);
+        dummy.scale.set(band.width, 0.95, 1);
+        dummy.updateMatrix();
+        windows.current!.setMatrixAt(i * HOUSE_WINDOW_BANDS + k, dummy.matrix);
+      });
     });
     for (const mesh of [bodies.current, roofs.current, windows.current]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
     if (bodies.current.instanceColor) bodies.current.instanceColor.needsUpdate = true;
@@ -91,7 +97,7 @@ function HouseCell({ houses }: { houses: House[] }) {
   return <group>
     <instancedMesh ref={bodies} args={[undefined, undefined, houses.length]}><boxGeometry /><meshStandardMaterial roughness={0.9} /></instancedMesh>
     <instancedMesh ref={roofs} args={[undefined, undefined, houses.length]}><coneGeometry args={[1, 1, 4]} /><meshStandardMaterial color="#6d5e54" roughness={0.95} /></instancedMesh>
-    <instancedMesh ref={windows} args={[undefined, undefined, houses.length]}><planeGeometry /><meshStandardMaterial color="#465b61" roughness={0.5} metalness={0.15} /></instancedMesh>
+    <instancedMesh ref={windows} args={[undefined, undefined, houses.length * HOUSE_WINDOW_BANDS]}><planeGeometry /><meshStandardMaterial color="#465b61" roughness={0.5} metalness={0.15} /></instancedMesh>
   </group>;
 }
 

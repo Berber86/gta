@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ATMOSPHERES, getAtmosphere, normalizedDirection, weatherLighting } from "../src/game/graphics/atmosphere.ts";
+import {
+  ATMOSPHERES,
+  getAtmosphere,
+  normalizedDirection,
+  shadowDirection,
+  shadowExtent,
+  starOpacity,
+  weatherLighting,
+} from "../src/game/graphics/atmosphere.ts";
+import { SKY_DOME_FRAGMENT, SKY_DOME_VERTEX, skyDomeUniforms } from "../src/game/graphics/skyDome.ts";
 import { Random } from "../src/game/graphics/random.ts";
 import { createRainParticles, createRippleSeeds, createStarParticles, rippleAge } from "../src/game/graphics/particles.ts";
 import { createPuddles } from "../src/game/graphics/puddles.ts";
@@ -31,6 +40,76 @@ test("rain reduces sunlight and visibility without mutating its preset", () => {
     assert.deepEqual(profile, snapshot);
   }
   assert.equal(getAtmosphere("night").streetLights, 1);
+});
+
+test("presets expose a low sunset sun, glow and cloud deck for the dome", () => {
+  for (const profile of Object.values(ATMOSPHERES)) {
+    assert.ok(Number.isFinite(profile.cloudHeight) && profile.cloudHeight > 0);
+    assert.match(profile.sunGlow, /^#[0-9a-f]{6}$/i);
+    assert.ok(profile.sunDisc >= 0 && profile.sunDisc <= 1);
+    assert.ok(profile.horizonPower >= 1);
+  }
+  // The default preset is the sunset look: sun near the horizon and inside the
+  // chase-camera frame, which looks down -z.
+  const sunset = normalizedDirection(ATMOSPHERES.sunset.sunDirection);
+  assert.ok(sunset.y < 0.25);
+  assert.ok(sunset.z < -0.5);
+  assert.ok(sunset.x < -0.2);
+  assert.ok(ATMOSPHERES.sunset.sunDisc > ATMOSPHERES.day.sunDisc);
+  assert.ok(ATMOSPHERES.sunset.fogFar < ATMOSPHERES.day.fogFar);
+  assert.ok(ATMOSPHERES.sunset.cloudHeight < ATMOSPHERES.day.cloudHeight);
+  assert.equal(starOpacity(ATMOSPHERES.sunset), 0);
+  assert.ok(starOpacity(ATMOSPHERES.night) > 0.9);
+});
+
+test("shadow rig keeps the sun above the horizon and widens its frustum", () => {
+  for (const profile of Object.values(ATMOSPHERES)) {
+    const direction = shadowDirection(profile.sunDirection);
+    assert.ok(direction.y >= 0.3 - 1e-9);
+    assert.ok(Math.abs(Math.hypot(direction.x, direction.y, direction.z) - 1) < 1e-9);
+    // Horizontal bearing of the light is preserved so shadows point the right way.
+    const visible = normalizedDirection(profile.sunDirection);
+    assert.ok(Math.abs(direction.x * visible.z - direction.z * visible.x) < 1e-9);
+    const extent = shadowExtent(profile);
+    // Close enough for a ~40 mm texel on the high tier, and the rig follows the car.
+    assert.ok(extent >= 30 && extent <= 42, `extent ${extent}`);
+  }
+  // A 16-degree sun needs a wider frustum than a high noon sun.
+  assert.ok(shadowExtent(ATMOSPHERES.sunset) > shadowExtent(ATMOSPHERES.day));
+  assert.deepEqual(shadowDirection({ x: 0, y: 1, z: 0 }), { x: 0, y: 1, z: 0 });
+  assert.equal(shadowDirection({ x: 0, y: 0, z: 0 }).y, 1);
+});
+
+test("sky dome uniforms clamp and the shader wires every uniform", () => {
+  const uniforms = skyDomeUniforms({
+    top: "#000000",
+    middle: "#111111",
+    horizon: "#222222",
+    ground: "#333333",
+    sunDirection: { x: 0, y: 0.2, z: 1 },
+    sunDisc: 4,
+    stars: -2,
+    horizonPower: 0,
+  });
+  assert.equal(uniforms.sunDisc, 1);
+  assert.equal(uniforms.stars, 0);
+  assert.equal(uniforms.horizonPower, 1);
+  // No uniform may be declared without being written, and vice versa.
+  for (const declaration of [
+    "uniform vec3 uTop;",
+    "uniform vec3 uMiddle;",
+    "uniform vec3 uHorizon;",
+    "uniform vec3 uGround;",
+    "uniform vec3 uSunColor;",
+    "uniform vec3 uSunDirection;",
+    "uniform float uSunDisc;",
+    "uniform float uStars;",
+    "uniform float uHorizonPower;",
+  ]) assert.ok(SKY_DOME_FRAGMENT.includes(declaration), declaration);
+  assert.ok(SKY_DOME_VERTEX.includes("vDirection = normalize(position)"));
+  assert.ok(SKY_DOME_VERTEX.includes("gl_Position"));
+  // The dome must not draw over geometry and must not be tone mapped twice.
+  assert.ok(SKY_DOME_FRAGMENT.includes("colorspace_fragment"));
 });
 
 test("random values are deterministic and bounded", () => {

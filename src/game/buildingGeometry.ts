@@ -49,3 +49,45 @@ export function buildBuildingGeometry(buildings: readonly BuildingDimensions[], 
   result.roofs.computeBoundingSphere();
   return { walls: result.walls, roofs: result.roofs };
 }
+
+/**
+ * A single landmark volume with the facade tile measured in metres, so a tower
+ * keeps the same storey height as the shop blocks instead of stretching one
+ * tile over fifty metres. The roof cap is returned separately to stay matte.
+ */
+export function buildMonumentGeometry(
+  width: number,
+  height: number,
+  depth: number,
+  tileW: number,
+  tileH: number,
+) {
+  if (![width, height, depth, tileW, tileH].every(Number.isFinite) || width <= 0 || height <= 0 || depth <= 0) {
+    throw new Error("Monument dimensions must be positive");
+  }
+  if (tileW <= 0 || tileH <= 0) throw new Error("Facade tile dimensions must be positive");
+  const box = new THREE.BoxGeometry(width, height, depth);
+  const uv = box.getAttribute("uv") as THREE.BufferAttribute;
+  // BoxGeometry: four vertices per face, in the order +x, -x, +y, -y, +z, -z.
+  for (const face of [0, 1, 4, 5]) {
+    const faceWidth = face < 2 ? depth : width;
+    for (let v = face * 4; v < face * 4 + 4; v++) {
+      uv.setXY(v, (uv.getX(v) * faceWidth) / tileW, (uv.getY(v) * height) / tileH);
+    }
+  }
+  const index = box.getIndex()!;
+  const pick = (faces: number[]) => faces.flatMap((face) =>
+    Array.from({ length: 6 }, (_, offset) => index.getX(face * 6 + offset)));
+  const walls = box.clone();
+  walls.clearGroups();
+  walls.setIndex(pick([0, 1, 4, 5]));
+  walls.translate(0, height / 2, 0);
+  const roof = box.clone();
+  roof.clearGroups();
+  roof.setIndex(pick([2]));
+  roof.translate(0, height / 2, 0);
+  box.dispose();
+  walls.computeBoundingSphere();
+  roof.computeBoundingSphere();
+  return { walls, roof };
+}

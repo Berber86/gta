@@ -50,9 +50,12 @@ test("every pedestrian remains on a sidewalk even after long periods", () => {
     for (const time of [0, 1, 12, 30, 120, 1000, 10000]) {
       const point = pedestrianPosition(person, time);
       assert.ok(point.z >= person.segment.minZ - 1e-9 && point.z <= person.segment.maxZ + 1e-9);
-      assert.equal(point.x, person.segment.x);
+      // People keep their own line inside the pavement, but never leave it.
+      assert.ok(Math.abs(point.x - person.segment.x) <= 1.9, `x ${point.x} for ${person.segment.x}`);
       assert.ok(point.direction === -1 || point.direction === 1);
-      assert.ok(point.gait >= -1 && point.gait <= 1);
+      // Gait is now a stride phase in radians, not a sine of it.
+      assert.ok(point.gait >= 0 && point.gait < Math.PI * 2 + 1e-9);
+      assert.ok(Number.isFinite(point.walkingTime));
     }
   }
 });
@@ -91,8 +94,10 @@ test("paused pedestrians keep their position and do not animate limbs", () => {
   const second = pedestrianPosition(person, 6.8);
   assert.equal(first.waiting, true);
   assert.equal(first.z, second.z);
-  assert.equal(first.gait, 0);
-  assert.equal(second.gait, 0);
+  // A waiting person is not frozen: the rig holds the legs in a relaxed stance and
+  // animates the head, so the phase they stopped on is kept rather than zeroed.
+  assert.equal(first.gait, second.gait);
+  assert.equal(first.walkingTime, second.walkingTime);
 });
 
 test("nearest population is limited, sorted and excludes distant people", () => {
@@ -169,7 +174,7 @@ test("zero or invalid time steps do not move cross traffic", () => {
   assert.deepEqual(advanceCrossTraffic(0, 10, 1, 5, 10, NaN, [0], 0), { z: 10, speed: 5 });
 });
 
-import { findLeadVehicle, followingSpeed, isSpawnClear, limitFollowingMovement, type RoadVehicle } from "../src/game/cityLife/trafficFlow.ts";
+import { findLeadVehicle, followingSpeed, isSpawnClear, limitFollowingMovement, recyclingTarget, type RoadVehicle } from "../src/game/cityLife/trafficFlow.ts";
 
 function vehicle(changes: Partial<RoadVehicle> = {}): RoadVehicle {
   return { x: 1.75, z: -20, axis: "z", dir: -1, speed: 10, baseSpeed: 12, ...changes };
@@ -223,4 +228,29 @@ test("traffic recycling waits until both player and lane are clear", () => {
   const other = vehicle({ z: -690, dir: 1 });
   assert.equal(isSpawnClear(npc, -694, [npc, other], { x: 20, z: -690 }), false);
   assert.equal(isSpawnClear(npc, NaN, [npc], player), false);
+});
+
+test("traffic is recycled into a band around the player, never in view", () => {
+  const head = ROAD_START - 6, tail = ROAD_END + 6;
+  const common = { head, tail, behind: 190, ahead: 300 };
+  // Driving towards -z means ahead is a smaller z. A car far behind the player
+  // is moved to the far end of the band ahead of them.
+  const moved = recyclingTarget({ ...common, position: -100, playerPosition: -300, dir: -1 });
+  assert.ok(moved !== null && (moved - -300) * -1 > 190, "behind car must land ahead");
+  // 310 m ahead is pulled back behind the player, out of sight.
+  const pulled = recyclingTarget({ ...common, position: -660, playerPosition: -350, dir: -1 });
+  assert.ok(pulled !== null && (pulled - -350) * -1 < 0);
+  // Just inside the band nothing happens: the jump would be shorter than 40 m.
+  assert.equal(recyclingTarget({ ...common, position: -640, playerPosition: -350, dir: -1 }), null);
+  assert.equal(recyclingTarget({ ...common, position: -350, playerPosition: -300, dir: -1 }), null);
+  // A target outside the road is refused rather than clamping traffic into a wall.
+  // (Player near the end of the road: the chosen spot would be past the edge.)
+  assert.equal(recyclingTarget({ ...common, position: -660, playerPosition: -680, dir: -1, ahead: 300 }), null);
+  // Driving the other way is symmetric: a car behind in +z goes ahead in +z.
+  const otherWay = recyclingTarget({ ...common, position: -100, playerPosition: 0, dir: 1 });
+  assert.ok(otherWay === null || otherWay > 0);
+  // Degenerate input never throws and never recycles.
+  assert.equal(recyclingTarget({ ...common, position: NaN, playerPosition: 0, dir: -1 }), null);
+  assert.equal(recyclingTarget({ ...common, position: -100, playerPosition: -300, dir: -1, behind: 0 }), null);
+  assert.equal(recyclingTarget({ ...common, position: -100, playerPosition: -300, dir: -1, head: tail, tail: head }), null);
 });

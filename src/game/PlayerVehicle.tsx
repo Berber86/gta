@@ -1,7 +1,8 @@
-import { Component, Suspense, forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { Component, Suspense, forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import { CarModel, type CarModelHandle } from "./CarModel";
+import { createCarMaterials, materialFor } from "./carMaterials";
 import { contactShadowTexture } from "./textures";
 import { useSettings } from "./settings/store";
 
@@ -30,29 +31,31 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
   const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: "#300000", emissive: "#ff2020", emissiveIntensity: 2.2, toneMapped: false }), []);
   const contact = useMemo(() => contactShadowTexture(), []);
 
-  const mats = useMemo(
-    () => ({
-      body: new THREE.MeshPhysicalMaterial({ color, metalness: 0.35, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.3 }),
-      details: new THREE.MeshStandardMaterial({ color: "#d9dce0", metalness: 1, roughness: 0.35 }),
-      glass: new THREE.MeshPhysicalMaterial({ color: "#0a0d12", metalness: 0.9, roughness: 0.04, clearcoat: 1, envMapIntensity: 2 }),
-    }),
-    [color]
-  );
+  // Every part gets a material chosen for what it is. Before, three names out of
+  // thirty were replaced and the rest kept the model's `metallic 0.2 / roughness
+  // 0.8` grey: leather, tyres, chrome and the underbody all read as the same
+  // matte plastic, and the body itself was one clear-coated layer with no tinted
+  // base under it. See carMaterials.ts.
+  const mats = useMemo(() => createCarMaterials(color), [color]);
+  useEffect(() => () => {
+    for (const material of Object.values(mats)) {
+      // The grain map is shared: disposing it here would blank the carpet on the
+      // next mount, so only the materials themselves are released.
+      material.dispose();
+    }
+  }, [mats]);
 
   useLayoutEffect(() => {
     const car = scene.children[0] ?? scene;
-    const set = (name: string, m: THREE.Material) => {
-      const o = car.getObjectByName(name) as THREE.Mesh | undefined;
-      if (o) o.material = m;
-    };
-    set("body", mats.body);
-    ["rim_fl", "rim_fr", "rim_rr", "rim_rl", "trim"].forEach((n) => set(n, mats.details));
-    set("glass", mats.glass);
-    car.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = true;
-      }
+    // Part name first, the model's own material name second: see carMaterials.ts.
+    car.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      const current = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+      const key = materialFor(mesh.name, current?.name);
+      if (key) mesh.material = mats[key];
     });
     wheels.current = ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"].map((n) => car.getObjectByName(n)!).filter(Boolean);
     wheels.current.forEach((w) => (w.rotation.order = "YXZ"));
@@ -85,9 +88,12 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
 
   return (
     <group ref={group} rotation-y={MODEL_YAW}>
-      <mesh rotation-x={-Math.PI / 2} position={[0, 0.015, 0]} scale={[2.8, 5.6, 1]}>
+      {/* The body is 2.26 m wide and 4.4 m long with the sills at 0.25 m, so a
+          plane pressed to the road is hidden by the shell. Sits just proud of the
+          asphalt and follows the footprint with a margin for the soft falloff. */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]} scale={[2.9, 5.2, 1]} renderOrder={1}>
         <planeGeometry />
-        <meshBasicMaterial map={contact} transparent depthWrite={false} opacity={0.75} />
+        <meshBasicMaterial map={contact} transparent depthWrite={false} opacity={0.85} toneMapped={false} polygonOffset polygonOffsetFactor={-2} />
       </mesh>
       <primitive object={scene} />
       {headlights && lights.map((l, i) => (
@@ -107,8 +113,10 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
   );
 });
 
-export const PlayerVehicle = forwardRef<CarModelHandle, { color: string }>(function PlayerVehicle({ color }, ref) {
-  const headlights = useSettings((state) => state.preferences.timeOfDay === "night" || state.preferences.weather === "rain");
+export const PlayerVehicle = forwardRef<CarModelHandle, { color: string; allowHeadlights?: boolean }>(function PlayerVehicle({ color, allowHeadlights = true }, ref) {
+  // Headlight spot lights are a real cost, so the quality profile can disable them
+  // even when it is dark or raining.
+  const headlights = allowHeadlights && useSettings((state) => state.preferences.timeOfDay === "night" || state.preferences.weather === "rain");
   const real = useRef<CarModelHandle>(null);
   const fallback = useRef<CarModelHandle>(null);
   useImperativeHandle(ref, () => ({

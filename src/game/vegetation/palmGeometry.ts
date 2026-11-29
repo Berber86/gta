@@ -1,25 +1,134 @@
 import * as THREE from "three";
 
-/** A frond starts at the crown and bends down progressively towards its tip. */
-export function createPalmFrondGeometry(segments = 12): THREE.BufferGeometry {
-  const count = Math.max(2, Math.min(64, Math.floor(Number.isFinite(segments) ? segments : 12)));
+/**
+ * Palm parts are generated once and instanced, so every extra vertex is paid for
+ * on the GPU only as geometry, not as draw calls. The old frond was a flat
+ * two-vertex ribbon; this one is a folded blade (five columns) with a raised
+ * midrib, a real droop curve and a tapered tip, which reads as a palm in
+ * silhouette and throws leaf-shaped shadows.
+ */
+
+export interface PalmFrondOptions {
+  /** Blade length in metres. */
+  length?: number;
+  /** Half width at the widest point, in metres. */
+  width?: number;
+  /** How far the tip falls below the base, in metres. */
+  droop?: number;
+  /** Vertical fold of the midrib; 0 makes a flat ribbon. */
+  fold?: number;
+  /** Across-blade positions, from -1 (edge) to 1 (edge). */
+  columns?: readonly number[];
+}
+
+/** Five columns give a raised midrib; three are enough when the blade is small. */
+const COLUMNS = [-1, -0.52, 0, 0.52, 1] as const;
+const SIMPLE_COLUMNS = [-1, 0, 1] as const;
+
+/**
+ * Frond shape, per quality tier. A full blade is 9 rows by 5 columns, which is
+ * 72 triangles — 19 of them per crown and a hundred crowns in view is the largest
+ * triangle budget in the city. The simple blade keeps the droop and the fold in
+ * the vertex normals but spends 32 triangles, and at the distance where the lower
+ * tiers draw it the difference is a few pixels.
+ */
+export interface FrondDetail {
+  segments: number;
+  columns: readonly number[];
+  length: number;
+  width: number;
+  /** Trunk tessellation for the same tier. */
+  trunk: { radial: number; rings: number };
+}
+
+export const FROND_DETAIL: Record<"low" | "medium" | "high", FrondDetail> = {
+  // Long and relatively narrow blades read as a spreading palm crown; shorter,
+  // wider ones close into a dense clump.
+  high: { segments: 9, columns: COLUMNS, length: 5.9, width: 0.78, trunk: { radial: 12, rings: 10 } },
+  medium: { segments: 6, columns: SIMPLE_COLUMNS, length: 5.8, width: 0.8, trunk: { radial: 8, rings: 6 } },
+  low: { segments: 4, columns: SIMPLE_COLUMNS, length: 5.6, width: 0.76, trunk: { radial: 6, rings: 4 } },
+};
+
+export function frondDetail(tier: "low" | "medium" | "high"): FrondDetail {
+  return FROND_DETAIL[tier] ?? FROND_DETAIL.medium;
+}
+
+const finite = (value: number | undefined, fallback: number) =>
+  Number.isFinite(value) ? (value as number) : fallback;
+
+/** A frond starts at the crown, arcs up, then falls away towards its tip. */
+export function frondSpine(t: number, length: number, droop: number): { x: number; y: number } {
+  const clamped = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0));
+  const arc = 0.6 * Math.sin(Math.PI * Math.pow(clamped, 0.78));
+  return { x: length * clamped, y: arc - droop * Math.pow(clamped, 2.35) };
+}
+
+/** Leaflets are widest around the middle; the base is a bare petiole. */
+export function frondHalfWidth(t: number, width: number): number {
+  const clamped = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0));
+  // A petiole is a stalk, not a spoon: the first tenth of the blade is almost
+  // nothing, and the leaflets only open out after it.
+  const petiole = Math.pow(Math.min(1, clamped / 0.12), 1.6);
+  const blade = Math.pow(Math.sin(Math.PI * Math.pow(clamped, 0.8)), 0.8);
+  return width * petiole * blade * (0.92 - 0.4 * clamped);
+}
+
+/**
+ * A folded blade with a bare petiole, a sawtooth outline and a tapered tip.
+ *
+ * The outline matters as much as the texture: a palm frond is a double row of
+ * leaflets, so the silhouette is serrated. Pulling every other row's outer
+ * columns in and down costs no triangles and stops the blade reading as a
+ * banana leaf from the road.
+ */
+export function createPalmFrondGeometry(segments = 9, options: PalmFrondOptions = {}): THREE.BufferGeometry {
+  const count = Math.max(2, Math.min(48, Math.floor(finite(segments, 9))));
+  const length = Math.max(1, finite(options.length, 5.8));
+  const width = Math.max(0.2, finite(options.width, 0.86));
+  const droop = Math.max(0, finite(options.droop, 2.3));
+  const fold = finite(options.fold, 0.34);
+  const columns = options.columns && options.columns.length >= 3 ? options.columns : COLUMNS;
+
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
+
   for (let i = 0; i <= count; i++) {
     const t = i / count;
-    const x = 4.6 * t;
-    const y = 0.45 * Math.sin(Math.PI * t) - 1.05 * t * t;
-    for (const side of [-1, 1]) {
-      positions.push(x, y - 0.12 * Math.sin(Math.PI * t), side * 1.15);
+    const spine = frondSpine(t, length, droop);
+    const half = frondHalfWidth(t, width);
+    // Gentle twist keeps the blade from looking like a printed decal.
+    const twist = (t - 0.35) * 0.34;
+    // A palm blade is a row of leaflets, so its outline is a sawtooth, not a
+    // smooth shield. Every other row pulls its outer columns in and down a
+    // little; the notches cost no triangles and the silhouette stops reading as
+    // a banana leaf.
+    const notch = i % 2 === 1 ? 0.38 : 0;
+    for (const column of columns) {
+      // Midrib sits above the edges, so the blade folds downwards like a leaf.
+      const lift = fold * Math.pow(Math.abs(column), 1.35) * half;
+      const inset = 1 - Math.abs(column) * notch;
+      const across = column * half * inset;
+      const x = spine.x - Math.sin(twist) * across;
+      const y = spine.y - lift - Math.abs(column) * notch * half * 0.3;
+      const z = Math.cos(twist) * across;
+      positions.push(x, y, z);
       // Canvas textures are flipped vertically by Three. Either side is symmetric.
-      uvs.push(t, side === -1 ? 0 : 1);
+      uvs.push(t, (column + 1) / 2);
     }
     if (i < count) {
-      const n = i * 2;
-      indices.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
+      const row = i * columns.length;
+      const next = row + columns.length;
+      for (let c = 0; c < columns.length - 1; c++) {
+        const a = row + c;
+        const b = row + c + 1;
+        const d = next + c;
+        const e = next + c + 1;
+        indices.push(a, d, b, b, d, e);
+      }
     }
   }
+
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
@@ -29,13 +138,230 @@ export function createPalmFrondGeometry(segments = 12): THREE.BufferGeometry {
   return geometry;
 }
 
+/**
+ * Unit-height trunk centred on its origin (y from -0.5 to 0.5) with a flared root
+ * crown and a slimmer top. Centred so `palmTrunkPose` and an instance scale of
+ * `p.h` put the root on the ground and the tip at the crown.
+ */
+export function createPalmTrunkGeometry(radialSegments = 12, rings = 10): THREE.BufferGeometry {
+  const radial = Math.max(6, Math.min(24, Math.floor(finite(radialSegments, 12))));
+  const heights = Math.max(3, Math.min(24, Math.floor(finite(rings, 10))));
+  // Root flare, then a slow taper towards the crown.
+  const radiusAt = (t: number) => {
+    const flare = Math.pow(1 - t, 3.2) * 0.2;
+    return 0.155 + 0.06 * (1 - t) + flare;
+  };
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= heights; i++) {
+    const t = i / heights;
+    const y = t - 0.5;
+    const radius = radiusAt(t);
+    // Slight sideways drift makes the trunk look grown rather than extruded.
+    const drift = 0.045 * Math.sin(Math.PI * t) * (1 - t);
+    for (let n = 0; n < radial; n++) {
+      const a = (n / radial) * Math.PI * 2;
+      const x = Math.cos(a) * radius + drift;
+      const z = Math.sin(a) * radius;
+      positions.push(x, y, z);
+      normals.push(Math.cos(a), 0.08, Math.sin(a));
+      uvs.push(n / radial, t * 4);
+    }
+    if (i < heights) {
+      const row = i * radial;
+      const next = row + radial;
+      for (let n = 0; n < radial; n++) {
+        const a = row + n;
+        const b = row + ((n + 1) % radial);
+        const c = next + n;
+        const d = next + ((n + 1) % radial);
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/**
+ * Crown furniture: the fibrous boot where fronds attach plus a few coconuts.
+ * One merged geometry with vertex colours keeps this to a single draw call.
+ */
+export function createPalmCrownGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const colors: THREE.Color[] = [];
+  // Closed, not open-ended: an open cylinder is a tube, and from the road you look
+  // straight up into it, which is what made every crown read as a hollow cone.
+  const boot = new THREE.CylinderGeometry(0.17, 0.3, 0.5, 10, 1, false);
+  boot.translate(0, -0.08, 0);
+  parts.push(boot);
+  colors.push(new THREE.Color("#4a3a28"));
+
+  const coconutSpots: Array<[number, number, number, number]> = [
+    [0.26, -0.3, 0.1, 0.15],
+    [-0.2, -0.34, 0.19, 0.13],
+    [0.02, -0.36, -0.26, 0.14],
+    [-0.24, -0.22, -0.16, 0.12],
+  ];
+  for (const [x, y, z, r] of coconutSpots) {
+    const nut = new THREE.SphereGeometry(r, 8, 6);
+    nut.translate(x, y, z);
+    parts.push(nut);
+    colors.push(new THREE.Color("#6d5535"));
+  }
+
+  // Merge manually: a tiny helper avoids pulling in the whole utils bundle.
+  const merged: number[] = [];
+  const mergedNormals: number[] = [];
+  const mergedUvs: number[] = [];
+  const mergedColors: number[] = [];
+  const mergedIndices: number[] = [];
+  let offset = 0;
+  parts.forEach((part, index) => {
+    const nonIndexed = part.index ? part.toNonIndexed() : part;
+    const position = nonIndexed.getAttribute("position");
+    const normal = nonIndexed.getAttribute("normal");
+    const uv = nonIndexed.getAttribute("uv");
+    const color = colors[index];
+    for (let i = 0; i < position.count; i++) {
+      merged.push(position.getX(i), position.getY(i), position.getZ(i));
+      mergedNormals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+      mergedUvs.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+      mergedColors.push(color.r, color.g, color.b);
+    }
+    for (let i = 0; i < position.count; i++) mergedIndices.push(offset + i);
+    offset += position.count;
+    if (nonIndexed !== part) nonIndexed.dispose();
+    part.dispose();
+  });
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(merged, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(mergedNormals, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(mergedUvs, 2));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(mergedColors, 3));
+  geometry.setIndex(mergedIndices);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
 /** Correct endpoints for a cylinder rotated around its centre. */
-export function palmTrunkPose(x: number, z: number, height: number, lean: number) {
+export function palmTrunkPose(x: number, z: number, height: number, lean: number, base = 0) {
+  // `base` is the surface the trunk grows out of. The unit trunk is centred on
+  // its own origin, so without it a palm on a 0.15 m paving slab loses its root
+  // flare inside the stone and reads as a pole pushed through the pavement.
+  const root = Number.isFinite(base) ? base : 0;
   return {
     centerX: x - Math.sin(lean) * height / 2,
-    centerY: Math.cos(lean) * height / 2,
+    centerY: root + Math.cos(lean) * height / 2,
     z,
     topX: x - Math.sin(lean) * height,
-    topY: Math.cos(lean) * height,
+    topY: root + Math.cos(lean) * height,
   };
+}
+
+/**
+ * Frond placement around one crown: an upper ring reaching up, a middle ring
+ * spreading out and a lower ring that hangs down. Deterministic for a seed so
+ * reloads keep the same silhouettes.
+ */
+export interface FrondPose {
+  angle: number;
+  /** Rotation around the crown axis; positive lifts the blade. */
+  pitch: number;
+  /** Length multiplier for this frond. */
+  scale: number;
+}
+
+export function palmFrondPoses(count = 19, rotation = 0, seed = 0): FrondPose[] {
+  const total = Math.max(6, Math.min(40, Math.floor(finite(count, 19))));
+  const poses: FrondPose[] = [];
+  // Rings are ordered from raised to hanging, and their shares are cumulative
+  // sums. A crown must always spend its last quarter on drooping fronds: that is
+  // what reads as a palm in silhouette instead of a vertical tuft.
+  const rings = [
+    { share: 0.26, pitch: 0.92, scale: 0.72 },
+    { share: 0.3, pitch: 0.28, scale: 1.0 },
+    { share: 0.24, pitch: -0.3, scale: 1.08 },
+    { share: 0.2, pitch: -0.92, scale: 0.95 },
+  ];
+  let index = 0;
+  for (const ring of rings) {
+    const amount = Math.max(2, Math.round(total * ring.share));
+    for (let k = 0; k < amount && index < total; k++, index++) {
+      const wobble = Math.sin(seed * 12.9898 + index * 4.1414) * 0.5 + 0.5;
+      const angle = rotation + (index / total) * Math.PI * 2 + wobble * 0.22;
+      const pitch = ring.pitch + (wobble - 0.5) * 0.26;
+      const scale = ring.scale * (0.86 + wobble * 0.3);
+      poses.push({ angle, pitch, scale });
+    }
+  }
+  return poses;
+}
+
+/**
+ * A street-tree crown: one closed, lumpy mass of leaf.
+ *
+ * The trees used to be an icosahedron plus ten flat alpha-cut cards, and
+ * the cards are what showed up in the screenshots as broken green sheets hanging
+ * in the air. A card is a plane: seen edge-on it vanishes, and seen from below it
+ * is a dark rectangle with a leaf drawn on it. This is a single closed mass with
+ * its surface pushed in and out by noise, so it has a silhouette from every
+ * angle, a normal to catch the sun on every facet, and no card anywhere.
+ *
+ * The mass is deliberately lumpy rather than spherical: a crown is a cluster of
+ * leaf clumps, and the lumps are what the canopy shader shades as separate volumes.
+ */
+export interface CrownOptions {
+  radius?: number;
+  /** How far the noise pushes the surface in and out, as a fraction of radius. */
+  lumpiness?: number;
+  /** Detail of the sphere it starts from. */
+  widthSegments?: number;
+  heightSegments?: number;
+  /** A deterministic seed so two crowns are never identical. */
+  seed?: number;
+}
+
+/** Deterministic pseudo-noise on a sphere; cheap and periodic in the angle. */
+function lump(x: number, y: number, z: number, seed: number): number {
+  const a = Math.sin(x * 2.7 + seed) * Math.cos(z * 2.3 - seed * 0.7);
+  const b = Math.sin(y * 4.1 + seed * 1.7) * Math.cos(x * 3.4 + seed * 2.1);
+  const c = Math.sin((x + y + z) * 7.3 + seed * 3.3);
+  return a * 0.45 + b * 0.35 + c * 0.2;
+}
+
+export function createCanopyMassGeometry(options: CrownOptions = {}): THREE.BufferGeometry {
+  const radius = Math.max(0.4, finite(options.radius, 1));
+  const lumpiness = Math.max(0, Math.min(0.6, finite(options.lumpiness, 0.24)));
+  const width = Math.max(6, Math.min(24, Math.floor(finite(options.widthSegments, 12))));
+  const height = Math.max(5, Math.min(18, Math.floor(finite(options.heightSegments, 9))));
+  const seed = finite(options.seed, 3.7);
+
+  const geometry = new THREE.SphereGeometry(radius, width, height);
+  const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+  const point = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i);
+    const unit = point.clone().normalize();
+    const push = 1 + lumpiness * lump(unit.x, unit.y, unit.z, seed);
+    // A crown is flatter underneath than on top: the underside is shaded branches.
+    const squash = unit.y < 0 ? 0.86 : 1;
+    point.multiplyScalar(push);
+    point.y *= squash;
+    position.setXYZ(i, point.x, point.y, point.z);
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
 }

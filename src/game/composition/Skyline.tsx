@@ -1,33 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { groupByGrid } from "../performance/sections";
-import { createSkyline, type SkylineBuilding } from "./skyline";
-
-interface WindowBand {
-  x: number;
-  y: number;
-  z: number;
-  width: number;
-  facing: -1 | 1;
-  shade: number;
-}
-
-function skylineBands(buildings: readonly SkylineBuilding[]): WindowBand[] {
-  const bands: WindowBand[] = [];
-  for (const building of buildings) {
-    for (let y = 6; y < building.height - 3; y += 5.4) {
-      bands.push({
-        x: building.x,
-        y: building.y + y,
-        z: building.z + building.facing * (building.depth / 2 + 0.025),
-        width: building.width * 0.8,
-        facing: building.facing,
-        shade: building.shade,
-      });
-    }
-  }
-  return bands;
-}
+import { createSkyline, skylineBands, type SkylineBuilding } from "./skyline";
 
 function SkylineCell({ buildings }: { buildings: SkylineBuilding[] }) {
   const bodies = useRef<THREE.InstancedMesh>(null);
@@ -54,7 +28,7 @@ function SkylineCell({ buildings }: { buildings: SkylineBuilding[] }) {
     });
     bands.forEach((band, index) => {
       transform.position.set(band.x, band.y, band.z);
-      transform.rotation.set(0, band.facing < 0 ? Math.PI : 0, 0);
+      transform.rotation.set(0, band.rotation, 0);
       transform.scale.set(band.width, 2.1, 1);
       transform.updateMatrix();
       windows.current!.setMatrixAt(index, transform.matrix);
