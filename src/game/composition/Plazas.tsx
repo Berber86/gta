@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { useGame } from "../store";
 import { PLAZA_SITES, type PlazaSite } from "./districts";
+import { Monument } from "../architecture/Monument";
 
 const stone = new THREE.MeshStandardMaterial({ color: "#c1b39a", roughness: 0.88 });
 const darkStone = new THREE.MeshStandardMaterial({ color: "#817970", roughness: 0.94 });
@@ -170,7 +171,10 @@ function PlazaFurniture({ site }: { site: PlazaSite }) {
 function ClockTower({ face }: { face: THREE.Texture }) {
   return <>
     <mesh position={[0, 0.25, 0]} material={darkStone} receiveShadow><boxGeometry args={[8, 0.5, 8]} /></mesh>
-    <mesh position={[0, 8.6, 0]} material={stone} castShadow receiveShadow><boxGeometry args={[4.4, 16.7, 4.4]} /></mesh>
+    {/* The shaft carries window courses; it was sixteen metres of plain stone. */}
+    <group position={[0, 0.5, 0]}>
+      <Monument kind="clock" width={4.4} height={16.2} depth={4.4} plinth={0.5} />
+    </group>
     {[-1, 1].map((side) => <mesh key={side} position={[side * 2.24, 8.5, 0]} material={darkStone}>
       <boxGeometry args={[0.1, 14.6, 0.2]} />
     </mesh>)}

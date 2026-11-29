@@ -9,6 +9,7 @@ import { groupBySection } from "./performance/sections";
 import { createBuildingLots, createCityBlocks, CROSS_STREET_NAMES } from "./composition/districts";
 import { BUS_STOPS, streetPlanters, streetTrees, type StreetTree } from "./composition/streetTrees";
 import { Plazas } from "./composition/Plazas";
+import { Monument } from "./architecture/Monument";
 import { LotSurfaces } from "./composition/LotSurfaces";
 import { createPavements, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
 import { DistrictBanners } from "./composition/DistrictBanners";
@@ -980,9 +981,13 @@ function Landmarks() {
     {/* A stepped art-deco tower, crowned by a sunburst visible above the skyline. */}
     <group position={[LANDMARKS[0].x, 0, LANDMARKS[0].z]}>
       <mesh position={[0, 0.1, 0]} receiveShadow><boxGeometry args={[30, 0.2, 38]} /><meshStandardMaterial color="#a69d8a" roughness={0.9} /></mesh>
-      {[[24, 8, 28], [19, 25, 22], [14, 42, 16], [8, 54, 10]].map(([w, h, d], i) => <mesh key={i} position={[0, h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, h, d]} /><meshStandardMaterial color={i % 2 ? "#c5b49a" : "#d7c8b1"} roughness={0.78} />
-      </mesh>)}
+      {/* The shaft is a landmark, not a block: it carries real window courses. */}
+      <group position={[0, 0, 0]}>
+        {/* Tiers stay nested from the ground, so only the step of each shows:
+            the tallest is 54 m, not the sum of all four. */}
+        {[[24, 8, 28], [19, 25, 22], [14, 42, 16], [8, 54, 10]].map(([w, h, d], i) =>
+          <Monument key={i} kind="tower" width={w} height={h} depth={d} plinth={i === 0 ? 1.2 : 0} />)}
+      </group>
       {[-1, 1].flatMap((side) => [-6, -3, 0, 3, 6].map((z) => <mesh key={`${side}-${z}`} position={[side * 9.53, 16, z]}>
         <boxGeometry args={[0.08, 17, 1.6]} /><meshStandardMaterial color="#42616e" metalness={0.45} roughness={0.28} />
       </mesh>))}
@@ -993,7 +998,7 @@ function Landmarks() {
     {/* A monumental arch frames a recessed, blue-glass civic hall. */}
     <group position={[LANDMARKS[1].x, 0, LANDMARKS[1].z]}>
       <mesh position={[0, 0.1, 0]} receiveShadow><boxGeometry args={[32, 0.2, 40]} /><meshStandardMaterial color="#aba493" roughness={0.95} /></mesh>
-      <mesh position={[1, 9, 0]} castShadow receiveShadow><boxGeometry args={[18, 18, 24]} /><meshStandardMaterial color="#4f6d78" metalness={0.45} roughness={0.25} /></mesh>
+      <Monument kind="hall" width={18} height={18} depth={24} plinth={0.9} />
       {[-1, 1].map((side) => <mesh key={side} position={[9.5, 9, side * 11]} castShadow><boxGeometry args={[3, 18, 3]} /><meshStandardMaterial color="#d7c9ad" roughness={0.75} /></mesh>)}
       <mesh position={[9.5, 18, 0]} rotation-y={Math.PI / 2} castShadow>
         <torusGeometry args={[11, 1.55, 12, 40, Math.PI]} /><meshStandardMaterial color="#e1d2b5" roughness={0.72} />

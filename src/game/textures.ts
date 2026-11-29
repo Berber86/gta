@@ -576,3 +576,193 @@ export function skyGradientTexture() {
   cache.skyGrad = t;
   return t;
 }
+
+/**
+ * Landmarks used to be plain painted boxes: a coloured slab up to fifty metres
+ * tall with no opening anywhere, which is what "bald facade" means from the
+ * road. They are single large volumes, so the window grid has to be painted for
+ * them: three kinds, each tiled in metres so the storey height matches the shop
+ * blocks. A glass hall gets a curtain wall instead of punched stone openings.
+ */
+export type MonumentKind = "tower" | "hall" | "clock";
+
+interface MonumentStyle {
+  wall: string;
+  trim: string;
+  glass: string;
+  /** Curtain wall: floor-to-ceiling glazing with slim mullions. */
+  curtain: boolean;
+  tileW: number;
+  /** Metres per texture repeat. */
+  tileH: number;
+  /** Storeys inside one repeat; tileH / storeys is the storey height. */
+  storeys: number;
+  bays: number;
+  /** Window width and height as a share of the bay and the storey. */
+  window: readonly [number, number];
+}
+
+const MONUMENT_STYLES: Record<MonumentKind, MonumentStyle> = {
+  // One storey is 3.6 m on every kind, so a landmark keeps the same floor rhythm
+  // as the shop blocks instead of squashing four floors into a seven-metre tower.
+  tower: { wall: "#cdbda2", trim: "#b09a7f", glass: "#33454f", curtain: false, tileW: 12, tileH: 3.6 * 4, storeys: 4, bays: 3, window: [0.36, 0.68] },
+  hall: { wall: "#2f4a55", trim: "#4d6a74", glass: "#2b4a57", curtain: true, tileW: 10.8, tileH: 3.6 * 3, storeys: 3, bays: 4, window: [0.86, 0.9] },
+  clock: { wall: "#cdbfa6", trim: "#ab967c", glass: "#3a4a54", curtain: false, tileW: 4.4, tileH: 3.6 * 2, storeys: 2, bays: 1, window: [0.34, 0.62] },
+};
+
+export function monumentFacade(kind: MonumentKind): Facade {
+  const key = `monument:${kind}`;
+  if (cache[key]) return cache[key];
+  const style = MONUMENT_STYLES[kind];
+  const storeys = style.storeys;
+  const w = 512;
+  const h = 512;
+  const c = mkCanvas(w, h);
+  const e = mkCanvas(w, h);
+  const hm = mkCanvas(w, h);
+  const ro = mkCanvas(w, h);
+  const ctx = c.getContext("2d")!;
+  const ectx = e.getContext("2d")!;
+  const hctx = hm.getContext("2d")!;
+  const rctx = ro.getContext("2d")!;
+  const r = rng(kind === "tower" ? 613 : kind === "hall" ? 617 : 619);
+  const floorH = h / storeys;
+
+  ctx.fillStyle = style.wall;
+  ctx.fillRect(0, 0, w, h);
+  hctx.fillStyle = "#808080";
+  hctx.fillRect(0, 0, w, h);
+  rctx.fillStyle = style.curtain ? "#4a4a4a" : "#d4d4d4";
+  rctx.fillRect(0, 0, w, h);
+  ectx.fillStyle = "#000";
+  ectx.fillRect(0, 0, w, h);
+
+  // Ashlar courses; a curtain wall gets regular panel joints instead.
+  ctx.strokeStyle = "rgba(74,62,48,0.15)";
+  ctx.lineWidth = 2;
+  if (style.curtain) {
+    for (let y = 0; y <= h; y += floorH / 2) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    for (let x = 0; x <= w; x += w / 6) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+  } else {
+    const courses = 12;
+    for (let row = 0; row < courses; row++) {
+      const y = row * h / courses;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      for (let column = -1; column <= 4; column++) {
+        const x = (column + (row % 2) * 0.5) * w / 4;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + h / courses);
+      }
+      ctx.stroke();
+    }
+  }
+  // Vertical grime streaks, stronger on the plain masonry.
+  for (let i = 0; i < (style.curtain ? 8 : 16); i++) {
+    const x = r() * w;
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "rgba(50,40,28,0)");
+    g.addColorStop(1, `rgba(50,40,28,${0.05 + r() * (style.curtain ? 0.05 : 0.1)})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, 5 + r() * 14, h);
+  }
+
+  const bayW = w / style.bays;
+  for (let f = 0; f < storeys; f++) {
+    const top = h - (f + 1) * floorH;
+    const ww = bayW * style.window[0];
+    const wh = floorH * style.window[1];
+    const py = top + (floorH - wh) * 0.5;
+    for (let b = 0; b < style.bays; b++) {
+      const px = b * bayW + (bayW - ww) / 2;
+      if (style.curtain) {
+        // Curtain wall: a continuous panel between slim mullions, no stone reveal.
+        hctx.fillStyle = "#5a5a5a";
+        hctx.fillRect(px, py - floorH * 0.02, ww, wh + floorH * 0.04);
+        const g = ctx.createLinearGradient(px, py, px + ww, py + wh);
+        g.addColorStop(0, "#4b6a78");
+        g.addColorStop(0.5, style.glass);
+        g.addColorStop(1, "#1d3138");
+        ctx.fillStyle = g;
+        ctx.fillRect(px, py - floorH * 0.02, ww, wh + floorH * 0.04);
+        rctx.fillStyle = "#232323";
+        rctx.fillRect(px, py, ww, wh);
+        ctx.fillStyle = style.trim;
+        ctx.fillRect(px - 3, py - floorH * 0.02, 6, wh + floorH * 0.04);
+        if (r() < 0.3) {
+          const g2 = ctx.createLinearGradient(px, py, px + ww, py + wh);
+          g2.addColorStop(0, "rgba(214,236,240,0.22)");
+          g2.addColorStop(0.5, "rgba(214,236,240,0)");
+          ctx.fillStyle = g2;
+          ctx.fillRect(px, py, ww, wh);
+        }
+        if (r() < 0.22) {
+          ectx.fillStyle = `rgba(255,${190 + r() * 30},${128 + r() * 40},${0.5 + r() * 0.3})`;
+          ectx.fillRect(px, py, ww, wh);
+        }
+        continue;
+      }
+      // Punched opening: sunk into the stone, with a lighter lintel and sill.
+      hctx.fillStyle = "#3c3c3c";
+      hctx.fillRect(px - 6, py - 6, ww + 12, wh + 12);
+      ctx.fillStyle = "rgba(26,22,18,0.42)";
+      ctx.fillRect(px - 7, py - 7, ww + 14, wh + 14);
+      hctx.fillStyle = "#cccccc";
+      hctx.fillRect(px - 9, py + wh + 6, ww + 18, 7);
+      const g = ctx.createLinearGradient(px, py, px + ww, py + wh);
+      g.addColorStop(0, "#55697a");
+      g.addColorStop(0.55, style.glass);
+      g.addColorStop(1, "#2b3a45");
+      ctx.fillStyle = g;
+      ctx.fillRect(px, py, ww, wh);
+      rctx.fillStyle = "#2e2e2e";
+      rctx.fillRect(px, py, ww, wh);
+      ctx.strokeStyle = style.trim;
+      ctx.lineWidth = 5;
+      ctx.strokeRect(px, py, ww, wh);
+      ctx.fillStyle = style.trim;
+      ctx.fillRect(px + ww / 2 - 2, py, 4, wh);
+      ctx.fillRect(px, py + wh * 0.42, ww, 3);
+      ctx.fillStyle = "rgba(232,240,240,0.10)";
+      ctx.beginPath();
+      ctx.moveTo(px, py + wh * 0.8);
+      ctx.lineTo(px + ww, py + wh * 0.3);
+      ctx.lineTo(px + ww, py + wh * 0.46);
+      ctx.lineTo(px, py + wh * 0.96);
+      ctx.fill();
+      if (r() < 0.34) {
+        ectx.fillStyle = `rgba(255,${186 + r() * 34},${120 + r() * 40},${0.65 + r() * 0.3})`;
+        ectx.fillRect(px, py, ww, wh);
+      }
+    }
+    // Storey band, kept inside the tile so it never doubles into the next floor.
+    ctx.fillStyle = "rgba(58,48,38,0.16)";
+    ctx.fillRect(0, top + floorH - 4, w, 4);
+    hctx.fillStyle = "#b0b0b0";
+    hctx.fillRect(0, top + floorH - 6, w, 6);
+  }
+
+  const mk = (canvas: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  };
+  const facade: Facade = {
+    map: mk(c, true),
+    emissive: mk(e, true),
+    normal: mk(heightToNormal(hm, 2.4), false),
+    roughness: mk(ro, false),
+    tileW: style.tileW,
+    tileH: style.tileH,
+    floors: storeys,
+  };
+  cache[key] = facade;
+  return facade;
+}
