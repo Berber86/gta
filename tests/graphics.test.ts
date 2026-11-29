@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ATMOSPHERES, getAtmosphere, normalizedDirection, weatherLighting } from "../src/game/graphics/atmosphere.ts";
+import { SKY_GLOW, skyBandWeights, smoothstep, sunDisc, sunGlowStrength } from "../src/game/graphics/skyGlow.ts";
 import { Random } from "../src/game/graphics/random.ts";
 import { createRainParticles, createRippleSeeds, createStarParticles, rippleAge } from "../src/game/graphics/particles.ts";
 import { createPuddles } from "../src/game/graphics/puddles.ts";
@@ -31,6 +32,35 @@ test("rain reduces sunlight and visibility without mutating its preset", () => {
     assert.deepEqual(profile, snapshot);
   }
   assert.equal(getAtmosphere("night").streetLights, 1);
+});
+
+test("sun glow falls off smoothly and keeps the disc small", () => {
+  const deg = (d: number) => Math.cos((d * Math.PI) / 180);
+  assert.equal(sunGlowStrength(0), 0);
+  assert.ok(sunGlowStrength(1) <= SKY_GLOW.glowGain + SKY_GLOW.coreGain + SKY_GLOW.discGain + 1e-9);
+  assert.equal(sunDisc(1), 1);
+  assert.ok(sunDisc(deg(2)) === 0, "outside the disc radius the disc contributes nothing");
+  let previous = Infinity;
+  for (let d = 0; d <= 90; d += 1) {
+    const value = sunGlowStrength(deg(d));
+    assert.ok(value <= previous + 1e-9, `glow must not grow with angle (at ${d} deg)`);
+    assert.ok(value >= 0 && value <= SKY_GLOW.glowGain + SKY_GLOW.coreGain + SKY_GLOW.discGain + 1e-9);
+    previous = value;
+  }
+  assert.ok(smoothstep(0, 1, -1) === 0 && smoothstep(0, 1, 2) === 1 && smoothstep(0, 1, 0.5) === 0.5);
+});
+
+test("sky band weights cover the dome exactly once", () => {
+  for (const elevation of [-1, -0.22, -0.05, 0, 0.02, 0.15, 0.3, 0.5, 0.75, 1]) {
+    const weights = skyBandWeights(elevation);
+    const total = weights.ground + weights.horizon + weights.middle + weights.top;
+    assert.ok(Math.abs(total - 1) < 1e-9, `weights must sum to one at elevation ${elevation}`);
+    for (const value of Object.values(weights)) assert.ok(value >= 0 && value <= 1);
+  }
+  assert.equal(skyBandWeights(-1).ground, 1);
+  assert.equal(skyBandWeights(1).top, 1);
+  const horizon = skyBandWeights(0.01);
+  assert.ok(horizon.horizon > horizon.middle && horizon.horizon > horizon.top);
 });
 
 test("random values are deterministic and bounded", () => {

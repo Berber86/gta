@@ -30,8 +30,6 @@ export interface AtmosphereProfile {
   skyGround: string;
   cloudColor: string;
   cloudOpacity: number;
-  skyTurbidity: number;
-  skyRayleigh: number;
   exposure: number;
   bloom: number;
   stars: number;
@@ -43,7 +41,7 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     id: "morning",
     label: "Утро",
     description: "Прохладное небо и мягкий низкий солнечный свет.",
-    sunDirection: { x: 0.7, y: 0.45, z: -0.55 },
+    sunDirection: { x: 0.7, y: 0.32, z: -0.55 },
     sunColor: "#ffe0bc",
     sunIntensity: 3.4,
     skyColor: "#a7c8ef",
@@ -61,8 +59,6 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     skyGround: "#605a58",
     cloudColor: "#f5e8df",
     cloudOpacity: 0.5,
-    skyTurbidity: 4,
-    skyRayleigh: 1.5,
     exposure: 0.98,
     bloom: 0.26,
     stars: 0,
@@ -90,8 +86,6 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     skyGround: "#68665d",
     cloudColor: "#fffaf1",
     cloudOpacity: 0.42,
-    skyTurbidity: 3,
-    skyRayleigh: 1.35,
     exposure: 1,
     bloom: 0.2,
     stars: 0,
@@ -101,7 +95,7 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     id: "sunset",
     label: "Закат",
     description: "Тёплый свет, длинные тени и мягкая дымка.",
-    sunDirection: { x: -0.3, y: 0.55, z: 0.78 },
+    sunDirection: { x: -0.3, y: 0.32, z: 0.78 },
     sunColor: "#ffd8ae",
     sunIntensity: 4.2,
     skyColor: "#9fbde6",
@@ -119,8 +113,6 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     skyGround: "#3a2f28",
     cloudColor: "#ffd9c2",
     cloudOpacity: 0.52,
-    skyTurbidity: 5,
-    skyRayleigh: 1.6,
     exposure: 0.95,
     bloom: 0.32,
     stars: 0,
@@ -148,8 +140,6 @@ export const ATMOSPHERES: Record<TimeOfDay, AtmosphereProfile> = {
     skyGround: "#1d202b",
     cloudColor: "#8294b1",
     cloudOpacity: 0.2,
-    skyTurbidity: 2,
-    skyRayleigh: 1,
     exposure: 1,
     bloom: 0.42,
     stars: 1,
@@ -180,7 +170,6 @@ export function weatherLighting(profile: AtmosphereProfile, weather: WeatherMode
     fogFar: Math.min(profile.fogFar, 430),
     cloudColor: profile.id === "night" ? "#6a7a91" : "#a9b0b2",
     cloudOpacity: Math.min(0.8, profile.cloudOpacity + 0.25),
-    skyTurbidity: Math.max(8, profile.skyTurbidity),
     exposure: profile.exposure * 0.94,
     stars: 0,
   };

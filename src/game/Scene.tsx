@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Sky, Environment, Lightformer, PerformanceMonitor, Clouds, Cloud } from "@react-three/drei";
+import { Environment, Lightformer, PerformanceMonitor, Clouds, Cloud } from "@react-three/drei";
 import { EffectComposer, Bloom, Vignette, SMAA, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
 import * as THREE from "three";
 import { City } from "./City";
@@ -18,6 +18,7 @@ import { createSkyTexture } from "./graphics/skyTexture";
 import { WeatherEffects } from "./graphics/WeatherEffects";
 import { CityIllumination } from "./graphics/CityIllumination";
 import { NightSky } from "./graphics/NightSky";
+import { SunSky } from "./graphics/SunSky";
 import { StreetDetails } from "./graphics/StreetDetails";
 import { requestedPixelRatio } from "./performance/quality";
 import { ResolutionController } from "./performance/ResolutionController";
@@ -201,7 +202,7 @@ export function Scene() {
       <Exposure value={profile.exposure} />
       {timeOfDay === "night"
         ? <NightSky top={profile.skyTop} horizon={profile.skyHorizon} ground={profile.skyGround} />
-        : <Sky distance={4000} sunPosition={[sunDirection.x, sunDirection.y, sunDirection.z]} turbidity={profile.skyTurbidity} rayleigh={profile.skyRayleigh} mieCoefficient={0.004} mieDirectionalG={0.85} />}
+        : <SunSky top={profile.skyTop} middle={profile.skyMiddle} horizon={profile.skyHorizon} ground={profile.skyGround} sunColor={profile.sunColor} sunDirection={sunDirection} />}
       <Suspense fallback={null}>
         <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
         <SkyClouds profile={profile} />
