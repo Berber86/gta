@@ -6,6 +6,7 @@ import { createCarMaterials, materialFor } from "./carMaterials";
 import { getVehicleGlowTexture } from "./vehicles/vehicleGlow";
 import { contactShadowTexture } from "./textures";
 import { useGame } from "./store";
+import { useQuality } from "./performance/QualityContext";
 import { useSettings } from "./settings/store";
 
 /** Bundled locally so the hero vehicle does not depend on a third-party CDN. */
@@ -36,6 +37,8 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
   const tailSpriteR = useRef<THREE.Sprite>(null);
   const glowTex = useMemo(() => getVehicleGlowTexture(), []);
   const contact = useMemo(() => contactShadowTexture(), []);
+  const quality = useQuality();
+  const lightweight = quality.tier !== "high";
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
   const lowLight = timeOfDay === "sunset" || timeOfDay === "night" || weather === "rain";
@@ -60,15 +63,25 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
     car.traverse((object) => {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh) return;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
       const current = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
       const key = materialFor(mesh.name, current?.name);
       if (key) mesh.material = mats[key];
+      const interiorOrSmall =
+        key === "leather" ||
+        key === "leatherRed" ||
+        key === "interior" ||
+        key === "carpet" ||
+        key === "glass" ||
+        key === "lamp" ||
+        key === "lens" ||
+        key === "blue" ||
+        key === "yellow";
+      mesh.castShadow = !lightweight || !interiorOrSmall;
+      mesh.receiveShadow = !lightweight || !interiorOrSmall;
     });
     wheels.current = ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"].map((n) => car.getObjectByName(n)!).filter(Boolean);
     wheels.current.forEach((w) => (w.rotation.order = "YXZ"));
-  }, [scene, mats]);
+  }, [scene, mats, lightweight]);
 
   useImperativeHandle(ref, () => ({
     setWheels(spin, steer) {

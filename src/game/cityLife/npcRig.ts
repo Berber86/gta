@@ -59,20 +59,35 @@ interface EyeRig {
   lashRim: THREE.Mesh;
 }
 
-function makeMat(params: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial {
-  return new THREE.MeshPhysicalMaterial(params);
+function makeMat(params: THREE.MeshPhysicalMaterialParameters, lightweight = false): THREE.Material {
+  if (!lightweight) return new THREE.MeshPhysicalMaterial(params);
+  const {
+    clearcoat: _cc,
+    clearcoatRoughness: _ccr,
+    sheen: _sh,
+    sheenRoughness: _shr,
+    sheenColor: _shc,
+    ...standard
+  } = params;
+  return new THREE.MeshStandardMaterial(standard);
 }
 
 function shadeHex(hex: string, factor: number): THREE.Color {
   return new THREE.Color(hex).multiplyScalar(factor);
 }
 
-export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
+export interface NpcRigOptions {
+  lightweight?: boolean;
+}
+
+export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptions = {}): NpcRig {
+  const lightweight = options.lightweight ?? false;
+  const mat = (params: THREE.MeshPhysicalMaterialParameters) => makeMat(params, lightweight);
   const geo = getNpcSharedGeometries();
   const root = new THREE.Group();
   root.name = "NpcRig";
 
-  const faceMat = makeMat({
+  const faceMat = mat({
     color: 0xd8a080,
     map: atlas?.faceClean ?? null,
     bumpMap: atlas?.skinBump ?? null,
@@ -87,7 +102,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     sheenColor: new THREE.Color(0xffb49a),
   });
 
-  const bodySkinMat = makeMat({
+  const bodySkinMat = mat({
     color: 0xd8a080,
     bumpMap: atlas?.skinBump ?? null,
     bumpScale: 0.0018,
@@ -100,22 +115,22 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     sheenColor: new THREE.Color(0xffb49a),
   });
 
-  const scleraMat = makeMat({
+  const scleraMat = mat({
     color: 0xf4f2ee,
     roughness: 0.16,
     clearcoat: 0.88,
     clearcoatRoughness: 0.1,
   });
 
-  const irisMat = makeMat({
+  const irisMat = mat({
     color: 0x4c3a2c,
     map: atlas?.iris ?? null,
     roughness: 0.22,
     clearcoat: 0.45,
   });
 
-  const pupilMat = makeMat({ color: 0x09090b, roughness: 0.08 });
-  const corneaMat = makeMat({
+  const pupilMat = mat({ color: 0x09090b, roughness: 0.08 });
+  const corneaMat = mat({
     color: 0xffffff,
     roughness: 0.03,
     clearcoat: 1.0,
@@ -124,7 +139,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     opacity: 0.18,
   });
 
-  const hairMat = makeMat({
+  const hairMat = mat({
     color: 0x261d17,
     roughness: 0.48,
     metalness: 0.04,
@@ -133,13 +148,13 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     sheenColor: new THREE.Color(0xc2a88c),
   });
 
-  const beardMat = makeMat({
+  const beardMat = mat({
     color: 0x221914,
     roughness: 0.76,
     sheen: 0.2,
   });
 
-  const shirtMat = makeMat({
+  const shirtMat = mat({
     color: 0xe6e4de,
     map: atlas?.cotton.map ?? null,
     bumpMap: atlas?.cotton.bumpMap ?? null,
@@ -150,7 +165,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     sheenRoughness: 0.85,
   });
 
-  const jacketMat = makeMat({
+  const jacketMat = mat({
     color: 0x263242,
     map: atlas?.suit.map ?? null,
     bumpMap: atlas?.suit.bumpMap ?? null,
@@ -162,7 +177,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     sheenRoughness: 0.78,
   });
 
-  const pantsMat = makeMat({
+  const pantsMat = mat({
     color: 0x2a384c,
     map: atlas?.denim.map ?? null,
     bumpMap: atlas?.denim.bumpMap ?? null,
@@ -172,13 +187,13 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     sheen: 0.22,
   });
 
-  const trimMat = makeMat({
+  const trimMat = mat({
     color: 0x1d232c,
     roughness: 0.76,
     sheen: 0.25,
   });
 
-  const shoeUpperMat = makeMat({
+  const shoeUpperMat = mat({
     color: 0x28282b,
     map: atlas?.leather.map ?? null,
     bumpMap: atlas?.leather.bumpMap ?? null,
@@ -188,29 +203,29 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     clearcoatRoughness: 0.4,
   });
 
-  const midsoleMat = makeMat({ color: 0xeae7df, roughness: 0.66 });
-  const outsoleMat = makeMat({ color: 0x232225, roughness: 0.88 });
-  const lacesMat = makeMat({ color: 0xf4f1ea, roughness: 0.84 });
+  const midsoleMat = mat({ color: 0xeae7df, roughness: 0.66 });
+  const outsoleMat = mat({ color: 0x232225, roughness: 0.88 });
+  const lacesMat = mat({ color: 0xf4f1ea, roughness: 0.84 });
 
-  const accentMat = makeMat({
+  const accentMat = mat({
     color: 0xc29248,
     roughness: 0.56,
   });
 
-  const metalMat = makeMat({
+  const metalMat = mat({
     color: 0xd4b678,
     metalness: 0.90,
     roughness: 0.22,
     clearcoat: 0.3,
   });
 
-  const frameMat = makeMat({
+  const frameMat = mat({
     color: 0x1a1c20,
     metalness: 0.72,
     roughness: 0.28,
   });
 
-  const lensMat = makeMat({
+  const lensMat = mat({
     color: 0x131720,
     metalness: 0.36,
     roughness: 0.05,
@@ -219,7 +234,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     opacity: 0.86,
   });
 
-  const bagMat = makeMat({
+  const bagMat = mat({
     color: 0x3b281c,
     map: atlas?.leather.map ?? null,
     bumpMap: atlas?.leather.bumpMap ?? null,
@@ -228,7 +243,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     clearcoat: 0.12,
   });
 
-  const allMaterials: THREE.MeshPhysicalMaterial[] = [
+  const allMaterials = [
     faceMat,
     bodySkinMat,
     scleraMat,
@@ -254,8 +269,8 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
 
   const makeMesh = (g: THREE.BufferGeometry, m: THREE.Material, castShadow = true): THREE.Mesh => {
     const mesh = new THREE.Mesh(g, m);
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = true;
+    mesh.castShadow = lightweight ? false : castShadow;
+    mesh.receiveShadow = !lightweight;
     return mesh;
   };
 
@@ -468,18 +483,44 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
   let currentProfile: NpcProfile | null = null;
   let isRain = false;
 
+  const castPrimary = (mesh: THREE.Mesh, enabled: boolean) => {
+    mesh.castShadow = enabled;
+  };
+  void castPrimary;
   const updateRainMaterials = () => {
     const wet = isRain;
-    faceMat.roughness = wet ? 0.36 : 0.64;
-    faceMat.clearcoat = wet ? 0.42 : 0.04;
-    bodySkinMat.roughness = wet ? 0.34 : 0.62;
-    bodySkinMat.clearcoat = wet ? 0.40 : 0.04;
-    hairMat.roughness = wet ? 0.26 : 0.48;
-    hairMat.clearcoat = wet ? 0.34 : 0.0;
-    jacketMat.roughness = wet ? 0.34 : 0.64;
-    jacketMat.clearcoat = wet ? 0.38 : 0.06;
-    shoeUpperMat.roughness = wet ? 0.22 : 0.42;
-    shoeUpperMat.clearcoat = wet ? 0.52 : 0.16;
+    const faceS = faceMat as THREE.MeshStandardMaterial;
+    const bodyS = bodySkinMat as THREE.MeshStandardMaterial;
+    const hairS = hairMat as THREE.MeshStandardMaterial;
+    const jacketS = jacketMat as THREE.MeshStandardMaterial;
+    const shoeS = shoeUpperMat as THREE.MeshStandardMaterial;
+    faceS.roughness = wet ? 0.36 : 0.64;
+    bodyS.roughness = wet ? 0.34 : 0.62;
+    hairS.roughness = wet ? 0.26 : 0.48;
+    jacketS.roughness = wet ? 0.34 : 0.64;
+    shoeS.roughness = wet ? 0.22 : 0.42;
+    if (faceMat instanceof THREE.MeshPhysicalMaterial) faceMat.clearcoat = wet ? 0.42 : 0.04;
+    if (bodySkinMat instanceof THREE.MeshPhysicalMaterial) bodySkinMat.clearcoat = wet ? 0.40 : 0.04;
+    if (hairMat instanceof THREE.MeshPhysicalMaterial) hairMat.clearcoat = wet ? 0.34 : 0.0;
+    if (jacketMat instanceof THREE.MeshPhysicalMaterial) jacketMat.clearcoat = wet ? 0.38 : 0.06;
+    if (shoeUpperMat instanceof THREE.MeshPhysicalMaterial) shoeUpperMat.clearcoat = wet ? 0.52 : 0.16;
+  };
+
+  const assignMaps = (
+    m: THREE.Material,
+    nextMap: THREE.Texture | null,
+    nextBump: THREE.Texture | null = null,
+    nextRough: THREE.Texture | null = null,
+  ) => {
+    const std = m as THREE.MeshStandardMaterial;
+    const structureChanged =
+      (std.map === null) !== (nextMap === null) ||
+      (std.bumpMap === null) !== (nextBump === null) ||
+      (std.roughnessMap === null) !== (nextRough === null);
+    std.map = nextMap;
+    if (nextBump !== undefined) std.bumpMap = nextBump;
+    if (nextRough !== undefined) std.roughnessMap = nextRough;
+    if (structureChanged) std.needsUpdate = true;
   };
 
   const bindPerson = (person: Pedestrian) => {
@@ -499,38 +540,38 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
     const hair = geo.hairMap.get(`${p.hairKind}:${p.feminine ? "f" : "m"}`)!;
 
     // Colors & textures
-    faceMat.color.set(person.outfit.skin);
-    faceMat.map = p.facialHair === "stubble" ? atlas?.faceStubble ?? null : atlas?.faceClean ?? null;
-    faceMat.needsUpdate = true;
+    const faceS = faceMat as THREE.MeshStandardMaterial;
+    faceS.color.set(person.outfit.skin);
+    const nextFaceMap = p.facialHair === "stubble" ? atlas?.faceStubble ?? null : atlas?.faceClean ?? null;
+    if ((faceS.map === null) !== (nextFaceMap === null)) {
+      faceS.map = nextFaceMap;
+      faceS.needsUpdate = true;
+    } else {
+      faceS.map = nextFaceMap;
+    }
 
-    bodySkinMat.color.set(person.outfit.skin);
-    irisMat.color.set(p.eyeColor);
-    hairMat.color.set(person.outfit.hair);
-    beardMat.color.copy(shadeHex(person.outfit.hair, 0.84));
-    shirtMat.color.set(person.outfit.shirt);
-    jacketMat.color.set(person.outfit.coat ?? person.outfit.shirt);
-    pantsMat.color.set(person.outfit.trousers);
-    trimMat.color.copy(shadeHex(person.outfit.coat ?? person.outfit.shirt, 0.72));
-    shoeUpperMat.color.set(person.outfit.shoes);
-    accentMat.color.set(p.accentColor);
-    bagMat.color.copy(shadeHex(person.outfit.shoes, 1.18));
+    (bodySkinMat as THREE.MeshStandardMaterial).color.set(person.outfit.skin);
+    (irisMat as THREE.MeshStandardMaterial).color.set(p.eyeColor);
+    (hairMat as THREE.MeshStandardMaterial).color.set(person.outfit.hair);
+    (beardMat as THREE.MeshStandardMaterial).color.copy(shadeHex(person.outfit.hair, 0.84));
+    (shirtMat as THREE.MeshStandardMaterial).color.set(person.outfit.shirt);
+    (jacketMat as THREE.MeshStandardMaterial).color.set(person.outfit.coat ?? person.outfit.shirt);
+    (pantsMat as THREE.MeshStandardMaterial).color.set(person.outfit.trousers);
+    (trimMat as THREE.MeshStandardMaterial).color.copy(shadeHex(person.outfit.coat ?? person.outfit.shirt, 0.72));
+    (shoeUpperMat as THREE.MeshStandardMaterial).color.set(person.outfit.shoes);
+    (accentMat as THREE.MeshStandardMaterial).color.set(p.accentColor);
+    (bagMat as THREE.MeshStandardMaterial).color.copy(shadeHex(person.outfit.shoes, 1.18));
 
     // Switch shared fabric weaves
     const jacketFabric =
       p.archetype === "blazer" ? atlas?.suit : p.archetype === "bomber" ? atlas?.leather : atlas?.cotton;
     if (jacketFabric) {
-      jacketMat.map = jacketFabric.map;
-      jacketMat.bumpMap = jacketFabric.bumpMap;
-      jacketMat.roughnessMap = jacketFabric.roughnessMap;
-      jacketMat.needsUpdate = true;
+      assignMaps(jacketMat, jacketFabric.map, jacketFabric.bumpMap, jacketFabric.roughnessMap);
     }
 
     const pantsFabric = p.archetype === "blazer" ? atlas?.suit : atlas?.denim;
     if (pantsFabric) {
-      pantsMat.map = pantsFabric.map;
-      pantsMat.bumpMap = pantsFabric.bumpMap;
-      pantsMat.roughnessMap = pantsFabric.roughnessMap;
-      pantsMat.needsUpdate = true;
+      assignMaps(pantsMat, pantsFabric.map, pantsFabric.bumpMap, pantsFabric.roughnessMap);
     }
 
     // Swap Pelvis & Torso geometries cleanly
@@ -657,8 +698,8 @@ export function createNpcRig(atlas: NpcTextureAtlas | null): NpcRig {
       const ew = p.eyewear === "aviators" ? geo.eyewearAviators : geo.eyewearWayfarers;
       glassesFrameMesh.geometry = ew.frame;
       glassesLensMesh.geometry = ew.lens;
-      frameMat.color.set(p.eyewear === "aviators" ? 0xd4b678 : 0x1a1c20);
-      lensMat.color.set(p.eyewear === "aviators" ? 0x1c2824 : 0x121318);
+      (frameMat as THREE.MeshStandardMaterial).color.set(p.eyewear === "aviators" ? 0xd4b678 : 0x1a1c20);
+      (lensMat as THREE.MeshStandardMaterial).color.set(p.eyewear === "aviators" ? 0x1c2824 : 0x121318);
     }
 
     updateRainMaterials();

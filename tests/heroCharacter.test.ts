@@ -160,3 +160,36 @@ test("computeHeroPose produces realistic idle, stride symmetry, sprint lean & tu
 test("createHeroTextures returns null cleanly in non-DOM Node environment", () => {
   assert.equal(createHeroTextures(), null);
 });
+
+test("createHeroRig lightweight mode replaces physical shaders with standard materials and prunes micro shadows", () => {
+  const full = createHeroRig(null);
+  const lite = createHeroRig(null, { lightweight: true });
+
+  let fullPhysical = 0;
+  let fullShadows = 0;
+  full.root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.material instanceof THREE.MeshPhysicalMaterial) fullPhysical++;
+    if (mesh.castShadow) fullShadows++;
+  });
+
+  let litePhysical = 0;
+  let liteShadows = 0;
+  let liteMeshes = 0;
+  lite.root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    liteMeshes++;
+    if (mesh.material instanceof THREE.MeshPhysicalMaterial) litePhysical++;
+    if (mesh.castShadow) liteShadows++;
+  });
+
+  assert.ok(fullPhysical > 0, "high tier uses MeshPhysicalMaterial on skin/cloth");
+  assert.equal(litePhysical, 0, "lightweight tier avoids MeshPhysicalMaterial");
+  assert.ok(liteMeshes >= 35, "lightweight hero keeps full silhouette hierarchy");
+  assert.ok(liteShadows > 10 && liteShadows < fullShadows, "lightweight hero prunes micro shadow meshes");
+
+  full.dispose();
+  lite.dispose();
+});

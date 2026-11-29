@@ -13,7 +13,7 @@ const MATERIALS: Record<ArchitecturalMaterial, { color: string; roughness: numbe
   concrete: { color: "#858781", roughness: 0.88, metalness: 0.04, envMapIntensity: 1.0 },
 };
 
-function Batch({ batch }: { batch: ArchitectureBatch }) {
+function Batch({ batch, high }: { batch: ArchitectureBatch; high: boolean }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     if (!mesh.current) return;
@@ -28,7 +28,8 @@ function Batch({ batch }: { batch: ArchitectureBatch }) {
     mesh.current.computeBoundingSphere();
   }, [batch]);
   const material = MATERIALS[batch.material];
-  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow receiveShadow>
+  const castShadow = high || (batch.material !== "glass" && batch.material !== "dark-metal");
+  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow={castShadow} receiveShadow>
     <boxGeometry />
     <meshStandardMaterial color={material.color} roughness={material.roughness} metalness={material.metalness} envMapIntensity={material.envMapIntensity} />
   </instancedMesh>;
@@ -45,7 +46,7 @@ export function ArchitectureDetails({ buildings }: { buildings: readonly Buildin
   const batches = useMemo(() => batchArchitecture(buildings, sectionSize), [buildings, sectionSize]);
   return <>{batches.map((batch) => (
     <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)}>
-      <Batch batch={batch} />
+      <Batch batch={batch} high={quality.tier === "high"} />
     </SectionGroup>
   ))}</>;
 }

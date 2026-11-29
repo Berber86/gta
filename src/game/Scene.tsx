@@ -23,7 +23,7 @@ import { StreetDetails } from "./graphics/StreetDetails";
 import { requestedPixelRatio } from "./performance/quality";
 import { PIXEL_BUDGETS, pixelRatioFor } from "./performance/dynamicResolution";
 import { CLOUDS_PER_SLOT, CloudCover } from "./graphics/Clouds";
-import { qualityProfile, resolveTier, type QualityTier } from "./performance/qualityProfile";
+import { qualityProfile, resolveTier, shadowMapSize, type QualityTier } from "./performance/qualityProfile";
 import { ShadowController } from "./performance/ShadowController";
 import { QualityContext } from "./performance/QualityContext";
 import { ResolutionController } from "./performance/ResolutionController";
@@ -62,9 +62,9 @@ function RendererSize({ onSize }: { onSize: (size: { width: number; height: numb
  * and its target move together, snapped to a texel-sized grid so the shadow edges
  * do not crawl while driving.
  */
-function ShadowFollow({ target, profile }: { target: React.RefObject<THREE.DirectionalLight | null>; profile: AtmosphereProfile }) {
+function ShadowFollow({ target, profile, tier }: { target: React.RefObject<THREE.DirectionalLight | null>; profile: AtmosphereProfile; tier: QualityTier }) {
   const extent = shadowExtent(profile);
-  const mapSize = 2048;
+  const mapSize = shadowMapSize(qualityProfile(tier), 2048);
   const texel = (extent * 2) / mapSize;
   useFrame(() => {
     const light = target.current;
@@ -106,7 +106,7 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
   return (
     <>
       <ShadowController target={sun} tier={tier} />
-      <ShadowFollow target={sun} profile={profile} />
+      <ShadowFollow target={sun} profile={profile} tier={tier} />
       <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[shadowDirection(profile.sunDirection).x * 70, shadowDirection(profile.sunDirection).y * 70, shadowDirection(profile.sunDirection).z * 70]} castShadow />
       <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
       <SkyFill profile={profile} />
@@ -176,10 +176,11 @@ function Exposure({ value }: { value: number }) {
 
 function Effects({ tier, bloom }: { tier: QualityTier; bloom: number }) {
   const quality = qualityProfile(tier);
+  if (!quality.postprocessing) return null;
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {quality.ao ? <N8AO aoRadius={1.05} intensity={1.45} distanceFalloff={0.95} quality="low" halfRes color="#1a1008" /> : <></>}
-      <Bloom resolutionScale={quality.tier === "high" ? 0.5 : 0.35} intensity={bloom * 0.9 * quality.bloom} luminanceThreshold={1.04} luminanceSmoothing={0.26} mipmapBlur radius={0.7} />
+      <Bloom resolutionScale={0.5} intensity={bloom * 0.9 * quality.bloom} luminanceThreshold={1.04} luminanceSmoothing={0.26} mipmapBlur radius={0.7} />
       <HueSaturation saturation={0.07} />
       <BrightnessContrast contrast={0.08} brightness={0.01} />
       <Vignette eskil={false} offset={0.3} darkness={0.4} />
@@ -226,13 +227,17 @@ export function Scene() {
   const worldScope = useGame((s) => s.worldScope);
   const profile = useMemo(() => weatherLighting(getAtmosphere(timeOfDay), weather), [timeOfDay, weather]);
   const sunDirection = normalizedDirection(profile.sunDirection);
+  const tierQuality = qualityProfile(tier);
+  const enableLampPointLights =
+    tierQuality.pointLights.streetLamps > 0 &&
+    (profile.streetLights >= 0.5 || (tier === "high" && profile.streetLights > 0));
   return (
     <Canvas
       shadows="soft"
       dpr={ratio}
       camera={{ fov: 60, near: 0.3, far: 1600, position: [0, 3, 8] }}
       gl={{
-        antialias: false,
+        antialias: true,
         powerPreference: "high-performance",
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 0.95,
@@ -261,9 +266,9 @@ export function Scene() {
       />
       <Suspense fallback={null}>
         <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
-        <CloudCover profile={profile} count={qualityProfile(tier).clouds * CLOUDS_PER_SLOT} />
+        <CloudCover profile={profile} count={tierQuality.clouds * CLOUDS_PER_SLOT} cells={tier === "high" ? 2 : 1} />
         <Lighting profile={profile} tier={tier} />
-        {profile.streetLights > 0 && <CityIllumination key={worldScope} intensity={profile.streetLights} tier={tier} scope={worldScope} />}
+        {enableLampPointLights && <CityIllumination key={worldScope} intensity={profile.streetLights} tier={tier} scope={worldScope} />}
         <WeatherEffects key={worldScope} weather={weather} stars={starOpacity(profile)} low={tier === "low"} night={timeOfDay === "night"} scope={worldScope} />
         <City key={worldScope} tier={tier} scope={worldScope} />
         <StreetDetails key={`details-${worldScope}`} scope={worldScope} />

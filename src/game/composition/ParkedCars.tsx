@@ -9,9 +9,10 @@ import {
   type VehicleArchetype,
 } from "../vehicles/vehicleVariants";
 import { SectionGroup } from "../performance/Culling";
+import { useQuality } from "../performance/QualityContext";
 import { inWorldScopeXZ, type WorldScope } from "../world";
 
-const CAR_SECTION = 45;
+const CAR_SECTION = 120;
 
 const parkedBodyMat = new THREE.MeshPhysicalMaterial({
   color: "#ffffff",
@@ -21,6 +22,12 @@ const parkedBodyMat = new THREE.MeshPhysicalMaterial({
   clearcoatRoughness: 0.06,
   envMapIntensity: 1.2,
 });
+const parkedBodyLiteMat = new THREE.MeshStandardMaterial({
+  color: "#ffffff",
+  metalness: 0.3,
+  roughness: 0.28,
+  envMapIntensity: 1.1,
+});
 const parkedGlassMat = new THREE.MeshPhysicalMaterial({
   color: "#1a2228",
   metalness: 0.16,
@@ -28,6 +35,14 @@ const parkedGlassMat = new THREE.MeshPhysicalMaterial({
   clearcoat: 1,
   clearcoatRoughness: 0.03,
   envMapIntensity: 1.8,
+  transparent: true,
+  opacity: 0.68,
+});
+const parkedGlassLiteMat = new THREE.MeshStandardMaterial({
+  color: "#1a2228",
+  metalness: 0.3,
+  roughness: 0.12,
+  envMapIntensity: 1.4,
   transparent: true,
   opacity: 0.68,
 });
@@ -89,6 +104,8 @@ export function ParkedCars({ surfaces, scope = "full" }: { surfaces?: readonly L
 }
 
 function ParkedCarBatch({ archetype, cars }: { archetype: VehicleArchetype; cars: ParkedCar[] }) {
+  const quality = useQuality();
+  const lightweight = quality.tier !== "high";
   const variant = useMemo(() => getVehicleVariant(archetype), [archetype]);
   const bodies = useRef<THREE.InstancedMesh>(null);
   const glasses = useRef<THREE.InstancedMesh>(null);
@@ -170,8 +187,17 @@ function ParkedCarBatch({ archetype, cars }: { archetype: VehicleArchetype; cars
   const d = variant.dims;
   return (
     <>
-      <instancedMesh ref={bodies} args={[variant.body, parkedBodyMat, cars.length]} castShadow receiveShadow />
-      <instancedMesh ref={glasses} args={[variant.glass, parkedGlassMat, cars.length]} castShadow />
+      <instancedMesh
+        ref={bodies}
+        args={[variant.body, lightweight ? parkedBodyLiteMat : parkedBodyMat, cars.length]}
+        castShadow
+        receiveShadow
+      />
+      <instancedMesh
+        ref={glasses}
+        args={[variant.glass, lightweight ? parkedGlassLiteMat : parkedGlassMat, cars.length]}
+        castShadow={!lightweight}
+      />
       <instancedMesh ref={trims} args={[variant.trim, parkedTrimMat, cars.length]} />
       <instancedMesh ref={tails} args={[variant.taillights, parkedTailMat, cars.length]} />
       <instancedMesh ref={wheels} args={[undefined, parkedWheelMat, cars.length * 4]}>

@@ -16,6 +16,7 @@ import { rng, asphaltTexture, billboardTexture } from "./textures";
 import { groupByGrid } from "./performance/sections";
 import { isSkylineReserved } from "./composition/skyline";
 import { Skyline } from "./composition/Skyline";
+import { useQuality } from "./performance/QualityContext";
 
 const dummy = new THREE.Object3D();
 const color = new THREE.Color();
@@ -46,6 +47,7 @@ function terrainGeometry(x0: number, x1: number, z0: number, z1: number, nx = Ma
 }
 
 function Hills({ scope }: { scope: WorldScope }) {
+  const quality = useQuality();
   const halfW = halfWidthForScope(scope);
   const zStart = roadStartForScope(scope);
   const zEnd = roadEndForScope(scope);
@@ -67,7 +69,7 @@ function Hills({ scope }: { scope: WorldScope }) {
       terrainGeometry(halfW, 800, southStart, zEnd, nxSide, nzSouth),
     ];
   }, [halfW, zStart, zEnd, southStart]);
-  return <group>{pieces.map((geometry, i) => <mesh key={i} geometry={geometry} receiveShadow>
+  return <group>{pieces.map((geometry, i) => <mesh key={i} geometry={geometry} receiveShadow={quality.tier === "high"}>
     <meshStandardMaterial vertexColors roughness={1} />
   </mesh>)}</group>;
 }

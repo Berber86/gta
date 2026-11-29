@@ -196,6 +196,7 @@ function NpcCar({
   crossList,
   detail,
   castShadow,
+  farDistance,
 }: {
   npc: NPC;
   scope: WorldScope;
@@ -207,6 +208,7 @@ function NpcCar({
   crossList: readonly number[];
   detail: boolean;
   castShadow: boolean;
+  farDistance: number;
 }) {
   const g = useRef<THREE.Group>(null);
   const m = useRef<CarModelHandle>(null);
@@ -214,6 +216,7 @@ function NpcCar({
   const far = useRef(false);
   const turn = useRef<TurnManeuver | null>(null);
   const [isFar, setFar] = useState(false);
+  const farThresholdSq = farDistance * farDistance;
 
   useFrame((_, rawDt) => {
     const state = useGame.getState();
@@ -351,7 +354,7 @@ function NpcCar({
           : npc.dir * Math.PI / 2;
       const distanceSquared = (npc.x - focus.x) ** 2 + (npc.z - focus.z) ** 2;
       grp.visible = visibleAtDistance(grp.visible, distanceSquared, 190, 210);
-      const isFar = distanceSquared > 60 * 60;
+      const isFar = distanceSquared > farThresholdSq;
       if (isFar !== far.current) {
         far.current = isFar;
         setFar(isFar);
@@ -410,6 +413,7 @@ export function Traffic({ scope = "full" }: { scope?: WorldScope }) {
           crossList={crossList}
           detail={quality.trafficDetails}
           castShadow={quality.trafficShadows}
+          farDistance={quality.tier === "high" ? 60 : 34}
         />
       ))}
     </>

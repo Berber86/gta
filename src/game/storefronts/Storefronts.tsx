@@ -25,7 +25,7 @@ const MATERIALS: Record<ShopMaterial, MaterialDefinition> = {
   "awning-cream": { color: "#c4b49a", roughness: 0.93, metalness: 0 },
 };
 
-function BoxBatch({ batch }: { batch: StoreBoxBatch }) {
+function BoxBatch({ batch, high }: { batch: StoreBoxBatch; high: boolean }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     if (!mesh.current) return;
@@ -40,7 +40,8 @@ function BoxBatch({ batch }: { batch: StoreBoxBatch }) {
     mesh.current.computeBoundingSphere();
   }, [batch]);
   const material = MATERIALS[batch.material];
-  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow receiveShadow>
+  const castShadow = high || batch.material.startsWith("awning") || batch.material === "stone";
+  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow={castShadow} receiveShadow>
     <boxGeometry />
     <meshStandardMaterial color={material.color} metalness={material.metalness} roughness={material.roughness} />
   </instancedMesh>;
@@ -91,7 +92,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
   return <>
     {batches.boxes.map((batch) => (
       <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)}>
-        <BoxBatch batch={batch} />
+        <BoxBatch batch={batch} high={quality.tier === "high"} />
       </SectionGroup>
     ))}
     {batches.panels.map((batch) => (

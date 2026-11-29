@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, forwardRef, useImperativeHandle } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { contactShadowTexture } from "./textures";
 import { getVehicleVariant, type VehicleArchetype } from "./vehicles/vehicleVariants";
 import { getVehicleGlowTexture } from "./vehicles/vehicleGlow";
 import { useSettings } from "./settings/store";
+import { useQuality } from "./performance/QualityContext";
 
 export interface CarModelHandle {
   setWheels: (spin: number, steer: number) => void;
@@ -31,6 +33,14 @@ const sharedMats = {
     transparent: true,
     opacity: 0.64,
   }),
+  glassLite: new THREE.MeshStandardMaterial({
+    color: "#172026",
+    metalness: 0.32,
+    roughness: 0.1,
+    envMapIntensity: 1.5,
+    transparent: true,
+    opacity: 0.66,
+  }),
   trim: new THREE.MeshStandardMaterial({ color: "#121417", roughness: 0.55, metalness: 0.25 }),
   chrome: new THREE.MeshStandardMaterial({ color: "#e4e7ec", roughness: 0.15, metalness: 0.96, envMapIntensity: 1.4 }),
   rubber: new THREE.MeshStandardMaterial({ color: "#111214", roughness: 0.94 }),
@@ -44,6 +54,37 @@ const sharedMats = {
   }),
   plate: new THREE.MeshStandardMaterial({ color: "#efeee8", roughness: 0.45 }),
 };
+
+const wheelAlloyCache = new Map<string, THREE.BufferGeometry>();
+
+function wheelAlloyGeometry(radius: number, width: number, side: number): THREE.BufferGeometry {
+  const key = `${radius.toFixed(3)}:${width.toFixed(3)}:${side}`;
+  const existing = wheelAlloyCache.get(key);
+  if (existing) return existing;
+
+  const rimR = radius * 0.68;
+  const parts: THREE.BufferGeometry[] = [];
+
+  const torus = new THREE.TorusGeometry(rimR * 0.94, 0.018, 6, 16);
+  torus.rotateY(Math.PI / 2);
+  torus.translate(side * (width * 0.56), 0, 0);
+  parts.push(torus.toNonIndexed());
+
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const spoke = new THREE.BoxGeometry(0.024, rimR * 0.92, 0.032);
+    spoke.rotateX(a);
+    spoke.translate(side * (width * 0.57), Math.cos(a) * rimR * 0.46, Math.sin(a) * rimR * 0.46);
+    parts.push(spoke.toNonIndexed());
+  }
+
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  torus.dispose();
+  merged.computeBoundingSphere();
+  wheelAlloyCache.set(key, merged);
+  return merged;
+}
 
 function Headlight({ x, y, z }: { x: number; y: number; z: number }) {
   const light = useMemo(() => {
@@ -74,34 +115,23 @@ function Wheel({
   detail?: boolean;
 }) {
   const rimR = radius * 0.68;
+  const alloyGeo = useMemo(
+    () => (detail ? wheelAlloyGeometry(radius, width, side) : null),
+    [detail, radius, width, side],
+  );
   return (
     <group>
       <mesh rotation-z={Math.PI / 2} material={sharedMats.rubber} castShadow={castShadow}>
-        <cylinderGeometry args={[radius, radius, width, 24]} />
+        <cylinderGeometry args={[radius, radius, width, detail ? 20 : 14]} />
       </mesh>
-      {detail && (
+      {detail && alloyGeo && (
         <>
           <mesh position={[side * (width * 0.52), 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.trim}>
-            <cylinderGeometry args={[rimR, rimR, 0.012, 20]} />
+            <cylinderGeometry args={[rimR, rimR, 0.012, 16]} />
           </mesh>
-          <mesh position={[side * (width * 0.56), 0, 0]} rotation-y={Math.PI / 2} material={sharedMats.rim}>
-            <torusGeometry args={[rimR * 0.94, 0.018, 6, 20]} />
-          </mesh>
-          {[0, 1, 2, 3, 4].map((i) => {
-            const a = (i / 5) * Math.PI * 2;
-            return (
-              <mesh
-                key={i}
-                position={[side * (width * 0.57), Math.cos(a) * rimR * 0.46, Math.sin(a) * rimR * 0.46]}
-                rotation-x={a}
-                material={sharedMats.rim}
-              >
-                <boxGeometry args={[0.024, rimR * 0.92, 0.032]} />
-              </mesh>
-            );
-          })}
+          <mesh geometry={alloyGeo} material={sharedMats.rim} />
           <mesh position={[side * (width * 0.59), 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.chrome}>
-            <cylinderGeometry args={[rimR * 0.23, rimR * 0.23, 0.025, 12]} />
+            <cylinderGeometry args={[rimR * 0.23, rimR * 0.23, 0.025, 10]} />
           </mesh>
         </>
       )}
@@ -123,24 +153,33 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
   const glowTex = useMemo(() => getVehicleGlowTexture(), []);
   const contact = useMemo(() => contactShadowTexture(), []);
 
+  const quality = useQuality();
+  const lightweight = quality.tier !== "high";
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
   const lowLight = timeOfDay === "sunset" || timeOfDay === "night" || weather === "rain";
 
   const paint = useMemo(
     () =>
-      new THREE.MeshPhysicalMaterial({
-        color,
-        metalness: 0.25,
-        roughness: 0.3,
-        clearcoat: 1,
-        clearcoatRoughness: 0.045,
-        envMapIntensity: 1.35,
-        sheen: 0.15,
-        sheenRoughness: 0.58,
-        sheenColor: new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.25),
-      }),
-    [color],
+      lightweight
+        ? new THREE.MeshStandardMaterial({
+            color,
+            metalness: 0.34,
+            roughness: 0.24,
+            envMapIntensity: 1.2,
+          })
+        : new THREE.MeshPhysicalMaterial({
+            color,
+            metalness: 0.25,
+            roughness: 0.3,
+            clearcoat: 1,
+            clearcoatRoughness: 0.045,
+            envMapIntensity: 1.35,
+            sheen: 0.15,
+            sheenRoughness: 0.58,
+            sheenColor: new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.25),
+          }),
+    [color, lightweight],
   );
   useEffect(() => () => paint.dispose(), [paint]);
 
@@ -184,7 +223,7 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
       </mesh>
 
       <mesh geometry={variant.body} material={paint} castShadow={castShadow} receiveShadow />
-      <mesh geometry={variant.glass} material={sharedMats.glass} castShadow={castShadow} />
+      <mesh geometry={variant.glass} material={lightweight ? sharedMats.glassLite : sharedMats.glass} castShadow={castShadow && !lightweight} />
 
       {detail && (
         <>

@@ -224,3 +224,21 @@ test("getNpcTextureAtlas returns null safely without DOM and sculpted far LOD me
     }
   }
 });
+
+test("createNpcRig lightweight mode eliminates MeshPhysicalMaterial and shadow draw overhead", () => {
+  const lite = createNpcRig(null, { lightweight: true });
+  let physicalCount = 0;
+  let shadowCount = 0;
+  let meshCount = 0;
+  lite.root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    meshCount++;
+    if (mesh.material instanceof THREE.MeshPhysicalMaterial) physicalCount++;
+    if (mesh.castShadow) shadowCount++;
+  });
+  assert.ok(meshCount >= 40);
+  assert.equal(physicalCount, 0, "lightweight NPC rig uses MeshStandardMaterial only");
+  assert.equal(shadowCount, 0, "lightweight NPC rig avoids expensive per-part shadow draws");
+  lite.dispose();
+});

@@ -156,29 +156,32 @@ export function createPalmTrunkGeometry(radialSegments = 12, rings = 10): THREE.
   const uvs: number[] = [];
   const indices: number[] = [];
 
+  const cols = radial + 1;
   for (let i = 0; i <= heights; i++) {
     const t = i / heights;
     const y = t - 0.5;
     const radius = radiusAt(t);
     // Slight sideways drift makes the trunk look grown rather than extruded.
     const drift = 0.045 * Math.sin(Math.PI * t) * (1 - t);
-    for (let n = 0; n < radial; n++) {
-      const a = (n / radial) * Math.PI * 2;
+    for (let n = 0; n <= radial; n++) {
+      const u = n / radial;
+      const a = u * Math.PI * 2;
       const x = Math.cos(a) * radius + drift;
       const z = Math.sin(a) * radius;
       positions.push(x, y, z);
       normals.push(Math.cos(a), 0.08, Math.sin(a));
-      uvs.push(n / radial, t * 4);
+      uvs.push(u, t * 4);
     }
     if (i < heights) {
-      const row = i * radial;
-      const next = row + radial;
+      const row = i * cols;
+      const next = row + cols;
       for (let n = 0; n < radial; n++) {
         const a = row + n;
-        const b = row + ((n + 1) % radial);
+        const b = row + n + 1;
         const c = next + n;
-        const d = next + ((n + 1) % radial);
-        indices.push(a, b, c, b, d, c);
+        const d = next + n + 1;
+        // Outward CCW winding: (a -> c is +Y, a -> b is +theta around +Y)
+        indices.push(a, c, b, b, c, d);
       }
     }
   }
@@ -188,6 +191,21 @@ export function createPalmTrunkGeometry(radialSegments = 12, rings = 10): THREE.
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  // Average seam normals so cylinder lighting stays seamless across u=0 / u=1.
+  const normAttr = geometry.getAttribute("normal") as THREE.BufferAttribute;
+  const seamA = new THREE.Vector3();
+  const seamB = new THREE.Vector3();
+  for (let i = 0; i <= heights; i++) {
+    const i0 = i * cols;
+    const i1 = i0 + radial;
+    seamA.fromBufferAttribute(normAttr, i0);
+    seamB.fromBufferAttribute(normAttr, i1);
+    seamA.add(seamB).normalize();
+    normAttr.setXYZ(i0, seamA.x, seamA.y, seamA.z);
+    normAttr.setXYZ(i1, seamA.x, seamA.y, seamA.z);
+  }
+  normAttr.needsUpdate = true;
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -248,6 +266,53 @@ export function createPalmCrownGeometry(): THREE.BufferGeometry {
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(merged, 3));
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(mergedNormals, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(mergedUvs, 2));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(mergedColors, 3));
+  geometry.setIndex(mergedIndices);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/**
+ * Low sidewalk tree-well collar and dark mulch mound that grounds each palm's
+ * flared root collar in the pavement instead of letting a leaned base show a
+ * gap against flat concrete.
+ */
+export function createPalmWellGeometry(): THREE.BufferGeometry {
+  const parts = [
+    new THREE.CylinderGeometry(0.60, 0.65, 0.055, 8, 1),
+    new THREE.CylinderGeometry(0.41, 0.55, 0.07, 10, 1),
+  ];
+  parts[0].translate(0, 0.022, 0);
+  parts[1].translate(0, 0.032, 0);
+  const colors = [
+    new THREE.Color("#8d8578"), // weathered concrete tree-well curb
+    new THREE.Color("#3b2e21"), // dark mulch/soil bed
+  ];
+
+  const merged: number[] = [];
+  const mergedNormals: number[] = [];
+  const mergedColors: number[] = [];
+  const mergedIndices: number[] = [];
+  let offset = 0;
+  parts.forEach((part, index) => {
+    const nonIndexed = part.index ? part.toNonIndexed() : part;
+    const position = nonIndexed.getAttribute("position");
+    const normal = nonIndexed.getAttribute("normal");
+    const c = colors[index];
+    for (let i = 0; i < position.count; i++) {
+      merged.push(position.getX(i), position.getY(i), position.getZ(i));
+      mergedNormals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+      mergedColors.push(c.r, c.g, c.b);
+      mergedIndices.push(offset + i);
+    }
+    offset += position.count;
+    if (nonIndexed !== part) nonIndexed.dispose();
+    part.dispose();
+  });
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(merged, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(mergedNormals, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(mergedColors, 3));
   geometry.setIndex(mergedIndices);
   geometry.computeBoundingSphere();

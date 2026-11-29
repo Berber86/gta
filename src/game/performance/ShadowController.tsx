@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
-import type * as THREE from "three";
+import { useFrame, useThree } from "@react-three/fiber";
+import * as THREE from "three";
 import { shadowMapSize, qualityProfile, type QualityTier } from "./qualityProfile";
 
 /**
@@ -19,10 +19,28 @@ export interface ShadowControllerProps {
 
 export function ShadowController({ target, tier, base = 2048 }: ShadowControllerProps) {
   const accumulator = useRef(0);
+  const gl = useThree((state) => state.gl);
+  const scene = useThree((state) => state.scene);
   const profile = qualityProfile(tier);
   const size = shadowMapSize(profile, base);
 
   useLayoutEffect(() => {
+    const desiredType =
+      tier === "high"
+        ? THREE.PCFSoftShadowMap
+        : tier === "medium"
+          ? THREE.PCFShadowMap
+          : THREE.BasicShadowMap;
+    if (gl.shadowMap.type !== desiredType) {
+      gl.shadowMap.type = desiredType;
+      gl.shadowMap.needsUpdate = true;
+      scene.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.receiveShadow || !mesh.material) return;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) m.needsUpdate = true;
+      });
+    }
     const light = target.current;
     if (!light) return;
     if (light.shadow.mapSize.x !== size || light.shadow.mapSize.y !== size) {
@@ -34,7 +52,7 @@ export function ShadowController({ target, tier, base = 2048 }: ShadowController
     // Below the high tier the shadow map is only refreshed a few times a second.
     light.shadow.autoUpdate = false;
     light.shadow.needsUpdate = true;
-  }, [size, target]);
+  }, [gl, scene, size, target, tier]);
 
   useFrame((_, delta) => {
     const light = target.current;

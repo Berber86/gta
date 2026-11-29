@@ -497,18 +497,36 @@ export function barkTexture(palm = false) {
   const w = 256, h = 512;
   const c = mkCanvas(w, h), ctx = c.getContext("2d")!;
   const r = rng(palm ? 501 : 502);
-  ctx.fillStyle = palm ? "#79674e" : "#51483b";
+  ctx.fillStyle = palm ? "#6e5c45" : "#51483b";
   ctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < 1400; i++) {
+  for (let i = 0; i < 1600; i++) {
     const x = r() * w, y = r() * h;
-    ctx.fillStyle = r() > 0.5 ? "rgba(220,195,151,0.12)" : "rgba(27,24,18,0.15)";
-    ctx.fillRect(x, y, palm ? 2 + r() * 12 : 1 + r() * 3, palm ? 1 + r() * 3 : 4 + r() * 32);
+    ctx.fillStyle = r() > 0.5 ? "rgba(218,192,148,0.16)" : "rgba(24,20,15,0.22)";
+    ctx.fillRect(x, y, palm ? 2 + r() * 14 : 1 + r() * 3, palm ? 1 + r() * 3 : 4 + r() * 32);
   }
-  if (palm) for (let y = 0; y < h; y += 24) {
-    ctx.strokeStyle = "rgba(38,30,24,0.38)"; ctx.lineWidth = 2 + r() * 2;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.quadraticCurveTo(w / 2, y + 7, w, y); ctx.stroke();
-    ctx.strokeStyle = "rgba(220,195,153,0.22)"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, y + 4); ctx.quadraticCurveTo(w / 2, y + 11, w, y + 4); ctx.stroke();
+  if (palm) {
+    // Layered leaf-scar rings & diamond scale ridges characteristic of boulevard palms
+    for (let y = 0; y < h; y += 20) {
+      const wave = 5 + r() * 4;
+      ctx.strokeStyle = "rgba(30,22,16,0.52)";
+      ctx.lineWidth = 2.5 + r() * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.quadraticCurveTo(w / 2, y + wave, w, y);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(222,196,154,0.28)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, y + 3.5);
+      ctx.quadraticCurveTo(w / 2, y + wave + 3.5, w, y + 3.5);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 140; i++) {
+      const sx = r() * w;
+      const sy = r() * h;
+      ctx.fillStyle = r() > 0.45 ? "rgba(28,20,14,0.28)" : "rgba(186,160,120,0.18)";
+      ctx.fillRect(sx, sy, 6 + r() * 10, 3 + r() * 4);
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;

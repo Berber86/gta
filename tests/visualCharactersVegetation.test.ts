@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as THREE from "three";
 import { BODY_PARTS, bodyPartColor, pedestrianDetail } from "../src/game/cityLife/appearance.ts";
 import { bodyMetrics, solveKnee, stridePhase, walkPose } from "../src/game/cityLife/anatomy.ts";
 import { createPedestrians } from "../src/game/cityLife/pedestrians.ts";
@@ -7,6 +8,7 @@ import {
   createPalmCrownGeometry,
   createPalmFrondGeometry,
   createPalmTrunkGeometry,
+  createPalmWellGeometry,
   frondDetail,
   frondHalfWidth,
   frondSpine,
@@ -90,6 +92,46 @@ test("trunk is centred, rooted and tapered, and the crown carries its own colour
   assert.ok(crown.getAttribute("position").count > 0);
   assert.equal(crown.getAttribute("color").count, crown.getAttribute("position").count);
   assert.ok(crown.index && crown.index.count > 0);
+
+  // Every palm trunk triangle must wind outward (front-face outward, not inside-out).
+  const idx = trunk.index!;
+  const norm = trunk.getAttribute("normal");
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3(), face = new THREE.Vector3(), centroid = new THREE.Vector3();
+  for (let i = 0; i < idx.count; i += 3) {
+    a.fromBufferAttribute(position, idx.getX(i));
+    b.fromBufferAttribute(position, idx.getX(i + 1));
+    c.fromBufferAttribute(position, idx.getX(i + 2));
+    ab.subVectors(b, a);
+    ac.subVectors(c, a);
+    face.crossVectors(ab, ac);
+    centroid.addVectors(a, b).add(c).divideScalar(3);
+    assert.ok(face.x * centroid.x + face.z * centroid.z > 0, `trunk triangle ${i / 3} must wind outward`);
+  }
+  // Seam normals at u = 0 and u = 1 must match smoothly on every ring.
+  const radial = 12;
+  const cols = radial + 1;
+  const rows = Math.floor(position.count / cols);
+  for (let r = 0; r < rows; r++) {
+    const i0 = r * cols;
+    const i1 = r * cols + radial;
+    assert.ok(Math.abs(norm.getX(i0) - norm.getX(i1)) < 1e-4, `seam normal X matches on row ${r}`);
+    assert.ok(Math.abs(norm.getZ(i0) - norm.getZ(i1)) < 1e-4, `seam normal Z matches on row ${r}`);
+  }
+
+  const well = createPalmWellGeometry();
+  const wellPos = well.getAttribute("position");
+  const wellColor = well.getAttribute("color");
+  assert.ok(wellPos.count > 0 && wellColor.count === wellPos.count);
+  assert.ok(well.index && well.index.count > 0);
+  let wellMinY = Infinity, wellMaxY = -Infinity;
+  for (let i = 0; i < wellPos.count; i++) {
+    wellMinY = Math.min(wellMinY, wellPos.getY(i));
+    wellMaxY = Math.max(wellMaxY, wellPos.getY(i));
+  }
+  assert.ok(wellMinY <= 0 && wellMaxY > 0.04, "tree well sits into pavement and rises slightly around the root");
+
+  well.dispose();
   trunk.dispose();
   crown.dispose();
 });

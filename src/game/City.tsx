@@ -18,8 +18,9 @@ import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
 import { useFrame, useThree } from "@react-three/fiber";
-import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
+import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, createPalmWellGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
+import { useQuality } from "./performance/QualityContext";
 import { createCanopyMaterial, updateCanopySun } from "./vegetation/canopyMaterial";
 import { createCanopyMassGeometry } from "./vegetation/palmGeometry";
 import { signalClock, signalPhase } from "./trafficSignals";
@@ -593,7 +594,7 @@ function RooftopDetails({ list }: { list: B[] }) {
 
 const balconySlab = new THREE.MeshStandardMaterial({ color: "#b4aa9b", roughness: 0.9 });
 const balconyRail = new THREE.MeshStandardMaterial({ color: "#45494a", metalness: 0.6, roughness: 0.55 });
-function BuildingDetails({ list, variant }: { list: B[]; variant: number }) {
+function BuildingDetails({ list, variant, high }: { list: B[]; variant: number; high: boolean }) {
   const items = useMemo(() => {
     if (variant % 3 === 1) return [];
     return list.flatMap((b) => {
@@ -630,12 +631,13 @@ function BuildingDetails({ list, variant }: { list: B[]; variant: number }) {
   if (!items.length) return null;
   return <>
     <instancedMesh ref={slabs} args={[undefined, undefined, items.length]} material={balconySlab} castShadow receiveShadow><boxGeometry args={[1.1, 0.16, 2.5]} /></instancedMesh>
-    <instancedMesh ref={rails} args={[undefined, undefined, items.length]} material={balconyRail} castShadow><boxGeometry args={[0.07, 0.08, 2.4]} /></instancedMesh>
+    <instancedMesh ref={rails} args={[undefined, undefined, items.length]} material={balconyRail} castShadow={high}><boxGeometry args={[0.07, 0.08, 2.4]} /></instancedMesh>
     <instancedMesh ref={supports} args={[undefined, undefined, items.length * 2]} material={balconyRail}><boxGeometry args={[0.07, 0.84, 0.07]} /></instancedMesh>
   </>;
 }
 
 function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
+  const quality = useQuality();
   const gl = useThree((state) => state.gl);
   const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
   const f = useMemo(() => facadeTexture(variant, anisotropy), [variant, anisotropy]);
@@ -664,7 +666,7 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
   }, [f, list]);
   return (
     <>
-      <BuildingDetails list={list} variant={variant} />
+      <BuildingDetails list={list} variant={variant} high={quality.tier === "high"} />
       {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={360}>
         <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow />
         <mesh geometry={batch.roofs} material={roofMat} receiveShadow />
@@ -677,7 +679,7 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
 interface PalmItem { x: number; z: number; h: number; lean: number; rot: number; seed: number }
 
 const PALM_FRONDS = 19;
-const PALM_SECTION = 45;
+const PALM_SECTION = 110;
 
 function Palms({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
   const quality = qualityProfile(tier);
@@ -749,26 +751,35 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
     width: detail.width,
   }), [detail]);
   const trunkGeometry = useMemo(() => createPalmTrunkGeometry(detail.trunk.radial, detail.trunk.rings), [detail]);
+  const wellGeometry = useMemo(() => createPalmWellGeometry(), []);
   const crownGeometry = useMemo(() => createPalmCrownGeometry(), []);
   useEffect(() => () => {
     frondGeometry.dispose();
     trunkGeometry.dispose();
+    wellGeometry.dispose();
     crownGeometry.dispose();
-  }, [detail, frondGeometry, trunkGeometry, crownGeometry]);
+  }, [detail, frondGeometry, trunkGeometry, wellGeometry, crownGeometry]);
   const trunks = useRef<THREE.InstancedMesh>(null);
+  const wells = useRef<THREE.InstancedMesh>(null);
   const frondMesh = useRef<THREE.InstancedMesh>(null);
   const crowns = useRef<THREE.InstancedMesh>(null);
 
   useLayoutEffect(() => {
-    const t = trunks.current, f = frondMesh.current, c = crowns.current;
-    if (!t || !f || !c) return;
+    const t = trunks.current, w = wells.current, f = frondMesh.current, c = crowns.current;
+    if (!t || !w || !f || !c) return;
     items.forEach((p, i) => {
-      const pose = palmTrunkPose(p.x, p.z, p.h, p.lean, PAVEMENT_TOP);
+      const pose = palmTrunkPose(p.x, p.z, p.h, p.lean, PAVEMENT_TOP - 0.025);
       dummy.position.set(pose.centerX, pose.centerY, p.z);
       dummy.rotation.set(0, 0, p.lean);
       dummy.scale.set(1, p.h, 1);
       dummy.updateMatrix();
       t.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(p.x, PAVEMENT_TOP, p.z);
+      dummy.rotation.set(0, p.rot, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      w.setMatrixAt(i, dummy.matrix);
 
       dummy.position.set(pose.topX, pose.topY, p.z);
       dummy.rotation.set(0, p.rot, 0);
@@ -785,7 +796,7 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
         f.setMatrixAt(i * fronds + k, dummy.matrix);
       });
     });
-    for (const mesh of [t, c]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
+    for (const mesh of [t, w, c]) { mesh.instanceMatrix.needsUpdate = true; mesh.computeBoundingSphere(); }
     f.instanceMatrix.needsUpdate = true;
     f.computeBoundingSphere();
     f.count = items.length * fronds;
@@ -796,10 +807,13 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
       <instancedMesh ref={trunks} args={[trunkGeometry, undefined, Math.max(1, items.length)]} castShadow receiveShadow>
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={crowns} args={[crownGeometry, undefined, Math.max(1, items.length)]} castShadow>
+      <instancedMesh ref={wells} args={[wellGeometry, undefined, Math.max(1, items.length)]} receiveShadow>
+        <meshStandardMaterial vertexColors roughness={0.96} />
+      </instancedMesh>
+      <instancedMesh ref={crowns} args={[crownGeometry, undefined, Math.max(1, items.length)]} castShadow={tier === "high"}>
         <meshStandardMaterial vertexColors roughness={0.95} />
       </instancedMesh>
-      <instancedMesh ref={frondMesh} args={[frondGeometry, undefined, Math.max(1, items.length * PALM_FRONDS)]} castShadow>
+      <instancedMesh ref={frondMesh} args={[frondGeometry, undefined, Math.max(1, items.length * PALM_FRONDS)]} castShadow={tier !== "low"}>
         <meshStandardMaterial
           map={frond}
           alphaTest={0.5}
@@ -820,14 +834,14 @@ function Trees({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   return <>{sections.map((section) => (
     <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={qualityProfile(tier).tier === "high" ? 260 : 190}>
-      <TreeBatch items={section.items} section={section.section} tier={tier} scope={scope} />
+      <TreeBatch items={section.items} section={section.section} tier={tier} />
     </SectionGroup>
   ))}</>;
 }
 
 const TREE_CROWN = 3;
 
-function TreeBatch({ items, section, tier, scope }: { items: StreetTree[]; section: number; tier: QualityTier; scope: WorldScope }) {
+function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: number; tier: QualityTier }) {
   const foliage = useMemo(() => foliageTexture(), []);
   const bark = useMemo(() => barkTexture(), []);
   const canopy = useMemo(() => createCanopyMaterial(foliage), [foliage]);
@@ -899,7 +913,7 @@ function TreeBatch({ items, section, tier, scope }: { items: StreetTree[]; secti
     }
     if (blobs.current.instanceColor) blobs.current.instanceColor.needsUpdate = true;
   }, [items, section, CROWNS]);
-  const castCanopyShadow = scope === "district" || quality.tier === "high";
+  const castCanopyShadow = quality.tier === "high";
   return (
     <>
       <instancedMesh ref={trunks} args={[undefined, undefined, Math.max(1, items.length)]} castShadow>
@@ -913,7 +927,7 @@ function TreeBatch({ items, section, tier, scope }: { items: StreetTree[]; secti
         castShadow={castCanopyShadow}
         customDepthMaterial={canopyDepth}
       />
-      <instancedMesh ref={branches} args={[undefined, undefined, Math.max(1, items.length * 3)]} castShadow>
+      <instancedMesh ref={branches} args={[undefined, undefined, Math.max(1, items.length * 3)]} castShadow={quality.tier === "high"}>
         <cylinderGeometry args={[0.1, 0.22, 3, 6]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
@@ -972,6 +986,7 @@ function Lamps({ scope }: { scope: WorldScope }) {
 interface SignalFixture { x: number; z: number; side: number; intersection: number }
 
 function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
+  const high = useQuality().tier === "high";
   const poles = useRef<THREE.InstancedMesh>(null);
   const arms = useRef<THREE.InstancedMesh>(null);
   const housings = useRef<THREE.InstancedMesh>(null);
@@ -1018,13 +1033,14 @@ function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
   });
   return <>
     <instancedMesh ref={poles} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow><cylinderGeometry args={[0.1, 0.14, 6, 8]} /></instancedMesh>
-    <instancedMesh ref={arms} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow><boxGeometry args={[6.4, 0.14, 0.14]} /></instancedMesh>
-    <instancedMesh ref={housings} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow><boxGeometry args={[0.4, 1.2, 0.3]} /></instancedMesh>
+    <instancedMesh ref={arms} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow={high}><boxGeometry args={[6.4, 0.14, 0.14]} /></instancedMesh>
+    <instancedMesh ref={housings} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow={high}><boxGeometry args={[0.4, 1.2, 0.3]} /></instancedMesh>
     <instancedMesh ref={bulbs} args={[undefined, undefined, Math.max(1, lights.length * 3)]}><sphereGeometry args={[0.12, 10, 10]} /><meshBasicMaterial toneMapped={false} /></instancedMesh>
   </>;
 }
 
 function StreetProps({ scope }: { scope: WorldScope }) {
+  const high = useQuality().tier === "high";
   const hydrants = useRef<THREE.InstancedMesh>(null);
   const hydrantCaps = useRef<THREE.InstancedMesh>(null);
   const hydrantNozzles = useRef<THREE.InstancedMesh>(null);
@@ -1103,19 +1119,19 @@ function StreetProps({ scope }: { scope: WorldScope }) {
 
   return (
     <>
-      <instancedMesh ref={hydrants} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow>
+      <instancedMesh ref={hydrants} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow={high}>
         <cylinderGeometry args={[0.145, 0.195, 0.72, 10]} />
         <meshStandardMaterial color="#ffffff" roughness={0.42} metalness={0.22} />
       </instancedMesh>
-      <instancedMesh ref={hydrantCaps} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow>
+      <instancedMesh ref={hydrantCaps} args={[undefined, undefined, Math.max(1, items.hy.length)]}>
         <sphereGeometry args={[0.155, 10, 8]} />
         <meshStandardMaterial color="#ffffff" roughness={0.38} metalness={0.24} />
       </instancedMesh>
-      <instancedMesh ref={hydrantNozzles} args={[undefined, undefined, Math.max(1, items.hy.length)]} castShadow>
+      <instancedMesh ref={hydrantNozzles} args={[undefined, undefined, Math.max(1, items.hy.length)]}>
         <cylinderGeometry args={[0.06, 0.06, 0.36, 8]} />
         <meshStandardMaterial color="#c8b48a" roughness={0.35} metalness={0.75} />
       </instancedMesh>
-      <instancedMesh ref={bins} args={[undefined, undefined, Math.max(1, items.bn.length)]} castShadow>
+      <instancedMesh ref={bins} args={[undefined, undefined, Math.max(1, items.bn.length)]} castShadow={high}>
         <cylinderGeometry args={[0.35, 0.32, 1.1, 10]} />
         <meshStandardMaterial color="#2e4a35" roughness={0.7} metalness={0.4} />
       </instancedMesh>
@@ -1130,7 +1146,7 @@ function StreetProps({ scope }: { scope: WorldScope }) {
 
 /* --------------------------------------------------- sidewalk furniture */
 const shelterFrame = new THREE.MeshStandardMaterial({ color: "#454c4c", roughness: 0.55, metalness: 0.65 });
-const shelterGlass = new THREE.MeshPhysicalMaterial({ color: "#adc4c4", roughness: 0.18, metalness: 0.15, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+const shelterGlass = new THREE.MeshStandardMaterial({ color: "#adc4c4", roughness: 0.18, metalness: 0.2, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
 const benchWood = new THREE.MeshStandardMaterial({ color: "#765c43", roughness: 0.88 });
 const planterStone = new THREE.MeshStandardMaterial({ color: "#928b7e", roughness: 0.95 });
 const shrubMaterial = new THREE.MeshStandardMaterial({ color: "#405c36", roughness: 1 });
@@ -1142,6 +1158,7 @@ const stuccoCapMat = new THREE.MeshStandardMaterial({ color: "#c7baa4", roughnes
 const deepHedgeMat = new THREE.MeshStandardMaterial({ color: "#2d4c27", roughness: 0.96 });
 
 function SidewalkFurniture({ scope }: { scope: WorldScope }) {
+  const high = useQuality().tier === "high";
   const ad = useMemo(() => billboardTexture(["SUNSET", "CITY TRANSIT"], "#345a60", "#f5e8c8"), []);
   const stops = useMemo(() => BUS_STOPS.filter((s) => inWorldScope(s.z, scope, -2)), [scope]);
   const planters = useMemo(() => streetPlanters(883).filter((p) => inWorldScopeXZ(p.x, p.z, scope, -2, -2)), [scope]);
@@ -1165,10 +1182,10 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
     }
   }, [planters]);
   return <group>
-    <instancedMesh ref={pots} args={[undefined, undefined, Math.max(1, planters.length)]} material={planterStone} castShadow receiveShadow>
+    <instancedMesh ref={pots} args={[undefined, undefined, Math.max(1, planters.length)]} material={planterStone} castShadow={high} receiveShadow>
       <boxGeometry args={[1, 0.55, 1]} />
     </instancedMesh>
-    <instancedMesh ref={shrubs} args={[undefined, undefined, Math.max(1, planters.length)]} material={shrubMaterial} castShadow>
+    <instancedMesh ref={shrubs} args={[undefined, undefined, Math.max(1, planters.length)]} material={shrubMaterial} castShadow={high}>
       <icosahedronGeometry args={[0.75, 1]} />
     </instancedMesh>
     {stops.map(({ side, z }) => (
@@ -1177,7 +1194,7 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
           <boxGeometry args={[0.04, 2.4, 3.5]} />
         </mesh>
         {[-1.75, 1.75].map((end) => <group key={end} position={[0, 0, end]}>
-          {[-0.65, 0.65].map((x) => <mesh key={x} position={[x, 1.4, 0]} material={shelterFrame} castShadow>
+          {[-0.65, 0.65].map((x) => <mesh key={x} position={[x, 1.4, 0]} material={shelterFrame} castShadow={high}>
             <boxGeometry args={[0.07, 2.8, 0.07]} />
           </mesh>)}
           <mesh position={[0, 1.45, 0]} material={shelterGlass}>
@@ -1187,7 +1204,7 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
         <mesh position={[0, 2.85, 0]} material={shelterFrame} castShadow>
           <boxGeometry args={[1.55, 0.14, 3.8]} />
         </mesh>
-        <mesh position={[side * 0.3, 0.65, 0]} material={benchWood} castShadow>
+        <mesh position={[side * 0.3, 0.65, 0]} material={benchWood} castShadow={high}>
           <boxGeometry args={[0.52, 0.12, 2.3]} />
         </mesh>
         {[-0.85, 0.85].map((zOff) => <mesh key={zOff} position={[side * 0.3, 0.35, zOff]} material={shelterFrame}>
@@ -1199,12 +1216,12 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
         </mesh>
       </group>
     ))}
-    {scope === "district" && <DistrictAlleyAndPatioDetails />}
+    {scope === "district" && <DistrictAlleyAndPatioDetails high={high} />}
   </group>;
 }
 
 /** Wrought-iron gates, cream stucco perimeter garden walls with overflowing hedges, and Clock Square bistro patio. */
-function DistrictAlleyAndPatioDetails() {
+function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
   const gateAlleys = useMemo(() => [
     { x: -28.3, z: 26.0, width: 5.2 },
     { x: 27.1, z: 26.0, width: 6.4 },
@@ -1241,13 +1258,13 @@ function DistrictAlleyAndPatioDetails() {
           <mesh position={[0, 0.36, 0]} material={stuccoWallMat} castShadow receiveShadow>
             <boxGeometry args={[0.42, 0.72, seg.len]} />
           </mesh>
-          <mesh position={[0, 0.74, 0]} material={stuccoCapMat} castShadow>
+          <mesh position={[0, 0.74, 0]} material={stuccoCapMat} castShadow={high}>
             <boxGeometry args={[0.5, 0.08, seg.len + 0.08]} />
           </mesh>
-          <mesh position={[0, 1.38, 0]} material={ironFenceMat} castShadow>
+          <mesh position={[0, 1.38, 0]} material={ironFenceMat} castShadow={high}>
             <boxGeometry args={[0.05, 0.06, seg.len]} />
           </mesh>
-          <mesh position={[0, 0.94, 0]} material={deepHedgeMat} castShadow>
+          <mesh position={[0, 0.94, 0]} material={deepHedgeMat} castShadow={high}>
             <boxGeometry args={[0.68, 0.65, seg.len - 0.3]} />
           </mesh>
           {Array.from({ length: Math.max(2, Math.floor(seg.len / 2.2)) }, (_, k) => (
@@ -1255,7 +1272,7 @@ function DistrictAlleyAndPatioDetails() {
               key={k}
               position={[0.18, 1.15, -seg.len / 2 + 1.1 + k * 2.2]}
               material={k % 2 === 0 ? shrubMaterial : deepHedgeMat}
-              castShadow
+              castShadow={high}
             >
               <icosahedronGeometry args={[0.52, 1]} />
             </mesh>
@@ -1272,7 +1289,7 @@ function DistrictAlleyAndPatioDetails() {
             <mesh position={[0, wall.height / 2, 0]} material={stuccoWallMat} castShadow receiveShadow>
               <boxGeometry args={[wall.lenX, wall.height, wall.lenZ]} />
             </mesh>
-            <mesh position={[0, wall.height + 0.05, 0]} material={stuccoCapMat} castShadow>
+            <mesh position={[0, wall.height + 0.05, 0]} material={stuccoCapMat} castShadow={high}>
               <boxGeometry args={[wall.lenX + 0.1, 0.1, wall.lenZ + 0.1]} />
             </mesh>
             {Array.from({ length: hedgeCount }, (_, k) => {
@@ -1287,7 +1304,7 @@ function DistrictAlleyAndPatioDetails() {
                   ]}
                   scale={[1.15, 0.85, 1.15]}
                   material={k % 2 === 0 ? deepHedgeMat : shrubMaterial}
-                  castShadow
+                  castShadow={high}
                 >
                   <icosahedronGeometry args={[0.68, 1]} />
                 </mesh>
@@ -1298,7 +1315,7 @@ function DistrictAlleyAndPatioDetails() {
       })}
       {bistroTables.map((z) => (
         <group key={z} position={[-14.1, 0.035, z]}>
-          <mesh position={[0, 0.72, 0]} material={patioTableMat} castShadow>
+          <mesh position={[0, 0.72, 0]} material={patioTableMat} castShadow={high}>
             <cylinderGeometry args={[0.52, 0.52, 0.06, 16]} />
           </mesh>
           <mesh position={[0, 0.36, 0]} material={ironFenceMat}>
@@ -1312,7 +1329,7 @@ function DistrictAlleyAndPatioDetails() {
           </mesh>
           {[-0.78, 0.78].map((dz) => (
             <group key={dz} position={[0, 0, dz]}>
-              <mesh position={[0, 0.44, 0]} material={ironFenceMat} castShadow>
+              <mesh position={[0, 0.44, 0]} material={ironFenceMat} castShadow={high}>
                 <cylinderGeometry args={[0.22, 0.22, 0.05, 10]} />
               </mesh>
               <mesh position={[0, 0.22, 0]} material={ironFenceMat}>
@@ -1326,11 +1343,11 @@ function DistrictAlleyAndPatioDetails() {
       {gateAlleys.map((g, idx) => (
         <group key={idx} position={[g.x, 0, g.z]}>
           {[-g.width / 2, g.width / 2].map((dx) => (
-            <mesh key={dx} position={[dx, 0.85, 0]} material={stuccoWallMat} castShadow>
+            <mesh key={dx} position={[dx, 0.85, 0]} material={stuccoWallMat} castShadow={high}>
               <boxGeometry args={[0.38, 1.7, 0.38]} />
             </mesh>
           ))}
-          <mesh position={[0, 1.38, 0]} material={ironFenceMat} castShadow>
+          <mesh position={[0, 1.38, 0]} material={ironFenceMat} castShadow={high}>
             <boxGeometry args={[g.width, 0.06, 0.06]} />
           </mesh>
           <mesh position={[0, 0.32, 0]} material={ironFenceMat}>
@@ -1349,13 +1366,14 @@ function DistrictAlleyAndPatioDetails() {
 
 /* Direction signs and backplates add readable street-level landmarks. */
 function StreetSigns({ scope }: { scope: WorldScope }) {
+  const high = useQuality().tier === "high";
   const boulevard = useMemo(() => billboardTexture(["SUNSET BLVD"], "#315b4a", "#f5f2e6"), []);
   const cross = useMemo(() => CROSS_STREET_NAMES.map((name) => billboardTexture([name], "#315b4a", "#f5f2e6")), []);
   const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
   const crossList = useMemo(() => crossStreetsForScope(scope), [scope]);
   return <group>
     {crossList.flatMap((z, intersection) => sideStreets.map((avenue) => <group key={`${z}-${avenue}`} position={[avenue - 7.5, PAVEMENT_TOP, z + CROSS_HALF + 1]}>
-      <mesh position={[0, 2.1, 0]} material={poleMat} castShadow><cylinderGeometry args={[0.055, 0.08, 4.2, 7]} /></mesh>
+      <mesh position={[0, 2.1, 0]} material={poleMat} castShadow={high}><cylinderGeometry args={[0.055, 0.08, 4.2, 7]} /></mesh>
       <mesh position={[0, 4.05, 0]}><boxGeometry args={[2.8, 0.5, 0.09]} /><meshStandardMaterial color="#315b4a" roughness={0.7} /></mesh>
       <mesh position={[0, 4.05, 0.05]}><planeGeometry args={[2.72, 0.46]} /><meshStandardMaterial map={boulevard} /></mesh>
       <mesh position={[0, 3.55, 0]} rotation-y={Math.PI / 2}><boxGeometry args={[2.4, 0.46, 0.09]} /><meshStandardMaterial color="#315b4a" roughness={0.7} /></mesh>
@@ -1370,6 +1388,7 @@ const serviceAccent = new THREE.MeshStandardMaterial({ color: "#d6822c", roughne
 const serviceShutter = new THREE.MeshStandardMaterial({ color: "#767d80", roughness: 0.65, metalness: 0.48 });
 
 function DistrictAutoServiceBay() {
+  const high = useQuality().tier === "high";
   const sign = useMemo(() => billboardTexture(["AUTO SERVICE", "FREE REPAIR · OPEN"], "#204443", "#f6e5bf"), []);
   useEffect(() => () => sign.dispose(), [sign]);
   return (
@@ -1386,12 +1405,12 @@ function DistrictAutoServiceBay() {
         </mesh>
       ))}
       {/* Raised fuel/diagnostic island at z = -140.4 (local z = +2.1) */}
-      <mesh position={[0, 0.09, 2.1]} material={serviceCream} receiveShadow castShadow>
+      <mesh position={[0, 0.09, 2.1]} material={serviceCream} receiveShadow castShadow={high}>
         <boxGeometry args={[8.6, 0.18, 1.35]} />
       </mesh>
       {/* Protective yellow bollards */}
       {[-3.9, 3.9].map((x) => (
-        <mesh key={x} position={[x, 0.55, 2.1]} material={serviceAccent} castShadow>
+        <mesh key={x} position={[x, 0.55, 2.1]} material={serviceAccent} castShadow={high}>
           <cylinderGeometry args={[0.11, 0.12, 0.9, 10]} />
         </mesh>
       ))}
@@ -1445,12 +1464,12 @@ function DistrictAutoServiceBay() {
         <meshStandardMaterial color="#3c555f" roughness={0.25} metalness={0.35} />
       </mesh>
       {/* Mechanic tool cabinet & stacked spare tires */}
-      <mesh position={[-6.1, 0.6, -0.4]} castShadow>
+      <mesh position={[-6.1, 0.6, -0.4]} castShadow={high}>
         <boxGeometry args={[1.1, 1.2, 0.6]} />
         <meshStandardMaterial color="#c4332a" roughness={0.45} metalness={0.35} />
       </mesh>
       {[0.18, 0.52, 0.86].map((y) => (
-        <mesh key={y} position={[6.1, y, -0.4]} rotation-x={Math.PI / 2} castShadow>
+        <mesh key={y} position={[6.1, y, -0.4]} rotation-x={Math.PI / 2} castShadow={high}>
           <torusGeometry args={[0.28, 0.12, 8, 16]} />
           <meshStandardMaterial color="#232528" roughness={0.85} />
         </mesh>
@@ -1482,6 +1501,7 @@ function ServiceSign({ scope }: { scope: WorldScope }) {
 const billboardSteel = new THREE.MeshStandardMaterial({ color: "#32373b", roughness: 0.45, metalness: 0.7 });
 
 function Billboards({ scope }: { scope: WorldScope }) {
+  const high = useQuality().tier === "high";
   const t1 = useMemo(() => billboardTexture(["FOR LEASE", "CALL 555-0109"]), []);
   const t2 = useMemo(() => billboardTexture(["VINEWOOD", "DINER · OPEN 24H"], "#1b2a44", "#ffd166"), []);
   const t3 = useMemo(() => billboardTexture(["SOLAR TOWER", "EAST DISTRICT"], "#2d604b", "#ffffff"), []);
@@ -1499,7 +1519,7 @@ function Billboards({ scope }: { scope: WorldScope }) {
     <>
       {boards.map((b, i) => (
         <group key={i} position={[b.x, b.y, b.z]} rotation-y={b.ry}>
-          <mesh castShadow>
+          <mesh castShadow={high}>
             <boxGeometry args={[8.4, 4.4, 0.3]} />
             <meshStandardMaterial color="#2a2a2a" roughness={0.75} metalness={0.25} />
           </mesh>
@@ -1606,6 +1626,7 @@ const insulatorMat = new THREE.MeshStandardMaterial({ color: "#ced9dc", roughnes
 const transformerMat = new THREE.MeshStandardMaterial({ color: "#687075", roughness: 0.65, metalness: 0.45 });
 
 function UtilityNetwork({ scope }: { scope: WorldScope }) {
+  const high = useQuality().tier === "high";
   const poles = useMemo(() => createUtilityPoles().filter((p) => inWorldScopeXZ(p.x, p.z, scope, -2, -2)), [scope]);
   const transformers = useMemo(() => poles.filter((p) => p.hasTransformer), [poles]);
   const poleRef = useRef<THREE.InstancedMesh>(null);
@@ -1675,7 +1696,7 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
       <instancedMesh ref={poleRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={timberMat} castShadow>
         <cylinderGeometry args={[0.11, 0.17, 1, 8]} />
       </instancedMesh>
-      <instancedMesh ref={armRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={timberMat} castShadow>
+      <instancedMesh ref={armRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={timberMat} castShadow={high}>
         <boxGeometry />
       </instancedMesh>
       <instancedMesh ref={braceRef} args={[undefined, undefined, Math.max(1, poles.length * 2)]} material={poleMat}>
@@ -1684,7 +1705,7 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
       <instancedMesh ref={insRef} args={[undefined, undefined, Math.max(1, poles.length * 3)]} material={insulatorMat}>
         <cylinderGeometry args={[0.045, 0.055, 0.16, 6]} />
       </instancedMesh>
-      <instancedMesh ref={txRef} args={[undefined, undefined, Math.max(1, transformers.length)]} material={transformerMat} castShadow>
+      <instancedMesh ref={txRef} args={[undefined, undefined, Math.max(1, transformers.length)]} material={transformerMat} castShadow={high}>
         <cylinderGeometry args={[0.24, 0.24, 0.85, 10]} />
       </instancedMesh>
       <lineSegments geometry={wireGeo}>

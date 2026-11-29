@@ -19,9 +19,9 @@ const VISIBILITY_RADIUS = 120;
 const PAVEMENT_TOP = 0.15;
 
 const NEAR_POOL_BY_TIER = {
-  high: { poolSize: 10, radius: 45 },
-  medium: { poolSize: 6, radius: 34 },
-  low: { poolSize: 4, radius: 24 },
+  high: { poolSize: 8, radius: 40 },
+  medium: { poolSize: 2, radius: 16 },
+  low: { poolSize: 0, radius: 0 },
 } as const;
 
 function maxInstancesForKind(kind: MeshKind, maxPeople: number): number {
@@ -78,6 +78,8 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
   const visible = useRef<Pedestrian[]>([]);
   const nearAssign = useRef<Map<number, number>>(new Map()); // person.id -> rig index
   const counts = useRef<Partial<Record<MeshKind, number>>>({});
+  const colorsDirty = useRef(true);
+  const builtOnce = useRef(false);
 
   const kinds = useMemo(() => MESH_KIND_LIST, []);
   const face = useMemo(() => faceTexture(), []);
@@ -100,7 +102,7 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
 
     const pool: NpcRig[] = [];
     for (let i = 0; i < nearConfig.poolSize; i++) {
-      const rig = createNpcRig(atlas);
+      const rig = createNpcRig(atlas, { lightweight: quality.tier !== "high" });
       rig.root.visible = false;
       group.add(rig.root);
       pool.push(rig);
@@ -116,7 +118,7 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
       nearPoolRef.current = [];
       nearAssign.current.clear();
     };
-  }, [nearConfig.poolSize, atlas]);
+  }, [nearConfig.poolSize, atlas, quality.tier]);
 
   useLayoutEffect(() => {
     for (const kind of kinds) {
@@ -126,60 +128,70 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
       const cap = maxInstancesForKind(kind, maxVisible);
       mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
     }
+    colorsDirty.current = true;
+    builtOnce.current = false;
   }, [kinds, maxVisible]);
 
   useFrame((_, delta) => {
     const focus = focusPosition();
-    if (!useGame.getState().paused) elapsed.current += Math.min(delta, 0.05);
+    const paused = useGame.getState().paused;
+    if (!paused) elapsed.current += Math.min(delta, 0.05);
     refresh.current += delta;
 
     if (refresh.current >= 0.25) {
       refresh.current = 0;
+      colorsDirty.current = true;
       visible.current = nearestPedestrians(people, elapsed.current, focus.x, focus.z, VISIBILITY_RADIUS, maxVisible);
 
       // Reconcile near hero-grade rig pool with hysteresis to prevent LOD popping
       const pool = nearPoolRef.current;
       const nextAssign = new Map<number, number>();
-      const usedSlots = new Set<number>();
-      const hysteresisRadius = nearConfig.radius + 4;
+      if (pool.length > 0) {
+        const usedSlots = new Set<number>();
+        const hysteresisRadius = nearConfig.radius + 4;
 
-      const withDist = visible.current.map((p) => {
-        const pos = pedestrianPosition(p, elapsed.current);
-        return { person: p, dist: Math.hypot(pos.x - focus.x, pos.z - focus.z) };
-      });
+        const withDist = visible.current.map((p) => {
+          const pos = pedestrianPosition(p, elapsed.current);
+          return { person: p, dist: Math.hypot(pos.x - focus.x, pos.z - focus.z) };
+        });
 
-      // Keep existing slots that are still in visible set & inside hysteresis threshold
-      for (const item of withDist) {
-        const prevSlot = nearAssign.current.get(item.person.id);
-        if (prevSlot !== undefined && prevSlot < pool.length && item.dist <= hysteresisRadius && !usedSlots.has(prevSlot)) {
-          nextAssign.set(item.person.id, prevSlot);
-          usedSlots.add(prevSlot);
-        }
-      }
-
-      // Fill any free near slots with closest remaining walkers inside nearConfig.radius
-      withDist.sort((a, b) => a.dist - b.dist);
-      for (const item of withDist) {
-        if (nextAssign.size >= pool.length || item.dist > nearConfig.radius) break;
-        if (nextAssign.has(item.person.id)) continue;
-        let freeSlot = -1;
-        for (let s = 0; s < pool.length; s++) {
-          if (!usedSlots.has(s)) {
-            freeSlot = s;
-            break;
+        // Keep existing slots that are still in visible set & inside hysteresis threshold
+        for (const item of withDist) {
+          const prevSlot = nearAssign.current.get(item.person.id);
+          if (prevSlot !== undefined && prevSlot < pool.length && item.dist <= hysteresisRadius && !usedSlots.has(prevSlot)) {
+            nextAssign.set(item.person.id, prevSlot);
+            usedSlots.add(prevSlot);
           }
         }
-        if (freeSlot === -1) break;
-        nextAssign.set(item.person.id, freeSlot);
-        usedSlots.add(freeSlot);
+
+        // Fill any free near slots with closest remaining walkers inside nearConfig.radius
+        withDist.sort((a, b) => a.dist - b.dist);
+        for (const item of withDist) {
+          if (nextAssign.size >= pool.length || item.dist > nearConfig.radius) break;
+          if (nextAssign.has(item.person.id)) continue;
+          let freeSlot = -1;
+          for (let s = 0; s < pool.length; s++) {
+            if (!usedSlots.has(s)) {
+              freeSlot = s;
+              break;
+            }
+          }
+          if (freeSlot === -1) break;
+          nextAssign.set(item.person.id, freeSlot);
+          usedSlots.add(freeSlot);
+        }
       }
 
       nearAssign.current = nextAssign;
     }
 
+    if (paused && builtOnce.current && !colorsDirty.current) return;
+    builtOnce.current = true;
+
     const pool = nearPoolRef.current;
     const activeSlots = new Set<number>();
     for (const kind of kinds) counts.current[kind] = 0;
+    const updateColors = colorsDirty.current;
 
     const rigOptions: RigOptions = { armSwing: 1, idlePhase: 0 };
 
@@ -245,8 +257,10 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
         const slot = counts.current[kind] ?? 0;
         if (slot >= maxInstancesForKind(kind, maxVisible)) return;
         mesh.setMatrixAt(slot, matrix);
-        colour.set(bodyPartColor(person, part));
-        mesh.setColorAt(slot, colour);
+        if (updateColors) {
+          colour.set(bodyPartColor(person, part));
+          mesh.setColorAt(slot, colour);
+        }
         counts.current[kind] = slot + 1;
       });
     }
@@ -261,8 +275,9 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
       const count = counts.current[kind] ?? 0;
       mesh.count = count;
       mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      if (updateColors && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
+    colorsDirty.current = false;
   });
 
   return (

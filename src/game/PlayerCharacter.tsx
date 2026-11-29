@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { car, player, useGame } from "./store";
 import { traffic } from "./Traffic";
 import { useNavigation } from "./navigation/store";
+import { useQuality } from "./performance/QualityContext";
 import { useSettings } from "./settings/store";
 import { recordDriving, recordImpact } from "./telemetry/store";
 import { soundEngine } from "./audio/soundEngine";
@@ -42,6 +43,8 @@ export function PlayerCharacter() {
   const carRing = useRef<THREE.Group>(null);
   const carRingMat = useRef<THREE.MeshBasicMaterial>(null);
   const { camera } = useThree();
+  const quality = useQuality();
+  const lightweight = quality.tier !== "high";
   const rain = useSettings((state) => state.preferences.weather) === "rain";
 
   const hudTimer = useRef(0);
@@ -52,7 +55,7 @@ export function PlayerCharacter() {
   const lastStepIndex = useRef(0);
 
   const textures = useMemo(() => createHeroTextures(), []);
-  const heroRig = useMemo(() => createHeroRig(textures), [textures]);
+  const heroRig = useMemo(() => createHeroRig(textures, { lightweight }), [textures, lightweight]);
 
   useLayoutEffect(() => () => {
     heroRig.dispose();
