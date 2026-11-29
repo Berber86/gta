@@ -6,10 +6,10 @@ import * as THREE from "three";
 import { City } from "./City";
 import { Outskirts } from "./Outskirts";
 import { PlayerCar } from "./PlayerCar";
+import { PlayerCharacter } from "./PlayerCharacter";
 import { Traffic } from "./Traffic";
 import { Pedestrians } from "./cityLife/Pedestrians";
-import { useGame } from "./store";
-import { car as playerCarState } from "./store";
+import { focusPosition, useGame } from "./store";
 import { FpsSampler } from "./fps";
 import { useSettings } from "./settings/store";
 import { RouteOverlay } from "./navigation/RouteOverlay";
@@ -71,8 +71,9 @@ function ShadowFollow({ target, profile }: { target: React.RefObject<THREE.Direc
     if (!light) return;
     // Snap the anchor to the texel grid in light space; without this the whole
     // shadow map shimmers as the car creeps forward.
-    const anchorX = Math.round(playerCarState.x / texel) * texel;
-    const anchorZ = Math.round(playerCarState.z / texel) * texel;
+    const focus = focusPosition();
+    const anchorX = Math.round(focus.x / texel) * texel;
+    const anchorZ = Math.round(focus.z / texel) * texel;
     const direction = shadowDirection(profile.sunDirection);
     light.position.set(anchorX + direction.x * 70, direction.y * 70, anchorZ + direction.z * 70);
     light.target.position.set(anchorX, 0, anchorZ);
@@ -111,6 +112,7 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
       <SkyFill profile={profile} />
       <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
       <PlayerCar headlights={quality.pointLights.headlights} />
+      <PlayerCharacter />
     </>
   );
 }

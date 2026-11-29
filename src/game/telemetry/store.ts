@@ -1,6 +1,6 @@
 import { create } from "zustand";
-import { emptyTrip, TripRecorder, type TripStats } from "./trip";
-import type { Point } from "../navigation/types";
+import { emptyTrip, TripRecorder, type TripStats } from "./trip.ts";
+import type { Point } from "../navigation/types.ts";
 
 const recorder = new TripRecorder();
 let publishTimer = 0;

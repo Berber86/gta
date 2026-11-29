@@ -5,6 +5,7 @@ import type { Point, Route } from "./types";
 interface RouteMapProps {
   player: Point;
   heading: number;
+  parkedCar?: { x: number; z: number; heading: number } | null;
   route: Route | null;
   selectedId: string | null;
   discovered: readonly string[];
@@ -12,7 +13,7 @@ interface RouteMapProps {
 }
 
 /** A north-up map with selectable destination markers. */
-export function RouteMap({ player, heading, route, selectedId, discovered, onSelect }: RouteMapProps) {
+export function RouteMap({ player, heading, parkedCar = null, route, selectedId, discovered, onSelect }: RouteMapProps) {
   const width = CITY_HALF_WIDTH * 2;
   const height = ROAD_START - ROAD_END;
   const routePoints = route?.points.map((point) => `${point.x},${point.z}`).join(" ");
@@ -83,6 +84,12 @@ export function RouteMap({ player, heading, route, selectedId, discovered, onSel
           <circle cx={destination.x} cy={destination.z} r="2" fill="#1b3231" />
         </g>
       ))}
+      {parkedCar && (
+        <g transform={`translate(${parkedCar.x} ${parkedCar.z}) rotate(${-parkedCar.heading * 180 / Math.PI})`}>
+          <rect x="-4" y="-6.5" width="8" height="13" rx="2.5" fill="#f4c47c" stroke="#182b2b" strokeWidth="1.6" />
+          <rect x="-2.4" y="-3.2" width="4.8" height="4.2" rx="1" fill="#182b2b" />
+        </g>
+      )}
       <g transform={`translate(${player.x} ${player.z}) rotate(${-heading * 180 / Math.PI})`}>
         <path d="M 0 -9 L 6 7 L 0 4 L -6 7 Z" fill="#fff" stroke="#233535" strokeWidth="2" />
       </g>

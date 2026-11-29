@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { car, useGame } from "../store";
+import { car, focusPosition, useGame } from "../store";
 import { DESTINATIONS, findDestination } from "../navigation/destinations";
 import { useNavigation } from "../navigation/store";
 import { formatDistance, findRoute } from "../navigation/routing";
@@ -21,20 +21,24 @@ export function MapPanel() {
   const discovered = useNavigation((state) => state.discovered);
   const selectDestination = useNavigation((state) => state.selectDestination);
   const clearRoute = useNavigation((state) => state.clearRoute);
-  const position = { x: car.x, z: car.z };
+  const playerMode = useGame((state) => state.playerMode);
+  const focus = focusPosition();
+  const position = { x: focus.x, z: focus.z };
+  const parkedCar = playerMode === "walking" ? { x: car.x, z: car.z, heading: car.heading } : null;
   const preview = findRoute(position, destination);
 
   const navigate = () => {
-    selectDestination(destination.id, { x: car.x, z: car.z });
+    selectDestination(destination.id, { x: focus.x, z: focus.z });
     close();
   };
   return (
-    <Modal title="Карта города" subtitle="Исследование · свободная езда" onClose={close} className="map-modal">
+    <Modal title="Карта города" subtitle={playerMode === "walking" ? "Исследование · пешком" : "Исследование · свободная езда"} onClose={close} className="map-modal">
       <div className="map-layout">
         <div className="map-layout__map">
           <RouteMap
             player={position}
-            heading={car.heading}
+            heading={focus.heading}
+            parkedCar={parkedCar}
             route={activeId === selectedId ? route : preview}
             selectedId={selectedId}
             discovered={discovered}

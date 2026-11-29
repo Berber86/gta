@@ -2,9 +2,9 @@ import { useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CarModel, CarModelHandle } from "./CarModel";
-import { car, useGame } from "./store";
+import { car, focusPosition, useGame } from "./store";
 import { visibleAtDistance } from "./performance/sections";
-import { findLeadVehicle, followingSpeed, isSpawnClear, limitFollowingMovement, recyclingTarget } from "./cityLife/trafficFlow";
+import { findLeadVehicle, followingSpeed, isSpawnClear, limitFollowingMovement, recyclingTarget, type LeadVehicle } from "./cityLife/trafficFlow";
 import { ROAD_START, ROAD_END, CROSS_STREETS, SIDE_STREETS, CITY_HALF_WIDTH } from "./world";
 import { signalClock, advanceTraffic, advanceCrossTraffic } from "./trafficSignals";
 import { rng } from "./textures";
@@ -58,6 +58,20 @@ const crossTraffic: NPC[] = CROSS_STREETS.map((z, i) => ({
 
 export const traffic: NPC[] = [...avenueTraffic, ...crossTraffic];
 
+function parkedLeadFor(npc: NPC, parked: { x: number; z: number }): LeadVehicle | null {
+  const npcLat = npc.axis === "x" ? npc.z : npc.x;
+  const carLat = npc.axis === "x" ? parked.z : parked.x;
+  if (Math.abs(npcLat - carLat) > 1.9) return null;
+  const npcLong = npc.axis === "x" ? npc.x : npc.z;
+  const carLong = npc.axis === "x" ? parked.x : parked.z;
+  const distance = (carLong - npcLong) * npc.dir;
+  if (distance <= 0 || distance > 35) return null;
+  return {
+    vehicle: { x: parked.x, z: parked.z, axis: npc.axis, dir: npc.dir, speed: 0, baseSpeed: 0 },
+    distance,
+  };
+}
+
 function NpcCar({ npc, detail, castShadow }: { npc: NPC; detail: boolean; castShadow: boolean }) {
   const g = useRef<THREE.Group>(null);
   const m = useRef<CarModelHandle>(null);
@@ -66,9 +80,13 @@ function NpcCar({ npc, detail, castShadow }: { npc: NPC; detail: boolean; castSh
   const [isFar, setFar] = useState(false);
 
   useFrame((_, rawDt) => {
-    const dt = useGame.getState().paused ? 0 : Math.min(rawDt, 0.05);
+    const state = useGame.getState();
+    const dt = state.paused ? 0 : Math.min(rawDt, 0.05);
+    const focus = focusPosition();
     if (dt > 0) {
-      const lead = findLeadVehicle(npc, traffic);
+      const trafficLead = findLeadVehicle(npc, traffic);
+      const parkedLead = state.playerMode === "walking" ? parkedLeadFor(npc, car) : null;
+      const lead = !parkedLead || (trafficLead && trafficLead.distance < parkedLead.distance) ? trafficLead : parkedLead;
       const desired = followingSpeed(npc, lead);
       const next = npc.axis === "z"
         ? advanceTraffic(signalClock.time, npc.z, npc.dir, npc.speed, desired, dt, CROSS_STREETS)
@@ -80,7 +98,7 @@ function NpcCar({ npc, detail, castShadow }: { npc: NPC; detail: boolean; castSh
       let position = limited.position;
       // Recycle far-behind cars ahead of the player so the road ahead is never
       // empty; fall back to the old end-of-road wrap when that is not possible.
-      const playerPosition = npc.axis === "z" ? car.z : car.x;
+      const playerPosition = npc.axis === "z" ? focus.z : focus.x;
       const recycle = recyclingTarget({
         position,
         playerPosition,
@@ -90,11 +108,13 @@ function NpcCar({ npc, detail, castShadow }: { npc: NPC; detail: boolean; castSh
         behind: 190,
         ahead: 300,
       });
-      if (recycle !== null && isSpawnClear(npc, recycle, traffic, car)) {
+      const spawnOk = (target: number) =>
+        isSpawnClear(npc, target, traffic, focus) && isSpawnClear(npc, target, traffic, car);
+      if (recycle !== null && spawnOk(recycle)) {
         position = recycle;
       } else if (position > maximum || position < minimum) {
         const spawn = position > maximum ? minimum : maximum;
-        if (isSpawnClear(npc, spawn, traffic, car)) position = spawn;
+        if (spawnOk(spawn)) position = spawn;
         else {
           position = Math.max(minimum, Math.min(maximum, position));
           npc.speed = 0;
@@ -109,7 +129,7 @@ function NpcCar({ npc, detail, castShadow }: { npc: NPC; detail: boolean; castSh
     if (grp) {
       grp.position.set(npc.x, 0, npc.z);
       grp.rotation.y = npc.axis === "z" ? (npc.dir === -1 ? Math.PI : 0) : npc.dir * Math.PI / 2;
-      const distanceSquared = (npc.x - car.x) ** 2 + (npc.z - car.z) ** 2;
+      const distanceSquared = (npc.x - focus.x) ** 2 + (npc.z - focus.z) ** 2;
       grp.visible = visibleAtDistance(grp.visible, distanceSquared, 190, 210);
       // Cars far away drop their lights, plate and exhausts: a few dozen pixels
       // there, but several draw calls each across the whole street.

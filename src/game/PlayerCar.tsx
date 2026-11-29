@@ -6,6 +6,7 @@ import { PlayerVehicle } from "./PlayerVehicle";
 import { car, input, useGame } from "./store";
 import { traffic } from "./Traffic";
 import { isDriveable } from "./world";
+import { EXIT_CAR_MAX_SPEED } from "./player/walkSimulation";
 import { useNavigation } from "./navigation/store";
 import { useSettings } from "./settings/store";
 import { cameraDistance } from "./settings/preferences";
@@ -37,13 +38,14 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const st = useGame.getState();
-    const playing = st.phase === "playing" && !st.paused;
+    const isDrivingMode = st.playerMode === "driving";
+    const playing = st.phase === "playing" && !st.paused && isDrivingMode;
     const preferences = useSettings.getState().preferences;
 
     // ---- input smoothing
-    const steerIn = input.left ? 1 : input.right ? -1 : input.steer;
-    const throttle = input.gas ? 1 : input.throttle;
-    const brake = input.stop ? 1 : input.brake;
+    const steerIn = isDrivingMode ? (input.left ? 1 : input.right ? -1 : input.steer) : 0;
+    const throttle = isDrivingMode ? (input.gas ? 1 : input.throttle) : 0;
+    const brake = isDrivingMode ? (input.stop ? 1 : input.brake) : 0;
 
     if (playing) {
       // ---- longitudinal
@@ -111,29 +113,34 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
         navigationTimer.current = 0;
         useNavigation.getState().updatePosition({ x: car.x, z: car.z });
       }
+      const canExit = Math.abs(car.speed) <= EXIT_CAR_MAX_SPEED;
       speedTimer.current += dt;
-      if (speedTimer.current > 0.12) {
+      if (speedTimer.current > 0.12 || canExit !== st.canExitCar) {
         speedTimer.current = 0;
-        st.updateDriving(Math.round(Math.abs(car.speed) * 3.6), car.x, car.z, car.heading);
+        st.updateDriving(Math.round(Math.abs(car.speed) * 3.6), car.x, car.z, car.heading, canExit);
       }
     } else if (st.phase === "menu") {
       car.speed = THREE.MathUtils.damp(car.speed, 0, 2, dt);
       car.x += -Math.sin(car.heading) * car.speed * dt;
       car.z += -Math.cos(car.heading) * car.speed * dt;
+    } else if (!isDrivingMode) {
+      car.speed = THREE.MathUtils.damp(car.speed, 0, 8, dt);
     }
 
     // ---- visuals
-    car.steerVis = THREE.MathUtils.damp(car.steerVis, steerIn * 0.45, 10, dt);
+    car.steerVis = THREE.MathUtils.damp(car.steerVis, isDrivingMode ? steerIn * 0.45 : car.steerVis, 10, dt);
     car.wheelSpin += (car.speed / 0.34) * dt;
     const g = root.current;
     if (g) {
       g.position.set(car.x, 0, car.z);
       g.rotation.y = car.heading;
-      g.rotation.z = THREE.MathUtils.damp(g.rotation.z, -steerIn * Math.min(Math.abs(car.speed) / MAX_SPEED, 1) * 0.06, 6, dt);
-      g.rotation.x = THREE.MathUtils.damp(g.rotation.x, -(throttle - brake) * 0.012 * Math.min(1, Math.abs(car.speed) / 8 + 0.3), 5, dt);
+      g.rotation.z = THREE.MathUtils.damp(g.rotation.z, isDrivingMode ? -steerIn * Math.min(Math.abs(car.speed) / MAX_SPEED, 1) * 0.06 : 0, 6, dt);
+      g.rotation.x = THREE.MathUtils.damp(g.rotation.x, isDrivingMode ? -(throttle - brake) * 0.012 * Math.min(1, Math.abs(car.speed) / 8 + 0.3) : 0, 5, dt);
     }
     model.current?.setWheels(car.wheelSpin, car.steerVis);
-    model.current?.setBrake(brake > 0 && car.speed > 0.5);
+    model.current?.setBrake(isDrivingMode && brake > 0 && car.speed > 0.5);
+
+    if (!isDrivingMode) return;
 
     // ---- chase camera
     const fwdX = -Math.sin(car.heading);

@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { car } from "../store";
+import { focusPosition } from "../store";
 import { closestStreetLights, createStreetLights, streetLightStrength } from "./streetLights";
 import { qualityProfile, type QualityTier } from "../performance/qualityProfile";
 
@@ -18,12 +18,14 @@ export function CityIllumination({ intensity, tier }: { intensity: number; tier:
   const pool = Math.min(MAX_LIGHTS, qualityProfile(tier).pointLights.streetLamps);
   const refs = useRef<THREE.PointLight[]>([]);
   const timer = useRef(0);
-  const candidates = useRef(closestStreetLights(lights, car.x, car.z, Math.max(1, pool), RADIUS));
+  const initialFocus = focusPosition();
+  const candidates = useRef(closestStreetLights(lights, initialFocus.x, initialFocus.z, Math.max(1, pool), RADIUS));
   useFrame((_, delta) => {
     timer.current += delta;
     if (timer.current >= 0.3) {
       timer.current = 0;
-      candidates.current = closestStreetLights(lights, car.x, car.z, Math.max(1, pool), RADIUS);
+      const focus = focusPosition();
+      candidates.current = closestStreetLights(lights, focus.x, focus.z, Math.max(1, pool), RADIUS);
     }
     refs.current.forEach((light, index) => {
       if (!light) return;

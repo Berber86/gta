@@ -1,0 +1,380 @@
+import { CITY_HALF_WIDTH, CROSS_HALF, CROSS_STREETS, LANDMARKS, ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
+import { createBuildingLots, createCityBlocks, PLAZA_SITES } from "../composition/districts.ts";
+import {
+  BODY_HALF_LENGTH,
+  BODY_HALF_WIDTH,
+  courtyardFences,
+  createLotSurfaces,
+  parkedCars,
+  PAVEMENT_FAR,
+  PAVEMENT_NEAR,
+  PAVEMENT_TOP,
+} from "../composition/lotSurfaces.ts";
+import { BUS_STOPS, streetPlanters, streetTrees } from "../composition/streetTrees.ts";
+import { createStreetLights } from "../graphics/streetLights.ts";
+
+export const PLAYER_RADIUS = 0.34;
+export const PLAYER_CAR_HALF_WIDTH = 1.08;
+export const PLAYER_CAR_HALF_LENGTH = 2.22;
+/** Distance from the player car's outer shell within which boarding is allowed. */
+export const ENTER_CAR_SHELL_DISTANCE = 1.85;
+
+export interface BoxObstacle {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export interface CircleObstacle {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+export interface VehiclePose {
+  x: number;
+  z: number;
+  heading: number;
+}
+
+function box(cx: number, cz: number, halfX: number, halfZ: number): BoxObstacle {
+  return { minX: cx - halfX, maxX: cx + halfX, minZ: cz - halfZ, maxZ: cz + halfZ };
+}
+
+function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: readonly CircleObstacle[] } {
+  const boxes: BoxObstacle[] = [];
+  const circles: CircleObstacle[] = [];
+
+  for (const b of createBuildingLots()) {
+    boxes.push(box(b.x, b.z, b.d / 2, b.w / 2));
+  }
+
+  // Solar Tower shaft (City.tsx Landmarks)
+  boxes.push(box(LANDMARKS[0].x, LANDMARKS[0].z, 12, 14));
+
+  // Arcadia Hall + two arch piers (players can walk through the central arch!)
+  boxes.push(box(LANDMARKS[1].x, LANDMARKS[1].z, 9, 12));
+  for (const side of [-1, 1]) {
+    boxes.push(box(LANDMARKS[1].x + 9.5, LANDMARKS[1].z + side * 11, 1.5, 1.5));
+  }
+
+  // Plazas (Plazas.tsx)
+  for (const site of PLAZA_SITES) {
+    if (site.id === "clock") {
+      boxes.push(box(site.x, site.z, 4, 4));
+    } else if (site.id === "garden") {
+      circles.push({ x: site.x, z: site.z, radius: 5.0 });
+      for (const side of [-1, 1]) {
+        boxes.push(box(site.x + side * 7, site.z + 5, 1.5, 3));
+      }
+    } else if (site.id === "fountain") {
+      circles.push({ x: site.x, z: site.z, radius: 6.4 });
+    }
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        boxes.push(box(site.x + sx * (site.width / 2 - 3), site.z + sz * (site.length / 2 - 4), 1.35, 1.35));
+      }
+    }
+    for (const side of [-1, 1]) {
+      boxes.push(box(site.x + side * 7.5, site.z - site.length / 2 + 5, 1.25, 0.38));
+    }
+  }
+
+  // Parked cars in courtyard stalls
+  for (const car of parkedCars(createLotSurfaces())) {
+    boxes.push(box(car.x, car.z, BODY_HALF_WIDTH + 0.08, BODY_HALF_LENGTH + 0.08));
+  }
+
+  // Courtyard fences
+  for (const fence of courtyardFences()) {
+    boxes.push(box(fence.x, fence.z, 0.24, fence.length / 2));
+  }
+
+  // Sidewalk shelters, planters, trees, lamp posts
+  for (const stop of BUS_STOPS) {
+    boxes.push(box(stop.side * 9.6, stop.z, 0.78, 1.9));
+  }
+  for (const planter of streetPlanters(883)) {
+    boxes.push(box(planter.x, planter.z, 0.52 * planter.size, 0.52 * planter.size));
+  }
+  for (const tree of streetTrees(77)) {
+    circles.push({ x: tree.x, z: tree.z, radius: 0.36 * tree.s });
+  }
+  for (const lamp of createStreetLights()) {
+    circles.push({ x: lamp.x, z: lamp.z, radius: 0.18 });
+  }
+
+  return { boxes, circles };
+}
+
+const STATIC_OBSTACLES = buildStaticObstacles();
+const BLOCK_SPANS = createCityBlocks().map(([top, bottom]) => [Math.max(bottom, ROAD_END), Math.min(top, ROAD_START)] as const);
+
+const MIN_X = -CITY_HALF_WIDTH + 1.2;
+const MAX_X = CITY_HALF_WIDTH - 1.2;
+const MIN_Z = ROAD_END + 1.2;
+const MAX_Z = ROAD_START - 1.2;
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.min(hi, Math.max(lo, v));
+}
+
+function insideCityBounds(x: number, z: number, radius: number): boolean {
+  return x >= MIN_X + radius && x <= MAX_X - radius && z >= MIN_Z + radius && z <= MAX_Z - radius;
+}
+
+function circleIntersectsBox(cx: number, cz: number, radius: number, b: BoxObstacle): boolean {
+  const nearestX = clamp(cx, b.minX, b.maxX);
+  const nearestZ = clamp(cz, b.minZ, b.maxZ);
+  const dx = cx - nearestX;
+  const dz = cz - nearestZ;
+  return dx * dx + dz * dz < radius * radius;
+}
+
+/** Local vehicle coordinates: localX across right (+), localZ along forward (-Z at heading 0). */
+function worldToCarLocal(px: number, pz: number, vehicle: VehiclePose): { localX: number; localZ: number } {
+  const dx = px - vehicle.x;
+  const dz = pz - vehicle.z;
+  const cos = Math.cos(vehicle.heading);
+  const sin = Math.sin(vehicle.heading);
+  return {
+    localX: dx * cos - dz * sin,
+    localZ: -dx * sin - dz * cos,
+  };
+}
+
+function circleIntersectsVehicle(cx: number, cz: number, radius: number, vehicle: VehiclePose): boolean {
+  const { localX, localZ } = worldToCarLocal(cx, cz, vehicle);
+  const nearestX = clamp(localX, -PLAYER_CAR_HALF_WIDTH, PLAYER_CAR_HALF_WIDTH);
+  const nearestZ = clamp(localZ, -PLAYER_CAR_HALF_LENGTH, PLAYER_CAR_HALF_LENGTH);
+  const dx = localX - nearestX;
+  const dz = localZ - nearestZ;
+  return dx * dx + dz * dz < radius * radius;
+}
+
+/** True if the player can stand at (x, z) without colliding with city geometry. */
+export function isWalkable(x: number, z: number, radius = PLAYER_RADIUS, vehicle?: VehiclePose | null): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius) || radius < 0) return false;
+  if (!insideCityBounds(x, z, radius)) return false;
+
+  for (const b of STATIC_OBSTACLES.boxes) {
+    if (z + radius <= b.minZ || z - radius >= b.maxZ) continue;
+    if (circleIntersectsBox(x, z, radius, b)) return false;
+  }
+  for (const c of STATIC_OBSTACLES.circles) {
+    const r = radius + c.radius;
+    const dx = x - c.x;
+    const dz = z - c.z;
+    if (dx * dx + dz * dz < r * r) return false;
+  }
+  if (vehicle && circleIntersectsVehicle(x, z, radius, vehicle)) return false;
+  return true;
+}
+
+/** Push a point out of overlapping boxes/circles/vehicle so sliding never jams. */
+function pushOut(x: number, z: number, radius: number, vehicle?: VehiclePose | null): { x: number; z: number } {
+  let px = clamp(x, MIN_X + radius, MAX_X - radius);
+  let pz = clamp(z, MIN_Z + radius, MAX_Z - radius);
+
+  for (let pass = 0; pass < 2; pass++) {
+    for (const b of STATIC_OBSTACLES.boxes) {
+      if (pz + radius <= b.minZ || pz - radius >= b.maxZ) continue;
+      if (px + radius <= b.minX || px - radius >= b.maxX) continue;
+      const nx = clamp(px, b.minX, b.maxX);
+      const nz = clamp(pz, b.minZ, b.maxZ);
+      const dx = px - nx;
+      const dz = pz - nz;
+      const distSq = dx * dx + dz * dz;
+      if (distSq >= radius * radius) continue;
+      if (distSq > 1e-8) {
+        const dist = Math.sqrt(distSq);
+        const push = radius - dist + 1e-4;
+        px += (dx / dist) * push;
+        pz += (dz / dist) * push;
+      } else {
+        // Center is inside the box: push out through the nearest edge.
+        const toLeft = Math.abs(px - b.minX);
+        const toRight = Math.abs(b.maxX - px);
+        const toBottom = Math.abs(pz - b.minZ);
+        const toTop = Math.abs(b.maxZ - pz);
+        const minEdge = Math.min(toLeft, toRight, toBottom, toTop);
+        if (minEdge === toLeft) px = b.minX - radius - 1e-4;
+        else if (minEdge === toRight) px = b.maxX + radius + 1e-4;
+        else if (minEdge === toBottom) pz = b.minZ - radius - 1e-4;
+        else pz = b.maxZ + radius + 1e-4;
+      }
+    }
+
+    for (const c of STATIC_OBSTACLES.circles) {
+      const minD = radius + c.radius;
+      const dx = px - c.x;
+      const dz = pz - c.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq >= minD * minD) continue;
+      if (distSq > 1e-8) {
+        const dist = Math.sqrt(distSq);
+        const push = minD - dist + 1e-4;
+        px += (dx / dist) * push;
+        pz += (dz / dist) * push;
+      } else {
+        px += minD + 1e-4;
+      }
+    }
+
+    if (vehicle) {
+      const { localX, localZ } = worldToCarLocal(px, pz, vehicle);
+      const nx = clamp(localX, -PLAYER_CAR_HALF_WIDTH, PLAYER_CAR_HALF_WIDTH);
+      const nz = clamp(localZ, -PLAYER_CAR_HALF_LENGTH, PLAYER_CAR_HALF_LENGTH);
+      const ldx = localX - nx;
+      const ldz = localZ - nz;
+      const distSq = ldx * ldx + ldz * ldz;
+      if (distSq < radius * radius) {
+        let pushLX = 0;
+        let pushLZ = 0;
+        if (distSq > 1e-8) {
+          const dist = Math.sqrt(distSq);
+          const push = radius - dist + 1e-4;
+          pushLX = (ldx / dist) * push;
+          pushLZ = (ldz / dist) * push;
+        } else {
+          const dSide = PLAYER_CAR_HALF_WIDTH - Math.abs(localX);
+          const dEnd = PLAYER_CAR_HALF_LENGTH - Math.abs(localZ);
+          if (dSide < dEnd) pushLX = (localX >= 0 ? 1 : -1) * (dSide + radius + 1e-4);
+          else pushLZ = (localZ >= 0 ? 1 : -1) * (dEnd + radius + 1e-4);
+        }
+        const cos = Math.cos(vehicle.heading);
+        const sin = Math.sin(vehicle.heading);
+        // Inverse of worldToCarLocal: right = (cos, -sin), forward = (-sin, -cos)
+        px += pushLX * cos - pushLZ * sin;
+        pz += -pushLX * sin - pushLZ * cos;
+      }
+    }
+
+    px = clamp(px, MIN_X + radius, MAX_X - radius);
+    pz = clamp(pz, MIN_Z + radius, MAX_Z - radius);
+  }
+
+  return { x: px, z: pz };
+}
+
+/** Smoothly resolves on-foot movement with wall sliding and obstacle push-out. */
+export function resolveWalkMove(
+  fromX: number,
+  fromZ: number,
+  toX: number,
+  toZ: number,
+  radius = PLAYER_RADIUS,
+  vehicle?: VehiclePose | null,
+): { x: number; z: number } {
+  if (![fromX, fromZ, toX, toZ, radius].every(Number.isFinite)) return { x: fromX, z: fromZ };
+  if (isWalkable(toX, toZ, radius, vehicle)) return { x: toX, z: toZ };
+
+  const pushed = pushOut(toX, toZ, radius, vehicle);
+  if (isWalkable(pushed.x, pushed.z, radius, vehicle)) return pushed;
+
+  if (isWalkable(toX, fromZ, radius, vehicle)) return { x: toX, z: fromZ };
+  if (isWalkable(fromX, toZ, radius, vehicle)) return { x: fromX, z: toZ };
+
+  return isWalkable(fromX, fromZ, radius, vehicle) ? { x: fromX, z: fromZ } : pushOut(fromX, fromZ, radius, vehicle);
+}
+
+/** Surface elevation at (x, z) so feet stay grounded on sidewalks, plazas and asphalt. */
+export function groundHeightAt(x: number, z: number): number {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+
+  // Raised sidewalk strips along the three avenues
+  const onPavementBand = SIDE_STREETS.some((avenue) => {
+    const dist = Math.abs(x - avenue);
+    return dist >= PAVEMENT_NEAR && dist <= PAVEMENT_FAR;
+  });
+  if (onPavementBand && BLOCK_SPANS.some(([minZ, maxZ]) => z >= minZ && z <= maxZ)) {
+    return PAVEMENT_TOP;
+  }
+
+  // Quarter-round corner curbs at intersections
+  for (const avenue of SIDE_STREETS) {
+    for (const cross of CROSS_STREETS) {
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const cx = avenue + sx * (PAVEMENT_NEAR + 2);
+          const cz = cross + sz * (CROSS_HALF + 2);
+          if ((x - cx) ** 2 + (z - cz) ** 2 <= 2.4 * 2.4) return PAVEMENT_TOP;
+        }
+      }
+    }
+  }
+
+  // Landmark plinths
+  if (Math.abs(x - LANDMARKS[0].x) <= 15 && Math.abs(z - LANDMARKS[0].z) <= 19) return 0.2;
+  if (Math.abs(x - LANDMARKS[1].x) <= 16 && Math.abs(z - LANDMARKS[1].z) <= 20) return 0.2;
+
+  // Plaza stone base
+  for (const site of PLAZA_SITES) {
+    if (Math.abs(x - site.x) <= site.width / 2 && Math.abs(z - site.z) <= site.length / 2) return 0.035;
+  }
+
+  return 0;
+}
+
+/** True only when the player is standing right beside their own car. */
+export function canEnterVehicle(
+  playerX: number,
+  playerZ: number,
+  carX: number,
+  carZ: number,
+  carHeading: number,
+  maxShellDistance = ENTER_CAR_SHELL_DISTANCE,
+): boolean {
+  if (![playerX, playerZ, carX, carZ, carHeading, maxShellDistance].every(Number.isFinite)) return false;
+  const { localX, localZ } = worldToCarLocal(playerX, playerZ, { x: carX, z: carZ, heading: carHeading });
+  const nearestX = clamp(localX, -PLAYER_CAR_HALF_WIDTH, PLAYER_CAR_HALF_WIDTH);
+  const nearestZ = clamp(localZ, -PLAYER_CAR_HALF_LENGTH, PLAYER_CAR_HALF_LENGTH);
+  return Math.hypot(localX - nearestX, localZ - nearestZ) <= maxShellDistance;
+}
+
+/** Pick a clear door-side exit spot around our car (left driver door first). */
+export function findCarExitPosition(
+  carX: number,
+  carZ: number,
+  carHeading: number,
+  dynamicObstacles: readonly { x: number; z: number; halfX: number; halfZ: number }[] = [],
+): { x: number; z: number } {
+  const cos = Math.cos(carHeading);
+  const sin = Math.sin(carHeading);
+  const vehicle: VehiclePose = { x: carX, z: carZ, heading: carHeading };
+
+  // Local offsets: x = right (+)/left (-), z = forward (+)/backward (-)
+  const candidates: readonly [number, number][] = [
+    [-1.65, 0.1],  // driver door (left)
+    [1.65, 0.1],   // passenger door (right)
+    [-2.15, 0.1],  // wider left
+    [2.15, 0.1],   // wider right
+    [0, -2.95],    // behind trunk
+    [0, 2.95],     // ahead of hood
+    [-1.65, -1.6], // rear-left
+    [1.65, -1.6],  // rear-right
+  ];
+
+  const isClearOfDynamic = (wx: number, wz: number) =>
+    !dynamicObstacles.some((obs) =>
+      Math.abs(wx - obs.x) < obs.halfX + PLAYER_RADIUS && Math.abs(wz - obs.z) < obs.halfZ + PLAYER_RADIUS);
+
+  for (const [lx, lz] of candidates) {
+    const wx = carX + lx * cos - lz * sin;
+    const wz = carZ - lx * sin - lz * cos;
+    if (isWalkable(wx, wz, PLAYER_RADIUS, vehicle) && isClearOfDynamic(wx, wz)) {
+      return { x: wx, z: wz };
+    }
+  }
+
+  for (const [lx, lz] of candidates) {
+    const wx = carX + lx * cos - lz * sin;
+    const wz = carZ - lx * sin - lz * cos;
+    if (isWalkable(wx, wz, PLAYER_RADIUS * 0.7, vehicle)) {
+      return { x: wx, z: wz };
+    }
+  }
+
+  return pushOut(carX, carZ, PLAYER_RADIUS, vehicle);
+}

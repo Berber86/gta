@@ -4,6 +4,7 @@ import { useGLTF } from "@react-three/drei";
 import { CarModel, type CarModelHandle } from "./CarModel";
 import { createCarMaterials, materialFor } from "./carMaterials";
 import { contactShadowTexture } from "./textures";
+import { useGame } from "./store";
 import { useSettings } from "./settings/store";
 
 /** Bundled locally so the hero vehicle does not depend on a third-party CDN. */
@@ -115,8 +116,10 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
 
 export const PlayerVehicle = forwardRef<CarModelHandle, { color: string; allowHeadlights?: boolean }>(function PlayerVehicle({ color, allowHeadlights = true }, ref) {
   // Headlight spot lights are a real cost, so the quality profile can disable them
-  // even when it is dark or raining.
-  const headlights = allowHeadlights && useSettings((state) => state.preferences.timeOfDay === "night" || state.preferences.weather === "rain");
+  // even when it is dark or raining. Also turn them off when the player exits the car.
+  const driving = useGame((state) => state.playerMode === "driving");
+  const lowLight = useSettings((state) => state.preferences.timeOfDay === "night" || state.preferences.weather === "rain");
+  const headlights = allowHeadlights && driving && lowLight;
   const real = useRef<CarModelHandle>(null);
   const fallback = useRef<CarModelHandle>(null);
   useImperativeHandle(ref, () => ({

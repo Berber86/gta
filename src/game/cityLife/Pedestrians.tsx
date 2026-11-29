@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { car, useGame } from "../store";
+import { focusPosition, useGame } from "../store";
 import { useSettings } from "../settings/store";
 import { bodyPartColor, pedestrianDetail } from "./appearance";
 import { bodyMetrics, walkPose, type RigOptions } from "./anatomy";
@@ -78,11 +78,12 @@ export function Pedestrians() {
   }, [maxVisible]);
 
   useFrame((_, delta) => {
+    const focus = focusPosition();
     if (!useGame.getState().paused) elapsed.current += Math.min(delta, 0.05);
     refresh.current += delta;
     if (refresh.current >= 0.35) {
       refresh.current = 0;
-      visible.current = nearestPedestrians(people, elapsed.current, car.x, car.z, VISIBILITY_RADIUS, maxVisible);
+      visible.current = nearestPedestrians(people, elapsed.current, focus.x, focus.z, VISIBILITY_RADIUS, maxVisible);
       for (const kind of kinds) counts.current[kind] = 0;
     }
 
@@ -102,8 +103,8 @@ export function Pedestrians() {
       // A greeting only starts when the car is near enough to notice, and ramps
       // in over half a second so a pedestrian never snaps into a wave.
       if (person.greets && !position.waiting) {
-        const dz = position.z - car.z;
-        const dx = position.x - car.x;
+        const dz = position.z - focus.z;
+        const dx = position.x - focus.x;
         const near = Math.hypot(dx, dz);
         const close = near < 22 ? 1 : near < 30 ? (30 - near) / 8 : 0;
         const since = elapsed.current - person.idlePhase * 7;

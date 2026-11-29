@@ -1,10 +1,12 @@
 import { useEffect, useCallback, useRef } from "react";
 import { useGame } from "./store";
 import { inputManager } from "./controls";
+import { walkInputManager, type WalkDigitalControl } from "./player/walkControls";
 import { SIDE_STREETS, CROSS_STREETS, ROAD_START, ROAD_END, CITY_HALF_WIDTH, LANDMARKS } from "./world";
 import { useSettings } from "./settings/store";
 import { displaySpeed } from "./settings/preferences";
 import { useNavigation } from "./navigation/store";
+import { formatDistance } from "./navigation/routing";
 import { MapPanel } from "./ui/MapPanel";
 import { SettingsPanel } from "./ui/SettingsPanel";
 import { PausePanel } from "./ui/PausePanel";
@@ -44,9 +46,153 @@ function TouchButton({ k, className, children }: { k: Key; className: string; ch
   );
 }
 
+function WalkTouchButton({ action, className, children }: { action: WalkDigitalControl; className: string; children: React.ReactNode }) {
+  const pointers = useRef(new Set<number>());
+  useEffect(() => {
+    const active = pointers.current;
+    return () => {
+      for (const id of active) walkInputManager.release(action, `touch:${id}`);
+      active.clear();
+    };
+  }, [action]);
+  const release = useCallback((pointerId: number) => {
+    pointers.current.delete(pointerId);
+    walkInputManager.release(action, `touch:${pointerId}`);
+  }, [action]);
+  return (
+    <button
+      className={`select-none touch-none rounded-full border border-white/20 bg-black/35 backdrop-blur-md text-white/90 active:bg-amber-400/45 active:border-amber-300/60 active:scale-95 transition-transform shadow-lg shadow-black/40 flex items-center justify-center ${className}`}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        pointers.current.add(e.pointerId);
+        walkInputManager.press(action, `touch:${e.pointerId}`);
+      }}
+      onPointerUp={(e) => release(e.pointerId)}
+      onPointerCancel={(e) => release(e.pointerId)}
+      onLostPointerCapture={(e) => release(e.pointerId)}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {children}
+    </button>
+  );
+}
+
+function VirtualJoystick() {
+  const padRef = useRef<HTMLDivElement>(null);
+  const knobRef = useRef<HTMLDivElement>(null);
+  const activePointer = useRef<number | null>(null);
+
+  const resetStick = useCallback(() => {
+    activePointer.current = null;
+    if (knobRef.current) {
+      knobRef.current.style.transition = "transform 110ms ease-out";
+      knobRef.current.style.transform = "translate3d(0px, 0px, 0px)";
+    }
+    walkInputManager.setJoystick(0, 0);
+  }, []);
+
+  useEffect(() => resetStick, [resetStick]);
+
+  const updateStick = useCallback((clientX: number, clientY: number) => {
+    const pad = padRef.current;
+    if (!pad) return;
+    const rect = pad.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = Math.max(24, rect.width * 0.34);
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxR) {
+      dx = (dx / dist) * maxR;
+      dy = (dy / dist) * maxR;
+    }
+    if (knobRef.current) {
+      knobRef.current.style.transition = "none";
+      knobRef.current.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0px)`;
+    }
+    // Up on screen (-dy) corresponds to positive forward joystick (+Y)
+    walkInputManager.setJoystick(dx / maxR, -dy / maxR);
+  }, []);
+
+  return (
+    <div
+      ref={padRef}
+      role="application"
+      aria-label="Джойстик перемещения"
+      className="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full border border-white/25 bg-black/35 backdrop-blur-md shadow-lg shadow-black/40 flex items-center justify-center touch-none select-none"
+      onPointerDown={(e) => {
+        if (activePointer.current !== null) return;
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        activePointer.current = e.pointerId;
+        updateStick(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (e.pointerId !== activePointer.current) return;
+        updateStick(e.clientX, e.clientY);
+      }}
+      onPointerUp={(e) => {
+        if (e.pointerId === activePointer.current) resetStick();
+      }}
+      onPointerCancel={(e) => {
+        if (e.pointerId === activePointer.current) resetStick();
+      }}
+      onLostPointerCapture={(e) => {
+        if (e.pointerId === activePointer.current) resetStick();
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <span className="absolute top-1.5 text-[9px] text-white/35 pointer-events-none">▲</span>
+      <span className="absolute bottom-1.5 text-[9px] text-white/35 pointer-events-none">▼</span>
+      <span className="absolute left-2 text-[9px] text-white/35 pointer-events-none">◀</span>
+      <span className="absolute right-2 text-[9px] text-white/35 pointer-events-none">▶</span>
+      <div
+        ref={knobRef}
+        className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white/85 border-2 border-amber-200/80 shadow-md pointer-events-none"
+      />
+    </div>
+  );
+}
+
+function CameraLookLayer() {
+  const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  useEffect(() => () => { pointer.current = null; }, []);
+  return (
+    <div
+      className="game-hud__look-zone"
+      aria-hidden
+      onPointerDown={(e) => {
+        if (pointer.current !== null) return;
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        pointer.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      }}
+      onPointerMove={(e) => {
+        if (!pointer.current || e.pointerId !== pointer.current.id) return;
+        const dx = e.clientX - pointer.current.x;
+        const dy = e.clientY - pointer.current.y;
+        pointer.current.x = e.clientX;
+        pointer.current.y = e.clientY;
+        walkInputManager.addLookDelta(-dx * 0.0058, dy * 0.0042);
+      }}
+      onPointerUp={(e) => {
+        if (pointer.current?.id === e.pointerId) pointer.current = null;
+      }}
+      onPointerCancel={(e) => {
+        if (pointer.current?.id === e.pointerId) pointer.current = null;
+      }}
+      onLostPointerCapture={(e) => {
+        if (pointer.current?.id === e.pointerId) pointer.current = null;
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+    />
+  );
+}
+
 function useKeyboard() {
   useEffect(() => {
-    const map: Record<string, Key> = {
+    const drivingMap: Record<string, Key> = {
       ArrowLeft: "left",
       KeyA: "left",
       ArrowRight: "right",
@@ -57,9 +203,27 @@ function useKeyboard() {
       KeyS: "stop",
       Space: "stop",
     };
-    const clearKeyboard = () => inputManager.clearPrefix("key:");
+    const walkMap: Record<string, WalkDigitalControl> = {
+      ArrowUp: "forward",
+      KeyW: "forward",
+      ArrowDown: "backward",
+      KeyS: "backward",
+      ArrowLeft: "left",
+      KeyA: "left",
+      ArrowRight: "right",
+      KeyD: "right",
+      ShiftLeft: "sprint",
+      ShiftRight: "sprint",
+      KeyQ: "camLeft",
+      KeyE: "camRight",
+    };
+    const clearKeyboard = () => {
+      inputManager.clearPrefix("key:");
+      walkInputManager.clearPrefix("key:");
+    };
     const onBlur = () => {
       inputManager.clearAll();
+      walkInputManager.clearAll();
       const state = useGame.getState();
       if (state.phase === "playing" && !state.paused) state.setPaused(true);
     };
@@ -78,18 +242,37 @@ function useKeyboard() {
         return;
       }
       if (state.phase !== "playing" || state.paused) return;
-      const action = map[e.code];
-      if (action) {
-        inputManager.press(action, `key:${e.code}`);
+      if (e.code === "KeyF") {
+        if (!e.repeat) state.toggleVehicle();
         e.preventDefault();
+        return;
+      }
+      if (state.playerMode === "driving") {
+        const action = drivingMap[e.code];
+        if (action) {
+          inputManager.press(action, `key:${e.code}`);
+          e.preventDefault();
+        }
+      } else {
+        const action = walkMap[e.code];
+        if (action) {
+          walkInputManager.press(action, `key:${e.code}`);
+          e.preventDefault();
+        }
       }
     };
     const up = (e: KeyboardEvent) => {
-      const action = map[e.code];
-      if (action) inputManager.release(action, `key:${e.code}`);
+      const driveAction = drivingMap[e.code];
+      if (driveAction) inputManager.release(driveAction, `key:${e.code}`);
+      const walkAction = walkMap[e.code];
+      if (walkAction) walkInputManager.release(walkAction, `key:${e.code}`);
     };
+    let lastMode = useGame.getState().playerMode;
     const unsubscribe = useGame.subscribe((state) => {
-      if (state.paused || state.phase !== "playing") clearKeyboard();
+      if (state.paused || state.phase !== "playing" || state.playerMode !== lastMode) {
+        lastMode = state.playerMode;
+        clearKeyboard();
+      }
     });
     window.addEventListener("blur", onBlur);
     window.addEventListener("keydown", down);
@@ -104,42 +287,70 @@ function useKeyboard() {
 }
 
 /**
- * Speed and damage, as one readout.
- *
- * The damage bar used to be a 80x8 px strip pinned to the right of the speedo,
- * with its label above it: at 390 px tall it was the smallest thing on the HUD,
- * and it was 80 px of window showing a number nobody could read. The two now
- * share one card -- the ring, the speed, and a damage bar underneath with the
- * percentage spelled out -- so the pair is a block that the top row can order
- * around the notch instead of two things fighting for the same corner.
+ * Speed and damage (or walking pace and car proximity), as one readout.
  */
-function Speedo({ damage }: { damage: number }) {
+function StatusCard({ damage }: { damage: number }) {
+  const playerMode = useGame((s) => s.playerMode);
   const speed = useGame((s) => s.speedKmh);
+  const mapX = useGame((s) => s.mapX);
+  const mapZ = useGame((s) => s.mapZ);
+  const carMapX = useGame((s) => s.carMapX);
+  const carMapZ = useGame((s) => s.carMapZ);
+  const canEnterCar = useGame((s) => s.canEnterCar);
   const unit = useSettings((s) => s.preferences.unit);
-  const pct = Math.min(speed / 190, 1);
+
+  const walking = playerMode === "walking";
+  const pct = Math.min(speed / (walking ? 24 : 190), 1);
   const r = 34;
   const c = 2 * Math.PI * r;
+  const distToCar = Math.hypot(carMapX - mapX, carMapZ - mapZ);
+
   return (
     <div className="hud-card flex items-center gap-2 sm:gap-3">
       <div className="relative w-16 h-16 sm:w-20 sm:h-20 shrink-0">
         <svg viewBox="0 0 90 90" className="w-full h-full -rotate-[135deg]" aria-hidden>
           <circle cx="45" cy="45" r={r} fill="none" stroke="rgba(255,255,255,0.15)" strokeWidth="6" strokeDasharray={`${c * 0.75} ${c}`} strokeLinecap="round" />
-          <circle cx="45" cy="45" r={r} fill="none" stroke={pct > 0.8 ? "#ff5a3c" : "#ffd166"} strokeWidth="6" strokeDasharray={`${c * 0.75 * pct} ${c}`} strokeLinecap="round" style={{ transition: "stroke-dasharray 0.12s linear" }} />
+          <circle
+            cx="45"
+            cy="45"
+            r={r}
+            fill="none"
+            stroke={walking ? "#78ebe0" : pct > 0.8 ? "#ff5a3c" : "#ffd166"}
+            strokeWidth="6"
+            strokeDasharray={`${c * 0.75 * pct} ${c}`}
+            strokeLinecap="round"
+            style={{ transition: "stroke-dasharray 0.12s linear" }}
+          />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-xl sm:text-2xl font-black tabular-nums text-white drop-shadow leading-none">{displaySpeed(speed, unit)}</span>
           <span className="text-[9px] uppercase tracking-widest text-white/60">{unit === "mph" ? "миль/ч" : "км/ч"}</span>
         </div>
       </div>
-      <div className="flex flex-col gap-1 min-w-[74px]">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-[9px] uppercase tracking-[.15em] text-white/60">Повреждения</span>
-          <span className="text-[10px] font-bold tabular-nums text-white/80">{Math.round(damage)}%</span>
+      {walking ? (
+        <div className="flex flex-col gap-1 min-w-[78px]">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[9px] uppercase tracking-[.15em] text-teal-200/80">Пешком</span>
+            <span className="text-[10px] font-bold tabular-nums text-white/80">{speed > 15 ? "Бег" : speed > 1 ? "Шаг" : "Стоит"}</span>
+          </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[9px] uppercase tracking-[.12em] text-white/60">Авто</span>
+            <span className={`text-[10px] font-bold tabular-nums ${canEnterCar ? "text-teal-300" : "text-amber-200"}`}>
+              {canEnterCar ? "Рядом" : formatDistance(distToCar)}
+            </span>
+          </div>
         </div>
-        <div className="h-2 rounded-full bg-white/15 overflow-hidden">
-          <div className="h-full rounded-full transition-[width]" style={{ width: `${damage}%`, background: damage > 70 ? "#ff604c" : "#e8bd70" }} />
+      ) : (
+        <div className="flex flex-col gap-1 min-w-[74px]">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[9px] uppercase tracking-[.15em] text-white/60">Повреждения</span>
+            <span className="text-[10px] font-bold tabular-nums text-white/80">{Math.round(damage)}%</span>
+          </div>
+          <div className="h-2 rounded-full bg-white/15 overflow-hidden">
+            <div className="h-full rounded-full transition-[width]" style={{ width: `${damage}%`, background: damage > 70 ? "#ff604c" : "#e8bd70" }} />
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -151,12 +362,18 @@ function landmarkLabelOnLeft(landmarkX: number, viewX: number, viewWidth: number
 }
 
 function MiniMap() {
+  const playerMode = useGame((s) => s.playerMode);
   const x = useGame((s) => s.mapX);
   const z = useGame((s) => s.mapZ);
   const heading = useGame((s) => s.mapHeading);
+  const carX = useGame((s) => s.carMapX);
+  const carZ = useGame((s) => s.carMapZ);
+  const carHeading = useGame((s) => s.carMapHeading);
   const route = useNavigation((s) => s.route);
   return <div className="hud-card hud-card--map !p-0 overflow-hidden !rounded-xl">
-    <div className="px-2 pt-1 text-[9px] uppercase tracking-[.2em] text-amber-200/90">Город · свободная езда</div>
+    <div className="px-2 pt-1 text-[9px] uppercase tracking-[.2em] text-amber-200/90">
+      {playerMode === "walking" ? "Город · пешком" : "Город · свободная езда"}
+    </div>
     <svg className="w-24 h-20 sm:w-32 sm:h-24" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
       <rect x={-CITY_HALF_WIDTH} y={ROAD_END} width={CITY_HALF_WIDTH * 2} height={ROAD_START - ROAD_END} fill="#4a5a4d" />
       {SIDE_STREETS.map((road) => <rect key={road} x={road - 7} y={ROAD_END} width="14" height={ROAD_START - ROAD_END} fill="#8f9890" />)}
@@ -175,9 +392,64 @@ function MiniMap() {
           >{landmark.name}</text>
         </g>;
       })}
+      {playerMode === "walking" && (
+        <g transform={`translate(${carX} ${carZ}) rotate(${-carHeading * 180 / Math.PI})`}>
+          <rect x="-3.4" y="-5.6" width="6.8" height="11.2" rx="2" fill="#f4c47c" stroke="#1c2829" strokeWidth="1.2" />
+          <rect x="-2" y="-2.5" width="4" height="3.2" rx="0.8" fill="#1c2829" />
+        </g>
+      )}
       <g transform={`translate(${x} ${z}) rotate(${-heading * 180 / Math.PI})`}><path d="M 0 -7 L 5 5 L 0 3 L -5 5 Z" fill="#fff" stroke="#1c2829" strokeWidth="1" /></g>
     </svg>
   </div>;
+}
+
+function VehicleActionButton() {
+  const playerMode = useGame((s) => s.playerMode);
+  const canExitCar = useGame((s) => s.canExitCar);
+  const canEnterCar = useGame((s) => s.canEnterCar);
+
+  if (playerMode === "driving") {
+    return (
+      <button
+        type="button"
+        disabled={!canExitCar}
+        onClick={(e) => {
+          useGame.getState().exitCar();
+          e.currentTarget.blur();
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        aria-label={canExitCar ? "Выйти из машины" : "Снизьте скорость, чтобы выйти"}
+        className={`hud-vehicle-btn select-none touch-none flex items-center gap-1.5 px-3.5 h-10 sm:h-11 rounded-xl border text-xs font-extrabold tracking-wider shadow-lg shadow-black/40 transition-all ${
+          canExitCar
+            ? "border-amber-300/45 bg-slate-900/80 text-white active:scale-95 hover:bg-slate-800/90 cursor-pointer"
+            : "border-white/10 bg-black/35 text-white/40 cursor-not-allowed"
+        }`}
+      >
+        <span aria-hidden>🚪</span>
+        <span>{canExitCar ? "ВЫЙТИ" : "МЕДЛЕННЕЕ"}</span>
+        <span className="hud-key-hint">F</span>
+      </button>
+    );
+  }
+
+  if (!canEnterCar) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        useGame.getState().enterCar();
+        e.currentTarget.blur();
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      aria-label="Сесть в нашу машину"
+      className="hud-vehicle-btn select-none touch-none flex items-center gap-1.5 px-4 h-11 sm:h-12 rounded-xl border border-teal-300/70 bg-teal-500/85 text-slate-950 text-xs font-black tracking-wider shadow-lg shadow-teal-900/50 active:scale-95 transition-transform cursor-pointer"
+    >
+      <span aria-hidden>🚗</span>
+      <span>СЕСТЬ</span>
+      <span className="hud-key-hint hud-key-hint--dark">F</span>
+    </button>
+  );
 }
 
 function FpsCounter() {
@@ -192,6 +464,7 @@ function FpsCounter() {
 export function HUD() {
   useKeyboard();
   const phase = useGame((s) => s.phase);
+  const playerMode = useGame((s) => s.playerMode);
   const damage = useGame((s) => s.damage);
   const start = useGame((s) => s.start);
   const paused = useGame((s) => s.paused);
@@ -201,28 +474,25 @@ export function HUD() {
 
   return (
     <div className="game-hud">
+      {phase === "playing" && !paused && playerMode === "walking" && <CameraLookLayer />}
+
       {phase === "playing" && <>
-        {/* One flex row across the top, instead of four absolutely positioned
-            things fighting over the same two corners. The row is inset by the
-            safe area, so nothing ends up under a notch or a rounded edge, and
-            the pause button moves in beside the map button rather than sitting
-            alone in the middle of the screen where the FPS counter was. */}
         <div className="game-hud__top">
           <MiniMap />
           <div className="game-hud-actions">
-            <button onClick={() => useGame.getState().setMapOpen(true)} aria-label="Открыть карту">КАРТА <span>M</span></button>
-            <button onClick={() => useGame.getState().setPaused(true)} aria-label="Пауза">Ⅱ</button>
+            <button onClick={(e) => { useGame.getState().setMapOpen(true); e.currentTarget.blur(); }} aria-label="Открыть карту">КАРТА <span>M</span></button>
+            <button onClick={(e) => { useGame.getState().setPaused(true); e.currentTarget.blur(); }} aria-label="Пауза">Ⅱ</button>
           </div>
-          <Speedo damage={damage} />
+          <StatusCard damage={damage} />
           <FpsCounter />
         </div>
         <NavigationBanner />
       </>}
 
-      {/* touch controls */}
-      {phase === "playing" && !paused && showTouch && (
-        <div className="game-hud__touch pointer-events-auto">
-          <div className="game-hud__touch-left">
+      {/* touch controls: driving */}
+      {phase === "playing" && !paused && playerMode === "driving" && showTouch && (
+        <div className="game-hud__touch pointer-events-none">
+          <div className="game-hud__touch-left pointer-events-auto">
             <TouchButton k="left" className="w-20 h-20 sm:w-24 sm:h-24 text-4xl">
               ◀
             </TouchButton>
@@ -230,13 +500,40 @@ export function HUD() {
               ▶
             </TouchButton>
           </div>
-          <div className="game-hud__touch-right">
-            <TouchButton k="stop" className="w-20 h-16 sm:w-24 sm:h-20 text-xs font-bold tracking-widest">
-              ТОРМОЗ
-            </TouchButton>
-            <TouchButton k="gas" className="w-24 h-24 sm:w-28 sm:h-28 text-xs font-bold tracking-widest !bg-amber-500/40 border-amber-300/40">
-              ГАЗ
-            </TouchButton>
+          <div className="game-hud__touch-right pointer-events-auto">
+            <VehicleActionButton />
+            <div className="flex items-end gap-2.5">
+              <TouchButton k="stop" className="w-20 h-16 sm:w-24 sm:h-20 text-xs font-bold tracking-widest">
+                ТОРМОЗ
+              </TouchButton>
+              <TouchButton k="gas" className="w-24 h-24 sm:w-28 sm:h-28 text-xs font-bold tracking-widest !bg-amber-500/40 border-amber-300/40">
+                ГАЗ
+              </TouchButton>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* touch controls: walking */}
+      {phase === "playing" && !paused && playerMode === "walking" && showTouch && (
+        <div className="game-hud__touch pointer-events-none">
+          <div className="game-hud__touch-left pointer-events-auto">
+            <VirtualJoystick />
+          </div>
+          <div className="game-hud__touch-right pointer-events-auto">
+            <VehicleActionButton />
+            <WalkTouchButton action="sprint" className="w-20 h-20 sm:w-24 sm:h-24 text-xs font-bold tracking-widest !bg-teal-600/35 border-teal-300/40">
+              БЕГ
+            </WalkTouchButton>
+          </div>
+        </div>
+      )}
+
+      {/* Desktop vehicle action pill when on-screen touch controls are turned off */}
+      {phase === "playing" && !paused && !showTouch && (
+        <div className="game-hud__touch pointer-events-none">
+          <div className="game-hud__touch-right pointer-events-auto">
+            <VehicleActionButton />
           </div>
         </div>
       )}
@@ -250,7 +547,7 @@ export function HUD() {
               SUNSET <span className="text-amber-300">BOULEVARD</span>
             </h1>
             <p className="mt-4 text-white/75 text-sm sm:text-base">
-              Свободно исследуй город без таймера и контрольных точек. Сворачивай на перекрёстках, открой боковые кварталы и найди Солнечную башню и культурный центр «Аркадия».
+              Свободно исследуй город на машине и пешком: выходи на бульвары и площади, находи Солнечную башню и культурный центр «Аркадия».
             </p>
             <button
               onClick={() => {
@@ -268,7 +565,7 @@ export function HUD() {
             >
               В ПУТЬ
             </button>
-            <div className="mt-5 text-[11px] text-white/50">Телефон: держите горизонтально · ◀ ▶ руль, ГАЗ / ТОРМОЗ · ПК: WASD / стрелки · M — карта</div>
+            <div className="mt-5 text-[11px] text-white/50">Телефон: держите горизонтально · руль/джойстик, ВЫЙТИ/СЕСТЬ · ПК: WASD / стрелки, Shift — бег, F — авто, M — карта</div>
             <button className="menu-settings" onClick={() => useGame.getState().setSettingsOpen(true)}>Настройки</button>
           </div>
         </div>
@@ -277,7 +574,6 @@ export function HUD() {
       {phase === "playing" && paused && !mapOpen && !settingsOpen && <PausePanel />}
       {mapOpen && <MapPanel />}
       {settingsOpen && <SettingsPanel />}
-      <FpsCounter />
 
       {/* rotate prompt */}
       <div className="rotate-prompt absolute inset-0 z-50 bg-black flex-col items-center justify-center text-white text-center p-8 hidden">

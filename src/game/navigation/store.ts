@@ -1,7 +1,7 @@
 import { create } from "zustand";
-import { DESTINATIONS, findDestination } from "./destinations";
-import { distance, findRoute } from "./routing";
-import type { Point, Route } from "./types";
+import { DESTINATIONS, findDestination } from "./destinations.ts";
+import { distance, findRoute } from "./routing.ts";
+import type { Point, Route } from "./types.ts";
 
 const STORAGE_KEY = "sunset-boulevard-discoveries-v1";
 const ARRIVAL_RADIUS = 12;

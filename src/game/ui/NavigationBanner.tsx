@@ -24,13 +24,14 @@ export function NavigationBanner() {
   const arrival = useNavigation((state) => state.arrival);
   const dismissArrival = useNavigation((state) => state.dismissArrival);
   const destination = findDestination(destinationId);
+  const playerMode = useGame((state) => state.playerMode);
   const x = useGame((state) => state.mapX);
   const z = useGame((state) => state.mapZ);
   const speed = useGame((state) => state.speedKmh);
   const damage = useGame((state) => state.damage);
   const repair = useGame((state) => state.repair);
   const service = findDestination("service");
-  const canRepair = service && distance({ x, z }, service) < 14 && speed < 4 && damage > 0;
+  const canRepair = playerMode === "driving" && service && distance({ x, z }, service) < 14 && speed < 4 && damage > 0;
   const maneuver = route ? nextManeuver(route) : null;
 
   useEffect(() => {
