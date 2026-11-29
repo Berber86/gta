@@ -6,76 +6,21 @@ import { traffic } from "./Traffic";
 import { useNavigation } from "./navigation/store";
 import { useSettings } from "./settings/store";
 import { recordDriving, recordImpact } from "./telemetry/store";
-import { bodyPartColor, pedestrianDetail } from "./cityLife/appearance";
-import { bodyMetrics } from "./cityLife/anatomy";
-import { createPartGeometry, MESH_KIND_LIST, meshKindFor, pedestrianMatrices, type MeshKind } from "./cityLife/bodyGeometry";
-import { faceTexture } from "./cityLife/faceTexture";
-import type { Pedestrian } from "./cityLife/pedestrians";
-import { walkInput, walkInputManager } from "./player/walkControls";
-import { computeWalkIntent } from "./player/walkControls";
+import { createHeroTextures } from "./player/heroTextures";
+import { createHeroRig } from "./player/heroRig";
+import { computeHeroPose } from "./player/heroPose";
+import { computeWalkIntent, walkInput, walkInputManager } from "./player/walkControls";
 import { canEnterVehicle, groundHeightAt, isWalkable, PLAYER_RADIUS, resolveWalkMove } from "./player/walkable";
 import {
   advanceStrideGait,
   dampAngle,
   dampScalar,
   JOG_SPEED,
-  playerWalkPose,
   stepWalkCameraYaw,
   targetWalkSpeed,
   walkCameraDistance,
 } from "./player/walkSimulation";
 
-const HERO_CHARACTER: Pedestrian = {
-  id: 1, // keeps long sleeves (id % 4 !== 0)
-  segment: { avenue: 0, side: 1, x: 9.1, minZ: -600, maxZ: 50 },
-  initialDistance: 0,
-  direction: 1,
-  speed: 1.4,
-  height: 1.78,
-  build: 1.0,
-  shirt: "#f3efe6",
-  trousers: "#26303d",
-  skin: "#cfa07e",
-  hair: "#241f1c",
-  outfit: {
-    shirt: "#f3efe6",
-    coat: "#264e57",
-    trousers: "#26303d",
-    shoes: "#e8e2d4",
-    skin: "#cfa07e",
-    hair: "#241f1c",
-    bag: "none",
-    fit: 1,
-    hairStyle: "crop",
-    coatLength: 0.24,
-  },
-  strideSpeed: 1.4,
-  kerbOffset: 0,
-  weaveAmplitude: 0,
-  weaveRate: 0,
-  armSwing: 1,
-  handsInPockets: false,
-  greets: false,
-  idlePhase: 0,
-  gaitOffset: 0,
-  walkSeconds: 100,
-  pauseSeconds: 0,
-  scheduleOffset: 0,
-};
-
-const MESH_CAPACITIES: Record<MeshKind, number> = {
-  head: 1,
-  hair: 1,
-  neck: 1,
-  hand: 2,
-  foot: 2,
-  shell: 12,
-  cuff: 3,
-  bag: 1,
-};
-
-const walkerObject = new THREE.Object3D();
-const colorScratch = new THREE.Color();
 const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 
@@ -94,36 +39,25 @@ export function PlayerCharacter() {
   const root = useRef<THREE.Group>(null);
   const carRing = useRef<THREE.Group>(null);
   const carRingMat = useRef<THREE.MeshBasicMaterial>(null);
-  const meshes = useRef<Partial<Record<MeshKind, THREE.InstancedMesh>>>({});
-  const counts = useRef<Partial<Record<MeshKind, number>>>({});
   const { camera } = useThree();
   const rain = useSettings((state) => state.preferences.weather) === "rain";
 
   const hudTimer = useRef(0);
   const navTimer = useRef(0);
   const shake = useRef(0);
+  const turnHint = useRef(0);
 
-  const detail = useMemo(() => pedestrianDetail("high"), []);
-  const metrics = useMemo(() => bodyMetrics(HERO_CHARACTER.height, HERO_CHARACTER.build), []);
-  const face = useMemo(() => faceTexture(), []);
-  const geometries = useMemo(() => {
-    const built = new Map<MeshKind, THREE.BufferGeometry>();
-    for (const kind of MESH_KIND_LIST) built.set(kind, createPartGeometry(kind, detail));
-    return built;
-  }, [detail]);
+  const textures = useMemo(() => createHeroTextures(), []);
+  const heroRig = useMemo(() => createHeroRig(textures), [textures]);
 
   useLayoutEffect(() => () => {
-    for (const geometry of geometries.values()) geometry.dispose();
-  }, [geometries]);
+    heroRig.dispose();
+    textures?.dispose();
+  }, [heroRig, textures]);
 
   useLayoutEffect(() => {
-    for (const kind of MESH_KIND_LIST) {
-      const mesh = meshes.current[kind];
-      if (!mesh) continue;
-      mesh.count = 0;
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MESH_CAPACITIES[kind] * 3).fill(1), 3);
-    }
-  }, []);
+    heroRig.setRain(rain);
+  }, [heroRig, rain]);
 
   useFrame(({ clock }, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
@@ -166,10 +100,16 @@ export function PlayerCharacter() {
       player.speed = dampScalar(player.speed, desiredSpeed, intent.magnitude > 0 ? 14 : 18, dt);
       if (player.speed < 0.02 && intent.magnitude <= 0) player.speed = 0;
 
+      let headingDelta = 0;
       if (intent.magnitude > 0.04) {
         const targetHeading = Math.atan2(-intent.dirX, -intent.dirZ);
+        headingDelta = Math.atan2(
+          Math.sin(targetHeading - player.heading),
+          Math.cos(targetHeading - player.heading),
+        );
         player.heading = dampAngle(player.heading, targetHeading, 15, dt);
       }
+      turnHint.current = dampScalar(turnHint.current, THREE.MathUtils.clamp(headingDelta, -1, 1), 10, dt);
 
       const prevX = player.x;
       const prevZ = player.z;
@@ -234,13 +174,13 @@ export function PlayerCharacter() {
         st.updateWalking(Math.round(actualSpeed * 3.6), player.x, player.z, player.heading, canEnter);
       }
 
-      // Third-person walking camera
+      // Third-person walking camera framed slightly above chest/head
       const baseDist = walkCameraDistance(preferences.camera);
       const horiz = safeCameraDistance(player.x, player.z, player.camYaw, Math.cos(player.camPitch) * baseDist);
       const vert = Math.sin(player.camPitch) * baseDist;
       camTarget.set(
         player.x + Math.sin(player.camYaw) * horiz,
-        player.y + 1.38 + vert,
+        player.y + 1.40 + vert,
         player.z + Math.cos(player.camYaw) * horiz,
       );
       shake.current = Math.max(0, shake.current - dt * 2.2);
@@ -252,7 +192,7 @@ export function PlayerCharacter() {
       }
       lookTarget.set(
         player.x - Math.sin(player.camYaw) * 1.2,
-        player.y + 1.32,
+        player.y + 1.34,
         player.z - Math.cos(player.camYaw) * 1.2,
       );
       camera.lookAt(lookTarget);
@@ -265,71 +205,24 @@ export function PlayerCharacter() {
       }
     }
 
-    // Pose character meshes even when paused so it remains visible behind modal panels
-    for (const kind of MESH_KIND_LIST) counts.current[kind] = 0;
-    walkerObject.position.set(player.x, player.y, player.z);
-    // Pedestrian rig faces local +Z; our heading convention faces -Z at heading=0.
-    walkerObject.rotation.set(0, player.heading + Math.PI, 0);
-    walkerObject.scale.set(1, rain ? 0.985 : 1, 1);
-    walkerObject.updateMatrix();
-
-    const pose = playerWalkPose(
-      metrics,
+    // Pose character hierarchy even when paused so it remains visible behind modal panels
+    // Local hero model faces +Z; game heading=0 faces -Z.
+    heroRig.root.position.set(player.x, player.y, player.z);
+    heroRig.root.rotation.set(0, player.heading + Math.PI, 0);
+    const pose = computeHeroPose(
       player.gait,
       player.idleTime,
       player.moveBlend,
       player.speed / JOG_SPEED,
+      turnHint.current,
     );
-    const appearance = {
-      hairStyle: HERO_CHARACTER.outfit.hairStyle,
-      bag: HERO_CHARACTER.outfit.bag,
-      hasCoat: HERO_CHARACTER.outfit.coat !== null,
-      coatLength: HERO_CHARACTER.outfit.coatLength,
-      parts: detail.parts,
-    };
-
-    pedestrianMatrices(pose, metrics, appearance, walkerObject.matrix, (part, matrix) => {
-      const kind = meshKindFor(part);
-      const mesh = meshes.current[kind];
-      if (!mesh) return;
-      const slot = counts.current[kind] ?? 0;
-      if (slot >= MESH_CAPACITIES[kind]) return;
-      mesh.setMatrixAt(slot, matrix);
-      colorScratch.set(bodyPartColor(HERO_CHARACTER, part));
-      mesh.setColorAt(slot, colorScratch);
-      counts.current[kind] = slot + 1;
-    });
-
-    for (const kind of MESH_KIND_LIST) {
-      const mesh = meshes.current[kind];
-      if (!mesh) continue;
-      mesh.count = counts.current[kind] ?? 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    heroRig.applyPose(pose);
   });
 
   return (
     <>
       <group ref={root} visible={false}>
-        {MESH_KIND_LIST.map((kind) => (
-          <instancedMesh
-            key={kind}
-            ref={(mesh) => {
-              if (mesh) meshes.current[kind] = mesh;
-              else delete meshes.current[kind];
-            }}
-            args={[geometries.get(kind), undefined, MESH_CAPACITIES[kind]]}
-            castShadow
-            receiveShadow={false}
-            frustumCulled={false}
-            matrixAutoUpdate={false}
-          >
-            {kind === "head"
-              ? <meshStandardMaterial map={face} roughness={0.78} metalness={0} envMapIntensity={0.35} />
-              : <meshStandardMaterial roughness={0.85} metalness={0.02} envMapIntensity={0.55} />}
-          </instancedMesh>
-        ))}
+        <primitive object={heroRig.root} />
       </group>
       <group ref={carRing} visible={false}>
         <mesh rotation-x={-Math.PI / 2}>
