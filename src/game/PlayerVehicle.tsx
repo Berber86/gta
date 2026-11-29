@@ -31,7 +31,7 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
   const { scene } = useGLTF(CAR_URL, DRACO_PATH) as unknown as { scene: THREE.Group };
   const group = useRef<THREE.Group>(null);
   const wheels = useRef<THREE.Object3D[]>([]);
-  const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: "#300000", emissive: "#ff2020", emissiveIntensity: 2.8, toneMapped: false }), []);
+  const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: "#260204", emissive: "#d90814", emissiveIntensity: 1.55, toneMapped: false }), []);
   useEffect(() => () => tail.dispose(), [tail]);
   const tailSpriteL = useRef<THREE.Sprite>(null);
   const tailSpriteR = useRef<THREE.Sprite>(null);
@@ -93,8 +93,8 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
       });
     },
     setBrake(on) {
-      tail.emissiveIntensity = on ? 12 : lowLight ? 4.4 : 2.6;
-      const s = on ? 1.12 : 0.72;
+      tail.emissiveIntensity = on ? 4.8 : lowLight ? 1.75 : 1.25;
+      const s = on ? 0.72 : 0.46;
       if (tailSpriteL.current) tailSpriteL.current.scale.set(s, s * 0.56, 1);
       if (tailSpriteR.current) tailSpriteR.current.scale.set(s, s * 0.56, 1);
     },
@@ -138,23 +138,23 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
       ))}
       {glowTex && (
         <>
-          <sprite ref={tailSpriteL} position={[-0.58, 0.78, 2.28]} scale={[0.72, 0.4, 1]}>
+          <sprite ref={tailSpriteL} position={[-0.58, 0.78, 2.28]} scale={[0.46, 0.26, 1]}>
             <spriteMaterial
               map={glowTex}
-              color="#ff281e"
+              color="#d41214"
               transparent
-              opacity={lowLight ? 0.74 : 0.3}
+              opacity={lowLight ? 0.34 : 0.14}
               blending={THREE.AdditiveBlending}
               depthWrite={false}
               toneMapped={false}
             />
           </sprite>
-          <sprite ref={tailSpriteR} position={[0.58, 0.78, 2.28]} scale={[0.72, 0.4, 1]}>
+          <sprite ref={tailSpriteR} position={[0.58, 0.78, 2.28]} scale={[0.46, 0.26, 1]}>
             <spriteMaterial
               map={glowTex}
-              color="#ff281e"
+              color="#d41214"
               transparent
-              opacity={lowLight ? 0.74 : 0.3}
+              opacity={lowLight ? 0.34 : 0.14}
               blending={THREE.AdditiveBlending}
               depthWrite={false}
               toneMapped={false}

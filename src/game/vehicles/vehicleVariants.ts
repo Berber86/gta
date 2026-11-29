@@ -604,9 +604,17 @@ function buildTrimParts(spec: ArchetypeSpec): THREE.BufferGeometry {
     const mirrorX = side * (half + 0.075);
     parts.push(makeBox(0.11, 0.032, 0.055, side * (half + 0.015), spec.beltY + 0.05, spec.windshieldBaseZ - 0.24, 0, side * 0.12, side * 0.18));
     parts.push(makeBox(0.14, 0.078, 0.115, mirrorX, spec.beltY + 0.08, spec.windshieldBaseZ - 0.25, 0, -side * 0.22, 0));
-    // Door shut lines
+    // Door shut lines & crisp side rubbing molding strip
     for (const doorZ of spec.hasTruckBed ? [-0.48, 0.65] : [-0.66, 0.7]) {
       parts.push(makeBox(0.012, spec.beltY - spec.sillY - 0.12, 0.015, side * (half + 0.002), (spec.beltY + spec.sillY) * 0.5, doorZ));
+    }
+    parts.push(makeBox(0.022, 0.042, 1.56, side * (half - 0.006), spec.sillY + 0.24, 0.04));
+    // Wheel-arch matte fender lip surround (eliminates plain flat cutout look)
+    for (const axleZ of [frontAxleZ, rearAxleZ]) {
+      const lip = new THREE.TorusGeometry(spec.archRadius + 0.018, 0.022, 6, 14, Math.PI);
+      lip.rotateY(Math.PI / 2);
+      lip.translate(side * (half - 0.012), wheelRadius * 0.94, axleZ);
+      parts.push(lip);
     }
     // Recessed dark wheel-well inner tubs behind front & rear tires (stops seeing hollow gaps around wheels)
     for (const axleZ of [frontAxleZ, rearAxleZ]) {
@@ -650,15 +658,17 @@ function buildTrimParts(spec: ArchetypeSpec): THREE.BufferGeometry {
     }
   }
 
-  // Front radiator grille + lower air-dam intake + recessed dark headlight bezel housings
+  // Front radiator grille + lower air-dam intake + recessed dark headlight bezel housings + rear plate frame
   const frontFaceZ = spec.noseZ + spec.bodyBevel - 0.045;
   const rearFaceZ = spec.tailZ - spec.bodyBevel + 0.04;
   parts.push(makeBox(0.84, 0.2, 0.06, 0, spec.noseHeight + 0.03, frontFaceZ + 0.01));
   parts.push(makeBox(spec.bodyWidth * 0.68, 0.1, 0.07, 0, spec.sillY + 0.1, frontFaceZ - 0.015));
   parts.push(makeBox(spec.bodyWidth * 0.78, 0.05, 0.12, 0, spec.sillY + 0.035, frontFaceZ - 0.02));
+  parts.push(makeBox(0.51, 0.155, 0.026, 0, spec.sillY + 0.28, rearFaceZ - 0.016));
   for (const side of [-1, 1]) {
     parts.push(makeBox(0.38, 0.11, 0.055, side * headlightSpan, headlightY, frontFaceZ - 0.055, 0, side * 0.24, 0));
     parts.push(makeBox(0.42, 0.13, 0.055, side * taillightSpan, taillightY, rearFaceZ + 0.015, 0, -side * 0.12, 0));
+    parts.push(makeBox(0.16, 0.055, 0.05, side * (headlightSpan - 0.06), spec.sillY + 0.12, frontFaceZ - 0.045, 0, side * 0.16, 0));
   }
   // Rear diffuser valance
   parts.push(makeBox(spec.bodyWidth * 0.74, 0.12, 0.08, 0, spec.sillY + 0.065, rearFaceZ + 0.005));
@@ -768,4 +778,35 @@ export function getVehicleVariant(archetype: VehicleArchetype): VehicleVariantGe
   };
   cache.set(archetype, result);
   return result;
+}
+
+const alloyWheelCache = new Map<string, THREE.BufferGeometry>();
+
+/** Shared 5-spoke sculpted metallic alloy rim + center hub geometry for traffic and parked cars. */
+export function getWheelAlloyGeometry(radius: number, width: number, side = 1): THREE.BufferGeometry {
+  const s = side < 0 ? -1 : 1;
+  const key = `${radius.toFixed(3)}:${width.toFixed(3)}:${s}`;
+  const existing = alloyWheelCache.get(key);
+  if (existing) return existing;
+
+  const rimR = radius * 0.68;
+  const parts: THREE.BufferGeometry[] = [];
+  const torus = new THREE.TorusGeometry(rimR * 0.94, 0.019, 6, 16);
+  torus.rotateY(Math.PI / 2);
+  torus.translate(s * (width * 0.54), 0, 0);
+  parts.push(torus);
+
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const spoke = new THREE.BoxGeometry(0.024, rimR * 0.94, 0.032);
+    spoke.rotateX(a);
+    spoke.translate(s * (width * 0.55), Math.cos(a) * rimR * 0.46, Math.sin(a) * rimR * 0.46);
+    parts.push(spoke);
+  }
+
+  parts.push(makeCyl(rimR * 0.22, rimR * 0.24, 0.028, 10, s * (width * 0.565), 0, 0, 0, 0, Math.PI / 2));
+
+  const merged = mergeClean(parts);
+  alloyWheelCache.set(key, merged);
+  return merged;
 }

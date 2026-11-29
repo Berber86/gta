@@ -4,6 +4,7 @@ import {
   VEHICLE_ARCHETYPES,
   getVehicleDimensions,
   getVehicleVariant,
+  getWheelAlloyGeometry,
   resolveVehicleArchetype,
 } from "../src/game/vehicles/vehicleVariants.ts";
 import {
@@ -158,6 +159,9 @@ test("district skyline frames road extensions tightly and vehicle wheel radii ma
     const variant = getVehicleVariant(archetype);
     assert.equal(dims.wheelRadius, variant.dims.wheelRadius);
     assert.ok(dims.wheelRadius > 0.25 && dims.wheelRadius < 0.55);
+    const alloy = getWheelAlloyGeometry(dims.wheelRadius, dims.wheelWidth, 1);
+    const pos = alloy.getAttribute("position");
+    assert.ok(pos && pos.count > 40, `${archetype} wheel alloy carries 5-spoke geometry`);
   }
 });
 

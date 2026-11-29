@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, forwardRef, useImperativeHandle } from "react";
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { contactShadowTexture } from "./textures";
-import { getVehicleVariant, type VehicleArchetype } from "./vehicles/vehicleVariants";
+import { getVehicleVariant, getWheelAlloyGeometry, type VehicleArchetype } from "./vehicles/vehicleVariants";
 import { getVehicleGlowTexture } from "./vehicles/vehicleGlow";
 import { useSettings } from "./settings/store";
 import { useQuality } from "./performance/QualityContext";
@@ -24,22 +23,22 @@ interface Props {
 
 const sharedMats = {
   glass: new THREE.MeshPhysicalMaterial({
-    color: "#0e151a",
-    metalness: 0.18,
+    color: "#090f14",
+    metalness: 0.14,
     roughness: 0.04,
     clearcoat: 1,
     clearcoatRoughness: 0.02,
-    envMapIntensity: 2.25,
+    envMapIntensity: 1.55,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.88,
   }),
   glassLite: new THREE.MeshStandardMaterial({
-    color: "#0e151a",
-    metalness: 0.36,
+    color: "#0a1016",
+    metalness: 0.3,
     roughness: 0.08,
-    envMapIntensity: 1.7,
+    envMapIntensity: 1.35,
     transparent: true,
-    opacity: 0.84,
+    opacity: 0.88,
   }),
   trim: new THREE.MeshStandardMaterial({ color: "#121417", roughness: 0.55, metalness: 0.25 }),
   chrome: new THREE.MeshStandardMaterial({ color: "#e4e7ec", roughness: 0.15, metalness: 0.96, envMapIntensity: 1.4 }),
@@ -54,37 +53,6 @@ const sharedMats = {
   }),
   plate: new THREE.MeshStandardMaterial({ color: "#efeee8", roughness: 0.45 }),
 };
-
-const wheelAlloyCache = new Map<string, THREE.BufferGeometry>();
-
-function wheelAlloyGeometry(radius: number, width: number, side: number): THREE.BufferGeometry {
-  const key = `${radius.toFixed(3)}:${width.toFixed(3)}:${side}`;
-  const existing = wheelAlloyCache.get(key);
-  if (existing) return existing;
-
-  const rimR = radius * 0.68;
-  const parts: THREE.BufferGeometry[] = [];
-
-  const torus = new THREE.TorusGeometry(rimR * 0.94, 0.018, 6, 16);
-  torus.rotateY(Math.PI / 2);
-  torus.translate(side * (width * 0.56), 0, 0);
-  parts.push(torus.toNonIndexed());
-
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const spoke = new THREE.BoxGeometry(0.024, rimR * 0.92, 0.032);
-    spoke.rotateX(a);
-    spoke.translate(side * (width * 0.57), Math.cos(a) * rimR * 0.46, Math.sin(a) * rimR * 0.46);
-    parts.push(spoke.toNonIndexed());
-  }
-
-  const merged = mergeGeometries(parts, false);
-  for (const part of parts) part.dispose();
-  torus.dispose();
-  merged.computeBoundingSphere();
-  wheelAlloyCache.set(key, merged);
-  return merged;
-}
 
 function Headlight({ x, y, z }: { x: number; y: number; z: number }) {
   const light = useMemo(() => {
@@ -116,7 +84,7 @@ function Wheel({
 }) {
   const rimR = radius * 0.68;
   const alloyGeo = useMemo(
-    () => (detail ? wheelAlloyGeometry(radius, width, side) : null),
+    () => (detail ? getWheelAlloyGeometry(radius, width, side) : null),
     [detail, radius, width, side],
   );
   return (
@@ -126,13 +94,10 @@ function Wheel({
       </mesh>
       {detail && alloyGeo && (
         <>
-          <mesh position={[side * (width * 0.52), 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.trim}>
-            <cylinderGeometry args={[rimR, rimR, 0.012, 16]} />
+          <mesh position={[side * (width * 0.505), 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.trim}>
+            <cylinderGeometry args={[rimR, rimR, 0.014, 16]} />
           </mesh>
           <mesh geometry={alloyGeo} material={sharedMats.rim} />
-          <mesh position={[side * (width * 0.59), 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.chrome}>
-            <cylinderGeometry args={[rimR * 0.23, rimR * 0.23, 0.025, 10]} />
-          </mesh>
         </>
       )}
     </group>
@@ -202,8 +167,8 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
       });
     },
     setBrake(on) {
-      if (tailMat.current) tailMat.current.emissiveIntensity = on ? 8.5 : lowLight ? 3.2 : 1.6;
-      const scale = on ? 0.95 : 0.62;
+      if (tailMat.current) tailMat.current.emissiveIntensity = on ? 4.5 : lowLight ? 1.85 : 1.1;
+      const scale = on ? 0.72 : 0.48;
       if (tailSpriteL.current) tailSpriteL.current.scale.set(scale, scale * 0.55, 1);
       if (tailSpriteR.current) tailSpriteR.current.scale.set(scale, scale * 0.55, 1);
     },
@@ -238,9 +203,9 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
           <mesh geometry={variant.taillights}>
             <meshStandardMaterial
               ref={tailMat}
-              color="#420404"
-              emissive="#ff2424"
-              emissiveIntensity={lowLight ? 3.2 : 1.6}
+              color="#2a0204"
+              emissive="#d90814"
+              emissiveIntensity={lowLight ? 1.85 : 1.1}
               toneMapped={false}
             />
           </mesh>
@@ -265,13 +230,13 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
               <sprite
                 ref={tailSpriteL}
                 position={[-d.taillightSpan, d.taillightY, d.taillightZ - 0.06]}
-                scale={[0.62, 0.35, 1]}
+                scale={[0.48, 0.28, 1]}
               >
                 <spriteMaterial
                   map={glowTex}
-                  color="#ff2e22"
+                  color="#d41214"
                   transparent
-                  opacity={coronaOpacity * 0.95}
+                  opacity={coronaOpacity * 0.72}
                   blending={THREE.AdditiveBlending}
                   depthWrite={false}
                   toneMapped={false}
@@ -280,13 +245,13 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
               <sprite
                 ref={tailSpriteR}
                 position={[d.taillightSpan, d.taillightY, d.taillightZ - 0.06]}
-                scale={[0.62, 0.35, 1]}
+                scale={[0.48, 0.28, 1]}
               >
                 <spriteMaterial
                   map={glowTex}
-                  color="#ff2e22"
+                  color="#d41214"
                   transparent
-                  opacity={coronaOpacity * 0.95}
+                  opacity={coronaOpacity * 0.72}
                   blending={THREE.AdditiveBlending}
                   depthWrite={false}
                   toneMapped={false}

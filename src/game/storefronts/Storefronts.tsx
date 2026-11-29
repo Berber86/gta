@@ -3,6 +3,7 @@ import * as THREE from "three";
 import type { BuildingInput } from "../architecture/design";
 import { batchStorefronts, type ShopMaterial, type StoreBoxBatch, type StorePanelBatch } from "./layout";
 import { createStoreTextures } from "./textures";
+import { stoneStuccoTexture } from "../textures";
 import { surfaceLighting } from "../graphics/surfaceLighting";
 import { useSettings } from "../settings/store";
 import { SectionGroup, groupZ } from "../performance/Culling";
@@ -19,16 +20,24 @@ interface MaterialDefinition {
 
 const MATERIALS: Record<ShopMaterial, MaterialDefinition> = {
   frame: { color: "#364042", roughness: 0.45, metalness: 0.65 },
-  stone: { color: "#b4a99a", roughness: 0.91, metalness: 0.02 },
+  stone: { color: "#cabfa9", roughness: 0.91, metalness: 0.02 },
   brass: { color: "#c4a26a", roughness: 0.36, metalness: 0.72 },
-  door: { color: "#1d2e33", roughness: 0.08, metalness: 0.25, transparent: true, opacity: 0.28, depthWrite: false },
-  "awning-red": { color: "#8b5149", roughness: 0.93, metalness: 0 },
-  "awning-green": { color: "#4a6555", roughness: 0.93, metalness: 0 },
-  "awning-blue": { color: "#4b6471", roughness: 0.93, metalness: 0 },
-  "awning-cream": { color: "#c4b49a", roughness: 0.93, metalness: 0 },
+  door: { color: "#122127", roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.24, depthWrite: false },
+  "awning-red": { color: "#ffffff", roughness: 0.93, metalness: 0 },
+  "awning-green": { color: "#ffffff", roughness: 0.93, metalness: 0 },
+  "awning-blue": { color: "#ffffff", roughness: 0.93, metalness: 0 },
+  "awning-cream": { color: "#ffffff", roughness: 0.93, metalness: 0 },
 };
 
-function BoxBatch({ batch, high }: { batch: StoreBoxBatch; high: boolean }) {
+function BoxBatch({
+  batch,
+  high,
+  map,
+}: {
+  batch: StoreBoxBatch;
+  high: boolean;
+  map?: THREE.Texture;
+}) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     if (!mesh.current) return;
@@ -48,6 +57,7 @@ function BoxBatch({ batch, high }: { batch: StoreBoxBatch; high: boolean }) {
     <boxGeometry />
     <meshStandardMaterial
       color={material.color}
+      map={map ?? null}
       metalness={material.metalness}
       roughness={material.roughness}
       transparent={material.transparent}
@@ -96,13 +106,19 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
   const sectionSize = quality.tier === "high" ? 100 : 220;
   const batches = useMemo(() => batchStorefronts(buildings, sectionSize), [buildings, sectionSize]);
   const textures = useMemo(createStoreTextures, []);
+  const stoneTex = useMemo(() => stoneStuccoTexture(), []);
   useEffect(() => () => {
-    for (const texture of [...textures.windows, ...textures.signs]) texture.dispose();
+    for (const texture of [...textures.windows, ...textures.signs, ...Object.values(textures.awnings)]) texture.dispose();
   }, [textures]);
+  const materialMap = (material: ShopMaterial): THREE.Texture | undefined => {
+    if (material === "stone") return stoneTex;
+    if (material in textures.awnings) return textures.awnings[material as keyof typeof textures.awnings];
+    return undefined;
+  };
   return <>
     {batches.boxes.map((batch) => (
       <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)}>
-        <BoxBatch batch={batch} high={quality.tier === "high"} />
+        <BoxBatch batch={batch} high={quality.tier === "high"} map={materialMap(batch.material)} />
       </SectionGroup>
     ))}
     {batches.panels.map((batch) => (

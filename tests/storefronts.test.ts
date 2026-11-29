@@ -56,7 +56,7 @@ test("storefront generation is deterministic and varies across the street", () =
 test("frontages provide readable parts rather than a single blank block", () => {
   const shop = createStorefront(building(1))!;
   const roles = new Set(shop.boxes.map((box) => box.role));
-  for (const role of ["entrance", "door-jamb", "door-stile", "door-rail-top", "door-kickplate", "door-transom", "door-handle", "threshold", "awning", "awning-valance", "window-mullion", "window-sill", "end-pier"]) {
+  for (const role of ["entrance", "door-jamb", "door-stile", "door-rail-top", "door-kickplate", "door-transom", "door-handle", "threshold", "awning", "awning-valance", "awning-bracket", "window-mullion", "window-sill", "end-pier"]) {
     assert.ok(roles.has(role), `missing ${role}`);
   }
   assert.equal(shop.panels.filter((panel) => panel.kind === "window").length, 1);

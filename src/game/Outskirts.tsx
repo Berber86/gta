@@ -12,7 +12,7 @@ import {
   type WorldScope,
 } from "./world";
 import { outskirtsHeight, isOutskirtsBuildingSite, houseWindowBands, HOUSE_WINDOW_BANDS } from "./outskirts";
-import { rng, asphaltTexture, billboardTexture, foliageTexture } from "./textures";
+import { rng, asphaltTexture, billboardTexture, foliageTexture, stoneStuccoTexture } from "./textures";
 import { createCanopyMassGeometry } from "./vegetation/palmGeometry";
 import { groupByGrid } from "./performance/sections";
 import { isSkylineReserved } from "./composition/skyline";
@@ -103,6 +103,7 @@ function HouseCell({ houses }: { houses: House[] }) {
   const bodies = useRef<THREE.InstancedMesh>(null);
   const roofs = useRef<THREE.InstancedMesh>(null);
   const windows = useRef<THREE.InstancedMesh>(null);
+  const stucco = useMemo(() => stoneStuccoTexture(), []);
   const bands = useMemo(() => houses.flatMap(houseWindowBands), [houses]);
   useLayoutEffect(() => {
     if (!bodies.current || !roofs.current || !windows.current) return;
@@ -121,9 +122,9 @@ function HouseCell({ houses }: { houses: House[] }) {
     if (bodies.current.instanceColor) bodies.current.instanceColor.needsUpdate = true;
   }, [houses, bands]);
   return <group>
-    <instancedMesh ref={bodies} args={[undefined, undefined, houses.length]}><boxGeometry /><meshStandardMaterial roughness={0.9} /></instancedMesh>
+    <instancedMesh ref={bodies} args={[undefined, undefined, houses.length]}><boxGeometry /><meshStandardMaterial map={stucco} roughness={0.92} /></instancedMesh>
     <instancedMesh ref={roofs} args={[undefined, undefined, houses.length]}><coneGeometry args={[1, 1, 4]} /><meshStandardMaterial color="#6d5e54" roughness={0.95} /></instancedMesh>
-    <instancedMesh ref={windows} args={[undefined, undefined, houses.length * HOUSE_WINDOW_BANDS]}><planeGeometry /><meshStandardMaterial color="#465b61" roughness={0.5} metalness={0.15} /></instancedMesh>
+    <instancedMesh ref={windows} args={[undefined, undefined, houses.length * HOUSE_WINDOW_BANDS]}><planeGeometry /><meshStandardMaterial color="#3c5056" roughness={0.45} metalness={0.18} /></instancedMesh>
   </group>;
 }
 
@@ -267,17 +268,25 @@ function CityLimits({ scope }: { scope: WorldScope }) {
   const zEnd = roadEndForScope(scope);
   const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
   const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
-  const sign = useMemo(() => billboardTexture(["ROAD CLOSED", "LOCAL ACCESS ONLY"], "#e9e0c9", "#9b3f25"), []);
+  const stucco = useMemo(() => stoneStuccoTexture(), []);
+  const sign = useMemo(() => billboardTexture(["ROAD CLOSED", "LOCAL ACCESS ONLY"], "#dfd6c2", "#9b3f25"), []);
   const barriers = useMemo(() => [
     ...sideStreets.flatMap((x) => [{ x, z: zStart - 0.5, yaw: 0 }, { x, z: zEnd + 0.5, yaw: Math.PI }]),
     ...cross.flatMap((z) => [{ x: halfW - 0.5, z, yaw: Math.PI / 2 }, { x: -halfW + 0.5, z, yaw: -Math.PI / 2 }]),
   ], [halfW, zStart, zEnd, sideStreets, cross]);
   return <group>{barriers.map((b, i) => <group key={i} position={[b.x, 0, b.z]} rotation-y={b.yaw}>
-    <mesh position={[0, 0.34, 0]}><boxGeometry args={[13.6, 0.68, 0.55]} /><meshStandardMaterial color="#b2ada3" roughness={0.9} /></mesh>
-    <mesh position={[0, 0.96, 0]}><boxGeometry args={[13.5, 0.32, 0.22]} /><meshStandardMaterial color="#e4dfd2" roughness={0.8} /></mesh>
+    <mesh position={[0, 0.34, 0]}><boxGeometry args={[13.6, 0.68, 0.55]} /><meshStandardMaterial color="#a9a398" map={stucco} roughness={0.92} /></mesh>
+    <mesh position={[0, 0.96, 0]}><boxGeometry args={[13.5, 0.32, 0.22]} /><meshStandardMaterial color="#dfd9cb" map={stucco} roughness={0.85} /></mesh>
     {[-5, -3, -1, 1, 3, 5].map((x) => <mesh key={x} position={[x, 0.96, 0.12]} rotation-z={-0.35}><planeGeometry args={[0.52, 0.33]} /><meshStandardMaterial color="#db7842" side={THREE.DoubleSide} /></mesh>)}
-    {[-5.7, 5.7].map((x) => <mesh key={x} position={[x, 0.58, 0]}><boxGeometry args={[0.16, 1.16, 0.42]} /><meshStandardMaterial color="#565957" metalness={0.5} roughness={0.6} /></mesh>)}
-    <mesh position={[0, 1.48, -0.14]} rotation-y={Math.PI}><planeGeometry args={[2.6, 0.65]} /><meshStandardMaterial map={sign} side={THREE.DoubleSide} /></mesh>
+    {[-5.7, 5.7].map((x) => <group key={x}>
+      <mesh position={[x, 0.58, 0]}><boxGeometry args={[0.16, 1.16, 0.42]} /><meshStandardMaterial color="#565957" metalness={0.5} roughness={0.6} /></mesh>
+      <mesh position={[x, 1.24, 0]}><cylinderGeometry args={[0.09, 0.11, 0.16, 10]} /><meshStandardMaterial color="#b46918" emissive="#e88d22" emissiveIntensity={1.4} roughness={0.3} /></mesh>
+    </group>)}
+    {[-4.2, 4.2].map((x) => <group key={`cone-${x}`} position={[x, 0, 1.05]}>
+      <mesh position={[0, 0.025, 0]}><boxGeometry args={[0.38, 0.05, 0.38]} /><meshStandardMaterial color="#232527" roughness={0.9} /></mesh>
+      <mesh position={[0, 0.34, 0]}><cylinderGeometry args={[0.05, 0.16, 0.62, 10]} /><meshStandardMaterial color="#d85f24" roughness={0.65} /></mesh>
+    </group>)}
+    <mesh position={[0, 1.48, -0.14]} rotation-y={Math.PI}><planeGeometry args={[2.6, 0.65]} /><meshStandardMaterial map={sign} roughness={0.72} side={THREE.DoubleSide} /></mesh>
   </group>)}</group>;
 }
 

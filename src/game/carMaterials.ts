@@ -76,7 +76,7 @@ export function createCarMaterials(color: string): CarMaterialSet {
     // up the flat fill without a second texture file.
     carpet: new THREE.MeshStandardMaterial({ color: "#2a2b2e", roughness: 0.95, metalness: 0, map: fabricGrain() ?? undefined }),
     rubber: new THREE.MeshStandardMaterial({ color: "#141414", roughness: 0.92, metalness: 0.02 }),
-    lamp: new THREE.MeshStandardMaterial({ color: "#3a0505", emissive: "#ff2418", emissiveIntensity: 3.1, toneMapped: false }),
+    lamp: new THREE.MeshStandardMaterial({ color: "#260204", emissive: "#d90814", emissiveIntensity: 1.8, toneMapped: false }),
     lens: new THREE.MeshPhysicalMaterial({
       color: "#c9d6e6",
       metalness: 0.1,

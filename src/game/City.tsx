@@ -1266,8 +1266,8 @@ function StreetProps({ scope }: { scope: WorldScope }) {
 }
 
 /* --------------------------------------------------- sidewalk furniture */
-const shelterFrame = new THREE.MeshStandardMaterial({ color: "#454c4c", roughness: 0.55, metalness: 0.65 });
-const shelterGlass = new THREE.MeshStandardMaterial({ color: "#adc4c4", roughness: 0.18, metalness: 0.2, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+const shelterFrame = new THREE.MeshStandardMaterial({ color: "#3d4447", roughness: 0.48, metalness: 0.72 });
+const shelterGlass = new THREE.MeshStandardMaterial({ color: "#527079", roughness: 0.14, metalness: 0.25, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide });
 const benchWood = new THREE.MeshStandardMaterial({ color: "#765c43", roughness: 0.88 });
 const planterStone = new THREE.MeshStandardMaterial({ color: "#b6afa2", map: stoneStuccoTexture(), roughness: 0.94 });
 const ironFenceMat = new THREE.MeshStandardMaterial({ color: "#2b3033", roughness: 0.52, metalness: 0.72 });
@@ -1359,8 +1359,14 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
         <mesh position={[0, 2.85, 0]} material={shelterFrame} castShadow>
           <boxGeometry args={[1.55, 0.14, 3.8]} />
         </mesh>
+        <mesh position={[-side * 0.78, 2.85, 0]} material={billboardSteel}>
+          <boxGeometry args={[0.04, 0.18, 3.84]} />
+        </mesh>
         <mesh position={[side * 0.3, 0.65, 0]} material={benchWood} castShadow={high}>
-          <boxGeometry args={[0.52, 0.12, 2.3]} />
+          <boxGeometry args={[0.52, 0.1, 2.3]} />
+        </mesh>
+        <mesh position={[side * 0.52, 0.96, 0]} material={benchWood} castShadow={high}>
+          <boxGeometry args={[0.08, 0.32, 2.3]} />
         </mesh>
         {[-0.85, 0.85].map((zOff) => <mesh key={zOff} position={[side * 0.3, 0.35, zOff]} material={shelterFrame}>
           <boxGeometry args={[0.08, 0.6, 0.08]} />
@@ -1928,7 +1934,7 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
         <cylinderGeometry args={[0.24, 0.24, 0.85, 10]} />
       </instancedMesh>
       <lineSegments geometry={wireGeo}>
-        <lineBasicMaterial color="#18181a" />
+        <lineBasicMaterial color="#2a2d30" transparent opacity={0.68} />
       </lineSegments>
     </>
   );

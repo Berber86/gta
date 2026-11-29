@@ -279,6 +279,13 @@ function paintDisplay(kind: ShopKind, target: Surface, style: ShopStyle, seed: n
 function paintSign(target: Surface, style: ShopStyle) {
   const { ctx, width, height } = target;
   rect(ctx, style.background, 0, 0, width, height);
+  // Subtle fascia top bevel highlight & bottom recess shadow
+  const sheen = ctx.createLinearGradient(0, 0, 0, height);
+  sheen.addColorStop(0, "rgba(255,248,234,0.12)");
+  sheen.addColorStop(0.5, "rgba(0,0,0,0)");
+  sheen.addColorStop(1, "rgba(14,16,18,0.22)");
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, width, height);
   ctx.strokeStyle = style.accent;
   ctx.lineWidth = 4;
   ctx.strokeRect(7, 7, width - 14, height - 14);
@@ -291,8 +298,33 @@ function paintSign(target: Surface, style: ShopStyle) {
   ctx.fillText(style.subtitle, width / 2, height * 0.75, width - 60);
 }
 
+function paintAwning(base: string): THREE.CanvasTexture {
+  const s = surface(256, 128);
+  const { ctx, width, height } = s;
+  rect(ctx, base, 0, 0, width, height);
+  // Vertical woven stripe pattern + seam stitching + lower valance fold shadow
+  for (let x = 0; x < width; x += 32) {
+    rect(ctx, "rgba(255,248,236,0.14)", x + 2, 0, 14, height);
+    rect(ctx, "rgba(20,18,16,0.16)", x, 0, 2, height);
+  }
+  const fold = ctx.createLinearGradient(0, 0, 0, height);
+  fold.addColorStop(0, "rgba(255,250,240,0.08)");
+  fold.addColorStop(0.75, "rgba(0,0,0,0)");
+  fold.addColorStop(1, "rgba(18,14,12,0.32)");
+  ctx.fillStyle = fold;
+  ctx.fillRect(0, 0, width, height);
+  const tex = asTexture(s.canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 1);
+  return tex;
+}
+
 /** One reusable pair per store type, shared across all city blocks. */
-export function createStoreTextures(): { windows: THREE.CanvasTexture[]; signs: THREE.CanvasTexture[] } {
+export function createStoreTextures(): {
+  windows: THREE.CanvasTexture[];
+  signs: THREE.CanvasTexture[];
+  awnings: Record<"awning-red" | "awning-green" | "awning-blue" | "awning-cream", THREE.CanvasTexture>;
+} {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[] = [];
   SHOP_STYLES.forEach((style, index) => {
@@ -303,5 +335,11 @@ export function createStoreTextures(): { windows: THREE.CanvasTexture[]; signs: 
     paintSign(sign, style);
     signs.push(asTexture(sign.canvas));
   });
-  return { windows, signs };
+  const awnings = {
+    "awning-red": paintAwning("#8b5149"),
+    "awning-green": paintAwning("#4a6555"),
+    "awning-blue": paintAwning("#4b6471"),
+    "awning-cream": paintAwning("#c4b49a"),
+  };
+  return { windows, signs, awnings };
 }

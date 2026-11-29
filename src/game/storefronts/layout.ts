@@ -143,6 +143,9 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   // with the store, and the fascia is separate from the sign above it.
   addBox(boxes, style.awning, "awning", xAt(0.36), 2.93, building.z, 0.72, 0.12, width - 0.3);
   addBox(boxes, style.awning, "awning-valance", xAt(0.69), 2.82, building.z, 0.07, 0.22, width - 0.3);
+  for (const bz of [left + 0.26, right - 0.26]) {
+    addBox(boxes, "frame", "awning-bracket", xAt(0.24), 2.84, bz, 0.44, 0.05, 0.05);
+  }
   addBox(boxes, "stone", "sign-top", xAt(0.11), 3.68, building.z, 0.19, 0.12, width);
   addBox(boxes, "stone", "sign-bottom", xAt(0.11), 2.97, building.z, 0.19, 0.10, width);
 

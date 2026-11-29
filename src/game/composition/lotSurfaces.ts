@@ -1,6 +1,6 @@
 import { CITY_HALF_WIDTH, ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
 import { Random } from "../graphics/random.ts";
-import { createBuildingLots, createCityBlocks } from "./districts.ts";
+import { createBuildingLots, createCityBlocks, overlapsPlaza, PLAZA_SITES } from "./districts.ts";
 
 /**
  * Block interiors used to be two enormous planes of one flat colour, which is
@@ -153,8 +153,11 @@ export function parkingStalls(surface: LotSurface): ParkingStall[] {
   const first = surface.z + surface.length / 2 - clearance;
   const last = surface.z - surface.length / 2 + clearance;
   for (const side of [-1, 1]) {
+    const stallX = surface.x + side * offset;
     for (let z = first; z >= last; z -= STALL_PITCH) {
-      stalls.push({ x: surface.x + side * offset, z, angle: 0 });
+      const footprint = { x: stallX, z, d: BODY_HALF_WIDTH * 2, w: BODY_HALF_LENGTH * 2 };
+      if (PLAZA_SITES.some((plaza) => overlapsPlaza(footprint, plaza, 0.8))) continue;
+      stalls.push({ x: stallX, z, angle: 0 });
     }
   }
   return stalls;

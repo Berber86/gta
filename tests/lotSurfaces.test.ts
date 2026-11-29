@@ -18,7 +18,7 @@ import {
 import { LOT_PATTERNS, LOT_TILE_METRES, lotRepeat } from "../src/game/composition/lotTexturePatterns.ts";
 import { CITY_HALF_WIDTH, CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../src/game/world.ts";
 
-import { createBuildingLots } from "../src/game/composition/districts.ts";
+import { createBuildingLots, overlapsPlaza, PLAZA_SITES } from "../src/game/composition/districts.ts";
 
 const surfaces = createLotSurfaces();
 
@@ -212,4 +212,20 @@ test("palm rows stand on the paving slab, not on the kerb line or the roadway", 
   // Trunk radius plus root flare is 0.155 + 0.06 + 0.2 m at the widest.
   assert.ok(PALM_DEPTH - PAVEMENT_NEAR > 0.42, "the root flare must clear the kerb");
   assert.ok(PAVEMENT_FAR - PALM_DEPTH > 0.42, "and the shop fronts");
+});
+
+test("parking stalls and parked cars stay strictly outside reserved plazas", () => {
+  const stalls = surfaces.flatMap(parkingStalls);
+  for (const stall of stalls) {
+    const footprint = { x: stall.x, z: stall.z, d: BODY_HALF_WIDTH * 2, w: BODY_HALF_LENGTH * 2 };
+    for (const plaza of PLAZA_SITES) {
+      assert.equal(overlapsPlaza(footprint, plaza, 0.8), false, `stall (${stall.x},${stall.z}) enters ${plaza.id}`);
+    }
+  }
+  for (const car of parkedCars()) {
+    const footprint = { x: car.x, z: car.z, d: BODY_HALF_WIDTH * 2, w: BODY_HALF_LENGTH * 2 };
+    for (const plaza of PLAZA_SITES) {
+      assert.equal(overlapsPlaza(footprint, plaza, 0.8), false, `parked car (${car.x},${car.z}) enters ${plaza.id}`);
+    }
+  }
 });
