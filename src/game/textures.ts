@@ -368,7 +368,7 @@ export function facadeTexture(variant: number, anisotropy = 4): Facade {
             blind: r() < 0.4 ? 0.25 + r() * 0.55 : 0,
             transom: pattern.horizontalFrame,
             outlined: pattern.deep,
-            lit: lit ? `rgba(255,${Math.round(180 + r() * 40)},${Math.round(110 + r() * 50)},${(0.7 + r() * 0.3).toFixed(2)})` : null,
+            lit: lit ? `rgba(232,${Math.round(154 + r() * 34)},${Math.round(82 + r() * 36)},${(0.54 + r() * 0.24).toFixed(2)})` : null,
           },
         );
       }

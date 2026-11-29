@@ -13,15 +13,15 @@ export interface SurfaceLighting {
 }
 
 const WINDOW_EMISSION: Record<TimeOfDay, number> = {
-  morning: 0.09,
-  day: 0.025,
-  sunset: 0.76,
-  night: 1.65,
-};
-const SHOP_EMISSION: Record<TimeOfDay, number> = {
-  morning: 0.06,
+  morning: 0.065,
   day: 0.015,
   sunset: 0.38,
+  night: 1.58,
+};
+const SHOP_EMISSION: Record<TimeOfDay, number> = {
+  morning: 0.045,
+  day: 0.015,
+  sunset: 0.26,
   night: 0.78,
 };
 

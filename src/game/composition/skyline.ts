@@ -39,7 +39,7 @@ export function createSkyline(seed = 9006, scope: WorldScope = "full"): SkylineB
   const result: SkylineBuilding[] = [];
   const zStart = roadStartForScope(scope);
   const zEnd = roadEndForScope(scope);
-  const edgeGap = scope === "district" ? 105 : 110;
+  const edgeGap = scope === "district" ? 84 : 110;
   for (const facing of [-1, 1] as const) {
     for (const row of [0, 1, 2, 3]) {
       const z = facing === -1 ? zStart + edgeGap + row * 32 : zEnd - edgeGap - row * 32;

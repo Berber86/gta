@@ -15,9 +15,10 @@ import {
 import { createSpeedSigns } from "../src/game/graphics/streetDetails.ts";
 import { createStreetLights } from "../src/game/graphics/streetLights.ts";
 import { createDistrictBanners } from "../src/game/composition/districtSigns.ts";
+import { createSkyline } from "../src/game/composition/skyline.ts";
 import { streetTrees } from "../src/game/composition/streetTrees.ts";
 import { PALM_DEPTH, PAVEMENT_NEAR, PAVEMENT_TOP } from "../src/game/composition/lotSurfaces.ts";
-import { CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../src/game/world.ts";
+import { CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS, roadEndForScope, roadStartForScope } from "../src/game/world.ts";
 import { soundEngine } from "../src/game/audio/soundEngine.ts";
 
 test("all four vehicle archetypes have finite sculpted geometry within stall bounds", () => {
@@ -140,6 +141,23 @@ test("curb zones and crossing warning signs align with avenues and crosswalks", 
     for (const tree of trees) {
       assert.ok(Math.hypot(innerX - tree.x, b.z - tree.z) >= 2.8, `banner ${b.id} clears tree canopy`);
     }
+  }
+});
+
+test("district skyline frames road extensions tightly and vehicle wheel radii match archetype dimensions", () => {
+  const districtSkyline = createSkyline(9006, "district");
+  const zEnd = roadEndForScope("district");
+  const zStart = roadStartForScope("district");
+  const frontNorth = Math.max(...districtSkyline.filter((b) => b.facing === 1).map((b) => b.z));
+  const frontSouth = Math.min(...districtSkyline.filter((b) => b.facing === -1).map((b) => b.z));
+  assert.ok(zEnd - frontNorth <= 90, `north skyline distance ${zEnd - frontNorth} bridges horizon cleanly`);
+  assert.ok(frontSouth - zStart <= 90, `south skyline distance ${frontSouth - zStart} bridges horizon cleanly`);
+
+  for (const archetype of VEHICLE_ARCHETYPES) {
+    const dims = getVehicleDimensions(archetype);
+    const variant = getVehicleVariant(archetype);
+    assert.equal(dims.wheelRadius, variant.dims.wheelRadius);
+    assert.ok(dims.wheelRadius > 0.25 && dims.wheelRadius < 0.55);
   }
 });
 

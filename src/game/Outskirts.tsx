@@ -143,13 +143,18 @@ function OutskirtsTrees({ scope }: { scope: WorldScope }) {
       result.push({ x, z, y: outskirtsHeight(x, z), size: 0.7 + r() * 1.3, shade: r() });
     }
     if (scope === "district") {
-      // Frame the compact district's outer green belt without intruding on road stubs or suburbs.
-      for (let i = 0; i < 110; i++) {
+      // Frame the compact district's outer green belt and horizon corridor flanks without blocking roadways.
+      for (let i = 0; i < 165; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        const x = side * (halfW + 14 + r() * 55);
-        const z = zEnd - 45 + r() * (zStart - zEnd + 90);
-        if (cross.some((cz) => Math.abs(z - cz) < 18)) continue;
-        if (Math.abs(x) < 20) continue;
+        const inCorridor = i >= 110;
+        const x = inCorridor
+          ? side * (12.5 + r() * 48)
+          : side * (halfW + 14 + r() * 55);
+        const z = inCorridor
+          ? (i % 4 < 2 ? zEnd - 8 - r() * 78 : zStart + 8 + r() * 72)
+          : zEnd - 45 + r() * (zStart - zEnd + 90);
+        if (!inCorridor && cross.some((cz) => Math.abs(z - cz) < 18)) continue;
+        if (Math.abs(x) < 12) continue;
         result.push({ x, z, y: outskirtsHeight(x, z), size: 0.85 + r() * 1.15, shade: r() });
       }
     }
@@ -183,6 +188,34 @@ function OutskirtsTreeCell({ trees }: { trees: OutskirtsTree[] }) {
   </group>;
 }
 
+/** Mid-ground urban buildings flanking road extensions so the boulevard connects smoothly to the skyline. */
+function HorizonMidground({ scope }: { scope: WorldScope }) {
+  const blocks = useMemo(() => {
+    const r = rng(941);
+    const zStart = roadStartForScope(scope);
+    const zEnd = roadEndForScope(scope);
+    const edgeGap = scope === "district" ? 78 : 104;
+    const out: House[] = [];
+    for (const dir of [-1, 1] as const) {
+      const zMin = dir < 0 ? zEnd - edgeGap + 8 : zStart + 12;
+      const zMax = dir < 0 ? zEnd - 12 : zStart + edgeGap - 8;
+      for (const side of [-1, 1] as const) {
+        for (const colX of [22, 42]) {
+          for (let z = zMin; z <= zMax; z += 22) {
+            const x = side * colX + (r() - 0.5) * 3;
+            const w = 13 + r() * 6;
+            const d = 14 + r() * 5;
+            const h = 9 + r() * 12;
+            out.push({ x, y: outskirtsHeight(x, z), z, w, d, h, palette: Math.floor(r() * palettes.length) });
+          }
+        }
+      }
+    }
+    return out;
+  }, [scope]);
+  return <HouseCell houses={blocks} />;
+}
+
 function RoadsBeyond({ scope }: { scope: WorldScope }) {
   const halfW = halfWidthForScope(scope);
   const zStart = roadStartForScope(scope);
@@ -195,6 +228,12 @@ function RoadsBeyond({ scope }: { scope: WorldScope }) {
       <mesh position={[x, 0.035, z]} rotation-x={-Math.PI / 2}>
         <planeGeometry args={[14, 100]} /><meshStandardMaterial map={tex} roughness={0.9} />
       </mesh>
+      {[-9.15, 9.15].map((sx) => (
+        <mesh key={sx} position={[x + sx, 0.075, z]}>
+          <boxGeometry args={[4.3, 0.15, 100]} />
+          <meshStandardMaterial color="#a69f93" roughness={0.92} />
+        </mesh>
+      ))}
       {[-0.18, 0.18].map((offset) => (
         <mesh key={offset} position={[x + offset, 0.042, z]} rotation-x={-Math.PI / 2}>
           <planeGeometry args={[0.12, 96]} />
@@ -229,13 +268,14 @@ function CityLimits({ scope }: { scope: WorldScope }) {
     ...cross.flatMap((z) => [{ x: halfW - 0.5, z, yaw: Math.PI / 2 }, { x: -halfW + 0.5, z, yaw: -Math.PI / 2 }]),
   ], [halfW, zStart, zEnd, sideStreets, cross]);
   return <group>{barriers.map((b, i) => <group key={i} position={[b.x, 0, b.z]} rotation-y={b.yaw}>
-    <mesh position={[0, 1, 0]}><boxGeometry args={[13.5, 0.36, 0.25]} /><meshStandardMaterial color="#e4dfd2" roughness={0.8} /></mesh>
-    {[-5, -3, -1, 1, 3, 5].map((x) => <mesh key={x} position={[x, 1, 0.14]} rotation-z={-0.35}><planeGeometry args={[0.52, 0.37]} /><meshStandardMaterial color="#db7842" side={THREE.DoubleSide} /></mesh>)}
-    {[-5.7, 5.7].map((x) => <mesh key={x} position={[x, 0.58, 0]}><boxGeometry args={[0.15, 1.16, 0.4]} /><meshStandardMaterial color="#565957" metalness={0.5} roughness={0.6} /></mesh>)}
-    <mesh position={[0, 1.5, -0.14]} rotation-y={Math.PI}><planeGeometry args={[2.6, 0.65]} /><meshStandardMaterial map={sign} side={THREE.DoubleSide} /></mesh>
+    <mesh position={[0, 0.34, 0]}><boxGeometry args={[13.6, 0.68, 0.55]} /><meshStandardMaterial color="#b2ada3" roughness={0.9} /></mesh>
+    <mesh position={[0, 0.96, 0]}><boxGeometry args={[13.5, 0.32, 0.22]} /><meshStandardMaterial color="#e4dfd2" roughness={0.8} /></mesh>
+    {[-5, -3, -1, 1, 3, 5].map((x) => <mesh key={x} position={[x, 0.96, 0.12]} rotation-z={-0.35}><planeGeometry args={[0.52, 0.33]} /><meshStandardMaterial color="#db7842" side={THREE.DoubleSide} /></mesh>)}
+    {[-5.7, 5.7].map((x) => <mesh key={x} position={[x, 0.58, 0]}><boxGeometry args={[0.16, 1.16, 0.42]} /><meshStandardMaterial color="#565957" metalness={0.5} roughness={0.6} /></mesh>)}
+    <mesh position={[0, 1.48, -0.14]} rotation-y={Math.PI}><planeGeometry args={[2.6, 0.65]} /><meshStandardMaterial map={sign} side={THREE.DoubleSide} /></mesh>
   </group>)}</group>;
 }
 
 export function Outskirts({ scope = "full" }: { scope?: WorldScope }) {
-  return <group><Hills scope={scope} /><RoadsBeyond scope={scope} /><DistantNeighborhoods scope={scope} /><OutskirtsTrees scope={scope} /><Skyline scope={scope} /><CityLimits scope={scope} /></group>;
+  return <group><Hills scope={scope} /><RoadsBeyond scope={scope} /><HorizonMidground scope={scope} /><DistantNeighborhoods scope={scope} /><OutskirtsTrees scope={scope} /><Skyline scope={scope} /><CityLimits scope={scope} /></group>;
 }

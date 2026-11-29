@@ -47,12 +47,15 @@ const parkedGlassLiteMat = new THREE.MeshStandardMaterial({
   opacity: 0.68,
 });
 const parkedTrimMat = new THREE.MeshStandardMaterial({ color: "#15171a", roughness: 0.6, metalness: 0.28 });
+const parkedChromeMat = new THREE.MeshStandardMaterial({ color: "#dcdfe5", roughness: 0.18, metalness: 0.94, envMapIntensity: 1.3 });
 const parkedWheelMat = new THREE.MeshStandardMaterial({ color: "#131416", roughness: 0.92 });
 const parkedRimMat = new THREE.MeshStandardMaterial({ color: "#aeb3bc", roughness: 0.28, metalness: 0.9 });
+const parkedHeadMat = new THREE.MeshStandardMaterial({ color: "#e5ecf5", emissive: "#cdd8e8", emissiveIntensity: 0.12, roughness: 0.14, metalness: 0.2 });
+const parkedPlateMat = new THREE.MeshStandardMaterial({ color: "#efeee8", roughness: 0.45 });
 const parkedTailMat = new THREE.MeshStandardMaterial({
   color: "#520909",
   emissive: "#a01616",
-  emissiveIntensity: 0.35,
+  emissiveIntensity: 0.18,
   roughness: 0.25,
 });
 
@@ -110,7 +113,10 @@ function ParkedCarBatch({ archetype, cars }: { archetype: VehicleArchetype; cars
   const bodies = useRef<THREE.InstancedMesh>(null);
   const glasses = useRef<THREE.InstancedMesh>(null);
   const trims = useRef<THREE.InstancedMesh>(null);
+  const chromes = useRef<THREE.InstancedMesh>(null);
+  const heads = useRef<THREE.InstancedMesh>(null);
   const tails = useRef<THREE.InstancedMesh>(null);
+  const plates = useRef<THREE.InstancedMesh>(null);
   const wheels = useRef<THREE.InstancedMesh>(null);
   const rims = useRef<THREE.InstancedMesh>(null);
   const patches = useRef<THREE.InstancedMesh>(null);
@@ -122,11 +128,14 @@ function ParkedCarBatch({ archetype, cars }: { archetype: VehicleArchetype; cars
     const body = bodies.current;
     const glass = glasses.current;
     const trim = trims.current;
+    const chrome = chromes.current;
+    const head = heads.current;
     const tail = tails.current;
+    const plate = plates.current;
     const wheel = wheels.current;
     const rim = rims.current;
     const patch = patches.current;
-    if (!body || !glass || !trim || !tail || !wheel || !rim || !patch) return;
+    if (!body || !glass || !trim || !chrome || !head || !tail || !plate || !wheel || !rim || !patch) return;
 
     const d = variant.dims;
     const wheelOffsets: [number, number][] = [
@@ -150,7 +159,10 @@ function ParkedCarBatch({ archetype, cars }: { archetype: VehicleArchetype; cars
       body.setColorAt(i, tint.set(car.color));
       glass.setMatrixAt(i, dummy.matrix);
       trim.setMatrixAt(i, dummy.matrix);
+      chrome.setMatrixAt(i, dummy.matrix);
+      head.setMatrixAt(i, dummy.matrix);
       tail.setMatrixAt(i, dummy.matrix);
+      plate.setMatrixAt(i, dummy.matrix);
 
       for (let w = 0; w < 4; w++) {
         const [across, along] = wheelOffsets[w];
@@ -177,7 +189,7 @@ function ParkedCarBatch({ archetype, cars }: { archetype: VehicleArchetype; cars
       patch.setMatrixAt(i, dummy.matrix);
     });
 
-    for (const mesh of [body, glass, trim, tail, wheel, rim, patch]) {
+    for (const mesh of [body, glass, trim, chrome, head, tail, plate, wheel, rim, patch]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
@@ -199,7 +211,10 @@ function ParkedCarBatch({ archetype, cars }: { archetype: VehicleArchetype; cars
         castShadow={!lightweight}
       />
       <instancedMesh ref={trims} args={[variant.trim, parkedTrimMat, cars.length]} />
+      <instancedMesh ref={chromes} args={[variant.chrome, parkedChromeMat, cars.length]} />
+      <instancedMesh ref={heads} args={[variant.headlights, parkedHeadMat, cars.length]} />
       <instancedMesh ref={tails} args={[variant.taillights, parkedTailMat, cars.length]} />
+      <instancedMesh ref={plates} args={[variant.plate, parkedPlateMat, cars.length]} />
       <instancedMesh ref={wheels} args={[undefined, parkedWheelMat, cars.length * 4]}>
         <cylinderGeometry args={[d.wheelRadius, d.wheelRadius, d.wheelWidth, 14]} />
       </instancedMesh>

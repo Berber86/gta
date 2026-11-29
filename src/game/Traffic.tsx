@@ -18,7 +18,7 @@ import {
 import { signalClock, advanceTraffic, advanceCrossTraffic } from "./trafficSignals";
 import { rng } from "./textures";
 import { useQuality } from "./performance/QualityContext";
-import { resolveVehicleArchetype, type VehicleArchetype } from "./vehicles/vehicleVariants";
+import { getVehicleDimensions, resolveVehicleArchetype, type VehicleArchetype } from "./vehicles/vehicleVariants";
 
 export interface NPC {
   x: number;
@@ -214,9 +214,11 @@ function NpcCar({
   const m = useRef<CarModelHandle>(null);
   const spin = useRef(0);
   const far = useRef(false);
+  const braking = useRef(false);
   const turn = useRef<TurnManeuver | null>(null);
   const [isFar, setFar] = useState(false);
   const farThresholdSq = farDistance * farDistance;
+  const wheelRadius = useMemo(() => getVehicleDimensions(npc.archetype).wheelRadius, [npc.archetype]);
 
   useFrame((_, rawDt) => {
     const state = useGame.getState();
@@ -227,6 +229,7 @@ function NpcCar({
 
     if (dt > 0) {
       if (turn.current) {
+        braking.current = false;
         const t = turn.current;
         const turnSpeed = 7.4;
         npc.speed = turnSpeed;
@@ -251,38 +254,62 @@ function NpcCar({
         }
       } else {
         const trafficLead = findLeadVehicle(npc, activeList);
-        const parkedLead = state.playerMode === "walking" ? parkedLeadFor(npc, car) : null;
-        const lead = !parkedLead || (trafficLead && trafficLead.distance < parkedLead.distance) ? trafficLead : parkedLead;
+        const playerObstacle = state.playerMode === "walking" || Math.abs(car.speed) < npc.speed + 2.5
+          ? parkedLeadFor(npc, car)
+          : null;
+        const lead = !playerObstacle || (trafficLead && trafficLead.distance < playerObstacle.distance)
+          ? trafficLead
+          : playerObstacle;
         const desired = followingSpeed(npc, lead);
         const next = npc.axis === "z"
           ? advanceTraffic(signalClock.time, npc.z, npc.dir, npc.speed, desired, dt, crossList)
           : advanceCrossTraffic(signalClock.time, npc.x, npc.dir, npc.speed, desired, dt, sideStreets, npc.intersection);
         const limited = limitFollowingMovement(npc, next.z, next.speed, lead);
+        const prevSpeed = npc.speed;
         npc.speed = limited.speed;
+        braking.current = limited.speed < prevSpeed - 0.03 || desired < npc.speed - 0.6 || (npc.speed < 0.8 && desired < 1.0);
 
         if (scope === "district") {
           if (npc.axis === "z") {
             npc.z = limited.position;
             if (npc.dir === -1 && npc.z <= -130.5) {
               const toX = Math.abs(npc.x - 1.75) < 0.5 ? -5.25 : -1.75;
-              turn.current = {
-                cx: (npc.x + toX) / 2,
-                cz: -130.5,
-                radius: Math.abs(npc.x - toX) / 2,
-                theta: 0,
-                toCoord: toX,
-                kind: "avenue-south",
-              };
+              const laneClear = !activeList.some(
+                (other) => other !== npc && other.axis === "z" && Math.abs(other.x - toX) < 2.2 && Math.abs(other.z - npc.z) < 9,
+              );
+              if (laneClear) {
+                turn.current = {
+                  cx: (npc.x + toX) / 2,
+                  cz: -130.5,
+                  radius: Math.abs(npc.x - toX) / 2,
+                  theta: 0,
+                  toCoord: toX,
+                  kind: "avenue-south",
+                };
+              } else {
+                npc.z = -130.5;
+                npc.speed = 0;
+                braking.current = true;
+              }
             } else if (npc.dir === 1 && npc.z >= 35.5) {
               const toX = Math.abs(npc.x + 1.75) < 0.5 ? 5.25 : 1.75;
-              turn.current = {
-                cx: (npc.x + toX) / 2,
-                cz: 35.5,
-                radius: Math.abs(npc.x - toX) / 2,
-                theta: 0,
-                toCoord: toX,
-                kind: "avenue-north",
-              };
+              const laneClear = !activeList.some(
+                (other) => other !== npc && other.axis === "z" && Math.abs(other.x - toX) < 2.2 && Math.abs(other.z - npc.z) < 9,
+              );
+              if (laneClear) {
+                turn.current = {
+                  cx: (npc.x + toX) / 2,
+                  cz: 35.5,
+                  radius: Math.abs(npc.x - toX) / 2,
+                  theta: 0,
+                  toCoord: toX,
+                  kind: "avenue-north",
+                };
+              } else {
+                npc.z = 35.5;
+                npc.speed = 0;
+                braking.current = true;
+              }
             }
           } else {
             npc.x = limited.position;
@@ -331,6 +358,7 @@ function NpcCar({
             else {
               position = Math.max(minimum, Math.min(maximum, position));
               npc.speed = 0;
+              braking.current = true;
             }
           }
           if (npc.axis === "z") npc.z = position;
@@ -343,7 +371,7 @@ function NpcCar({
       wheelSteer = pose.steer;
     }
 
-    spin.current += (npc.speed / 0.34) * dt;
+    spin.current += (npc.speed / wheelRadius) * dt;
     const grp = g.current;
     if (grp) {
       grp.position.set(npc.x, 0, npc.z);
@@ -360,7 +388,10 @@ function NpcCar({
         setFar(isFar);
       }
     }
-    if (grp?.visible) m.current?.setWheels(spin.current, wheelSteer);
+    if (grp?.visible) {
+      m.current?.setWheels(spin.current, wheelSteer);
+      m.current?.setBrake(braking.current);
+    }
   });
 
   return (
@@ -413,7 +444,7 @@ export function Traffic({ scope = "full" }: { scope?: WorldScope }) {
           crossList={crossList}
           detail={quality.trafficDetails}
           castShadow={quality.trafficShadows}
-          farDistance={quality.tier === "high" ? 60 : 34}
+          farDistance={quality.tier === "high" ? 78 : 52}
         />
       ))}
     </>
