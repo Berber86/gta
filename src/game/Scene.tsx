@@ -62,8 +62,15 @@ function RendererSize({ onSize }: { onSize: (size: { width: number; height: numb
  * and its target move together, snapped to a texel-sized grid so the shadow edges
  * do not crawl while driving.
  */
-function ShadowFollow({ target, profile }: { target: React.RefObject<THREE.DirectionalLight | null>; profile: AtmosphereProfile }) {
-  const extent = shadowExtent(profile);
+function ShadowFollow({
+  target,
+  profile,
+  extent,
+}: {
+  target: React.RefObject<THREE.DirectionalLight | null>;
+  profile: AtmosphereProfile;
+  extent: number;
+}) {
   const mapSize = 2048;
   const texel = (extent * 2) / mapSize;
   useFrame(() => {
@@ -83,14 +90,17 @@ function ShadowFollow({ target, profile }: { target: React.RefObject<THREE.Direc
 
 function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: QualityTier }) {
   const sun = useRef<THREE.DirectionalLight>(null);
+  const mode = useGame((s) => s.mode);
   const quality = qualityProfile(tier);
-  // The shadow frustum depends on the preset, so it has to follow both props.
+  const baseExtent = shadowExtent(profile);
+  // Tighten the shadow frustum around the hero on foot so self-shadows, sneakers and cap brim stay razor-sharp.
+  const extent = mode === "walking" ? Math.min(baseExtent, 22) : baseExtent;
+  // The shadow frustum depends on the preset and travel mode, so refresh both together.
   useLayoutEffect(() => {
     const l = sun.current;
     if (!l) return;
     // R3F does not refresh the shadow camera projection after prop changes -> do it manually
     const c = l.shadow.camera;
-    const extent = shadowExtent(profile);
     c.left = -extent;
     c.right = extent;
     c.top = extent;
@@ -98,14 +108,14 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
     c.near = 5;
     c.far = 260;
     c.updateProjectionMatrix();
-    l.shadow.bias = -0.0004;
-    l.shadow.normalBias = 0.035;
+    l.shadow.bias = -0.00035;
+    l.shadow.normalBias = mode === "walking" ? 0.022 : 0.035;
     l.shadow.needsUpdate = true;
-  }, [profile]);
+  }, [extent, mode, profile]);
   return (
     <>
       <ShadowController target={sun} tier={tier} />
-      <ShadowFollow target={sun} profile={profile} />
+      <ShadowFollow target={sun} profile={profile} extent={extent} />
       <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[shadowDirection(profile.sunDirection).x * 70, shadowDirection(profile.sunDirection).y * 70, shadowDirection(profile.sunDirection).z * 70]} castShadow />
       <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
       <SkyFill profile={profile} />

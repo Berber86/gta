@@ -671,9 +671,9 @@ export function cameraBasis(camYaw: number): {
 }
 
 export function pedestrianCameraDistance(mode: CameraMode): number {
-  if (mode === "near") return 3.3;
-  if (mode === "far") return 5.3;
-  return 4.2;
+  if (mode === "near") return 2.35;
+  if (mode === "far") return 4.15;
+  return 2.95;
 }
 
 const LOOK_SENSITIVITY_X = 0.0052;

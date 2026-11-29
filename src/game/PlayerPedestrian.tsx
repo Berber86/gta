@@ -8,85 +8,39 @@ import { useSettings } from "./settings/store";
 import { useNavigation } from "./navigation/store";
 import { recordDriving } from "./telemetry/store";
 import { contactShadowTexture } from "./textures";
-import { BODY_PARTS, type BodyPart, type PedestrianDetail } from "./cityLife/appearance";
-import { bodyMetrics } from "./cityLife/anatomy";
 import {
-  createPartGeometry,
-  MESH_KIND_LIST,
-  meshKindFor,
-  pedestrianMatrices,
-  type Appearance,
-  type MeshKind,
-} from "./cityLife/bodyGeometry";
-import { faceTexture } from "./cityLife/faceTexture";
+  createHeroBraceletGeometry,
+  createHeroCapGeometry,
+  createHeroChainGeometry,
+  createHeroForearmGeometry,
+  createHeroHairGeometry,
+  createHeroHandGeometry,
+  createHeroHeadGeometry,
+  createHeroLowerLegGeometries,
+  createHeroNeckShouldersGeometry,
+  createHeroPelvisShortsGeometry,
+  createHeroSneakerGeometry,
+  createHeroTankTopGeometry,
+  createHeroThighShortsGeometry,
+  createHeroUpperArmGeometry,
+  createHeroWatchGeometry,
+} from "./hero/heroGeometry";
+import { applyPartTransform, createHeroRigTransforms, solveHeroRig } from "./hero/heroRig";
+import { createHeroTextures } from "./hero/heroTextures";
 import {
   cameraBasis,
   canEnterPlayerCar,
   createWalkWorld,
   distanceToOrientedBox,
   pedestrianCameraDistance,
-  playerLocomotionPose,
   pushOutOfOrientedBox,
   SPRINT_SPEED,
   stepPedestrian,
   trafficCarBox,
 } from "./onFoot";
 
-const INSTANCE_CAPACITY = 16;
-
-const HERO_DETAIL: PedestrianDetail = {
-  parts: BODY_PARTS,
-  segments: 12,
-  torsoRings: 8,
-  castShadows: true,
-};
-
-const HERO_APPEARANCE: Appearance = {
-  hairStyle: "crop",
-  bag: "none",
-  hasCoat: true,
-  coatLength: 0.24,
-  parts: BODY_PARTS,
-};
-
-function heroPartColor(part: BodyPart): string {
-  switch (part) {
-    case "coat":
-    case "abdomen":
-    case "chest":
-    case "leftUpperArm":
-    case "rightUpperArm":
-      return "#8f3428";
-    case "leftSleeveCuff":
-    case "rightSleeveCuff":
-      return "#efe5d0";
-    case "pelvis":
-    case "leftThigh":
-    case "leftShin":
-    case "rightThigh":
-    case "rightShin":
-      return "#273240";
-    case "leftFoot":
-    case "rightFoot":
-      return "#ece7dc";
-    case "hair":
-      return "#241d19";
-    case "neck":
-    case "head":
-    case "leftHand":
-    case "rightHand":
-    case "leftForearm":
-    case "rightForearm":
-      return "#d7ad8a";
-    default:
-      return "#efe5d0";
-  }
-}
-
 const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
-const walker = new THREE.Object3D();
-const tint = new THREE.Color();
 
 export function PlayerPedestrian() {
   const mode = useGame((s) => s.mode);
@@ -95,23 +49,249 @@ export function PlayerPedestrian() {
   const { camera, gl } = useThree();
 
   const world = useMemo(() => createWalkWorld(), []);
-  const metrics = useMemo(() => bodyMetrics(1.79, 1.04), []);
-  const face = useMemo(() => faceTexture(), []);
   const contact = useMemo(() => contactShadowTexture(), []);
+  const textures = useMemo(() => createHeroTextures(), []);
 
   const geometries = useMemo(() => {
-    const built = new Map<MeshKind, THREE.BufferGeometry>();
-    for (const kind of MESH_KIND_LIST) {
-      built.set(kind, createPartGeometry(kind, HERO_DETAIL));
-    }
-    return built;
+    const pelvis = createHeroPelvisShortsGeometry();
+    const watch = createHeroWatchGeometry();
+    const lowerLeg = createHeroLowerLegGeometries();
+    return {
+      pelvis,
+      tankTop: createHeroTankTopGeometry(),
+      neckShoulders: createHeroNeckShouldersGeometry(),
+      chain: createHeroChainGeometry(),
+      head: createHeroHeadGeometry(),
+      hair: createHeroHairGeometry(),
+      cap: createHeroCapGeometry(),
+      leftUpperArm: createHeroUpperArmGeometry(1),
+      rightUpperArm: createHeroUpperArmGeometry(-1),
+      leftForearm: createHeroForearmGeometry(1),
+      rightForearm: createHeroForearmGeometry(-1),
+      watch,
+      bracelet: createHeroBraceletGeometry(),
+      leftHand: createHeroHandGeometry(1),
+      rightHand: createHeroHandGeometry(-1),
+      leftThigh: createHeroThighShortsGeometry(1),
+      rightThigh: createHeroThighShortsGeometry(-1),
+      lowerLeg,
+      sneaker: createHeroSneakerGeometry(),
+    };
   }, []);
 
-  useEffect(() => () => {
-    for (const geometry of geometries.values()) geometry.dispose();
-  }, [geometries]);
+  const materials = useMemo(() => {
+    const envBoost = gl.capabilities.isWebGL2 ? 0.78 : 0.52;
 
-  const meshes = useRef<Partial<Record<MeshKind, THREE.InstancedMesh>>>({});
+    const face = new THREE.MeshPhysicalMaterial({
+      map: textures.faceMap,
+      normalMap: textures.skinNormalMap,
+      normalScale: new THREE.Vector2(0.14, 0.14),
+      roughness: 0.54,
+      metalness: 0.0,
+      sheen: 0.36,
+      sheenRoughness: 0.58,
+      sheenColor: new THREE.Color("#f2ab84"),
+      clearcoat: 0.08,
+      clearcoatRoughness: 0.44,
+      envMapIntensity: envBoost,
+    });
+
+    const skin = new THREE.MeshPhysicalMaterial({
+      map: textures.skinMap,
+      normalMap: textures.skinNormalMap,
+      normalScale: new THREE.Vector2(0.18, 0.18),
+      roughness: 0.52,
+      metalness: 0.0,
+      sheen: 0.38,
+      sheenRoughness: 0.55,
+      sheenColor: new THREE.Color("#f0a67d"),
+      clearcoat: 0.09,
+      clearcoatRoughness: 0.42,
+      envMapIntensity: envBoost,
+    });
+
+    const tankTop = new THREE.MeshPhysicalMaterial({
+      map: textures.tankMap,
+      normalMap: textures.tankNormalMap,
+      normalScale: new THREE.Vector2(0.62, 0.62),
+      roughness: 0.86,
+      metalness: 0.0,
+      sheen: 0.45,
+      sheenRoughness: 0.84,
+      sheenColor: new THREE.Color("#f8f4ea"),
+      envMapIntensity: envBoost * 0.75,
+      side: THREE.DoubleSide,
+    });
+
+    const shorts = new THREE.MeshPhysicalMaterial({
+      map: textures.shortsMap,
+      normalMap: textures.shortsNormalMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.84,
+      metalness: 0.0,
+      sheen: 0.28,
+      sheenRoughness: 0.86,
+      sheenColor: new THREE.Color("#7d876a"),
+      envMapIntensity: envBoost * 0.7,
+      side: THREE.DoubleSide,
+    });
+
+    const cap = new THREE.MeshPhysicalMaterial({
+      map: textures.capMap,
+      normalMap: textures.capNormalMap,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.82,
+      metalness: 0.02,
+      sheen: 0.30,
+      sheenRoughness: 0.82,
+      sheenColor: new THREE.Color("#6b6057"),
+      envMapIntensity: envBoost * 0.7,
+      side: THREE.DoubleSide,
+    });
+
+    const hair = new THREE.MeshStandardMaterial({
+      color: "#231a15",
+      roughness: 0.88,
+      metalness: 0.02,
+      envMapIntensity: envBoost * 0.5,
+    });
+
+    const chainGold = new THREE.MeshStandardMaterial({
+      color: "#dfc488",
+      metalness: 0.92,
+      roughness: 0.20,
+      envMapIntensity: 1.35,
+    });
+
+    const belt = new THREE.MeshStandardMaterial({
+      color: "#211b17",
+      roughness: 0.46,
+      metalness: 0.08,
+      envMapIntensity: envBoost * 0.8,
+    });
+
+    const metalSilver = new THREE.MeshStandardMaterial({
+      color: "#cfd5dc",
+      metalness: 0.90,
+      roughness: 0.22,
+      envMapIntensity: 1.3,
+    });
+
+    const watchStrap = new THREE.MeshStandardMaterial({
+      color: "#1c2024",
+      roughness: 0.68,
+      metalness: 0.05,
+    });
+
+    const watchDial = new THREE.MeshPhysicalMaterial({
+      color: "#111924",
+      metalness: 0.42,
+      roughness: 0.14,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.4,
+    });
+
+    const bracelet = new THREE.MeshStandardMaterial({
+      color: "#4e2a23",
+      roughness: 0.78,
+      metalness: 0.04,
+    });
+
+    const sock = new THREE.MeshStandardMaterial({
+      color: "#ece8df",
+      normalMap: textures.tankNormalMap,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.88,
+      metalness: 0.0,
+    });
+
+    const sneaker = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.56,
+      metalness: 0.04,
+      envMapIntensity: envBoost * 0.85,
+    });
+
+    return {
+      face,
+      skin,
+      tankTop,
+      shorts,
+      cap,
+      hair,
+      chainGold,
+      belt,
+      metalSilver,
+      watchStrap,
+      watchDial,
+      bracelet,
+      sock,
+      sneaker,
+    };
+  }, [gl.capabilities.isWebGL2, textures]);
+
+  useEffect(() => {
+    // Subtle wet sheen on skin & fabrics when raining on Sunset Boulevard.
+    materials.skin.roughness = rain ? 0.36 : 0.52;
+    materials.skin.clearcoat = rain ? 0.28 : 0.09;
+    materials.face.roughness = rain ? 0.38 : 0.54;
+    materials.face.clearcoat = rain ? 0.24 : 0.08;
+    materials.cap.roughness = rain ? 0.64 : 0.82;
+    materials.shorts.roughness = rain ? 0.68 : 0.84;
+  }, [materials, rain]);
+
+  useEffect(
+    () => () => {
+      geometries.pelvis.shorts.dispose();
+      geometries.pelvis.belt.dispose();
+      geometries.pelvis.buckle.dispose();
+      geometries.tankTop.dispose();
+      geometries.neckShoulders.dispose();
+      geometries.chain.dispose();
+      geometries.head.dispose();
+      geometries.hair.dispose();
+      geometries.cap.dispose();
+      geometries.leftUpperArm.dispose();
+      geometries.rightUpperArm.dispose();
+      geometries.leftForearm.dispose();
+      geometries.rightForearm.dispose();
+      geometries.watch.strap.dispose();
+      geometries.watch.bezel.dispose();
+      geometries.watch.dial.dispose();
+      geometries.bracelet.dispose();
+      geometries.leftHand.dispose();
+      geometries.rightHand.dispose();
+      geometries.leftThigh.dispose();
+      geometries.rightThigh.dispose();
+      geometries.lowerLeg.calfSkin.dispose();
+      geometries.lowerLeg.crewSock.dispose();
+      geometries.sneaker.dispose();
+      for (const m of Object.values(materials)) m.dispose();
+      textures.dispose();
+    },
+    [geometries, materials, textures],
+  );
+
+  const heroRootRef = useRef<THREE.Group>(null);
+  const pelvisRef = useRef<THREE.Group>(null);
+  const tankTopRef = useRef<THREE.Group>(null);
+  const neckShouldersRef = useRef<THREE.Group>(null);
+  const headRef = useRef<THREE.Group>(null);
+  const leftUpperArmRef = useRef<THREE.Group>(null);
+  const rightUpperArmRef = useRef<THREE.Group>(null);
+  const leftForearmRef = useRef<THREE.Group>(null);
+  const rightForearmRef = useRef<THREE.Group>(null);
+  const leftHandRef = useRef<THREE.Group>(null);
+  const rightHandRef = useRef<THREE.Group>(null);
+  const leftThighRef = useRef<THREE.Group>(null);
+  const rightThighRef = useRef<THREE.Group>(null);
+  const leftLowerLegRef = useRef<THREE.Group>(null);
+  const rightLowerLegRef = useRef<THREE.Group>(null);
+  const leftSneakerRef = useRef<THREE.Group>(null);
+  const rightSneakerRef = useRef<THREE.Group>(null);
+
+  const rigTransforms = useRef(createHeroRigTransforms());
   const shadowRef = useRef<THREE.Mesh>(null);
   const carMarkerRef = useRef<THREE.Group>(null);
   const carBeaconConeRef = useRef<THREE.Mesh>(null);
@@ -120,14 +300,34 @@ export function PlayerPedestrian() {
   const shake = useRef(0);
   const prevCanEnter = useRef(false);
 
+  const syncHeroPose = () => {
+    if (!heroRootRef.current) return;
+    heroRootRef.current.position.set(pedestrian.x, pedestrian.y, pedestrian.z);
+    // Hero rig faces local +Z, whereas game heading = 0 faces world -Z.
+    heroRootRef.current.rotation.set(0, pedestrian.heading + Math.PI, 0);
+
+    const tf = solveHeroRig(pedestrian, rigTransforms.current);
+    applyPartTransform(pelvisRef.current, tf.pelvis);
+    applyPartTransform(tankTopRef.current, tf.tankTop);
+    applyPartTransform(neckShouldersRef.current, tf.neckShoulders);
+    applyPartTransform(headRef.current, tf.head);
+    applyPartTransform(leftUpperArmRef.current, tf.leftUpperArm);
+    applyPartTransform(rightUpperArmRef.current, tf.rightUpperArm);
+    applyPartTransform(leftForearmRef.current, tf.leftForearm);
+    applyPartTransform(rightForearmRef.current, tf.rightForearm);
+    applyPartTransform(leftHandRef.current, tf.leftHand);
+    applyPartTransform(rightHandRef.current, tf.rightHand);
+    applyPartTransform(leftThighRef.current, tf.leftThigh);
+    applyPartTransform(rightThighRef.current, tf.rightThigh);
+    applyPartTransform(leftLowerLegRef.current, tf.leftLowerLeg);
+    applyPartTransform(rightLowerLegRef.current, tf.rightLowerLeg);
+    applyPartTransform(leftSneakerRef.current, tf.leftSneaker);
+    applyPartTransform(rightSneakerRef.current, tf.rightSneaker);
+  };
+
   useLayoutEffect(() => {
-    for (const mesh of Object.values(meshes.current)) {
-      if (!mesh) continue;
-      mesh.count = 0;
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(
-        new Float32Array(INSTANCE_CAPACITY * 3).fill(1),
-        3,
-      );
+    if (mode === "walking") {
+      syncHeroPose();
     }
   }, [mode]);
 
@@ -195,37 +395,11 @@ export function PlayerPedestrian() {
       }
     }
 
-    // ---- Pose and write hero body parts
-    const counts: Partial<Record<MeshKind, number>> = {};
-    walker.position.set(pedestrian.x, pedestrian.y - (rain ? 0.015 : 0), pedestrian.z);
-    // Body rig faces local +Z, whereas game heading = 0 faces world -Z.
-    walker.rotation.set(0, pedestrian.heading + Math.PI, 0);
-    walker.scale.set(1, rain ? 0.988 : 1, 1);
-    walker.updateMatrix();
-
-    const pose = playerLocomotionPose(metrics, pedestrian);
-    pedestrianMatrices(pose, metrics, HERO_APPEARANCE, walker.matrix, (part, matrix) => {
-      const kind = meshKindFor(part);
-      const mesh = meshes.current[kind];
-      if (!mesh) return;
-      const slot = counts[kind] ?? 0;
-      if (slot >= INSTANCE_CAPACITY) return;
-      mesh.setMatrixAt(slot, matrix);
-      tint.set(heroPartColor(part));
-      mesh.setColorAt(slot, tint);
-      counts[kind] = slot + 1;
-    });
-
-    for (const kind of MESH_KIND_LIST) {
-      const mesh = meshes.current[kind];
-      if (!mesh) continue;
-      mesh.count = counts[kind] ?? 0;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    // ---- Articulate sculpted hero meshes
+    syncHeroPose();
 
     if (shadowRef.current) {
-      shadowRef.current.position.set(pedestrian.x, pedestrian.y + 0.018, pedestrian.z);
+      shadowRef.current.position.set(pedestrian.x, pedestrian.y + 0.016, pedestrian.z);
     }
 
     // ---- Parked player car beacon
@@ -238,34 +412,42 @@ export function PlayerPedestrian() {
       carBeaconConeRef.current.rotation.y = clock.elapsedTime * 1.1;
     }
 
-    // ---- Third-person pedestrian camera
+    // ---- Cinematic 3rd-person hero camera (portrait 50° FOV, 360° orbit-centred)
     const basis = cameraBasis(pedestrian.camYaw);
     const sprintFactor = Math.min(1, pedestrian.speed / SPRINT_SPEED);
-    const horizDist = (pedestrianCameraDistance(preferences.camera) + sprintFactor * 0.55) * Math.cos(pedestrian.camPitch);
-    const camHeight = pedestrian.y + 1.48 + Math.sin(pedestrian.camPitch) * 3.1;
-    const desiredX = pedestrian.x - basis.fwdX * horizDist;
-    const desiredZ = pedestrian.z - basis.fwdZ * horizDist;
-    const minGroundY = world.groundHeightAt(desiredX, desiredZ) + 0.65;
+    // Subtle over-the-shoulder offset when looking forward; centres smoothly when orbiting to inspect the hero's front.
+    const behindAlignment = Math.max(0, Math.cos(pedestrian.camYaw - pedestrian.heading));
+    const shoulderOffset = 0.15 * behindAlignment;
+    const pivotX = pedestrian.x + basis.rightX * shoulderOffset;
+    const pivotZ = pedestrian.z + basis.rightZ * shoulderOffset;
+
+    const dist = pedestrianCameraDistance(preferences.camera) + sprintFactor * 0.45;
+    const horizDist = dist * Math.cos(pedestrian.camPitch);
+    const camHeight = pedestrian.y + 1.24 + Math.sin(pedestrian.camPitch) * dist;
+    const desiredX = pivotX - basis.fwdX * horizDist;
+    const desiredZ = pivotZ - basis.fwdZ * horizDist;
+    const minGroundY = world.groundHeightAt(desiredX, desiredZ) + 0.45;
     camTarget.set(desiredX, Math.max(minGroundY, camHeight), desiredZ);
 
     shake.current = Math.max(0, shake.current - dt * 2.4);
-    const k = 1 - Math.exp(-dt * 8.5);
+    const k = 1 - Math.exp(-dt * 9.5);
     camera.position.lerp(camTarget, k);
     if (shake.current > 0) {
       camera.position.x += (Math.random() - 0.5) * shake.current * 0.22;
       camera.position.y += (Math.random() - 0.5) * shake.current * 0.15;
     }
 
+    const forwardLead = (0.32 + sprintFactor * 0.65) * behindAlignment;
     lookTarget.set(
-      pedestrian.x + basis.fwdX * 3.2,
-      pedestrian.y + 1.38 - pedestrian.camPitch * 0.75,
-      pedestrian.z + basis.fwdZ * 3.2,
+      pivotX + basis.fwdX * forwardLead,
+      pedestrian.y + 1.16 - Math.sin(pedestrian.camPitch) * 0.18,
+      pivotZ + basis.fwdZ * forwardLead,
     );
     sharedCameraLook.lerp(lookTarget, 1 - Math.exp(-dt * 14));
     camera.lookAt(sharedCameraLook);
 
     const cam = camera as THREE.PerspectiveCamera;
-    const targetFov = 56 + sprintFactor * 6;
+    const targetFov = 50 + sprintFactor * 5.5;
     if (Math.abs(cam.fov - targetFov) > 0.05) {
       cam.fov = THREE.MathUtils.damp(cam.fov, targetFov, 4, dt);
       cam.updateProjectionMatrix();
@@ -276,45 +458,91 @@ export function PlayerPedestrian() {
 
   return (
     <group>
-      {/* Soft contact shadow beneath the player's shoes */}
-      <mesh ref={shadowRef} rotation-x={-Math.PI / 2} scale={[0.95, 0.95, 1]} renderOrder={1}>
+      {/* Grounding ambient contact shadow beneath the hero's sneakers */}
+      <mesh ref={shadowRef} rotation-x={-Math.PI / 2} scale={[1.05, 1.05, 1]} renderOrder={1}>
         <planeGeometry />
         <meshBasicMaterial
           map={contact}
           transparent
           depthWrite={false}
-          opacity={0.72}
+          opacity={0.76}
           toneMapped={false}
           polygonOffset
           polygonOffsetFactor={-2}
         />
       </mesh>
 
-      {/* Articulated hero character */}
-      {MESH_KIND_LIST.map((kind) => (
-        <instancedMesh
-          key={kind}
-          ref={(mesh) => {
-            if (mesh) meshes.current[kind] = mesh;
-            else delete meshes.current[kind];
-          }}
-          args={[geometries.get(kind), undefined, INSTANCE_CAPACITY]}
-          castShadow
-          receiveShadow={false}
-          frustumCulled={false}
-          matrixAutoUpdate={false}
-        >
-          {kind === "head" ? (
-            <meshStandardMaterial map={face} roughness={0.75} metalness={0} envMapIntensity={0.4} />
-          ) : (
-            <meshStandardMaterial
-              roughness={0.82}
-              metalness={0.03}
-              envMapIntensity={gl.capabilities.isWebGL2 ? 0.65 : 0.45}
-            />
-          )}
-        </instancedMesh>
-      ))}
+      {/* Bespoke sculpted 3D hero character */}
+      <group ref={heroRootRef}>
+        <group ref={pelvisRef}>
+          <mesh geometry={geometries.pelvis.shorts} material={materials.shorts} castShadow receiveShadow />
+          <mesh geometry={geometries.pelvis.belt} material={materials.belt} castShadow receiveShadow />
+          <mesh geometry={geometries.pelvis.buckle} material={materials.metalSilver} castShadow receiveShadow />
+        </group>
+
+        <group ref={tankTopRef}>
+          <mesh geometry={geometries.tankTop} material={materials.tankTop} castShadow receiveShadow />
+        </group>
+
+        <group ref={neckShouldersRef}>
+          <mesh geometry={geometries.neckShoulders} material={materials.skin} castShadow receiveShadow />
+          <mesh geometry={geometries.chain} material={materials.chainGold} castShadow />
+        </group>
+
+        <group ref={headRef}>
+          <mesh geometry={geometries.head} material={materials.face} castShadow receiveShadow />
+          <mesh geometry={geometries.hair} material={materials.hair} castShadow />
+          <mesh geometry={geometries.cap} material={materials.cap} castShadow receiveShadow />
+        </group>
+
+        <group ref={leftUpperArmRef}>
+          <mesh geometry={geometries.leftUpperArm} material={materials.skin} castShadow receiveShadow />
+        </group>
+        <group ref={rightUpperArmRef}>
+          <mesh geometry={geometries.rightUpperArm} material={materials.skin} castShadow receiveShadow />
+        </group>
+
+        <group ref={leftForearmRef}>
+          <mesh geometry={geometries.leftForearm} material={materials.skin} castShadow receiveShadow />
+          <mesh geometry={geometries.watch.strap} material={materials.watchStrap} castShadow />
+          <mesh geometry={geometries.watch.bezel} material={materials.metalSilver} castShadow />
+          <mesh geometry={geometries.watch.dial} material={materials.watchDial} />
+        </group>
+        <group ref={rightForearmRef}>
+          <mesh geometry={geometries.rightForearm} material={materials.skin} castShadow receiveShadow />
+          <mesh geometry={geometries.bracelet} material={materials.bracelet} castShadow />
+        </group>
+
+        <group ref={leftHandRef}>
+          <mesh geometry={geometries.leftHand} material={materials.skin} castShadow receiveShadow />
+        </group>
+        <group ref={rightHandRef}>
+          <mesh geometry={geometries.rightHand} material={materials.skin} castShadow receiveShadow />
+        </group>
+
+        <group ref={leftThighRef}>
+          <mesh geometry={geometries.leftThigh} material={materials.shorts} castShadow receiveShadow />
+        </group>
+        <group ref={rightThighRef}>
+          <mesh geometry={geometries.rightThigh} material={materials.shorts} castShadow receiveShadow />
+        </group>
+
+        <group ref={leftLowerLegRef}>
+          <mesh geometry={geometries.lowerLeg.calfSkin} material={materials.skin} castShadow receiveShadow />
+          <mesh geometry={geometries.lowerLeg.crewSock} material={materials.sock} castShadow receiveShadow />
+        </group>
+        <group ref={rightLowerLegRef}>
+          <mesh geometry={geometries.lowerLeg.calfSkin} material={materials.skin} castShadow receiveShadow />
+          <mesh geometry={geometries.lowerLeg.crewSock} material={materials.sock} castShadow receiveShadow />
+        </group>
+
+        <group ref={leftSneakerRef}>
+          <mesh geometry={geometries.sneaker} material={materials.sneaker} castShadow receiveShadow />
+        </group>
+        <group ref={rightSneakerRef}>
+          <mesh geometry={geometries.sneaker} material={materials.sneaker} castShadow receiveShadow />
+        </group>
+      </group>
 
       {/* Marker identifying OUR car as the only vehicle we can enter */}
       <group ref={carMarkerRef}>
