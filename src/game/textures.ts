@@ -202,7 +202,7 @@ export function facadeTexture(variant: number): Facade {
   const key = `facade${variant}`;
   if (cache[key]) return cache[key];
   const st = FACADE_STYLES[variant % FACADE_STYLES.length];
-  // tile = 2 window bays (7.2 m) wide x 4 floors (12.8 m) tall; ground floor is a storefront
+  // Tile only upper-storey windows; actual storefronts are separate geometry at street level.
   const floors = 4;
   const bays = 2;
   const tileW = 7.2,
@@ -267,45 +267,6 @@ export function facadeTexture(variant: number): Facade {
 
   for (let f = 0; f < floors; f++) {
     const top = h - (f + 1) * floorH; // floor 0 = bottom (storefront)
-    if (f === 0) {
-      // storefront: big glass, door, awning band
-      const gx = 18,
-        gy = top + floorH * 0.22,
-        gw = w - 36,
-        gh = floorH * 0.72;
-      ctx.fillStyle = st.frame;
-      ctx.fillRect(gx - 6, gy - 6, gw + 12, gh + 12);
-      hctx.fillStyle = "#505050";
-      hctx.fillRect(gx, gy, gw, gh);
-      const gg = ctx.createLinearGradient(gx, gy, gx + gw, gy + gh);
-      gg.addColorStop(0, "#3b4a58");
-      gg.addColorStop(0.45, "#1c242c");
-      gg.addColorStop(0.5, "#4e5f70");
-      gg.addColorStop(1, "#1a2229");
-      ctx.fillStyle = gg;
-      ctx.fillRect(gx, gy, gw, gh);
-      rctx.fillStyle = "#202020";
-      rctx.fillRect(gx, gy, gw, gh);
-      // mullions + door
-      ctx.fillStyle = st.frame;
-      for (let k = 1; k < 4; k++) ctx.fillRect(gx + (gw / 4) * k - 3, gy, 6, gh);
-      ctx.fillRect(gx + gw * 0.5 - 40, gy + gh * 0.35, 80, 6);
-      // interior warm light
-      const lit = r() < 0.6;
-      if (lit) {
-        ectx.fillStyle = "rgba(255,190,120,0.55)";
-        ectx.fillRect(gx + gw * 0.25, gy + gh * 0.2, gw * 0.5, gh * 0.6);
-      }
-      // awning band
-      const awn = ["#8b2d2d", "#2d5a3b", "#2b3f6b", "#6b5a2b"][Math.floor(r() * 4)];
-      ctx.fillStyle = awn;
-      ctx.fillRect(0, top + floorH * 0.08, w, floorH * 0.12);
-      hctx.fillStyle = "#b0b0b0";
-      hctx.fillRect(0, top + floorH * 0.08, w, floorH * 0.12);
-      ctx.fillStyle = "rgba(255,255,255,0.1)";
-      for (let x = 0; x < w; x += 40) ctx.fillRect(x, top + floorH * 0.08, 20, floorH * 0.12);
-      continue;
-    }
     for (let b = 0; b < bays; b++) {
       for (let s = 0; s < 2; s++) {
         // two windows per bay
@@ -372,30 +333,74 @@ export function facadeTexture(variant: number): Facade {
   return f;
 }
 
-/** Leafy canopy card texture (alpha) */
+/** Irregular leaf clusters with fine twigs; alpha-cut cards cast dappled shadows. */
 export function foliageTexture() {
   if (cache.foliage) return cache.foliage;
-  const s = 256;
-  const c = mkCanvas(s, s);
+  const size = 512;
+  const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
-  ctx.clearRect(0, 0, s, s);
   const r = rng(42);
-  for (let i = 0; i < 420; i++) {
-    const a = r() * Math.PI * 2;
-    const d = Math.pow(r(), 0.6) * s * 0.46;
-    const x = s / 2 + Math.cos(a) * d,
-      y = s / 2 + Math.sin(a) * d;
-    const sz = 5 + r() * 9;
-    const shade = 0.55 + r() * 0.55;
-    ctx.fillStyle = `rgb(${Math.round(38 * shade)},${Math.round(92 * shade)},${Math.round(32 * shade)})`;
-    ctx.beginPath();
-    ctx.ellipse(x, y, sz, sz * 0.6, a, 0, Math.PI * 2);
-    ctx.fill();
+  // Branchlets radiate through the cluster instead of a single solid green disc.
+  for (let branch = 0; branch < 30; branch++) {
+    const angle = r() * Math.PI * 2;
+    const startX = size / 2 + (r() - 0.5) * 90;
+    const startY = size / 2 + (r() - 0.5) * 90;
+    const length = 100 + r() * 130;
+    const endX = startX + Math.cos(angle) * length;
+    const endY = startY + Math.sin(angle) * length;
+    ctx.strokeStyle = "#424632";
+    ctx.lineWidth = 1.5 + r() * 2;
+    ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(endX, endY); ctx.stroke();
+    for (let leaf = 0; leaf < 22; leaf++) {
+      const along = 0.15 + r() * 0.85;
+      const spread = (r() - 0.5) * (35 + 20 * along);
+      const x = startX + (endX - startX) * along - Math.sin(angle) * spread;
+      const y = startY + (endY - startY) * along + Math.cos(angle) * spread;
+      const lengthLeaf = 9 + r() * 12;
+      const leafAngle = angle + (r() - 0.5) * 2.2;
+      const light = 0.65 + r() * 0.65;
+      ctx.fillStyle = `rgb(${Math.round(53 * light)},${Math.round(91 * light)},${Math.round(38 * light)})`;
+      ctx.beginPath();
+      ctx.ellipse(x, y, lengthLeaf, lengthLeaf * (0.32 + r() * 0.15), leafAngle, 0, Math.PI * 2);
+      ctx.fill();
+      if (r() > 0.5) {
+        ctx.strokeStyle = "rgba(205,210,145,0.22)"; ctx.lineWidth = 0.7;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(leafAngle) * lengthLeaf * 0.7, y + Math.sin(leafAngle) * lengthLeaf * 0.7); ctx.stroke();
+      }
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   cache.foliage = t;
+  return t;
+}
+
+/** Tileable bark colour, including horizontal scars for palms and vertical fissures for trees. */
+export function barkTexture(palm = false) {
+  const key = palm ? "palmBark" : "treeBark";
+  if (cache[key]) return cache[key];
+  const w = 256, h = 512;
+  const c = mkCanvas(w, h), ctx = c.getContext("2d")!;
+  const r = rng(palm ? 501 : 502);
+  ctx.fillStyle = palm ? "#79674e" : "#51483b";
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1400; i++) {
+    const x = r() * w, y = r() * h;
+    ctx.fillStyle = r() > 0.5 ? "rgba(220,195,151,0.12)" : "rgba(27,24,18,0.15)";
+    ctx.fillRect(x, y, palm ? 2 + r() * 12 : 1 + r() * 3, palm ? 1 + r() * 3 : 4 + r() * 32);
+  }
+  if (palm) for (let y = 0; y < h; y += 24) {
+    ctx.strokeStyle = "rgba(38,30,24,0.38)"; ctx.lineWidth = 2 + r() * 2;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.quadraticCurveTo(w / 2, y + 7, w, y); ctx.stroke();
+    ctx.strokeStyle = "rgba(220,195,153,0.22)"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, y + 4); ctx.quadraticCurveTo(w / 2, y + 11, w, y + 4); ctx.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  cache[key] = t;
   return t;
 }
 

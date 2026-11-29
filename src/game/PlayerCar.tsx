@@ -3,11 +3,11 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { CarModelHandle } from "./CarModel";
 import { PlayerVehicle } from "./PlayerVehicle";
-import { car, input, useGame, CHECKPOINTS, SUN_DIR } from "./store";
+import { car, input, useGame, SUN_DIR } from "./store";
 import { traffic } from "./Traffic";
+import { isDriveable } from "./world";
 
 const MAX_SPEED = 52; // m/s (~187 km/h)
-const WALL = 10.4;
 
 const tmpV = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
@@ -49,22 +49,24 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
       const speedAbs = Math.abs(car.speed);
       const grip = THREE.MathUtils.clamp(speedAbs * 0.09, 0, 1.5) * (1 - 0.55 * (speedAbs / MAX_SPEED));
       car.heading += steerIn * grip * dt * Math.sign(car.speed || 1);
-      // auto-center heading toward road when steering released (feels like lane tracking)
-      if (steerIn === 0) car.heading = THREE.MathUtils.damp(car.heading, 0, 1.2, dt);
-      car.heading = THREE.MathUtils.clamp(car.heading, -0.9, 0.9);
+      // Heading remains where the player steers; no lane auto-centering.
+      car.heading = THREE.MathUtils.euclideanModulo(car.heading + Math.PI, Math.PI * 2) - Math.PI;
 
-      // ---- integrate
-      car.x += -Math.sin(car.heading) * car.speed * dt;
-      car.z += -Math.cos(car.heading) * car.speed * dt;
-
-      // ---- walls / curbs
-      if (Math.abs(car.x) > WALL) {
-        const impact = Math.abs(car.speed) * Math.abs(Math.sin(car.heading)) + 2;
-        car.x = Math.sign(car.x) * WALL;
-        car.heading *= -0.4;
-        car.speed *= 0.55;
-        st.addDamage(impact * 1.6);
-        shake.current = 0.5;
+      const nextX = car.x - Math.sin(car.heading) * car.speed * dt;
+      const nextZ = car.z - Math.cos(car.heading) * car.speed * dt;
+      if (isDriveable(nextX, nextZ)) {
+        car.x = nextX;
+        car.z = nextZ;
+      } else {
+        // Slide along the edge instead of trapping the player in a building.
+        if (isDriveable(nextX, car.z)) car.x = nextX;
+        if (isDriveable(car.x, nextZ)) car.z = nextZ;
+        if (Math.abs(car.speed) > 3 && car.hitCooldown <= 0) {
+          st.addDamage(Math.min(4, Math.abs(car.speed) * 0.12));
+          shake.current = 0.25;
+          car.hitCooldown = 0.5;
+        }
+        car.speed *= Math.exp(-5 * dt);
       }
 
       // ---- traffic collisions
@@ -77,7 +79,8 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
             const rel = Math.abs(car.speed - (t.dir < 0 ? t.speed : -t.speed));
             st.addDamage(6 + rel * 0.7);
             car.speed *= 0.35;
-            car.x -= Math.sign(dx || 1) * 0.6;
+            const pushedX = car.x - Math.sign(dx || 1) * 0.6;
+            if (isDriveable(pushedX, car.z)) car.x = pushedX;
             car.heading += -Math.sign(dx || 1) * 0.15;
             t.speed = Math.max(4, t.speed * 0.6);
             car.hitCooldown = 0.7;
@@ -87,18 +90,14 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
         }
       }
 
-      // ---- checkpoints
-      const cp = CHECKPOINTS[st.checkpoint];
-      if (cp !== undefined && car.z < cp) st.passCheckpoint();
-
-      st.tick(dt);
       speedTimer.current += dt;
       if (speedTimer.current > 0.12) {
         speedTimer.current = 0;
-        st.setSpeed(Math.round(Math.abs(car.speed) * 3.6));
+        st.updateDriving(Math.round(Math.abs(car.speed) * 3.6), car.x, car.z, car.heading);
       }
     } else {
       car.speed = THREE.MathUtils.damp(car.speed, 0, 2, dt);
+      car.x += -Math.sin(car.heading) * car.speed * dt;
       car.z += -Math.cos(car.heading) * car.speed * dt;
     }
 
@@ -140,7 +139,7 @@ export function PlayerCar({ sun }: { sun: React.RefObject<THREE.DirectionalLight
     // ---- sun follows the car so shadows stay crisp
     const sunL = sun.current;
     if (sunL) {
-      tmpV.set(car.x, 0, car.z - 10);
+      tmpV.set(car.x + fwdX * 10, 0, car.z + fwdZ * 10);
       sunL.position.set(tmpV.x + SUN_DIR.x * 70, SUN_DIR.y * 70, tmpV.z + SUN_DIR.z * 70);
       sunL.target.position.copy(tmpV);
       sunL.target.updateMatrixWorld();

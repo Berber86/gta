@@ -1,13 +1,12 @@
-import { useEffect, useRef, useCallback } from "react";
-import { input, useGame, CHECKPOINTS } from "./store";
+import { useEffect, useCallback } from "react";
+import { input, useGame } from "./store";
+import { SIDE_STREETS, CROSS_STREETS, ROAD_START, ROAD_END, CITY_HALF_WIDTH, LANDMARKS } from "./world";
 
 type Key = "left" | "right" | "gas" | "stop";
 
 function TouchButton({ k, className, children }: { k: Key; className: string; children: React.ReactNode }) {
-  const active = useRef(false);
   const set = useCallback(
     (v: boolean) => {
-      active.current = v;
       input[k] = v;
     },
     [k]
@@ -22,7 +21,7 @@ function TouchButton({ k, className, children }: { k: Key; className: string; ch
       }}
       onPointerUp={() => set(false)}
       onPointerCancel={() => set(false)}
-      onPointerLeave={() => active.current && set(false)}
+      onLostPointerCapture={() => set(false)}
       onContextMenu={(e) => e.preventDefault()}
     >
       {children}
@@ -54,9 +53,12 @@ function useKeyboard() {
       const k = map[e.code];
       if (k) input[k] = false;
     };
+    const clear = () => { input.left = input.right = input.gas = input.stop = false; };
+    window.addEventListener("blur", clear);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     return () => {
+      window.removeEventListener("blur", clear);
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
@@ -82,60 +84,49 @@ function Speedo() {
   );
 }
 
+function MiniMap() {
+  const x = useGame((s) => s.mapX);
+  const z = useGame((s) => s.mapZ);
+  const heading = useGame((s) => s.mapHeading);
+  return <div className="absolute top-3 left-3 sm:left-4 rounded-xl overflow-hidden border border-white/20 bg-[#1c2829]/90 shadow-lg">
+    <div className="px-2 pt-1 text-[9px] uppercase tracking-[.2em] text-amber-200/90">Город · свободная езда</div>
+    <svg className="w-28 h-24 sm:w-40 sm:h-32" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
+      <rect x={-CITY_HALF_WIDTH} y={ROAD_END} width={CITY_HALF_WIDTH * 2} height={ROAD_START - ROAD_END} fill="#4a5a4d" />
+      {SIDE_STREETS.map((road) => <rect key={road} x={road - 7} y={ROAD_END} width="14" height={ROAD_START - ROAD_END} fill="#8f9890" />)}
+      {CROSS_STREETS.map((road) => <rect key={road} x={-CITY_HALF_WIDTH} y={road - 8} width={CITY_HALF_WIDTH * 2} height="16" fill="#8f9890" />)}
+      {LANDMARKS.map((landmark) => <g key={landmark.name}><circle cx={landmark.x} cy={landmark.z} r="4" fill="#efbd65" /><text x={landmark.x + 6} y={landmark.z + 2} fontSize="7" fill="white">{landmark.name}</text></g>)}
+      <g transform={`translate(${x} ${z}) rotate(${-heading * 180 / Math.PI})`}><path d="M 0 -7 L 5 5 L 0 3 L -5 5 Z" fill="#fff" stroke="#1c2829" strokeWidth="1" /></g>
+    </svg>
+  </div>;
+}
+
+function FpsCounter() {
+  const fps = useGame((s) => s.fps);
+  return <div className="absolute z-40 top-2 right-3 rounded-md border border-white/15 bg-black/60 px-2 py-1 text-[11px] font-semibold tabular-nums tracking-wide text-white/90" aria-label={`Частота кадров: ${fps === null ? "измерение" : fps}`}>
+    <span className={fps !== null && fps < 30 ? "text-amber-300" : "text-emerald-300"}>{fps ?? "—"}</span> FPS
+  </div>;
+}
+
 export function HUD() {
   useKeyboard();
   const phase = useGame((s) => s.phase);
-  const timeLeft = useGame((s) => s.timeLeft);
-  const checkpoint = useGame((s) => s.checkpoint);
   const damage = useGame((s) => s.damage);
-  const message = useGame((s) => s.message);
-  const elapsed = useGame((s) => s.elapsed);
   const start = useGame((s) => s.start);
-
-  const total = CHECKPOINTS.length;
-  const urgent = timeLeft < 8 && phase === "playing";
 
   return (
     <div className="absolute inset-0 pointer-events-none font-sans">
-      {/* top bar */}
-      {phase !== "menu" && (
-        <>
-          <div className="absolute top-3 left-4 flex flex-col gap-1">
-            <div className="text-[10px] uppercase tracking-[0.3em] text-amber-200/80">Эпизод 1 · Закат на бульваре</div>
-            <div className={`text-3xl font-black tabular-nums drop-shadow-lg ${urgent ? "text-red-400 animate-pulse" : "text-white"}`}>{timeLeft.toFixed(1)}</div>
-            <div className="flex items-center gap-1.5 mt-1">
-              {CHECKPOINTS.map((_, i) => (
-                <div key={i} className={`h-1.5 rounded-full transition-all ${i < checkpoint ? "w-6 bg-amber-300" : i === checkpoint ? "w-6 bg-white/80" : "w-3 bg-white/25"}`} />
-              ))}
-              <span className="text-[11px] text-white/70 ml-1">
-                {Math.min(checkpoint, total)}/{total}
-              </span>
+      {phase === "playing" && <>
+        <MiniMap />
+        <div className="absolute top-10 right-4 flex items-start gap-3">
+          <div className="flex flex-col items-end mt-2">
+            <div className="text-[10px] uppercase tracking-widest text-white/70 mb-1">Повреждения</div>
+            <div className="w-20 sm:w-28 h-2 rounded-full bg-white/15 overflow-hidden">
+              <div className="h-full rounded-full transition-all" style={{ width: `${damage}%`, background: damage > 70 ? "#ff604c" : "#e8bd70" }} />
             </div>
           </div>
-          <div className="absolute top-3 right-4 flex items-start gap-3">
-            <div className="flex flex-col items-end mt-2">
-              <div className="text-[10px] uppercase tracking-widest text-white/60 mb-1">Повреждения</div>
-              <div className="w-28 h-2 rounded-full bg-white/15 overflow-hidden">
-                <div className="h-full rounded-full transition-all" style={{ width: `${damage}%`, background: damage > 70 ? "#ff4040" : damage > 40 ? "#ffa030" : "#7bdc6a" }} />
-              </div>
-            </div>
-            <Speedo />
-          </div>
-          {/* minimap-ish progress */}
-          <div className="absolute top-1/2 -translate-y-1/2 right-3 h-40 w-1 rounded-full bg-white/15 hidden sm:block">
-            {CHECKPOINTS.map((z, i) => (
-              <div key={i} className={`absolute -left-[3px] w-[10px] h-[10px] rounded-full ${i < checkpoint ? "bg-amber-300" : "bg-white/40"}`} style={{ top: `${(1 - -z / 600) * 100}%` }} />
-            ))}
-          </div>
-        </>
-      )}
-
-      {/* center message */}
-      {message && phase === "playing" && (
-        <div className="absolute top-14 left-1/2 -translate-x-1/2 px-5 py-2 rounded-xl bg-black/45 backdrop-blur-md text-white text-sm sm:text-base font-semibold border border-white/15 shadow-xl whitespace-nowrap">
-          {message}
+          <Speedo />
         </div>
-      )}
+      </>}
 
       {/* touch controls */}
       {phase === "playing" && (
@@ -163,19 +154,20 @@ export function HUD() {
       {phase === "menu" && (
         <div className="absolute inset-0 pointer-events-auto flex items-center justify-center bg-gradient-to-t from-black/70 via-black/30 to-black/40">
           <div className="text-center px-6 max-w-xl">
-            <div className="text-[11px] uppercase tracking-[0.5em] text-amber-200/90 mb-3">Мини-эпизод</div>
+            <div className="text-[11px] uppercase tracking-[0.5em] text-amber-200/90 mb-3">Открытый город</div>
             <h1 className="text-4xl sm:text-6xl font-black text-white leading-none drop-shadow-2xl">
               SUNSET <span className="text-amber-300">BOULEVARD</span>
             </h1>
             <p className="mt-4 text-white/75 text-sm sm:text-base">
-              Эпизод 1 — «Доставка». Перегони белый седан через бульвар к гаражу в порту, пока не вышло время. Каждая контрольная точка добавляет секунды. Берегись трафика.
+              Свободно исследуй город без таймера и контрольных точек. Сворачивай на перекрёстках, открой боковые кварталы и найди Солнечную башню и культурный центр «Аркадия».
             </p>
             <button
               onClick={() => {
                 start();
                 const el = document.documentElement as any;
                 try {
-                  (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+                  const result = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el);
+                  if (result && typeof result.catch === "function") result.catch(() => {});
                 } catch {}
                 try {
                   (screen.orientation as any)?.lock?.("landscape").catch(() => {});
@@ -183,32 +175,14 @@ export function HUD() {
               }}
               className="mt-7 px-10 py-4 rounded-2xl bg-amber-400 text-black font-black text-lg tracking-wide shadow-2xl shadow-amber-500/30 active:scale-95 transition-transform"
             >
-              ИГРАТЬ
+              В ПУТЬ
             </button>
             <div className="mt-5 text-[11px] text-white/50">Телефон: держите горизонтально · ◀ ▶ руль, ГАЗ / ТОРМОЗ · ПК: WASD / стрелки</div>
           </div>
         </div>
       )}
 
-      {/* end screens */}
-      {(phase === "won" || phase === "lost") && (
-        <div className="absolute inset-0 pointer-events-auto flex items-center justify-center bg-black/55 backdrop-blur-sm">
-          <div className="text-center px-6">
-            <div className="text-[11px] uppercase tracking-[0.5em] text-white/60 mb-2">{phase === "won" ? "Эпизод завершён" : "Провал"}</div>
-            <h2 className={`text-4xl sm:text-6xl font-black drop-shadow-2xl ${phase === "won" ? "text-emerald-300" : "text-red-400"}`}>{message}</h2>
-            {phase === "won" && (
-              <p className="mt-3 text-white/80">
-                Время: <span className="font-bold tabular-nums">{elapsed.toFixed(1)}с</span> · Повреждения: <span className="font-bold">{Math.round(damage)}%</span>
-                <br />
-                <span className="text-amber-300 font-bold">{damage < 15 ? "★★★ Идеальная доставка" : damage < 50 ? "★★☆ Хорошая работа" : "★☆☆ Хозяин будет недоволен"}</span>
-              </p>
-            )}
-            <button onClick={start} className="mt-7 px-10 py-4 rounded-2xl bg-white text-black font-black text-lg tracking-wide shadow-2xl active:scale-95 transition-transform">
-              ЕЩЁ РАЗ
-            </button>
-          </div>
-        </div>
-      )}
+      <FpsCounter />
 
       {/* rotate prompt */}
       <div className="rotate-prompt absolute inset-0 z-50 bg-black flex-col items-center justify-center text-white text-center p-8 hidden">

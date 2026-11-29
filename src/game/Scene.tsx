@@ -1,5 +1,5 @@
-import { Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { Sky, Environment, Lightformer, PerformanceMonitor, Clouds, Cloud } from "@react-three/drei";
 import { EffectComposer, Bloom, Vignette, SMAA, ChromaticAberration, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
 import { BlendFunction } from "postprocessing";
@@ -9,8 +9,28 @@ import { PlayerCar } from "./PlayerCar";
 import { Traffic } from "./Traffic";
 import { skyGradientTexture } from "./textures";
 import { useGame, SUN_DIR } from "./store";
+import { FpsSampler } from "./fps";
 
 const SUN = new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z).normalize();
+
+/** Measure frames rendered by the actual canvas, not a separate animation loop. */
+function FrameRateMonitor() {
+  const sampler = useRef(new FpsSampler());
+  useEffect(() => {
+    const reset = () => {
+      sampler.current.reset();
+      useGame.getState().setFps(null);
+    };
+    document.addEventListener("visibilitychange", reset);
+    return () => document.removeEventListener("visibilitychange", reset);
+  }, []);
+  useFrame(() => {
+    if (document.hidden) return;
+    const fps = sampler.current.sample(performance.now());
+    if (fps !== null) useGame.getState().setFps(fps);
+  });
+  return null;
+}
 
 function Lighting() {
   const sun = useRef<THREE.DirectionalLight>(null);
@@ -102,12 +122,16 @@ export function Scene() {
       }}
       style={{ position: "absolute", inset: 0, touchAction: "none" }}
     >
+      <FrameRateMonitor />
       <PerformanceMonitor
         onDecline={() => {
           setDpr(1);
           setLowQ(true);
         }}
-        onIncline={() => setDpr(Math.min(1.75, window.devicePixelRatio))}
+        onIncline={() => {
+          setDpr(navigator.maxTouchPoints > 0 ? 1 : Math.min(1.5, window.devicePixelRatio));
+          setLowQ(false);
+        }}
         flipflops={2}
       />
       <color attach="background" args={["#e3b494"]} />

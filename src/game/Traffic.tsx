@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { CarModel, CarModelHandle } from "./CarModel";
-import { car } from "./store";
+import { ROAD_START, ROAD_END } from "./world";
 import { rng } from "./textures";
 
 export interface NPC {
@@ -19,13 +19,13 @@ const LANES_SAME = [1.75, 5.25];
 const LANES_ON = [-1.75, -5.25];
 
 const r = rng(2024);
-export const traffic: NPC[] = Array.from({ length: 14 }, (_, i) => {
+export const traffic: NPC[] = Array.from({ length: 18 }, (_, i) => {
   const same = i % 2 === 0;
   const lanes = same ? LANES_SAME : LANES_ON;
   const sp = same ? 11 + r() * 5 : 13 + r() * 6;
   return {
-    x: lanes[Math.floor(r() * lanes.length)],
-    z: -40 - i * 38 - r() * 20,
+    x: [-78, 0, 78][i % 3] + lanes[Math.floor(r() * lanes.length)],
+    z: -40 - i * 34 - r() * 15,
     dir: same ? -1 : 1,
     speed: sp,
     baseSpeed: sp,
@@ -33,7 +33,7 @@ export const traffic: NPC[] = Array.from({ length: 14 }, (_, i) => {
   };
 });
 
-function NpcCar({ npc, index }: { npc: NPC; index: number }) {
+function NpcCar({ npc }: { npc: NPC }) {
   const g = useRef<THREE.Group>(null);
   const m = useRef<CarModelHandle>(null);
   const spin = useRef(0);
@@ -50,15 +50,9 @@ function NpcCar({ npc, index }: { npc: NPC; index: number }) {
       if (ahead > 0 && ahead < 9) npc.speed = Math.min(npc.speed, o.speed * 0.9);
     }
 
-    // respawn relative to player
-    if (npc.z > car.z + 70) {
-      const lanes = npc.dir === -1 ? LANES_SAME : LANES_ON;
-      npc.x = lanes[Math.floor(Math.random() * lanes.length)];
-      npc.z = car.z - 260 - Math.random() * 160 - index * 3;
-      npc.speed = npc.baseSpeed;
-    } else if (npc.z < car.z - 520) {
-      npc.z = car.z - 200 - Math.random() * 100;
-    }
+    // Traffic stays within the finite city when the player turns around.
+    if (npc.z > ROAD_START - 6) npc.z = ROAD_END + 6;
+    if (npc.z < ROAD_END + 6) npc.z = ROAD_START - 6;
 
     spin.current += (npc.speed / 0.34) * dt;
     const grp = g.current;
@@ -80,7 +74,7 @@ export function Traffic() {
   return (
     <>
       {traffic.map((n, i) => (
-        <NpcCar key={i} npc={n} index={i} />
+        <NpcCar key={i} npc={n} />
       ))}
     </>
   );
