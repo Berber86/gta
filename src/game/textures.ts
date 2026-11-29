@@ -515,7 +515,7 @@ export function frondTexture() {
 }
 
 export function billboardTexture(lines: string[], bg = "#f3efe6", fg = "#c62828") {
-  const key = "bb" + lines.join("|");
+  const key = "bb:" + JSON.stringify([lines, bg, fg]);
   if (cache[key]) return cache[key];
   const w = 512,
     h = 256;
@@ -528,7 +528,7 @@ export function billboardTexture(lines: string[], bg = "#f3efe6", fg = "#c62828"
   ctx.textBaseline = "middle";
   lines.forEach((l, i) => {
     ctx.font = `bold ${i === 0 ? 96 : 54}px Impact, Arial Black, sans-serif`;
-    ctx.fillText(l, w / 2, h * ((i + 1) / (lines.length + 1)));
+    ctx.fillText(l, w / 2, h * ((i + 1) / (lines.length + 1)), w - 24);
   });
   // weathering
   const g = ctx.createLinearGradient(0, 0, 0, h);

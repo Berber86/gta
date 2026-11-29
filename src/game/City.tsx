@@ -6,6 +6,9 @@ import { Storefronts } from "./storefronts/Storefronts";
 import { RoadWear } from "./roadSurface/RoadWear";
 import { Manholes } from "./roadSurface/Manholes";
 import { groupBySection } from "./performance/sections";
+import { createBuildingLots, createCityBlocks, CROSS_STREET_NAMES } from "./composition/districts";
+import { Plazas } from "./composition/Plazas";
+import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
 import { useFrame } from "@react-three/fiber";
@@ -28,12 +31,7 @@ function inCross(z: number, margin = 0) {
 }
 
 /** Blocks between cross streets: [zFrom (higher), zTo (lower)] */
-const BLOCKS: [number, number][] = (() => {
-  const edges = [Z_START + 20, ...CROSS.flatMap((c) => [c + CROSS_HALF, c - CROSS_HALF]), Z_END - 20];
-  const out: [number, number][] = [];
-  for (let i = 0; i < edges.length; i += 2) out.push([edges[i], edges[i + 1]]);
-  return out;
-})();
+const BLOCKS = createCityBlocks();
 
 /* ------------------------------------------------------------------ road */
 function Road() {
@@ -266,38 +264,7 @@ interface B {
 }
 
 function Buildings() {
-  const data = useMemo(() => {
-    const r = rng(99);
-    const list: B[] = [];
-    for (const side of [-1, 1]) {
-      for (const [a, b] of BLOCKS) {
-        let z = a - 1;
-        while (z > b + 6) {
-          const w = Math.min(9 + r() * 14, z - b - 1);
-          if (w < 6) break;
-          const d = 12 + r() * 8;
-          const tall = r() < 0.14;
-          const floors = tall ? 7 + Math.floor(r() * 6) : 2 + Math.floor(r() * 4);
-          const centerZ = z - w / 2;
-          const nearLandmark = LANDMARKS.some((l) => Math.sign(l.x) === side && Math.abs(centerZ - l.z) < 32);
-          if (!nearLandmark) {
-            list.push({ x: side * (11.3 + d / 2), z: centerZ, w, d, h: floors * 3.2, v: Math.floor(r() * 6), tank: r() < 0.3 });
-            // A second row fills the district between boulevard and parallel avenue.
-            const outerDepth = 15 + r() * 6;
-            list.push({ x: side * (35 + outerDepth / 2), z: centerZ, w: Math.max(6, w - 2), d: outerDepth, h: (3 + Math.floor(r() * 8)) * 3.2, v: Math.floor(r() * 6), tank: r() < 0.2 });
-          }
-          z -= w + 0.6 + r() * 3;
-        }
-      }
-    }
-    // Buildings beyond the outer avenues frame the expanded neighbourhoods.
-    for (const side of [-1, 1]) for (const [a, b] of BLOCKS) {
-      for (let z = a - 12; z > b + 12; z -= 24) {
-        list.push({ x: side * 104, z, w: 18 + r() * 4, d: 20, h: (2 + Math.floor(r() * 7)) * 3.2, v: Math.floor(r() * 6), tank: false });
-      }
-    }
-    return list;
-  }, []);
+  const data = useMemo(() => createBuildingLots(), []);
 
   const groups = useMemo(() => {
     const byV: Record<number, B[]> = {};
@@ -841,14 +808,14 @@ function SidewalkFurniture() {
 /* Direction signs and backplates add readable street-level landmarks. */
 function StreetSigns() {
   const boulevard = useMemo(() => billboardTexture(["SUNSET BLVD"], "#315b4a", "#f5f2e6"), []);
-  const cross = useMemo(() => billboardTexture(["CROSS STREET"], "#315b4a", "#f5f2e6"), []);
+  const cross = useMemo(() => CROSS_STREET_NAMES.map((name) => billboardTexture([name], "#315b4a", "#f5f2e6")), []);
   return <group>
-    {CROSS.flatMap((z) => [-78, 0, 78].map((avenue) => <group key={`${z}-${avenue}`} position={[avenue - 7.5, 0, z + CROSS_HALF + 1]}>
+    {CROSS.flatMap((z, intersection) => [-78, 0, 78].map((avenue) => <group key={`${z}-${avenue}`} position={[avenue - 7.5, 0, z + CROSS_HALF + 1]}>
       <mesh position={[0, 2.1, 0]} material={poleMat} castShadow><cylinderGeometry args={[0.055, 0.08, 4.2, 7]} /></mesh>
       <mesh position={[0, 4.05, 0]}><boxGeometry args={[2.8, 0.5, 0.09]} /><meshStandardMaterial color="#315b4a" roughness={0.7} /></mesh>
       <mesh position={[0, 4.05, 0.05]}><planeGeometry args={[2.72, 0.46]} /><meshStandardMaterial map={boulevard} /></mesh>
       <mesh position={[0, 3.55, 0]} rotation-y={Math.PI / 2}><boxGeometry args={[2.4, 0.46, 0.09]} /><meshStandardMaterial color="#315b4a" roughness={0.7} /></mesh>
-      <mesh position={[0.05, 3.55, 0]} rotation-y={Math.PI / 2}><planeGeometry args={[2.32, 0.42]} /><meshStandardMaterial map={cross} /></mesh>
+      <mesh position={[0.05, 3.55, 0]} rotation-y={Math.PI / 2}><planeGeometry args={[2.32, 0.42]} /><meshStandardMaterial map={cross[intersection]} /></mesh>
     </group>))}
   </group>;
 }
@@ -967,9 +934,11 @@ export function City() {
       <RoadWear />
       <Manholes />
       <Buildings />
+      <Plazas />
       <Palms />
       <Trees />
       <Lamps />
+      <DistrictBanners />
       <StreetProps />
       <StreetSigns />
       <ServiceSign />

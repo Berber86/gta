@@ -4,6 +4,8 @@ import { ROAD_START, ROAD_END, SIDE_STREETS, CROSS_STREETS, CITY_HALF_WIDTH } fr
 import { outskirtsHeight, isOutskirtsBuildingSite } from "./outskirts";
 import { rng, asphaltTexture, billboardTexture } from "./textures";
 import { groupByGrid } from "./performance/sections";
+import { isSkylineReserved } from "./composition/skyline";
+import { Skyline } from "./composition/Skyline";
 
 const dummy = new THREE.Object3D();
 const color = new THREE.Color();
@@ -53,7 +55,7 @@ function DistantNeighborhoods() {
     const out: House[] = [];
     const add = (x: number, z: number) => {
       x += (r() - 0.5) * 12; z += (r() - 0.5) * 12;
-      if (!isOutskirtsBuildingSite(x, z)) return;
+      if (!isOutskirtsBuildingSite(x, z) || isSkylineReserved(x, z, 10)) return;
       out.push({ x, y: outskirtsHeight(x, z), z, w: 9 + r() * 8, d: 9 + r() * 7, h: 5 + r() * 9, palette: Math.floor(r() * palettes.length) });
     };
     for (const side of [-1, 1]) for (const x of [160, 205, 255, 310]) {
@@ -101,7 +103,7 @@ function OutskirtsTrees() {
     for (let i = 0; i < 1000; i++) {
       const x = (r() - 0.5) * 1100;
       const z = ROAD_END - 330 + r() * (ROAD_START - ROAD_END + 660);
-      if (!isOutskirtsBuildingSite(x, z) || r() < 0.24) continue;
+      if (!isOutskirtsBuildingSite(x, z) || isSkylineReserved(x, z, 5) || r() < 0.24) continue;
       result.push({ x, z, y: outskirtsHeight(x, z), size: 0.7 + r() * 1.3, shade: r() });
     }
     return result;
@@ -162,5 +164,5 @@ function CityLimits() {
 }
 
 export function Outskirts() {
-  return <group><Hills /><RoadsBeyond /><DistantNeighborhoods /><OutskirtsTrees /><CityLimits /></group>;
+  return <group><Hills /><RoadsBeyond /><DistantNeighborhoods /><OutskirtsTrees /><Skyline /><CityLimits /></group>;
 }
