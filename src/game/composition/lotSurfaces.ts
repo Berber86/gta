@@ -76,6 +76,13 @@ export const PAVEMENT_FAR = 11.3;
 export const PAVEMENT_MID = (PAVEMENT_NEAR + PAVEMENT_FAR) / 2;
 /** Top face of a paving slab, in metres above the road. */
 export const PAVEMENT_TOP = 0.15;
+/**
+ * Where a palm stands: centred in the pavement band, not on the kerb line. The
+ * old 7.6 m offset put the trunk half a metre from the kerb with its root flare
+ * hanging over the gutter, and the trunk itself started at road level, so the
+ * flare was inside the stone.
+ */
+export const PALM_DEPTH = (PAVEMENT_NEAR + PAVEMENT_FAR) / 2;
 
 export function createPavements(): PavementStrip[] {
   const strips: PavementStrip[] = [];
@@ -124,22 +131,72 @@ export function createLotSurfaces(): LotSurface[] {
   return surfaces.sort((a, b) => a.id.localeCompare(b.id));
 }
 
+/**
+ * Half the length of a parked car, shared with the batch that draws them: the
+ * stall layout below is only correct if the two agree on how much room a car
+ * needs. A stall is 3.1 m of kerb, so neighbouring cars overlap in depth.
+ */
+export const BODY_HALF_LENGTH = 2.35;
+export const BODY_HALF_WIDTH = 0.9;
+const STALL_PITCH = 3.1;
+
 /** Stalls along both edges of a parking court, clear of the kerbs. */
 export function parkingStalls(surface: LotSurface): ParkingStall[] {
   if (surface.kind !== "parking") return [];
   const stalls: ParkingStall[] = [];
-  const count = Math.max(0, Math.floor(surface.length / 3.1));
   const offset = surface.width / 2 - 1.5;
+  // A stall has to hold the whole car: the old 1.9 m inset at the high end was
+  // smaller than a car's 2.35 m half, so the first and last cars of every court
+  // hung over the lawn behind it. The painted line was short enough that nobody
+  // noticed until there were cars in the stalls.
+  const clearance = BODY_HALF_LENGTH + 0.15;
+  const first = surface.z + surface.length / 2 - clearance;
+  const last = surface.z - surface.length / 2 + clearance;
   for (const side of [-1, 1]) {
-    for (let i = 0; i < count; i++) {
-      stalls.push({
-        x: surface.x + side * offset,
-        z: surface.z + surface.length / 2 - 1.9 - i * 3.1,
-        angle: 0,
-      });
+    for (let z = first; z >= last; z -= STALL_PITCH) {
+      stalls.push({ x: surface.x + side * offset, z, angle: 0 });
     }
   }
   return stalls;
+}
+
+/** A car asleep in a stall. `angle` is a yaw in radians about the world Y axis. */
+export interface ParkedCar extends ParkingStall {
+  color: string;
+  /** How carefully it was left: 0 dead centre, 1 crooked enough to notice. */
+  careless: number;
+  /** Determined by the stall, not by the clock, so a car stays put across reloads. */
+  seed: number;
+}
+
+/**
+ * Cars parked in the courts. Nothing was parked anywhere before: the courts were
+ * painted asphalt with white stall lines and not a single car in 808 stalls,
+ * which is what made every courtyard read as an empty painted diagram.
+ *
+ * Most stalls stay empty, because a full court is a car park and not a street.
+ * The colour comes from the paint shop palette rather than the seed alone, so a
+ * court reads as a handful of different cars rather than one repeated model.
+ */
+const PARKED_COLORS = ["#1b1f2a", "#c7c9cc", "#6b1d1d", "#1f3a63", "#2f2f2f", "#8a6d3b", "#e8e6e1", "#294d2a", "#4a4a52", "#7d3f24"];
+
+export function parkedCars(surfaces: readonly LotSurface[] = createLotSurfaces(), seed = 57): ParkedCar[] {
+  const random = new Random(seed);
+  const cars: ParkedCar[] = [];
+  for (const surface of surfaces) {
+    // Side courts get one parked car in five stalls; the courtyard in the middle
+    // of a block is half a block long, so the same density fills more of it.
+    for (const stall of parkingStalls(surface)) {
+      if (!random.chance(0.2)) continue;
+      cars.push({
+        ...stall,
+        color: random.pick(PARKED_COLORS)! ?? PARKED_COLORS[0],
+        careless: random.next(),
+        seed: random.next() * 100,
+      });
+    }
+  }
+  return cars;
 }
 
 /** Back-yard trees: one per inner block, kept off the parking court. */

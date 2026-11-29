@@ -11,7 +11,8 @@ import { BUS_STOPS, streetPlanters, streetTrees, type StreetTree } from "./compo
 import { Plazas } from "./composition/Plazas";
 import { Monument } from "./architecture/Monument";
 import { LotSurfaces } from "./composition/LotSurfaces";
-import { createPavements, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
+import { ParkedCars } from "./composition/ParkedCars";
+import { createPavements, PALM_DEPTH, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { usesOriginalRoof } from "./architecture/design";
@@ -453,6 +454,7 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
 
 /* ----------------------------------------------------------------- palms */
 interface PalmItem { x: number; z: number; h: number; lean: number; rot: number; seed: number }
+
 /** Maximum fronds per crown; each quality tier draws a prefix of this list. */
 const PALM_FRONDS = 19;
 /** Short runs of palms so each instanced batch can actually be culled. */
@@ -467,13 +469,23 @@ function Palms({ tier }: { tier: QualityTier }) {
       const spacing = avenue === 0 ? 24 : 44;
       for (let z = Z_START - 6 + (side > 0 ? 0 : spacing / 2); z > Z_END; z -= spacing) {
         if (inCross(z, 4)) continue;
+        // Height, lean and spin are drawn independently: folding them into one
+        // number made every tall palm lean and face the same way as its neighbour.
+        const height = r();
+        const leanRoll = r();
+        const spin = r();
+        const seed = r();
         arr.push({
-          x: avenue + side * 7.6 + (r() - 0.5) * 0.5,
+          // Centred in the pedestrian band, clear of both the kerb and the shop
+          // fronts. The old depth carried a random jitter, which put some palms
+          // against the kerb and others mid-pavement, so the row read as though
+          // the trees had been scattered across the stone.
+          x: avenue + side * PALM_DEPTH,
           z,
-          h: 9 + r() * 4.5,
-          lean: (r() - 0.5) * 0.16,
-          rot: r() * Math.PI * 2,
-          seed: r() * 100,
+          h: 9 + height * 4.5,
+          lean: (leanRoll - 0.5) * 0.16,
+          rot: spin * Math.PI * 2,
+          seed: seed * 100,
         });
       }
     }
@@ -524,7 +536,9 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
     const t = trunks.current, f = frondMesh.current, c = crowns.current;
     if (!t || !f || !c) return;
     items.forEach((p, i) => {
-      const pose = palmTrunkPose(p.x, p.z, p.h, p.lean);
+      // Palms stand on the paving slab, not on the roadway under it: the trunk
+      // used to start at y = 0 and lose its root ring inside the stone.
+      const pose = palmTrunkPose(p.x, p.z, p.h, p.lean, PAVEMENT_TOP);
       dummy.position.set(pose.centerX, pose.centerY, p.z);
       dummy.rotation.set(0, 0, p.lean);
       dummy.scale.set(1, p.h, 1);
@@ -710,16 +724,18 @@ function Lamps() {
   useLayoutEffect(() => {
     if (!poles.current || !arms.current || !heads.current) return;
     items.forEach((l, i) => {
-      dummy.position.set(l.x, 4.5, l.z);
+      // Lamp posts stand in the pavement band, so their 9 m pole is centred on
+      // the slab, not on the roadway: 0.15 m of the base was inside the stone.
+      dummy.position.set(l.x, PAVEMENT_TOP + 4.5, l.z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       poles.current!.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(l.x - l.side * 1.6, 8.85, l.z);
+      dummy.position.set(l.x - l.side * 1.6, PAVEMENT_TOP + 8.85, l.z);
       dummy.rotation.set(0, 0, l.side * 0.12);
       dummy.updateMatrix();
       arms.current!.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(l.x - l.side * 3.1, 8.6, l.z);
+      dummy.position.set(l.x - l.side * 3.1, PAVEMENT_TOP + 8.6, l.z);
       dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
       heads.current!.setMatrixAt(i, dummy.matrix);
@@ -761,11 +777,12 @@ function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
     const obj = new THREE.Object3D();
     lights.forEach((light, index) => {
       obj.rotation.set(0, 0, 0); obj.scale.set(1, 1, 1);
-      obj.position.set(light.x, 3, light.z); obj.updateMatrix(); poles.current!.setMatrixAt(index, obj.matrix);
-      obj.position.set(light.x - light.side * 3.2, 5.9, light.z); obj.updateMatrix(); arms.current!.setMatrixAt(index, obj.matrix);
-      obj.position.set(light.x - light.side * 5.4, 5.2, light.z); obj.updateMatrix(); housings.current!.setMatrixAt(index, obj.matrix);
+      // Signal poles stand on the kerb-side pavement: base on the slab.
+      obj.position.set(light.x, PAVEMENT_TOP + 3, light.z); obj.updateMatrix(); poles.current!.setMatrixAt(index, obj.matrix);
+      obj.position.set(light.x - light.side * 3.2, PAVEMENT_TOP + 5.9, light.z); obj.updateMatrix(); arms.current!.setMatrixAt(index, obj.matrix);
+      obj.position.set(light.x - light.side * 5.4, PAVEMENT_TOP + 5.2, light.z); obj.updateMatrix(); housings.current!.setMatrixAt(index, obj.matrix);
       for (let k = 0; k < 3; k++) {
-        obj.position.set(light.x - light.side * 5.4, 5.58 - k * 0.38, light.z + light.side * 0.17);
+        obj.position.set(light.x - light.side * 5.4, PAVEMENT_TOP + 5.58 - k * 0.38, light.z + light.side * 0.17);
         obj.updateMatrix(); bulbs.current!.setMatrixAt(index * 3 + k, obj.matrix);
         bulbs.current!.setColorAt(index * 3 + k, colors[k]);
       }
@@ -821,14 +838,16 @@ function StreetProps() {
   useLayoutEffect(() => {
     if (!hydrants.current || !bins.current) return;
     items.hy.forEach(([x, z], i) => {
-      dummy.position.set(x, 0.5, z);
+      // Both of these stand on the pavement, so their bases go on the slab and
+      // not 0.1 m below it, which used to swallow the bottom of the barrel.
+      dummy.position.set(x, PAVEMENT_TOP + 0.45, z);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       hydrants.current!.setMatrixAt(i, dummy.matrix);
     });
     items.bn.forEach(([x, z], i) => {
-      dummy.position.set(x, 0.6, z);
+      dummy.position.set(x, PAVEMENT_TOP + 0.55, z);
       dummy.updateMatrix();
       bins.current!.setMatrixAt(i, dummy.matrix);
     });
@@ -933,7 +952,7 @@ function StreetSigns() {
   const boulevard = useMemo(() => billboardTexture(["SUNSET BLVD"], "#315b4a", "#f5f2e6"), []);
   const cross = useMemo(() => CROSS_STREET_NAMES.map((name) => billboardTexture([name], "#315b4a", "#f5f2e6")), []);
   return <group>
-    {CROSS.flatMap((z, intersection) => [-78, 0, 78].map((avenue) => <group key={`${z}-${avenue}`} position={[avenue - 7.5, 0, z + CROSS_HALF + 1]}>
+    {CROSS.flatMap((z, intersection) => [-78, 0, 78].map((avenue) => <group key={`${z}-${avenue}`} position={[avenue - 7.5, PAVEMENT_TOP, z + CROSS_HALF + 1]}>
       <mesh position={[0, 2.1, 0]} material={poleMat} castShadow><cylinderGeometry args={[0.055, 0.08, 4.2, 7]} /></mesh>
       <mesh position={[0, 4.05, 0]}><boxGeometry args={[2.8, 0.5, 0.09]} /><meshStandardMaterial color="#315b4a" roughness={0.7} /></mesh>
       <mesh position={[0, 4.05, 0.05]}><planeGeometry args={[2.72, 0.46]} /><meshStandardMaterial map={boulevard} /></mesh>
@@ -1058,6 +1077,7 @@ export function City({ tier }: { tier: QualityTier }) {
       <Road />
       <Pavements />
       <LotSurfaces />
+      <ParkedCars />
       <StreetDetail />
       <RoadWear />
       <Manholes />

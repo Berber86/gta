@@ -255,13 +255,17 @@ export function createPalmCrownGeometry(): THREE.BufferGeometry {
 }
 
 /** Correct endpoints for a cylinder rotated around its centre. */
-export function palmTrunkPose(x: number, z: number, height: number, lean: number) {
+export function palmTrunkPose(x: number, z: number, height: number, lean: number, base = 0) {
+  // `base` is the surface the trunk grows out of. The unit trunk is centred on
+  // its own origin, so without it a palm on a 0.15 m paving slab loses its root
+  // flare inside the stone and reads as a pole pushed through the pavement.
+  const root = Number.isFinite(base) ? base : 0;
   return {
     centerX: x - Math.sin(lean) * height / 2,
-    centerY: Math.cos(lean) * height / 2,
+    centerY: root + Math.cos(lean) * height / 2,
     z,
     topX: x - Math.sin(lean) * height,
-    topY: Math.cos(lean) * height,
+    topY: root + Math.cos(lean) * height,
   };
 }
 

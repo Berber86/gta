@@ -9,10 +9,15 @@ import {
   PAVEMENT_FAR,
   PAVEMENT_NEAR,
   parkingStalls,
+  parkedCars,
+  BODY_HALF_LENGTH,
+  BODY_HALF_WIDTH,
+  PALM_DEPTH,
   type LotSurface,
 } from "../src/game/composition/lotSurfaces.ts";
 import { LOT_PATTERNS, LOT_TILE_METRES, lotRepeat } from "../src/game/composition/lotTexturePatterns.ts";
 import { CITY_HALF_WIDTH, CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../src/game/world.ts";
+
 import { createBuildingLots } from "../src/game/composition/districts.ts";
 
 const surfaces = createLotSurfaces();
@@ -173,4 +178,38 @@ test("pavement stops at every cross street and never lies on a roadway", () => {
       assert.ok(endsOnKerb(low), `${strip.id} low end ${low}`);
     }
   }
+});
+
+test("courtyards have parked cars, and no car leaves its own court", () => {
+  const cars = parkedCars();
+  // The courts had 808 stalls and not one car in them.
+  assert.ok(cars.length > 60, `${cars.length} cars`);
+  assert.deepEqual(parkedCars(), cars);
+  const courts = surfaces.filter((surface) => surface.kind === "parking");
+  for (const car of cars) {
+    // A car is 4.7 m long; half of it has to stay inside the court, so it can
+    // never poke through a fence or stand on the lawn behind it.
+    const court = courts.find((candidate) =>
+      Math.abs(car.x - candidate.x) + 1.2 <= candidate.width / 2 + 1e-9
+      && Math.abs(car.z - candidate.z) + 2.4 <= candidate.length / 2 + 1e-9);
+    assert.ok(court, `car at ${car.x.toFixed(1)},${car.z.toFixed(1)} is outside every court`);
+  }
+  // Most places stay empty: a full court is a car park, not a street.
+  assert.ok(cars.length < surfaces.flatMap(parkingStalls).length * 0.35, `${cars.length} cars is too full`);
+  assert.ok(new Set(cars.map((car) => car.color)).size > 4, "a court needs more than one colour of car");
+  for (const car of cars) {
+    assert.match(car.color, /^#[0-9a-f]{6}$/i);
+    assert.ok(car.careless >= 0 && car.careless <= 1);
+  }
+});
+
+test("palm rows stand on the paving slab, not on the kerb line or the roadway", () => {
+  // Palms are placed at PALM_DEPTH off the avenue centre and drawn from that
+  // base; 7.6 m put the trunk half a metre from the kerb, and y = 0 buried the
+  // root ring 0.15 m inside the stone.
+  assert.equal(PALM_DEPTH, (PAVEMENT_NEAR + PAVEMENT_FAR) / 2);
+  assert.ok(PALM_DEPTH > PAVEMENT_NEAR && PALM_DEPTH < PAVEMENT_FAR);
+  // Trunk radius plus root flare is 0.155 + 0.06 + 0.2 m at the widest.
+  assert.ok(PALM_DEPTH - PAVEMENT_NEAR > 0.42, "the root flare must clear the kerb");
+  assert.ok(PAVEMENT_FAR - PALM_DEPTH > 0.42, "and the shop fronts");
 });
