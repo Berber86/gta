@@ -4,8 +4,6 @@ import {
   createBackwardsCapParts,
   createCargoShortsLegGeometry,
   createCargoShortsPelvisGeometry,
-  createEarGeometry,
-  createEyebrowGeometry,
   createHeroForearmGeometry,
   createHeroHairGeometry,
   createHeroHandParts,
@@ -16,9 +14,12 @@ import {
   createHeroTankTopParts,
   createHeroThighGeometry,
   createHeroUpperArmGeometry,
+  createShortsBeltParts,
   createSneakerParts,
   createWristAccessoryParts,
 } from "./heroGeometry.ts";
+import { buildHeroEyeGeometry, HERO_EYE_CENTER } from "./heroSculpt.ts";
+import { applyHeroFabricSheenShader, applyHeroSkinSssShader } from "./heroShaders.ts";
 import type { HeroTexturePack } from "./heroTextures.ts";
 import type { HeroJointPose } from "./heroPose.ts";
 
@@ -98,18 +99,23 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
 
   // PBR Materials
   const headSkinMat = makePbr({
-    color: textures ? "#ffffff" : "#d89f7d",
+    color: textures ? "#ffffff" : "#d9a280",
     map: textures?.head.map ?? null,
     bumpMap: textures?.head.bumpMap ?? null,
-    bumpScale: 0.0022,
+    bumpScale: 0.0020,
     roughnessMap: textures?.head.roughnessMap ?? null,
-    roughness: 0.94,
+    roughness: 0.58,
     metalness: 0,
-    sheen: 0.36,
+    vertexColors: true,
+    sheen: 0.34,
     sheenRoughness: 0.65,
-    sheenColor: new THREE.Color("#ff9b76"),
-    envMapIntensity: 0.45,
+    sheenColor: new THREE.Color("#ffd9cc"),
+    clearcoat: 0.03,
+    clearcoatRoughness: 0.62,
+    envMapIntensity: 0.44,
   });
+  headSkinMat.userData.skinSss = true;
+  applyHeroSkinSssShader(headSkinMat as THREE.MeshStandardMaterial);
 
   const bodySkinMat = makePbr({
     color: textures ? "#ffffff" : "#d69d7b",
@@ -117,23 +123,36 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     bumpMap: textures?.bodySkin.bumpMap ?? null,
     bumpScale: 0.0018,
     roughnessMap: textures?.bodySkin.roughnessMap ?? null,
-    roughness: 0.92,
+    roughness: 0.56,
     metalness: 0,
     sheen: 0.34,
-    sheenRoughness: 0.68,
-    sheenColor: new THREE.Color("#ff9b76"),
-    envMapIntensity: 0.45,
+    sheenRoughness: 0.62,
+    sheenColor: new THREE.Color("#ffd9cc"),
+    clearcoat: 0.06,
+    clearcoatRoughness: 0.50,
+    envMapIntensity: 0.48,
   });
+  bodySkinMat.userData.skinSss = true;
+  applyHeroSkinSssShader(bodySkinMat as THREE.MeshStandardMaterial);
 
   const eyeMat = makePbr({
-    color: "#ffffff",
+    color: textures ? "#ffffff" : "#3a291f",
     map: textures?.eyeball ?? null,
-    roughness: 0.16,
+    roughness: 0.14,
     metalness: 0,
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.12,
+    clearcoat: 0.72,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 0.55,
+  });
+
+  const eyelidSkinMat = makePbr({
+    color: "#8e5c45",
+    roughness: 0.65,
+    metalness: 0,
     envMapIntensity: 0.35,
   });
+  eyelidSkinMat.userData.skinSss = true;
+  applyHeroSkinSssShader(eyelidSkinMat as THREE.MeshStandardMaterial);
 
   const hairMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -165,18 +184,37 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   );
 
   const tankMat = makePbr({
-    color: textures ? "#ffffff" : "#dfd8c8",
+    color: textures ? "#ffffff" : "#d4ccbe",
     map: textures?.tank.map ?? null,
     bumpMap: textures?.tank.bumpMap ?? null,
-    bumpScale: 0.0045,
+    bumpScale: 0.0042,
     roughnessMap: textures?.tank.roughnessMap ?? null,
-    roughness: 1.0,
+    roughness: 0.94,
     metalness: 0,
+    vertexColors: true,
+    side: THREE.DoubleSide,
     sheen: 0.45,
-    sheenRoughness: 0.85,
-    sheenColor: new THREE.Color("#fffcf5"),
-    envMapIntensity: 0.42,
+    sheenRoughness: 0.86,
+    sheenColor: new THREE.Color("#f0ebe2"),
+    envMapIntensity: 0.36,
   });
+  applyHeroFabricSheenShader(tankMat as THREE.MeshStandardMaterial, 0xf2ede4);
+
+  const tankTrimMat = makePbr({
+    color: textures ? "#ffffff" : "#cec6b7",
+    map: textures?.tank.map ?? null,
+    bumpMap: textures?.tank.bumpMap ?? null,
+    bumpScale: 0.0040,
+    roughnessMap: textures?.tank.roughnessMap ?? null,
+    roughness: 0.94,
+    metalness: 0,
+    side: THREE.DoubleSide,
+    sheen: 0.45,
+    sheenRoughness: 0.86,
+    sheenColor: new THREE.Color("#f0ebe2"),
+    envMapIntensity: 0.36,
+  });
+  applyHeroFabricSheenShader(tankTrimMat as THREE.MeshStandardMaterial, 0xf2ede4);
 
   const shortsMat = makePbr({
     color: textures ? "#ffffff" : "#485239",
@@ -191,6 +229,16 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     sheenColor: new THREE.Color("#9aa880"),
     envMapIntensity: 0.4,
   });
+  applyHeroFabricSheenShader(shortsMat as THREE.MeshStandardMaterial, 0x9aa880);
+
+  const beltMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: "#3b2a1e",
+      roughness: 0.68,
+      metalness: 0.04,
+      envMapIntensity: 0.45,
+    }),
+  );
 
   const sockMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -295,6 +343,9 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
 
   const shortsPelvis = new THREE.Mesh(trackGeo(createCargoShortsPelvisGeometry()), shortsMat);
   pelvis.add(shortsPelvis);
+  const beltParts = createShortsBeltParts();
+  pelvis.add(markMicro(new THREE.Mesh(trackGeo(beltParts.belt), beltMat)));
+  pelvis.add(markMicro(new THREE.Mesh(trackGeo(beltParts.buckle), steelMat)));
 
   const torso = new THREE.Group();
   torso.position.set(0, p.waistY - p.hipY, 0);
@@ -307,14 +358,14 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   chest.add(new THREE.Mesh(trackGeo(createHeroNeckChestSkinGeometry()), bodySkinMat));
   const tankParts = createHeroTankTopParts();
   chest.add(new THREE.Mesh(trackGeo(tankParts.body), tankMat));
-  chest.add(markMicro(new THREE.Mesh(trackGeo(tankParts.leftStrap), tankMat)));
-  chest.add(markMicro(new THREE.Mesh(trackGeo(tankParts.rightStrap), tankMat)));
-  chest.add(markMicro(new THREE.Mesh(trackGeo(tankParts.neckTrim), tankMat)));
+  chest.add(markMicro(new THREE.Mesh(trackGeo(tankParts.leftStrap), tankTrimMat)));
+  chest.add(markMicro(new THREE.Mesh(trackGeo(tankParts.rightStrap), tankTrimMat)));
+  chest.add(markMicro(new THREE.Mesh(trackGeo(tankParts.neckTrim), tankTrimMat)));
 
   const necklace = markMicro(new THREE.Mesh(trackGeo(createHeroNecklaceGeometry()), chainMat));
   chest.add(necklace);
 
-  // Head + facial landmarks + backwards snapback cap
+  // Head + facial landmarks + backwards snapback cap (ears & brow ridge sculpted directly in SDF head)
   const head = new THREE.Group();
   head.position.set(0, p.headCenterY - p.chestY, 0);
   chest.add(head);
@@ -322,56 +373,29 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   head.add(new THREE.Mesh(trackGeo(createHeroHeadGeometry()), headSkinMat));
   head.add(new THREE.Mesh(trackGeo(createHeroHairGeometry()), hairMat));
 
-  const earL = markMicro(new THREE.Mesh(trackGeo(createEarGeometry(1)), headSkinMat));
-  earL.position.set(p.headRadiusX * 0.99, -0.002, -0.006);
-  earL.rotation.set(-0.14, 0.22, -0.16);
-  head.add(earL);
-
-  const earR = markMicro(new THREE.Mesh(trackGeo(createEarGeometry(-1)), headSkinMat));
-  earR.position.set(-p.headRadiusX * 0.99, -0.002, -0.006);
-  earR.rotation.set(-0.14, -0.22, 0.16);
-  head.add(earR);
-
-  const eyebrowL = markMicro(new THREE.Mesh(trackGeo(createEyebrowGeometry(1)), hairMat));
-  eyebrowL.position.set(0, 0.030, 0.091);
-  head.add(eyebrowL);
-
-  const eyebrowR = markMicro(new THREE.Mesh(trackGeo(createEyebrowGeometry(-1)), hairMat));
-  eyebrowR.position.set(0, 0.030, 0.091);
-  head.add(eyebrowR);
-
-  const eyeGeo = trackGeo(new THREE.SphereGeometry(0.0102, 16, 14));
+  // Convergent forward-facing eyeballs (+Z pole) recessed smoothly under relaxed upper eyelids
+  const eyeGeo = trackGeo(buildHeroEyeGeometry());
   const eyeballL = markMicro(new THREE.Mesh(eyeGeo, eyeMat));
-  eyeballL.position.set(0.0265, 0.011, 0.079);
-  eyeballL.rotation.y = -Math.PI / 2;
+  eyeballL.position.set(HERO_EYE_CENTER.x, HERO_EYE_CENTER.y, HERO_EYE_CENTER.z + 0.0008);
+  eyeballL.rotation.set(-0.04, -0.042, 0);
   head.add(eyeballL);
 
   const eyeballR = markMicro(new THREE.Mesh(eyeGeo, eyeMat));
-  eyeballR.position.set(-0.0265, 0.011, 0.079);
-  eyeballR.rotation.y = -Math.PI / 2;
+  eyeballR.position.set(-HERO_EYE_CENTER.x, HERO_EYE_CENTER.y, HERO_EYE_CENTER.z + 0.0008);
+  eyeballR.rotation.set(-0.04, 0.042, 0);
   head.add(eyeballR);
 
-  const lidGeo = trackGeo(new THREE.SphereGeometry(0.0111, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.46));
-  const eyelidL = markMicro(new THREE.Mesh(lidGeo, headSkinMat));
-  eyelidL.position.copy(eyeballL.position);
-  eyelidL.rotation.x = 0.24;
+  // Thin hooded upper eyelids softly draping upper 25% of iris at rest for confident relaxed gaze
+  const lidGeo = trackGeo(new THREE.SphereGeometry(0.0119, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.40));
+  const eyelidL = markMicro(new THREE.Mesh(lidGeo, eyelidSkinMat));
+  eyelidL.position.set(HERO_EYE_CENTER.x, HERO_EYE_CENTER.y + 0.0004, HERO_EYE_CENTER.z + 0.0010);
+  eyelidL.rotation.x = 0.22;
   head.add(eyelidL);
 
-  const eyelidR = markMicro(new THREE.Mesh(lidGeo, headSkinMat));
-  eyelidR.position.copy(eyeballR.position);
-  eyelidR.rotation.x = 0.24;
+  const eyelidR = markMicro(new THREE.Mesh(lidGeo, eyelidSkinMat));
+  eyelidR.position.set(-HERO_EYE_CENTER.x, HERO_EYE_CENTER.y + 0.0004, HERO_EYE_CENTER.z + 0.0010);
+  eyelidR.rotation.x = 0.22;
   head.add(eyelidR);
-
-  const lowerLidGeo = trackGeo(new THREE.SphereGeometry(0.0108, 12, 6, 0, Math.PI * 2, Math.PI * 0.60, Math.PI * 0.40));
-  const lowerLidL = markMicro(new THREE.Mesh(lowerLidGeo, headSkinMat));
-  lowerLidL.position.copy(eyeballL.position);
-  lowerLidL.rotation.x = -0.18;
-  head.add(lowerLidL);
-
-  const lowerLidR = markMicro(new THREE.Mesh(lowerLidGeo, headSkinMat));
-  lowerLidR.position.copy(eyeballR.position);
-  lowerLidR.rotation.x = -0.18;
-  head.add(lowerLidR);
 
   const cap = createBackwardsCapParts();
   head.add(new THREE.Mesh(trackGeo(cap.crown), capMat));

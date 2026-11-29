@@ -18,6 +18,7 @@ import {
   createHeroTankTopParts,
   createHeroThighGeometry,
   createHeroUpperArmGeometry,
+  createShortsBeltParts,
   createSneakerParts,
   createWristAccessoryParts,
 } from "../src/game/player/heroGeometry.ts";
@@ -60,6 +61,7 @@ test("hero procedural geometry builders generate valid watertight attributes", (
   const handL = createHeroHandParts(1);
   const watch = createWristAccessoryParts(1);
   const bracelets = createWristAccessoryParts(-1);
+  const beltParts = createShortsBeltParts();
   const shin = createHeroShinParts();
   const sneaker = createSneakerParts();
 
@@ -87,6 +89,8 @@ test("hero procedural geometry builders generate valid watertight attributes", (
     ["watch.dial", watch.dial!],
     ["bracelets", bracelets.strap],
     ["shortsPelvis", createCargoShortsPelvisGeometry()],
+    ["shortsBelt", beltParts.belt],
+    ["shortsBuckle", beltParts.buckle],
     ["shortsLeg", createCargoShortsLegGeometry(1)],
     ["thigh", createHeroThighGeometry()],
     ["shin.skin", shin.skin],
@@ -200,16 +204,23 @@ test("createHeroRig lightweight mode replaces physical shaders with standard mat
   let litePhysical = 0;
   let liteShadows = 0;
   let liteMeshes = 0;
+  let liteSkinSss = 0;
+  let liteFabricSheen = 0;
   lite.root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     liteMeshes++;
-    if (mesh.material instanceof THREE.MeshPhysicalMaterial) litePhysical++;
+    const mat = mesh.material as THREE.Material;
+    if (mat instanceof THREE.MeshPhysicalMaterial) litePhysical++;
+    if (mat.userData?.skinSss) liteSkinSss++;
+    if (mat.userData?.fabricSheen) liteFabricSheen++;
     if (mesh.castShadow) liteShadows++;
   });
 
   assert.ok(fullPhysical > 0, "high tier uses MeshPhysicalMaterial on skin/cloth");
   assert.equal(litePhysical, 0, "lightweight tier avoids MeshPhysicalMaterial");
+  assert.ok(liteSkinSss > 0, "lightweight tier retains custom wrapped-diffuse SSS skin shader");
+  assert.ok(liteFabricSheen > 0, "lightweight tier retains custom fabric micro-sheen shader");
   assert.ok(liteMeshes >= 35, "lightweight hero keeps full silhouette hierarchy");
   assert.ok(liteShadows > 10 && liteShadows < fullShadows, "lightweight hero prunes micro shadow meshes");
 

@@ -35,7 +35,7 @@ export const HERO_PROPORTIONS: HeroProportions = {
   waistY: 1.080,
   chestY: 1.315,
   shoulderY: 1.448,
-  shoulderHalfSpan: 0.194,
+  shoulderHalfSpan: 0.204,
   neckBaseY: 1.512,
   headCenterY: 1.648,
   headRadiusX: 0.088,
