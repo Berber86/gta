@@ -9,18 +9,39 @@ import { createPartGeometry, meshKindFor, pedestrianMatrices, MESH_KIND_LIST, ty
 import { createPedestrians, nearestPedestrians, pedestrianPosition, type Pedestrian } from "./pedestrians";
 import { faceTexture } from "./faceTexture";
 import { useQuality } from "../performance/QualityContext";
+import { createNpcRig, type NpcRig } from "./npcRig";
+import { getNpcTextureAtlas } from "./npcTextures";
 
 const MAX_VISIBLE = 48;
 const VISIBILITY_RADIUS = 120;
 /** Where the pavement surface sits above the road; the rig works from the ground up. */
 const PAVEMENT_TOP = 0.15;
 
+const NEAR_POOL_BY_TIER = {
+  high: { poolSize: 10, radius: 45 },
+  medium: { poolSize: 6, radius: 34 },
+  low: { poolSize: 4, radius: 24 },
+} as const;
+
+function maxInstancesForKind(kind: MeshKind, maxPeople: number): number {
+  switch (kind) {
+    case "shell":
+      return maxPeople * 12;
+    case "cuff":
+      return maxPeople * 3;
+    case "hand":
+    case "foot":
+      return maxPeople * 2;
+    default:
+      return maxPeople;
+  }
+}
+
 /** A greeting lasts two and a half seconds and repeats about every twelve. */
 function waveFor(person: Pedestrian, since: number): number {
   const cycle = 12 + (person.id % 5) * 1.7;
   const t = ((since % cycle) + cycle) % cycle;
   if (t > 2.6) return 0;
-  // Ease in and out, so the arm never teleports into position.
   const u = t / 2.6;
   return u < 0.25 ? u / 0.25 : u > 0.8 ? (1 - u) / 0.2 : 1;
 }
@@ -42,76 +63,172 @@ function metricsFor(person: Pedestrian) {
 export function Pedestrians() {
   const quality = useQuality();
   const detail = useMemo(() => pedestrianDetail(quality.tier), [quality.tier]);
+  const nearConfig = NEAR_POOL_BY_TIER[quality.tier];
   const maxVisible = Math.min(MAX_VISIBLE, quality.pedestrians);
   const people = useMemo(() => createPedestrians(), []);
   const rain = useSettings((state) => state.preferences.weather) === "rain";
   const gl = useThree((state) => state.gl);
+
+  const nearGroupRef = useRef<THREE.Group>(null);
+  const nearPoolRef = useRef<NpcRig[]>([]);
   const meshes = useRef<Partial<Record<MeshKind, THREE.InstancedMesh>>>({});
   const elapsed = useRef(0);
   const refresh = useRef(1);
   const visible = useRef<Pedestrian[]>([]);
+  const nearAssign = useRef<Map<number, number>>(new Map()); // person.id -> rig index
   const counts = useRef<Partial<Record<MeshKind, number>>>({});
 
-  // Geometry is per tier, not per person: a coarse shell for a phone, a rounder
-  // one for a desktop, and the same seven draw calls either way.
   const kinds = useMemo(() => MESH_KIND_LIST, []);
-  // One texture for every head in the crowd: the material multiplies it by each
-  // person's skin colour, so the features sit on any complexion.
   const face = useMemo(() => faceTexture(), []);
+  const atlas = useMemo(() => getNpcTextureAtlas(), []);
+
   const geometries = useMemo(() => {
     const built = new Map<MeshKind, THREE.BufferGeometry>();
     for (const kind of kinds) built.set(kind, createPartGeometry(kind, detail));
     return built;
   }, [kinds, detail]);
+
   useLayoutEffect(() => () => {
     for (const geometry of geometries.values()) geometry.dispose();
   }, [geometries]);
 
+  // Build pooled hero-grade articulated NPC rigs for the near crowd zone
   useLayoutEffect(() => {
-    for (const mesh of Object.values(meshes.current)) {
+    const group = nearGroupRef.current;
+    if (!group) return;
+
+    const pool: NpcRig[] = [];
+    for (let i = 0; i < nearConfig.poolSize; i++) {
+      const rig = createNpcRig(atlas);
+      rig.root.visible = false;
+      group.add(rig.root);
+      pool.push(rig);
+    }
+    nearPoolRef.current = pool;
+    nearAssign.current.clear();
+
+    return () => {
+      for (const rig of pool) {
+        group.remove(rig.root);
+        rig.dispose();
+      }
+      nearPoolRef.current = [];
+      nearAssign.current.clear();
+    };
+  }, [nearConfig.poolSize, atlas]);
+
+  useLayoutEffect(() => {
+    for (const kind of kinds) {
+      const mesh = meshes.current[kind];
       if (!mesh) continue;
       mesh.count = 0;
-      // Colours are written with setColorAt on the very first frame; allocate the
-      // buffer now rather than letting three build it mid-frame at 6 FPS.
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(maxVisible * 3).fill(1), 3);
+      const cap = maxInstancesForKind(kind, maxVisible);
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
     }
-  }, [maxVisible]);
+  }, [kinds, maxVisible]);
 
   useFrame((_, delta) => {
     const focus = focusPosition();
     if (!useGame.getState().paused) elapsed.current += Math.min(delta, 0.05);
     refresh.current += delta;
-    if (refresh.current >= 0.35) {
+
+    if (refresh.current >= 0.25) {
       refresh.current = 0;
       visible.current = nearestPedestrians(people, elapsed.current, focus.x, focus.z, VISIBILITY_RADIUS, maxVisible);
-      for (const kind of kinds) counts.current[kind] = 0;
+
+      // Reconcile near hero-grade rig pool with hysteresis to prevent LOD popping
+      const pool = nearPoolRef.current;
+      const nextAssign = new Map<number, number>();
+      const usedSlots = new Set<number>();
+      const hysteresisRadius = nearConfig.radius + 4;
+
+      const withDist = visible.current.map((p) => {
+        const pos = pedestrianPosition(p, elapsed.current);
+        return { person: p, dist: Math.hypot(pos.x - focus.x, pos.z - focus.z) };
+      });
+
+      // Keep existing slots that are still in visible set & inside hysteresis threshold
+      for (const item of withDist) {
+        const prevSlot = nearAssign.current.get(item.person.id);
+        if (prevSlot !== undefined && prevSlot < pool.length && item.dist <= hysteresisRadius && !usedSlots.has(prevSlot)) {
+          nextAssign.set(item.person.id, prevSlot);
+          usedSlots.add(prevSlot);
+        }
+      }
+
+      // Fill any free near slots with closest remaining walkers inside nearConfig.radius
+      withDist.sort((a, b) => a.dist - b.dist);
+      for (const item of withDist) {
+        if (nextAssign.size >= pool.length || item.dist > nearConfig.radius) break;
+        if (nextAssign.has(item.person.id)) continue;
+        let freeSlot = -1;
+        for (let s = 0; s < pool.length; s++) {
+          if (!usedSlots.has(s)) {
+            freeSlot = s;
+            break;
+          }
+        }
+        if (freeSlot === -1) break;
+        nextAssign.set(item.person.id, freeSlot);
+        usedSlots.add(freeSlot);
+      }
+
+      nearAssign.current = nextAssign;
     }
 
+    const pool = nearPoolRef.current;
+    const activeSlots = new Set<number>();
+    for (const kind of kinds) counts.current[kind] = 0;
+
     const rigOptions: RigOptions = { armSwing: 1, idlePhase: 0 };
-    visible.current.forEach((person) => {
+
+    for (let i = 0; i < visible.current.length; i++) {
+      const person = visible.current[i];
       const position = pedestrianPosition(person, elapsed.current);
+      const dx = focus.x - position.x;
+      const dz = focus.z - position.z;
+      const near = Math.hypot(dx, dz);
+
+      let wave = 0;
+      if (person.greets && !position.waiting) {
+        const close = near < 22 ? 1 : near < 30 ? (30 - near) / 8 : 0;
+        const since = elapsed.current - person.idlePhase * 7;
+        wave = waveFor(person, since) * close;
+      }
+
+      const rigSlot = nearAssign.current.get(person.id);
+      if (rigSlot !== undefined && rigSlot < pool.length) {
+        // Near field: Hero-surpassing sculpted articulated rig
+        activeSlots.add(rigSlot);
+        const rig = pool[rigSlot];
+        rig.root.visible = true;
+        rig.root.position.set(position.x, PAVEMENT_TOP, position.z);
+        rig.root.rotation.set(0, position.direction === 1 ? 0 : Math.PI, 0);
+
+        const lookAtYaw = Math.atan2(dx * position.direction, dz * position.direction);
+        rig.update(
+          person,
+          position.gait,
+          position.walkingTime + person.idlePhase,
+          position.waiting,
+          wave,
+          lookAtYaw,
+          rain,
+        );
+        continue;
+      }
+
+      // Mid / far field: Sculpted instanced LOD crowd
       const metrics = metricsFor(person);
       walker.position.set(position.x, PAVEMENT_TOP - (rain ? 0.02 : 0), position.z);
-      // Facing: the model looks down +z, and the pavement runs along z.
       walker.rotation.set(0, position.direction === 1 ? 0 : Math.PI, 0);
-      // In the rain a walker hunches: a little shorter, a little further forward.
       walker.scale.set(1, rain ? 0.985 : 1, 1);
       walker.updateMatrix();
       rigOptions.armSwing = person.armSwing;
       rigOptions.idlePhase = person.idlePhase;
       rigOptions.handsInPockets = person.handsInPockets;
-      // A greeting only starts when the car is near enough to notice, and ramps
-      // in over half a second so a pedestrian never snaps into a wave.
-      if (person.greets && !position.waiting) {
-        const dz = position.z - focus.z;
-        const dx = position.x - focus.x;
-        const near = Math.hypot(dx, dz);
-        const close = near < 22 ? 1 : near < 30 ? (30 - near) / 8 : 0;
-        const since = elapsed.current - person.idlePhase * 7;
-        rigOptions.wave = (waveFor(person, since) * close) as number;
-      } else {
-        rigOptions.wave = 0;
-      }
+      rigOptions.wave = wave;
+
       const pose = walkPose(metrics, position.gait, position.waiting, position.walkingTime + person.idlePhase, rigOptions);
       const appearance = {
         hairStyle: person.outfit.hairStyle,
@@ -125,12 +242,17 @@ export function Pedestrians() {
         const mesh = meshes.current[kind];
         if (!mesh) return;
         const slot = counts.current[kind] ?? 0;
+        if (slot >= maxInstancesForKind(kind, maxVisible)) return;
         mesh.setMatrixAt(slot, matrix);
         colour.set(bodyPartColor(person, part));
         mesh.setColorAt(slot, colour);
         counts.current[kind] = slot + 1;
       });
-    });
+    }
+
+    for (let s = 0; s < pool.length; s++) {
+      if (!activeSlots.has(s)) pool[s].root.visible = false;
+    }
 
     for (const kind of kinds) {
       const mesh = meshes.current[kind];
@@ -142,23 +264,33 @@ export function Pedestrians() {
     }
   });
 
-  return <group>
-    {kinds.map((kind) => (
-      <instancedMesh
-        key={kind}
-        ref={(mesh) => { if (mesh) meshes.current[kind] = mesh; else delete meshes.current[kind]; }}
-        args={[geometries.get(kind), undefined, maxVisible]}
-        castShadow={detail.castShadows}
-        receiveShadow={false}
-        frustumCulled={false}
-        // Pedestrians are small and often behind a bush or a bench: the sort would
-        // cost more than the occasional wrong ordering between two of them.
-        matrixAutoUpdate={false}
-      >
-        {kind === "head"
-          ? <meshStandardMaterial map={face} roughness={0.78} metalness={0} envMapIntensity={0.35} />
-          : <meshStandardMaterial roughness={0.88} metalness={0.02} envMapIntensity={gl.capabilities.isWebGL2 ? 0.6 : 0.4} />}
-      </instancedMesh>
-    ))}
-  </group>;
+  return (
+    <group>
+      <group ref={nearGroupRef} />
+      {kinds.map((kind) => (
+        <instancedMesh
+          key={kind}
+          ref={(mesh) => {
+            if (mesh) meshes.current[kind] = mesh;
+            else delete meshes.current[kind];
+          }}
+          args={[geometries.get(kind), undefined, maxInstancesForKind(kind, maxVisible)]}
+          castShadow={detail.castShadows}
+          receiveShadow={false}
+          frustumCulled={false}
+          matrixAutoUpdate={false}
+        >
+          {kind === "head" ? (
+            <meshStandardMaterial map={face} roughness={rain ? 0.56 : 0.78} metalness={0} envMapIntensity={0.4} />
+          ) : (
+            <meshStandardMaterial
+              roughness={rain ? 0.58 : 0.84}
+              metalness={0.02}
+              envMapIntensity={gl.capabilities.isWebGL2 ? 0.6 : 0.4}
+            />
+          )}
+        </instancedMesh>
+      ))}
+    </group>
+  );
 }

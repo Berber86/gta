@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import type { BodyPart, PedestrianDetail } from "./appearance";
-import type { BodyMetrics, Point3, WalkPose } from "./anatomy";
+import type { BodyPart, PedestrianDetail } from "./appearance.ts";
+import type { BodyMetrics, Point3, WalkPose } from "./anatomy.ts";
 
 /**
  * The renderer never poses the body itself. The rig in anatomy.ts solves the
@@ -59,22 +59,90 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
   const segments = detail.segments;
   switch (kind) {
     case "head": {
-      const geometry = new THREE.SphereGeometry(1, segments + 2, Math.max(5, segments));
-      geometry.scale(0.86, 1.06, 0.94);
+      const segU = Math.max(8, segments + 4);
+      const segV = Math.max(6, segments + 2);
+      const geometry = new THREE.SphereGeometry(1, segU, segV);
+      const pos = geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        // Sculpt subtle anatomical cranial taper, jawline, chin & nasal bridge (+Z forward)
+        const jawTaper = y < 0 ? 1 + y * 0.16 : 1;
+        const chin = z > 0.45 && y < -0.25 && y > -0.82 ? 0.10 * (1 - Math.abs(x) * 2.2) : 0;
+        const nose = z > 0.72 && Math.abs(x) < 0.22 && y > -0.22 && y < 0.25 ? 0.14 * (1 - Math.abs(x) / 0.22) : 0;
+        pos.setXYZ(i, x * 0.85 * jawTaper, y * 1.08, z * 0.96 + Math.max(0, chin) + Math.max(0, nose));
+      }
+      geometry.computeVertexNormals();
       return geometry;
     }
-    case "hair":
-      // A skull cap: the lower hemisphere is inside the head anyway.
-      return new THREE.SphereGeometry(1, segments + 2, Math.max(4, segments - 1), 0, Math.PI * 2, 0, Math.PI * 0.58);
+    case "hair": {
+      const segU = Math.max(8, segments + 4);
+      const segV = Math.max(5, segments);
+      return new THREE.SphereGeometry(1, segU, segV, 0, Math.PI * 2, 0, Math.PI * 0.60);
+    }
     case "neck":
     case "shell":
-    case "cuff":
-      return new THREE.CylinderGeometry(1, 1, 1, segments, 1, false);
-    case "hand":
-      return new THREE.SphereGeometry(1, segments, Math.max(4, segments - 2));
-    case "foot":
-    case "bag":
-      return new THREE.BoxGeometry(1, 1, 1);
+    case "cuff": {
+      // Softly domed barrel profile (height = 1 spanning y in [-0.5, +0.5], unit max radius)
+      // Eliminates hard cylinder bevel seams on limbs, torso, pelvis, and jacket hems.
+      const rad = Math.max(6, segments);
+      const rows = 5;
+      const profile: THREE.Vector2[] = [];
+      for (let r = 0; r < rows; r++) {
+        const t = r / (rows - 1);
+        const y = -0.5 + t;
+        const endCap = t === 0 || t === 1 ? 0.72 : t < 0.25 || t > 0.75 ? 0.96 : 1.0;
+        profile.push(new THREE.Vector2(endCap, y));
+      }
+      const geometry = new THREE.LatheGeometry(profile, rad);
+      geometry.computeVertexNormals();
+      return geometry;
+    }
+    case "hand": {
+      const geometry = new THREE.SphereGeometry(1, Math.max(6, segments), Math.max(5, segments - 1));
+      geometry.scale(0.68, 1.05, 0.90);
+      geometry.computeVertexNormals();
+      return geometry;
+    }
+    case "foot": {
+      // Sculpted sneaker unit volume spanning [-0.5..+0.5] with rounded toe (+Z) & contoured instep
+      const geo = new THREE.BoxGeometry(1, 1, 1, 4, 3, 6);
+      const pos = geo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i);
+        let y = pos.getY(i);
+        const z = pos.getZ(i);
+        const frontT = Math.max(0, z + 0.5);
+        // Taper toe width and curve top toe box downward
+        const toeNarrow = frontT > 0.68 ? 1 - Math.pow((frontT - 0.68) / 0.32, 1.6) * 0.34 : 1;
+        x *= toeNarrow * (0.94 - Math.max(0, y) * 0.14);
+        if (y > 0) {
+          // Drop height forward across instep to sleek toe bumper
+          y *= Math.max(0.42, 1.0 - frontT * 0.56);
+        } else if (z > 0.35) {
+          // Slight sneaker toe spring lift
+          y += (z - 0.35) * 0.45;
+        }
+        pos.setXYZ(i, x, y, z);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+    case "bag": {
+      const geo = new THREE.BoxGeometry(1, 1, 1, 4, 4, 3);
+      const pos = geo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const topTaper = y > 0.15 ? 1 - (y - 0.15) * 0.32 : 1.0;
+        const corner = Math.max(0.76, 1 - (x * x + y * y) * 0.28);
+        pos.setXYZ(i, x * topTaper * corner, y * (0.92 + 0.08 * corner), z * corner);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
   }
 }
 
