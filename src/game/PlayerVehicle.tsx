@@ -2,6 +2,7 @@ import { Component, Suspense, forwardRef, useEffect, useImperativeHandle, useLay
 import * as THREE from "three";
 import { useGLTF } from "@react-three/drei";
 import { CarModel, type CarModelHandle } from "./CarModel";
+import { getLicensePlateTexture } from "./carGeometry";
 import { createCarMaterials, materialFor } from "./carMaterials";
 import { contactShadowTexture } from "./textures";
 import { useSettings } from "./settings/store";
@@ -28,7 +29,10 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
   const { scene } = useGLTF(CAR_URL, DRACO_PATH) as unknown as { scene: THREE.Group };
   const group = useRef<THREE.Group>(null);
   const wheels = useRef<THREE.Object3D[]>([]);
-  const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: "#300000", emissive: "#ff2020", emissiveIntensity: 2.2, toneMapped: false }), []);
+  const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: "#300000", emissive: "#ff2020", emissiveIntensity: 2.4, roughness: 0.16, toneMapped: false }), []);
+  const plateTex = useMemo(() => getLicensePlateTexture(7), []);
+  const plateMat = useMemo(() => new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.34, metalness: 0.12 }), [plateTex]);
+  const plateFrameMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#151920", roughness: 0.4, metalness: 0.58 }), []);
   const contact = useMemo(() => contactShadowTexture(), []);
 
   // Every part gets a material chosen for what it is. Before, three names out of
@@ -43,7 +47,10 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
       // next mount, so only the materials themselves are released.
       material.dispose();
     }
-  }, [mats]);
+    tail.dispose();
+    plateMat.dispose();
+    plateFrameMat.dispose();
+  }, [mats, tail, plateMat, plateFrameMat]);
 
   useLayoutEffect(() => {
     const car = scene.children[0] ?? scene;
@@ -102,13 +109,26 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
           <primitive object={l.target} />
         </group>
       ))}
-      {/* round tail lamps */}
-      {[-0.58, 0.58].map((x) => (
+      {/* Quad Ferrari jewel LED tail lamps + F1 central rear brake bar */}
+      {[-0.64, -0.45, 0.45, 0.64].map((x) => (
         <mesh key={x} position={[x, 0.78, 2.22]} rotation-x={Math.PI / 2}>
-          <cylinderGeometry args={[0.1, 0.1, 0.04, 16]} />
+          <cylinderGeometry args={[0.072, 0.072, 0.04, 18]} />
           <primitive object={tail} attach="material" />
         </mesh>
       ))}
+      <mesh position={[0, 0.34, 2.25]}>
+        <boxGeometry args={[0.16, 0.036, 0.03]} />
+        <primitive object={tail} attach="material" />
+      </mesh>
+      {/* Framed Sunset State rear license plate matching reference hero car */}
+      <group position={[0, 0.56, 2.26]}>
+        <mesh material={plateFrameMat} position={[0, 0, -0.006]}>
+          <boxGeometry args={[0.50, 0.16, 0.018]} />
+        </mesh>
+        <mesh material={plateMat} position={[0, 0, 0.005]}>
+          <planeGeometry args={[0.46, 0.135]} />
+        </mesh>
+      </group>
     </group>
   );
 });

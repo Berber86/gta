@@ -364,6 +364,7 @@ export function paintHeroFace(ctx: HeroCanvasContextLike, w = 1024, h = 512): vo
 
 export interface HeroTextureSet {
   faceMap: THREE.Texture;
+  eyeMap: THREE.Texture;
   skinMap: THREE.Texture;
   skinNormalMap: THREE.DataTexture;
   tankMap: THREE.Texture;
@@ -593,8 +594,73 @@ export function createHeroTextures(): HeroTextureSet {
     ),
   );
 
+  // High-detail 3D wet-cornea eyeball texture (sclera, limbal ring, hazel-amber iris, pupil & catchlight).
+  const eyeSize = 128;
+  const eyePixels = new Uint8Array(eyeSize * eyeSize * 4);
+  for (let y = 0; y < eyeSize; y++) {
+    for (let x = 0; x < eyeSize; x++) {
+      const u = (x + 0.5) / eyeSize - 0.5;
+      const v = (y + 0.5) / eyeSize - 0.5;
+      const dist = Math.hypot(u, v);
+      const angle = Math.atan2(v, u);
+      let r = 242;
+      let g = 238;
+      let b = 233;
+      // Outer sclera vascular warmth + top-eyelid ambient occlusion
+      const edge = Math.max(0, Math.min(1, (dist - 0.24) / 0.24));
+      r -= edge * 14;
+      g -= edge * 24;
+      b -= edge * 28;
+      if (v > 0.14) {
+        const lidShade = Math.min(1, (v - 0.14) / 0.22);
+        r *= 1 - lidShade * 0.22;
+        g *= 1 - lidShade * 0.24;
+        b *= 1 - lidShade * 0.24;
+      }
+      // Warm hazel-brown striated iris + dark limbal ring + deep jet pupil
+      const irisRadius = 0.235;
+      const pupilRadius = 0.095;
+      if (dist < irisRadius) {
+        const radial = dist / irisRadius;
+        const limbal = Math.pow(Math.max(0, (radial - 0.74) / 0.26), 1.45);
+        const striation = 0.84 + 0.16 * Math.sin(angle * 28 + radial * 7) * Math.cos(angle * 13);
+        const collarette = Math.exp(-(((radial - 0.48) / 0.16) ** 2)) * 0.24;
+        r = (96 + collarette * 64) * striation * (1 - limbal * 0.68);
+        g = (66 + collarette * 44) * striation * (1 - limbal * 0.68);
+        b = (38 + collarette * 18) * striation * (1 - limbal * 0.68);
+        if (dist < pupilRadius) {
+          const p = Math.min(1, Math.max(0, (pupilRadius - dist) / 0.018));
+          r = r * (1 - p) + 10 * p;
+          g = g * (1 - p) + 10 * p;
+          b = b * (1 - p) + 13 * p;
+        }
+      }
+      // Crisp sky catchlight
+      const spec = Math.hypot(u - 0.072, v - 0.078);
+      if (spec < 0.038) {
+        const s = Math.cos((spec / 0.038) * (Math.PI / 2));
+        r = r + (255 - r) * s * 0.94;
+        g = g + (255 - g) * s * 0.94;
+        b = b + (255 - b) * s * 0.96;
+      }
+      const idx = (y * eyeSize + x) * 4;
+      eyePixels[idx] = Math.max(0, Math.min(255, Math.round(r)));
+      eyePixels[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+      eyePixels[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+      eyePixels[idx + 3] = 255;
+    }
+  }
+  const eyeMap = new THREE.DataTexture(eyePixels, eyeSize, eyeSize, THREE.RGBAFormat);
+  eyeMap.colorSpace = THREE.SRGBColorSpace;
+  eyeMap.magFilter = THREE.LinearFilter;
+  eyeMap.minFilter = THREE.LinearMipmapLinearFilter;
+  eyeMap.generateMipmaps = true;
+  eyeMap.needsUpdate = true;
+  register(eyeMap);
+
   return {
     faceMap,
+    eyeMap,
     skinMap,
     skinNormalMap,
     tankMap,

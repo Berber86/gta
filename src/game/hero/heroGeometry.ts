@@ -238,41 +238,69 @@ export function createHeroHeadGeometry(): THREE.BufferGeometry {
     [
       { y: -0.118, rx: 0.022, rzFront: 0.028, rzBack: 0.022, oz: 0.012 }, // under-chin
       { y: -0.104, rx: 0.044, rzFront: 0.068, rzBack: 0.052, oz: 0.014, lobes: [{ frequency: 4, amplitude: 0.003 }] }, // chin & jaw point
-      { y: -0.072, rx: 0.066, rzFront: 0.082, rzBack: 0.074, oz: 0.006, lobes: [{ frequency: 4, amplitude: 0.004 }] }, // jawline / mouth
-      { y: -0.036, rx: 0.073, rzFront: 0.088, rzBack: 0.086, oz: 0.003 }, // upper lip / philtrum
+      { y: -0.072, rx: 0.066, rzFront: 0.082, rzBack: 0.074, oz: 0.006, lobes: [{ frequency: 4, amplitude: 0.004 }] }, // jawline
+      { y: -0.056, rx: 0.069, rzFront: 0.084, rzBack: 0.079, oz: 0.005 }, // mentolabial hollow
+      { y: -0.048, rx: 0.070, rzFront: 0.0855, rzBack: 0.081, oz: 0.004 }, // lower lip cushion
+      { y: -0.042, rx: 0.071, rzFront: 0.086, rzBack: 0.083, oz: 0.0035 }, // oral commissure / lip part
+      { y: -0.035, rx: 0.073, rzFront: 0.088, rzBack: 0.086, oz: 0.003 }, // upper lip / Cupid's bow
+      { y: -0.022, rx: 0.075, rzFront: 0.0895, rzBack: 0.089, oz: 0.0025 }, // philtrum / nostril base
       { y: -0.006, rx: 0.078, rzFront: 0.091, rzBack: 0.094, oz: 0.002 }, // cheekbones / nose tip level
       { y: 0.024, rx: 0.077, rzFront: 0.089, rzBack: 0.097, oz: 0.0 }, // eye sockets
-      { y: 0.044, rx: 0.076, rzFront: 0.094, rzBack: 0.098, oz: 0.001 }, // brow ridge
+      { y: 0.044, rx: 0.076, rzFront: 0.0945, rzBack: 0.098, oz: 0.001 }, // brow ridge
       { y: 0.076, rx: 0.074, rzFront: 0.089, rzBack: 0.095, oz: -0.002 }, // forehead
       { y: 0.104, rx: 0.061, rzFront: 0.072, rzBack: 0.077, oz: -0.004 }, // upper cranium
       { y: 0.121, rx: 0.028, rzFront: 0.032, rzBack: 0.034, oz: -0.004 }, // crown
     ],
-    { radialSegments: 32, capEnd: true },
+    { radialSegments: 36, capEnd: true },
   );
 
-  // Sculpt the 3D nose bridge/tip and subtle eye-socket recession directly on the facial vertices
-  // so the face stays one seamless skin mesh with continuous UVs for the face texture!
+  // Sculpt 3D nose bridge/tip, alar nostril wings, 3D upper & lower lips, brow ridge,
+  // and anatomical eye-socket recession on the continuous facial surface.
   const pos = head.getAttribute("position") as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
     let z = pos.getZ(i);
     if (z > 0.02) {
-      // Nose ridge & tip: y in [-0.022, +0.036], |x| < 0.020
+      // 1. Nose ridge & tip: y in [-0.024, +0.038], |x| < 0.021
       if (y > -0.024 && y < 0.038 && Math.abs(x) < 0.021) {
-        const ny = (y - (-0.010)) / 0.042; // 0 at nose tip (-0.010), 1 near bridge
+        const ny = (y - (-0.010)) / 0.042;
         const profile = ny < 0
-          ? Math.max(0, 1 + ny / 0.34) // underside of nose returning to philtrum
-          : Math.max(0, 1 - ny * 0.72); // bridge tapering smoothly to glabella
+          ? Math.max(0, 1 + ny / 0.34)
+          : Math.max(0, 1 - ny * 0.72);
         const across = Math.cos((Math.min(1, Math.abs(x) / 0.020) * Math.PI) / 2);
-        z += 0.0185 * profile * across * across;
+        z += 0.019 * profile * across * across;
       }
-      // Subtle eye-socket hollowing beneath the brow ridge: y in [0.008, 0.034], |x| in [0.016, 0.048]
+      // 2. 3D alar nostril wings flanking the nose tip
+      if (y > -0.020 && y < 0.002) {
+        const alarDist = Math.min(
+          Math.hypot(x - 0.0135, (y + 0.010) * 1.35),
+          Math.hypot(x + 0.0135, (y + 0.010) * 1.35),
+        );
+        if (alarDist < 0.010) {
+          z += 0.0055 * Math.cos((alarDist / 0.010) * (Math.PI / 2));
+        }
+      }
+      // 3. Sculpted 3D upper lip, lip part groove & fuller lower lip
+      if (y > -0.055 && y < -0.029 && Math.abs(x) < 0.027) {
+        const across = Math.cos((Math.abs(x) / 0.027) * (Math.PI / 2));
+        const upperLip = Math.exp(-(((y - -0.036) / 0.0045) ** 2)) * 0.0052;
+        const lowerLip = Math.exp(-(((y - -0.0475) / 0.0052) ** 2)) * 0.0062;
+        const seam = Math.exp(-(((y - -0.0418) / 0.0022) ** 2)) * 0.0028;
+        z += (upperLip + lowerLip - seam) * across;
+      }
+      // 4. Supraorbital brow ridge fullness
+      if (y > 0.032 && y < 0.052 && Math.abs(x) < 0.052) {
+        const browY = Math.cos(((y - 0.042) / 0.010) * (Math.PI / 2));
+        const browX = Math.cos((Math.abs(x) / 0.052) * (Math.PI / 2));
+        if (browY > 0 && browX > 0) z += 0.0032 * browY * browX;
+      }
+      // 5. Eye-socket hollowing beneath brow ridge so 3D wet-cornea eyeballs sit naturally
       if (y > 0.006 && y < 0.036) {
-        const eyeDist = Math.min(Math.hypot(x - 0.031, (y - 0.021) * 1.3), Math.hypot(x + 0.031, (y - 0.021) * 1.3));
+        const eyeDist = Math.min(Math.hypot(x - 0.030, (y - 0.021) * 1.3), Math.hypot(x + 0.030, (y - 0.021) * 1.3));
         if (eyeDist < 0.020) {
           const depth = Math.cos((eyeDist / 0.020) * (Math.PI / 2));
-          z -= 0.0055 * depth;
+          z -= 0.0062 * depth;
         }
       }
     }
@@ -292,6 +320,38 @@ export function createHeroHeadGeometry(): THREE.BufferGeometry {
     parts.push(ear);
   }
 
+  const merged = mergeGeometries(ensureNonIndexedCompatible(parts), false)!;
+  merged.computeVertexNormals();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+/**
+ * Separate 3D wet-cornea eyeballs seated in the hero's eye sockets so real
+ * sky/environment clearcoat highlights glint off the eyes during close-up orbit.
+ */
+export function createHeroEyesGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1] as const) {
+    const eye = new THREE.SphereGeometry(1, 18, 14);
+    const pos = eye.getAttribute("position") as THREE.BufferAttribute;
+    const uv = eye.getAttribute("uv") as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const nx = pos.getX(i);
+      const ny = pos.getY(i);
+      const nz = pos.getZ(i);
+      if (nz >= 0) {
+        uv.setXY(i, 0.5 + nx * 0.48, 0.5 + ny * 0.48);
+      } else {
+        uv.setXY(i, 0.04, 0.04);
+      }
+    }
+    eye.scale(0.0124, 0.0114, 0.0118);
+    eye.rotateY(side * 0.06);
+    // Socket skin around (x=±0.030, y=0.021) sits around z ≈ 0.0765; cornea apex reaches z ≈ 0.0815.
+    eye.translate(side * 0.030, 0.021, 0.0698);
+    parts.push(eye);
+  }
   const merged = mergeGeometries(ensureNonIndexedCompatible(parts), false)!;
   merged.computeVertexNormals();
   merged.computeBoundingSphere();

@@ -135,15 +135,18 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
   useEffect(() => () => grad.dispose(), [grad]);
   const reflection = surfaceLighting(profile.id, useSettings((state) => state.preferences.weather));
   return (
-    <Environment resolution={128} frames={1} background={false}>
+    <Environment resolution={256} frames={1} background={false}>
       <mesh scale={200}>
-        <sphereGeometry args={[1, 32, 16]} />
+        <sphereGeometry args={[1, 40, 20]} />
         <meshBasicMaterial map={grad} side={THREE.BackSide} />
       </mesh>
-      <Lightformer form="circle" intensity={reflection.reflectionSun} color={profile.sunColor} scale={7} position={sun} target={[0, 0, 0]} />
+      <Lightformer form="circle" intensity={reflection.reflectionSun} color={profile.sunColor} scale={7.5} position={sun} target={[0, 0, 0]} />
+      <Lightformer form="circle" intensity={reflection.reflectionSun * 0.28} color={profile.sunGlow} scale={22} position={sun} target={[0, 0, 0]} />
       <Lightformer form="rect" intensity={reflection.reflectionSky} color={profile.skyColor} scale={[200, 60, 1]} position={[0, 60, 0]} rotation-x={Math.PI / 2} />
-      <Lightformer form="rect" intensity={0.25} color={profile.skyHorizon} scale={[200, 24, 1]} position={[0, 10, -120]} />
-      <Lightformer form="rect" intensity={0.25} color={profile.skyHorizon} scale={[200, 24, 1]} position={[0, 10, 120]} rotation-y={Math.PI} />
+      <Lightformer form="rect" intensity={0.34} color={profile.skyHorizon} scale={[220, 22, 1]} position={[0, 10, -120]} />
+      <Lightformer form="rect" intensity={0.30} color={profile.skyHorizon} scale={[220, 22, 1]} position={[0, 10, 120]} rotation-y={Math.PI} />
+      <Lightformer form="rect" intensity={0.22} color={profile.skyMiddle} scale={[220, 18, 1]} position={[-120, 14, 0]} rotation-y={Math.PI / 2} />
+      <Lightformer form="rect" intensity={0.22} color={profile.skyMiddle} scale={[220, 18, 1]} position={[120, 14, 0]} rotation-y={-Math.PI / 2} />
     </Environment>
   );
 }

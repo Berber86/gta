@@ -12,6 +12,7 @@ import {
   createHeroBraceletGeometry,
   createHeroCapGeometry,
   createHeroChainGeometry,
+  createHeroEyesGeometry,
   createHeroForearmGeometry,
   createHeroHairGeometry,
   createHeroHandGeometry,
@@ -62,6 +63,7 @@ export function PlayerPedestrian() {
       neckShoulders: createHeroNeckShouldersGeometry(),
       chain: createHeroChainGeometry(),
       head: createHeroHeadGeometry(),
+      eyes: createHeroEyesGeometry(),
       hair: createHeroHairGeometry(),
       cap: createHeroCapGeometry(),
       leftUpperArm: createHeroUpperArmGeometry(1),
@@ -94,6 +96,16 @@ export function PlayerPedestrian() {
       clearcoat: 0.08,
       clearcoatRoughness: 0.44,
       envMapIntensity: envBoost,
+    });
+
+    const eyes = new THREE.MeshPhysicalMaterial({
+      map: textures.eyeMap,
+      roughness: 0.08,
+      metalness: 0.0,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      ior: 1.4,
+      envMapIntensity: envBoost * 1.45,
     });
 
     const skin = new THREE.MeshPhysicalMaterial({
@@ -215,6 +227,7 @@ export function PlayerPedestrian() {
 
     return {
       face,
+      eyes,
       skin,
       tankTop,
       shorts,
@@ -491,6 +504,7 @@ export function PlayerPedestrian() {
 
         <group ref={headRef}>
           <mesh geometry={geometries.head} material={materials.face} castShadow receiveShadow />
+          <mesh geometry={geometries.eyes} material={materials.eyes} />
           <mesh geometry={geometries.hair} material={materials.hair} castShadow />
           <mesh geometry={geometries.cap} material={materials.cap} castShadow receiveShadow />
         </group>
