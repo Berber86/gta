@@ -70,21 +70,33 @@ test("tactile paving sits on the kerb ramp of a crossing, never mid-block", () =
   }
 });
 
-test("brick aprons sit on the pavement in front of a square or a shelter", () => {
+test("brick paving runs along the shopfronts and in front of squares and shelters", () => {
   for (const scope of SCOPES) {
     const strips = createPavementsForScope(scope);
     const plan = planPavementWear(strips, scope);
-    assert.ok(plan.bands.length > 0, `${scope} has no brick aprons`);
+    assert.ok(plan.bands.length > 0, `${scope} has no brick paving`);
     assert.equal(new Set(plan.bands.map((band) => band.id)).size, plan.bands.length);
+    assert.ok(plan.bands.some((band) => band.kind === "edge"));
+    assert.ok(plan.bands.some((band) => band.kind === "apron"));
+
     for (const band of plan.bands) {
       const strip = strips.find((candidate) => insideStrip(candidate, band.x, band.z));
       assert.ok(strip, `${band.id} is off the pavement`);
-      assert.equal(strip.avenue, 0, "aprons belong to the central boulevard");
       assert.ok(band.width <= strip.width);
-      assert.ok(band.length > 2 && band.length <= 9);
-      const atPlaza = PLAZA_SITES.some((plaza) => Math.sign(plaza.x) === strip.side && Math.abs(plaza.z - band.z) < 1e-9);
-      const atStop = strip.avenue === 0 && BUS_STOPS.some((stop) => stop.side === strip.side && Math.abs(stop.z - band.z) < 1e-9);
-      assert.ok(atPlaza || atStop, `${band.id} is neither in front of a square nor a shelter`);
+
+      if (band.kind === "edge") {
+        // The band hugs the shopfronts, leaving the slabs to the kerb.
+        assert.ok(band.width > 1 && band.width < 2);
+        assert.ok(strip.length - band.length < 1, "the edge band runs the whole block");
+        const toWall = strip.width / 2 - Math.abs(band.x - strip.x);
+        assert.ok(toWall > 0.2 && toWall < 0.9, `edge band stops ${toWall.toFixed(2)} m short of the wall`);
+      } else {
+        assert.equal(strip.avenue, 0, "aprons belong to the central boulevard");
+        assert.ok(band.length > 2 && band.length <= 9);
+        const atPlaza = PLAZA_SITES.some((plaza) => Math.sign(plaza.x) === strip.side && Math.abs(plaza.z - band.z) < 1e-9);
+        const atStop = BUS_STOPS.some((stop) => stop.side === strip.side && Math.abs(stop.z - band.z) < 1e-9);
+        assert.ok(atPlaza || atStop, `${band.id} is neither in front of a square nor a shelter`);
+      }
     }
   }
 });

@@ -174,7 +174,7 @@ function Pavements({ scope }: { scope: WorldScope }) {
             <primitive object={curbMat} attach="material" />
           </mesh>
           {/* Grounding contact shadow strip where storefront facades meet the sidewalk */}
-          <mesh position={[strip.x + strip.side * (strip.width / 2 - 0.12), 0.1515, strip.z]} rotation-x={-Math.PI / 2}>
+          <mesh position={[strip.x + strip.side * (strip.width / 2 - 0.12), 0.1519, strip.z]} rotation-x={-Math.PI / 2}>
             <planeGeometry args={[0.24, strip.length]} />
             <meshBasicMaterial color="#181614" transparent opacity={0.18} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
           </mesh>

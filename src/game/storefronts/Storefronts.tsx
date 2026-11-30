@@ -18,6 +18,8 @@ interface MaterialDefinition {
   depthWrite?: boolean;
 }
 
+const dummy = new THREE.Object3D();
+
 const MATERIALS: Record<ShopMaterial, MaterialDefinition> = {
   frame: { color: "#364042", roughness: 0.45, metalness: 0.65 },
   stone: { color: "#cabfa9", roughness: 0.91, metalness: 0.02 },
@@ -108,6 +110,69 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
   </instancedMesh>;
 }
 
+/**
+ * The pendant lamps of a shop window. Every shop in the reference has a filament
+ * bulb hanging behind the glass, and one warm point of light is what turns a
+ * painted panel into a room someone is standing in.
+ */
+function ShopLamps({ windows }: { windows: readonly StorePanelBatch[] }) {
+  const lamps = useMemo(() => {
+    const out: Array<{ x: number; y: number; z: number; direction: -1 | 1 }> = [];
+    for (const batch of windows) {
+      for (const panel of batch.panels) {
+        const count = Math.max(2, Math.min(4, Math.round(panel.width / 2.6)));
+        const span = panel.width - 1.4;
+        for (let i = 0; i < count; i++) {
+          const t = count === 1 ? 0.5 : i / (count - 1);
+          out.push({
+            // Between the painted room at 75 mm and the pane at 195 mm.
+            x: panel.x + panel.direction * 0.035,
+            y: panel.y + panel.height * 0.38,
+            z: panel.z - span / 2 + span * t,
+            direction: panel.direction,
+          });
+        }
+      }
+    }
+    return out;
+  }, [windows]);
+  const bulbRef = useRef<THREE.InstancedMesh>(null);
+  const shadeRef = useRef<THREE.InstancedMesh>(null);
+  const cordRef = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const place = (mesh: THREE.InstancedMesh | null, offsetY: number, scale: number, cord: boolean) => {
+      if (!mesh) return;
+      lamps.forEach((lamp, index) => {
+        const y = lamp.y + offsetY + (cord ? 0.11 : 0);
+        dummy.position.set(lamp.x, y, lamp.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(scale, cord ? 0.22 : scale, scale);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(index, dummy.matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    };
+    place(shadeRef.current, 0.055, 1, false);
+    place(bulbRef.current, 0, 1, false);
+    place(cordRef.current, 0, 1, true);
+  }, [lamps]);
+  return <>
+    <instancedMesh ref={shadeRef} args={[undefined, undefined, Math.max(1, lamps.length)]}>
+      <coneGeometry args={[0.085, 0.075, 10, 1, true]} />
+      <meshStandardMaterial color="#3a3128" roughness={0.55} metalness={0.45} side={THREE.DoubleSide} />
+    </instancedMesh>
+    <instancedMesh ref={bulbRef} args={[undefined, undefined, Math.max(1, lamps.length)]}>
+      <sphereGeometry args={[0.042, 8, 6]} />
+      <meshStandardMaterial color="#ffdca8" emissive="#ffb45c" emissiveIntensity={2.4} roughness={0.4} toneMapped={false} />
+    </instancedMesh>
+    <instancedMesh ref={cordRef} args={[undefined, undefined, Math.max(1, lamps.length)]}>
+      <cylinderGeometry args={[0.006, 0.006, 0.22, 4]} />
+      <meshStandardMaterial color="#23201b" roughness={0.8} />
+    </instancedMesh>
+  </>;
+}
+
 /** Designed facades replace the original dark monolithic storefront blocks. */
 export function Storefronts({ buildings }: { buildings: readonly BuildingInput[] }) {
   const quality = useQuality();
@@ -120,6 +185,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
     const all = [...textures.windows, ...textures.signs.flat(), ...Object.values(textures.awnings)];
     for (const texture of all) texture.dispose();
   }, [textures]);
+  const windows = useMemo(() => batches.panels.filter((batch) => batch.kind === "window"), [batches]);
   const materialMap = (material: ShopMaterial): THREE.Texture | undefined => {
     if (material === "stone") return stoneTex;
     if (material in textures.awnings) return textures.awnings[material as keyof typeof textures.awnings];
@@ -145,5 +211,6 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
         />
       </SectionGroup>
     ))}
+    <ShopLamps windows={windows} />
   </>;
 }

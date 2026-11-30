@@ -155,54 +155,67 @@ export function sidewalkTexture() {
   const size = 256;
   const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#aea79b";
+  ctx.fillStyle = "#b0a99d";
   ctx.fillRect(0, 0, size, size);
   const r = rng(11);
-  // Subtle slab tint variation across the four concrete pavers per 2 m × 2 m tile.
+  // Four cast slabs per 2 m tile. Each one weathered differently: a warm one, a
+  // cool one, one the street sweeper has polished, one under a downpipe.
+  const slabTones = [
+    [180, 172, 158], [176, 168, 156], [184, 177, 164], [172, 165, 154],
+  ];
   for (let row = 0; row < 2; row++) {
     for (let col = 0; col < 2; col++) {
-      const shade = Math.round((r() - 0.5) * 14);
-      ctx.fillStyle = `rgb(${174 + shade},${167 + shade},${155 + shade})`;
+      const [base, green, blue] = slabTones[(row * 2 + col) % slabTones.length];
+      const shade = Math.round((r() - 0.5) * 16);
+      ctx.fillStyle = `rgb(${base + shade},${green + shade},${blue + shade})`;
       ctx.fillRect(col * (size / 2), row * (size / 2), size / 2, size / 2);
     }
   }
   const img = ctx.getImageData(0, 0, size, size);
   for (let i = 0; i < img.data.length; i += 4) {
-    const n = (r() - 0.5) * 24;
+    const n = (r() - 0.5) * 26;
     img.data[i] += n;
     img.data[i + 1] += n;
     img.data[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
   // Fine brushed concrete aggregate, scuffs & scattered tiny leaves/grit
-  for (let i = 0; i < 480; i++) {
+  for (let i = 0; i < 520; i++) {
     ctx.fillStyle = r() > 0.48 ? "rgba(255,248,236,0.11)" : "rgba(48,43,36,0.14)";
     ctx.fillRect(r() * size, r() * size, 1 + r() * 2.5, 1 + r() * 2.5);
   }
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 20; i++) {
     ctx.fillStyle = `rgba(${88 + Math.round(r() * 34)},${76 + Math.round(r() * 26)},${52 + Math.round(r() * 18)},0.34)`;
     ctx.beginPath();
     ctx.ellipse(r() * size, r() * size, 1.8 + r() * 2.2, 0.9 + r() * 1.2, r() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Crisp expansion joints with subtle highlight bevel
-  ctx.strokeStyle = "rgba(48,43,36,0.56)";
-  ctx.lineWidth = 3.2;
-  ctx.strokeRect(1.5, 1.5, size - 3, size - 3);
-  ctx.beginPath();
-  ctx.moveTo(size / 2, 0);
-  ctx.lineTo(size / 2, size);
-  ctx.moveTo(0, size / 2);
-  ctx.lineTo(size, size / 2);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(246,240,228,0.24)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(size / 2 + 2.5, 0);
-  ctx.lineTo(size / 2 + 2.5, size);
-  ctx.moveTo(0, size / 2 + 2.5);
-  ctx.lineTo(size, size / 2 + 2.5);
-  ctx.stroke();
+  // Grime that has washed into the joints and dried on the slab edges: this is
+  // what makes a paving joint read from standing height rather than the line.
+  const joint = 5;
+  const grime = (x: number, y: number, w: number, h: number) => {
+    const gradient = ctx.createLinearGradient(x, y, x + w, y + h);
+    gradient.addColorStop(0, "rgba(58,52,44,0.28)");
+    gradient.addColorStop(0.45, "rgba(72,66,56,0.07)");
+    gradient.addColorStop(1, "rgba(90,84,72,0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x, y, w, h);
+  };
+  grime(0, joint, size, 10);
+  grime(0, size / 2 + joint, size, 10);
+  grime(joint, 0, 10, size);
+  grime(size / 2 + joint, 0, 10, size);
+  // The joints themselves: dark, slightly uneven, with a lit near edge.
+  ctx.fillStyle = "rgba(46,42,36,0.72)";
+  ctx.fillRect(0, 0, size, joint);
+  ctx.fillRect(0, size / 2 - joint / 2, size, joint);
+  ctx.fillRect(0, 0, joint, size);
+  ctx.fillRect(size / 2 - joint / 2, 0, joint, size);
+  ctx.fillStyle = "rgba(248,242,230,0.14)";
+  ctx.fillRect(0, joint, size, 1.2);
+  ctx.fillRect(0, size / 2 + joint / 2, size, 1.2);
+  ctx.fillRect(joint, 0, 1.2, size);
+  ctx.fillRect(size / 2 + joint / 2, 0, 1.2, size);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;

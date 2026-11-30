@@ -243,6 +243,47 @@ export function tactilePavingTexture(seed = 1201): THREE.CanvasTexture {
 }
 
 /**
+ * Dry leaves blown into a corner: a scatter of small leaf silhouettes, warm and
+ * dull, that sits flat on the paving with no geometry at all.
+ */
+export function leafLitterTexture(seed = 1777): THREE.CanvasTexture {
+  const [element, ctx] = canvas(128);
+  const random = new Random(seed);
+  ctx.clearRect(0, 0, 128, 128);
+  const palette = ["#a5762e", "#8c5f2a", "#b5873c", "#77502a", "#c09a4e", "#6f5a2c"];
+  const leaf = (x: number, y: number, size: number, angle: number, colour: string) => {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    // A pointed oval, slightly asymmetric, the way a plane-tree leaf lies.
+    ctx.moveTo(0, -size);
+    ctx.bezierCurveTo(size * 0.72, -size * 0.5, size * 0.6, size * 0.55, 0, size);
+    ctx.bezierCurveTo(-size * 0.6, size * 0.55, -size * 0.72, -size * 0.5, 0, -size);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(60,42,20,0.45)";
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(0, -size * 0.85);
+    ctx.lineTo(0, size * 0.9);
+    ctx.stroke();
+    ctx.restore();
+  };
+  for (let i = 0; i < 26; i++) {
+    const size = random.range(4, 9.5);
+    leaf(random.range(8, 120), random.range(8, 120), size, random.range(0, Math.PI * 2), palette[random.integer(0, palette.length)]);
+  }
+  // A few curled ones seen edge-on, plus grit, so the patch is not a flat decal
+  // of identical leaves.
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = "rgba(74,52,26,0.55)";
+    ctx.fillRect(random.range(6, 122), random.range(6, 122), random.range(1, 2.4), random.range(2, 5));
+  }
+  return tex(element, 4);
+}
+
+/**
  * Clay pavers in a running bond: the apron in front of a square or a shelter.
  * A slightly wider joint and a warmer colour than the concrete slabs, so the
  * change of material is visible from a car.

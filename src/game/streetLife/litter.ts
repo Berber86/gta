@@ -12,7 +12,7 @@ import { pavementPoint, type PavementStrip } from "../composition/lotSurfaces.ts
  */
 export type BinKind = "drum" | "steel";
 export type PileKind = "bags" | "cardboard" | "crate";
-export type PieceKind = "cup" | "can" | "paper";
+export type PieceKind = "cup" | "can" | "paper" | "butt";
 
 export interface LitterBin {
   id: string;
@@ -112,7 +112,8 @@ export function planStreetLitter(
           scale: random.range(0.85, 1.15),
           tint: random.range(0.62, 1),
         });
-        // Litter collects around the bin too, so put a couple of pieces with it.
+        // Litter collects around the bin too, so put a couple of pieces with it,
+        // plus the cigarette ends that accumulate wherever people stand still.
         for (let i = 0; i < 2; i++) {
           pieces.push({
             id: `piece-${strip.id}-${pieces.length}`,
@@ -122,6 +123,17 @@ export function planStreetLitter(
             yaw: random.range(0, Math.PI * 2),
             scale: random.range(0.8, 1.2),
             tint: random.range(0.7, 1.1),
+          });
+        }
+        for (let i = 0; i < random.integer(3, 7); i++) {
+          pieces.push({
+            id: `butt-${strip.id}-${pieces.length}`,
+            kind: "butt",
+            x: pavementPoint(strip, random.range(0.7, 0.98), 0.1),
+            z: z + random.signed(1.6),
+            yaw: random.range(0, Math.PI * 2),
+            scale: random.range(0.8, 1.2),
+            tint: random.range(0.85, 1.1),
           });
         }
       }

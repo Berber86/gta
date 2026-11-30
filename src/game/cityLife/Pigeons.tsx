@@ -7,10 +7,10 @@ import { car, player, useGame } from "../store";
 import type { WorldScope } from "../world";
 
 const bodyMaterial = () => new THREE.MeshStandardMaterial({
-  color: "#cfd6d8",
-  roughness: 0.82,
-  metalness: 0.02,
-  vertexColors: false,
+  color: "#ffffff",
+  roughness: 0.74,
+  metalness: 0.04,
+  vertexColors: true,
 });
 
 /**
@@ -27,7 +27,7 @@ export function Pigeons({ scope = "full" }: { scope?: WorldScope }) {
   const rightWing = useMemo(() => pigeonWingGeometry(-1), []);
   const materials = useMemo(() => ({
     body: bodyMaterial(),
-    wing: new THREE.MeshStandardMaterial({ color: "#9aa5a9", roughness: 0.78, side: THREE.DoubleSide }),
+    wing: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.76, metalness: 0.05, vertexColors: true, side: THREE.DoubleSide }),
   }), []);
   useEffect(() => () => {
     body.dispose();
@@ -119,7 +119,7 @@ export function Pigeons({ scope = "full" }: { scope?: WorldScope }) {
       if (!leftMesh || !rightMesh) return;
       if (!pose.flying) return;
       // Shoulder height on the body, then a flap about the local forward axis.
-      position.set(pose.x, pose.y + 0.13 * bird.scale, pose.z);
+      position.set(pose.x, pose.y + 0.17 * bird.scale, pose.z);
       euler.set(pose.pitch, pose.yaw, 0);
       base.makeRotationFromEuler(euler);
       base.setPosition(position);

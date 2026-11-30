@@ -14,7 +14,7 @@ import { PLAZA_SITES } from "./districts.ts";
  * These are decals, not geometry: nothing here moves, so the layout is planned
  * once and instanced.
  */
-export type PavementWearKind = "repair" | "slab" | "crack" | "stain" | "gum";
+export type PavementWearKind = "repair" | "slab" | "crack" | "stain" | "gum" | "leaf";
 
 export interface PavementWear {
   id: string;
@@ -59,6 +59,9 @@ export interface TactilePad {
  */
 export interface PavementBand {
   id: string;
+  /** `edge` runs the length of the block against the shopfronts, `apron` is a
+   *  patch in front of a square or a shelter. */
+  kind: "edge" | "apron";
   x: number;
   z: number;
   width: number;
@@ -172,6 +175,22 @@ export function planPavementWear(
           tint: random.range(0.55, 0.85),
         });
       }
+      if (random.chance(0.42)) {
+        // Dry leaves collect against the shopfronts and along the gutter, where
+        // the wind and the sweeper leave them.
+        const gutter = random.chance(0.5);
+        const width = random.range(0.7, 1.5);
+        wear.push({
+          id: `leaf-${strip.id}-${step}`,
+          kind: "leaf",
+          x: across(strip, gutter ? random.range(0.02, 0.3) : random.range(0.68, 0.98), width),
+          z: z + random.signed(1.2),
+          width,
+          length: random.range(0.7, 1.6),
+          yaw: random.range(0, Math.PI * 2),
+          tint: random.range(0.82, 1.14),
+        });
+      }
       if (random.chance(0.55)) {
         const width = random.range(0.45, 0.8);
         wear.push({
@@ -186,7 +205,7 @@ export function planPavementWear(
         });
       }
 
-      if (random.chance(0.2)) {
+      if (random.chance(0.32)) {
         const kind = random.pick(["round", "round", "valve", "grate"] as const)!;
         const size = kind === "round" ? random.range(0.62, 0.8) : kind === "grate" ? random.range(0.66, 0.86) : 0.38;
         covers.push({
@@ -218,6 +237,20 @@ export function planPavementWear(
       }
     }
 
+    // The brick band against the shopfronts: the paving changes material where
+    // the shopfronts begin, and it changes back at the kerb.
+    if (strip.length > 6) {
+      const width = 1.5;
+      bands.push({
+        id: `band-edge-${strip.id}`,
+        kind: "edge",
+        x: pavementPoint(strip, 1 - width / 2 / strip.width, width),
+        z: strip.z,
+        width,
+        length: strip.length - 0.35,
+      });
+    }
+
     // Brick aprons: a square and a bus shelter both get their own paving in
     // front of them, which is the sort of seam a real pavement has.
     for (const plaza of PLAZA_SITES) {
@@ -226,6 +259,7 @@ export function planPavementWear(
       if (Math.abs(plaza.z - strip.z) > strip.length / 2) continue;
       bands.push({
         id: `band-plaza-${strip.id}-${plaza.id}`,
+        kind: "apron",
         x: strip.x,
         z: plaza.z,
         width: strip.width - 0.1,
@@ -237,6 +271,7 @@ export function planPavementWear(
       if (Math.abs(stop.z - strip.z) > strip.length / 2) continue;
       bands.push({
         id: `band-stop-${strip.id}-${stop.z}`,
+        kind: "apron",
         x: strip.x,
         z: stop.z,
         width: strip.width - 0.1,

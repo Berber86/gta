@@ -24,6 +24,7 @@ function litterMaterials() {
     cardboard: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.94 }),
     crate: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.72 }),
     cup: new THREE.MeshStandardMaterial({ color: "#e8e3d6", roughness: 0.7 }),
+    butt: new THREE.MeshStandardMaterial({ color: "#d9cdb6", roughness: 0.9 }),
     can: new THREE.MeshStandardMaterial({ color: "#a8b0ae", roughness: 0.3, metalness: 0.72 }),
     paper: new THREE.MeshStandardMaterial({ color: "#d8d3c6", roughness: 0.95, side: THREE.DoubleSide }),
   };
@@ -220,15 +221,18 @@ function LitterPieces({ plan }: { plan: StreetLitterPlan }) {
   const cups = useMemo(() => plan.pieces.filter((piece) => piece.kind === "cup"), [plan]);
   const cans = useMemo(() => plan.pieces.filter((piece) => piece.kind === "can"), [plan]);
   const papers = useMemo(() => plan.pieces.filter((piece) => piece.kind === "paper"), [plan]);
+  const butts = useMemo(() => plan.pieces.filter((piece) => piece.kind === "butt"), [plan]);
   const materials = useMemo(litterMaterials, []);
   useEffect(() => () => {
     materials.cup.dispose();
     materials.can.dispose();
     materials.paper.dispose();
+    materials.butt.dispose();
   }, [materials]);
   const cupRef = useRef<THREE.InstancedMesh>(null);
   const canRef = useRef<THREE.InstancedMesh>(null);
   const paperRef = useRef<THREE.InstancedMesh>(null);
+  const buttRef = useRef<THREE.InstancedMesh>(null);
 
   useLayoutEffect(() => {
     fill(cupRef.current, cups, (piece: (typeof cups)[number], index) => {
@@ -258,7 +262,16 @@ function LitterPieces({ plan }: { plan: StreetLitterPlan }) {
       colour.setScalar(piece.tint);
       paperRef.current!.setColorAt(index, colour);
     });
-  }, [cups, cans, papers]);
+    fill(buttRef.current, butts, (piece: (typeof butts)[number], index) => {
+      dummy.position.set(piece.x, PAVEMENT_TOP + 0.006, piece.z);
+      dummy.rotation.set(0, piece.yaw, Math.PI / 2);
+      dummy.scale.setScalar(piece.scale);
+      dummy.updateMatrix();
+      buttRef.current!.setMatrixAt(index, dummy.matrix);
+      colour.setScalar(piece.tint);
+      buttRef.current!.setColorAt(index, colour);
+    });
+  }, [cups, cans, papers, butts]);
 
   return <>
     <instancedMesh ref={cupRef} args={[undefined, materials.cup, Math.max(1, cups.length)]}>
@@ -269,6 +282,9 @@ function LitterPieces({ plan }: { plan: StreetLitterPlan }) {
     </instancedMesh>
     <instancedMesh ref={paperRef} args={[undefined, materials.paper, Math.max(1, papers.length)]}>
       <planeGeometry args={[0.18, 0.24]} />
+    </instancedMesh>
+    <instancedMesh ref={buttRef} args={[undefined, materials.butt, Math.max(1, butts.length)]}>
+      <cylinderGeometry args={[0.0055, 0.006, 0.045, 4]} />
     </instancedMesh>
   </>;
 }

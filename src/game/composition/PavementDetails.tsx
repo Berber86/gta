@@ -15,6 +15,7 @@ import {
   crackTexture,
   gumTexture,
   kerbDampTexture,
+  leafLitterTexture,
   repairPatchTexture,
   replacedSlabTexture,
   stainTexture,
@@ -38,6 +39,7 @@ const WEAR_HEIGHT: Record<PavementWearKind, number> = {
   stain: 0.0056,
   crack: 0.0068,
   gum: 0.0076,
+  leaf: 0.0084,
 };
 
 function DecalLayer({
@@ -198,6 +200,8 @@ function BrickBands({ bands }: { bands: readonly PavementBand[] }) {
     for (const entry of maps) entry.map.dispose();
   }, [maps]);
   return <>
+    {/* 1.2 mm: under the contact shadow at the shopfronts, over the slabs, and
+        below every wear decal, which starts at 2.8 mm. */}
     {maps.map(({ band, map }) => (
       <mesh key={band.id} position={[band.x, PAVEMENT_TOP + 0.0012, band.z]} rotation-x={-Math.PI / 2} receiveShadow renderOrder={0}>
         <planeGeometry args={[band.width, band.length]} />
@@ -265,7 +269,7 @@ export function PavementDetails({ scope }: { scope: WorldScope }) {
   const strips = useMemo(() => createPavementsForScope(scope), [scope]);
   const plan = useMemo(() => planPavementWear(strips, scope), [strips, scope]);
   const byKind = useMemo(() => {
-    const groups: Record<PavementWearKind, PavementWear[]> = { repair: [], slab: [], crack: [], stain: [], gum: [] };
+    const groups: Record<PavementWearKind, PavementWear[]> = { repair: [], slab: [], crack: [], stain: [], gum: [], leaf: [] };
     // Low tiers keep the structure of the wear but thin the small stuff out.
     const stride = tier === "low" ? 2 : 1;
     plan.wear.forEach((item, index) => {
@@ -278,13 +282,15 @@ export function PavementDetails({ scope }: { scope: WorldScope }) {
   const crackTex = useMemo(() => crackTexture(), []);
   const stainTex = useMemo(() => stainTexture(), []);
   const gumTex = useMemo(() => gumTexture(), []);
+  const leafTex = useMemo(() => leafLitterTexture(), []);
   useEffect(() => () => {
     repairTex.dispose();
     slabTex.dispose();
     crackTex.dispose();
     stainTex.dispose();
     gumTex.dispose();
-  }, [repairTex, slabTex, crackTex, stainTex, gumTex]);
+    leafTex.dispose();
+  }, [repairTex, slabTex, crackTex, stainTex, gumTex, leafTex]);
   return <group>
     <BrickBands bands={plan.bands} />
     <KerbDamp strips={strips} />
@@ -293,6 +299,7 @@ export function PavementDetails({ scope }: { scope: WorldScope }) {
     <DecalLayer items={byKind.stain} kind="stain" texture={stainTex} opacity={0.85} roughness={0.55} />
     <DecalLayer items={byKind.crack} kind="crack" texture={crackTex} opacity={0.8} roughness={0.7} />
     <DecalLayer items={byKind.gum} kind="gum" texture={gumTex} opacity={0.85} roughness={0.62} />
+    <DecalLayer items={byKind.leaf} kind="leaf" texture={leafTex} opacity={1} roughness={0.92} />
     <Covers covers={plan.covers} />
     <TactilePads pads={plan.tactile} />
   </group>;
