@@ -442,6 +442,81 @@ function paintAwning(base: string): THREE.CanvasTexture {
 }
 
 /**
+ * A roller shutter pulled part way down over a closed bay: ribbed steel, dust
+ * in the ribs, rust bleeding out of the joints and a spray tag on the face.
+ */
+function paintShutter(base: string, tag: string, seed: number): THREE.CanvasTexture {
+  const r = new Random(seed);
+  const random = () => r.next();
+  const s = surface(512, 512);
+  const { ctx, width, height } = s;
+  rect(ctx, base, 0, 0, width, height);
+  // Horizontal ribs, light on the crown and dark in the trough.
+  const rib = 13;
+  for (let y = 0; y < height; y += rib) {
+    rect(ctx, "rgba(255,252,244,0.10)", 0, y, width, 3);
+    rect(ctx, "rgba(16,14,12,0.30)", 0, y + rib - 4, width, 4);
+  }
+  // Dust settles along the bottom edge and in a couple of bands.
+  const dust = ctx.createLinearGradient(0, 0, 0, height);
+  dust.addColorStop(0, "rgba(28,24,20,0.22)");
+  dust.addColorStop(0.62, "rgba(0,0,0,0)");
+  dust.addColorStop(1, "rgba(150,138,120,0.24)");
+  ctx.fillStyle = dust;
+  ctx.fillRect(0, 0, width, height);
+  // Rust runs down from the joints.
+  for (let i = 0; i < 14; i++) {
+    const x = random() * width;
+    const top = random() * height * 0.7;
+    const length = 24 + random() * 120;
+    const gradient = ctx.createLinearGradient(0, top, 0, top + length);
+    gradient.addColorStop(0, "rgba(122,66,32,0.42)");
+    gradient.addColorStop(1, "rgba(122,66,32,0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x, top, 2 + random() * 4, length);
+  }
+  // The tag: a few fat strokes and a loop, drawn like a marker over a dark
+  // outline so it reads from across the street. The path is fixed once and
+  // stroked twice, or the outline would wander off the paint.
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const points: Array<[number, number, number, number]> = [];
+  let px = width * 0.18;
+  let py = height * 0.52;
+  for (let i = 0; i < 5; i++) {
+    const nx = px + 40 + random() * 60;
+    const ny = height * 0.38 + random() * height * 0.24;
+    points.push([px + 20 + random() * 30, py + (random() - 0.5) * 90, nx, ny]);
+    px = nx;
+    py = ny;
+  }
+  const strokeTag = (colour: string, weight: number) => {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = weight;
+    ctx.beginPath();
+    ctx.moveTo(width * 0.18, height * 0.52);
+    for (const [qx, qy, ex, ey] of points) ctx.quadraticCurveTo(qx, qy, ex, ey);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(width * 0.72, height * 0.5, 46, 30, -0.2, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+  strokeTag("rgba(22,20,18,0.5)", 22);
+  strokeTag(tag, 12);
+  // A notice taped up at eye level, the way a closed shop explains itself.
+  rect(ctx, "rgba(232,226,208,0.9)", width * 0.5 - 58, height * 0.66, 116, 74);
+  for (let line = 0; line < 5; line++) {
+    rect(ctx, "rgba(60,58,54,0.65)", width * 0.5 - 44, height * 0.66 + 12 + line * 12, 88 - (line % 2) * 26, 3);
+  }
+  // Bottom rail and a padlock.
+  rect(ctx, "rgba(20,20,22,0.55)", 0, height - 22, width, 22);
+  rect(ctx, "rgba(196,182,150,0.5)", width / 2 - 7, height - 34, 14, 16);
+  const tex = asTexture(s.canvas);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
  * The scalloped hem of the awning: striped canvas with half-round cuts along the
  * bottom, drawn on transparent so the panel reads as fabric rather than a board.
  */
@@ -497,6 +572,8 @@ export function createStoreTextures(): {
   awnings: Record<"awning-red" | "awning-green" | "awning-blue" | "awning-cream", THREE.CanvasTexture>;
   /** Scalloped hems, one per awning colour. */
   valances: Record<"awning-red" | "awning-green" | "awning-blue" | "awning-cream", THREE.CanvasTexture>;
+  /** Roller shutters, tagged differently so a closed row does not repeat. */
+  shutters: THREE.CanvasTexture[];
 } {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[][] = [];
@@ -527,5 +604,10 @@ export function createStoreTextures(): {
     "awning-blue": paintValance("#4b6471"),
     "awning-cream": paintValance("#c4b49a"),
   };
-  return { windows, signs, awnings, valances };
+  const shutters = [
+    paintShutter("#6d6a63", "#c8452f", 1201),
+    paintShutter("#5f6660", "#2f7fa8", 1307),
+    paintShutter("#6a5c52", "#d8a13a", 1409),
+  ];
+  return { windows, signs, awnings, valances, shutters };
 }

@@ -5,7 +5,7 @@ import type { BuildingInput } from "../architecture/design.ts";
 
 export type ShopKind = "cafe" | "market" | "books" | "florist" | "diner" | "tailor";
 export type ShopMaterial = "frame" | "stone" | "brass" | "door" | "awning-red" | "awning-green" | "awning-blue" | "awning-cream";
-export type PanelKind = "window" | "sign" | "glass" | "valance";
+export type PanelKind = "window" | "sign" | "glass" | "valance" | "shutter";
 
 /**
  * How far each layer of a frontage stands off the wall plane, in metres.
@@ -18,9 +18,6 @@ export type PanelKind = "window" | "sign" | "glass" | "valance";
  * order is the order you would build it in: wall, panel, painted room, mullions,
  * glass, stone surround.
  */
-/** How far the awning reaches over the pavement, from its wall edge. */
-const AWNING_PROJECTION = 0.92;
-
 export const FRONTAGE_DEPTH = {
   /** Painted interior behind the glass. */
   display: 0.075,
@@ -201,8 +198,10 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   const glassY = 1.67;
   const doorGapLeft = doorZ - doorWidth / 2 - 0.06;
   const doorGapRight = doorZ + doorWidth / 2 + 0.06;
+  const runs: Array<readonly [number, number]> = [];
   for (const [from, to] of [[left + glassInset, doorGapLeft], [doorGapRight, right - glassInset]] as const) {
     if (to - from < 0.25) continue;
+    runs.push([from, to]);
     panels.push({
       x: xAt(FRONTAGE_DEPTH.glass),
       y: glassY,
@@ -213,6 +212,27 @@ export function createStorefront(building: BuildingInput): Storefront | null {
       style: styleIndex,
       kind: "glass",
     });
+  }
+  // One shop in seven is shut behind a roller shutter, pulled part or all of
+  // the way down over a single bay: a row where every unit is open and lit reads
+  // as a film set rather than a street.
+  if (runs.length && random.chance(0.15)) {
+    const run = runs[random.integer(0, runs.length)];
+    const drop = random.range(0.45, 1);
+    const height = glassHeight * drop;
+    panels.push({
+      x: xAt(FRONTAGE_DEPTH.proud + 0.04),
+      y: glassY + glassHeight / 2 - height / 2,
+      z: (run[0] + run[1]) / 2,
+      width: run[1] - run[0] - 0.02,
+      height,
+      direction,
+      style: styleIndex,
+      kind: "shutter",
+      sign: random.integer(0, 3),
+      // The shutter box hoods the top of the opening.
+    });
+    addBox(boxes, "frame", "shutter-hood", xAt(FRONTAGE_DEPTH.proud + 0.02), glassY + glassHeight / 2 + 0.06, (run[0] + run[1]) / 2, 0.12, 0.16, run[1] - run[0] + 0.06);
   }
   panels.push({ x: xAt(FRONTAGE_DEPTH.sign), y: 3.34, z: building.z, width: Math.min(width - 0.6, 7.4), height: 0.56, direction, style: styleIndex, kind: "sign", sign: signIndex });
 
@@ -247,27 +267,45 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   addBox(boxes, "stone", "threshold", xAt(FRONTAGE_DEPTH.proud), 0.17, doorZ, 0.30, 0.08, doorWidth + 0.12);
 
   // The awning is canvas on a frame, so it falls away from the wall instead of
-  // sticking out level: 92 cm of projection dropped by 17 cm, with the valance
-  // hanging plumb off the front bar. The palette is chosen with the store, and
-  // the fascia is separate from the sign above it.
-  const awningDrop = 0.17;
-  const awningPitch = Math.atan2(awningDrop, AWNING_PROJECTION);
-  addBox(boxes, style.awning, "awning", xAt(FRONTAGE_DEPTH.awning), 3.02 - awningDrop / 2, building.z, AWNING_PROJECTION, 0.06, width - 0.3, -direction * awningPitch);
+  // sticking out level, with the valance hanging plumb off the front bar. The
+  // palette is chosen with the store, and the fascia is separate from the sign
+  // above it. Canvas is made to measure, so no two shops on a block match: the reach, the
+  // fall and the depth of the hem all move shop by shop. The reach stays inside
+  // a metre so the canvas never leans over the driving lane.
+  const awningReach = random.range(0.74, 0.96);
+  const awningDrop = awningReach * random.range(0.16, 0.26);
+  const valanceDepth = random.range(0.2, 0.32);
+  const awningHead = 3.02;
+  const awningPitch = Math.atan2(awningDrop, awningReach);
+  addBox(
+    boxes,
+    style.awning,
+    "awning",
+    xAt(FRONTAGE_DEPTH.awning + awningReach / 2),
+    awningHead - awningDrop / 2,
+    building.z,
+    awningReach,
+    0.06,
+    width - 0.3,
+    -direction * awningPitch,
+  );
   // The valance is cut canvas, not a box: it hangs off the front bar with a
   // scalloped hem, so a texture with a transparent bottom edge.
-  addBox(boxes, style.awning, "awning-bar", xAt(FRONTAGE_DEPTH.awning + AWNING_PROJECTION - 0.04), 3.02 - awningDrop, building.z, 0.06, 0.05, width - 0.3);
+  addBox(boxes, style.awning, "awning-bar", xAt(FRONTAGE_DEPTH.awning + awningReach - 0.04), awningHead - awningDrop, building.z, 0.06, 0.05, width - 0.3);
   panels.push({
-    x: xAt(FRONTAGE_DEPTH.awning + AWNING_PROJECTION - 0.08),
-    y: 3.02 - awningDrop - 0.15,
+    x: xAt(FRONTAGE_DEPTH.awning + awningReach - 0.08),
+    y: awningHead - awningDrop - valanceDepth / 2,
     z: building.z,
     width: width - 0.3,
-    height: 0.3,
+    height: valanceDepth,
     direction,
     style: styleIndex,
     kind: "valance",
   });
+  // Brackets land under the canvas they carry rather than on a fixed line.
+  const bracketY = awningHead - awningDrop * (0.28 / awningReach) - 0.035;
   for (const bz of [left + 0.26, right - 0.26]) {
-    addBox(boxes, "frame", "awning-bracket", xAt(FRONTAGE_DEPTH.proud), 2.86, bz, 0.44, 0.05, 0.05);
+    addBox(boxes, "frame", "awning-bracket", xAt(FRONTAGE_DEPTH.proud), bracketY, bz, 0.44, 0.05, 0.05);
   }
   // A blade sign projecting into the sidewalk air, mounted clear of the
   // openings so the frontage has depth when read along the avenue rather than

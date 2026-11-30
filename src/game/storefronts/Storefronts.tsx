@@ -83,6 +83,7 @@ function BoxBatch({
 function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THREE.Texture }) {
   const glass = batch.kind === "glass";
   const fabric = batch.kind === "valance";
+  const steel = batch.kind === "shutter";
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
@@ -105,9 +106,9 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
     <meshStandardMaterial
       map={texture ?? null}
       color={glass ? "#9fb4c2" : "#ffffff"}
-      roughness={glass ? 0.045 : fabric ? 0.92 : batch.kind === "window" ? 0.11 : 0.85}
-      metalness={glass ? 0.62 : batch.kind === "window" ? 0.22 : 0}
-      envMapIntensity={glass ? 2.1 : batch.kind === "window" ? 1.65 : 0.9}
+      roughness={glass ? 0.045 : fabric ? 0.92 : steel ? 0.52 : batch.kind === "window" ? 0.11 : 0.85}
+      metalness={glass ? 0.62 : steel ? 0.55 : batch.kind === "window" ? 0.22 : 0}
+      envMapIntensity={glass ? 2.1 : batch.kind === "window" ? 1.65 : steel ? 1.1 : 0.9}
       transparent={glass || fabric}
       alphaTest={fabric ? 0.45 : 0}
       side={fabric ? THREE.DoubleSide : THREE.FrontSide}
@@ -243,7 +244,13 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
   const textures = useMemo(createStoreTextures, []);
   const stoneTex = useMemo(() => stoneStuccoTexture(), []);
   useEffect(() => () => {
-    const all = [...textures.windows, ...textures.signs.flat(), ...Object.values(textures.awnings), ...Object.values(textures.valances)];
+    const all = [
+      ...textures.windows,
+      ...textures.signs.flat(),
+      ...Object.values(textures.awnings),
+      ...Object.values(textures.valances),
+      ...textures.shutters,
+    ];
     for (const texture of all) texture.dispose();
   }, [textures]);
   const windows = useMemo(() => batches.panels.filter((batch) => batch.kind === "window"), [batches]);
@@ -270,7 +277,9 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
                 ? textures.windows[batch.style]
                 : batch.kind === "valance"
                   ? textures.valances[batchStyleAwning(batch.style)]
-                  : textures.signs[batch.style]?.[batch.sign ?? 0] ?? textures.signs[batch.style]?.[0]
+                  : batch.kind === "shutter"
+                    ? textures.shutters[batch.sign ?? 0] ?? textures.shutters[0]
+                    : textures.signs[batch.style]?.[batch.sign ?? 0] ?? textures.signs[batch.style]?.[0]
           }
         />
       </SectionGroup>

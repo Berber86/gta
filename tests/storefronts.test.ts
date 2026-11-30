@@ -214,6 +214,55 @@ test("all parts remain finite, within the frontage and away from driving lanes",
   }
 });
 
+test("a few shops are shut behind a tagged roller shutter", () => {
+  const shops = Array.from({ length: 120 }, (_, i) => createStorefront(building(i % 2 ? 1 : -1, -10 - i * 19, 8 + (i % 15)))!);
+  const shuttered = shops.filter((shop) => shop.panels.some((panel) => panel.kind === "shutter"));
+  assert.ok(shuttered.length >= 6 && shuttered.length <= 45, `${shuttered.length} of 120 shops shut`);
+  const variants = new Set<number>();
+  for (const shop of shuttered) {
+    const shutter = shop.panels.find((panel) => panel.kind === "shutter")!;
+    assert.ok(shutter.height > 0.9 && shutter.height < 2.5, "a shutter that covers nothing or everything");
+    assert.ok(shutter.y - shutter.height / 2 > 0.35, "the shutter hangs into the pavement");
+    // The bay, not the doorway.
+    assert.ok(Math.abs(shutter.z - shop.doorZ) > 0.8, "the shutter is pulled down over the door");
+    assert.ok(Math.abs(shutter.z - shop.centerZ) + shutter.width / 2 <= shop.width / 2);
+    // The hood sits over the opening it rolls out of.
+    const hood = shop.boxes.find((box) => box.role === "shutter-hood");
+    assert.ok(hood, "a shutter without its hood");
+    assert.ok(Math.abs(hood!.z - shutter.z) < 0.2);
+    assert.ok(hood!.y > shutter.y + shutter.height / 2 - 0.1);
+    variants.add(shutter.sign ?? 0);
+  }
+  assert.ok(variants.size >= 2, "every shutter on the street is tagged the same");
+  // A shop is either open or shut, never half-planned.
+  for (const shop of shops) {
+    const shutters = shop.panels.filter((panel) => panel.kind === "shutter");
+    assert.ok(shutters.length <= 1, "two shutters on one frontage");
+  }
+});
+
+test("no two awnings on a block are cut to the same measure", () => {
+  const shops = Array.from({ length: 40 }, (_, i) => createStorefront(building(i % 2 ? 1 : -1, -10 - i * 19, 8 + (i % 15)))!);
+  const awnings = shops.map((shop) => shop.boxes.find((box) => box.role === "awning")!);
+  const reaches = new Set(awnings.map((box) => box.width.toFixed(2)));
+  const falls = new Set(awnings.map((box) => Math.abs(box.pitch ?? 0).toFixed(3)));
+  assert.ok(reaches.size >= 8, `only ${reaches.size} awning reaches on a long block`);
+  assert.ok(falls.size >= 8, `only ${falls.size} awning falls on a long block`);
+  for (const box of awnings) {
+    assert.ok(box.width > 0.7 && box.width < 1, "the reach has to sit between 70 cm and a metre");
+    assert.ok(box.pitch !== undefined && Math.abs(box.pitch) > 0.1 && Math.abs(box.pitch) < 0.3);
+  }
+  // The hem is a panel now, and it hangs from the bar at the outer edge.
+  const valances = shops.map((shop) => shop.panels.find((panel) => panel.kind === "valance")!);
+  assert.ok(new Set(valances.map((panel) => panel.height.toFixed(2))).size >= 4);
+  for (const [index, valance] of valances.entries()) {
+    const awning = awnings[index];
+    const outer = Math.abs(awning.x) - awning.width / 2;
+    assert.ok(Math.abs(Math.abs(valance.x) - outer) < 0.1, "the hem hangs off the bar");
+    assert.ok(valance.y + valance.height / 2 <= awning.y + 0.04, "the hem starts at the front edge");
+  }
+});
+
 test("shops put their goods on the brick band, clear of the door", () => {
   const inputs = Array.from({ length: 24 }, (_, i) => building(i % 2 ? 1 : -1, -10 - i * 19, 8 + (i % 15)));
   const shops = inputs.map((input) => createStorefront(input)!);
