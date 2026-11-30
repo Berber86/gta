@@ -19,6 +19,7 @@ import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltText
 import { buildingSeed, styleForBuilding, usesOriginalRoof } from "./architecture/design";
 import { layoutFacadeWindows, usesFacadeDetail } from "./architecture/facadeWindows";
 import { buildFacadePanel, buildWindowGlass, buildWindowTrim } from "./architecture/facadeGeometry";
+import { planFacadeDressing, type DressingItem } from "./architecture/facadeDressing";
 import { facadePattern } from "./architecture/facadePatterns";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -832,6 +833,57 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: 
   </>;
 }
 
+const railMat = new THREE.MeshStandardMaterial({ color: "#3a3f42", metalness: 0.55, roughness: 0.5 });
+const planterMat = new THREE.MeshStandardMaterial({ color: "#8a6247", roughness: 0.92 });
+const plantingMat = new THREE.MeshStandardMaterial({ color: "#4e6b3d", roughness: 0.95 });
+const shutterMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.82, metalness: 0.02 });
+
+/** One instanced box batch, sized for its item count. */
+function BoxInstances({ items, material, castShadow }: { items: DressingItem[]; material: THREE.Material; castShadow: boolean }) {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    if (!mesh.current) return;
+    const colour = new THREE.Color();
+    for (let i = 0; i < mesh.current.count; i++) {
+      const item = items[i];
+      if (!item) {
+        dummy.position.set(0, -1000, 0);
+        dummy.scale.set(0.0001, 0.0001, 0.0001);
+      } else {
+        dummy.position.set(item.x, item.y, item.z);
+        dummy.scale.set(item.width, item.height, item.depth);
+        const tint = item.tint ?? [1, 1, 1];
+        mesh.current.setColorAt(i, colour.setRGB(tint[0], tint[1], tint[2]));
+      }
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      mesh.current.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.current.instanceMatrix.needsUpdate = true;
+    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
+    mesh.current.computeBoundingSphere();
+  }, [items]);
+  return <instancedMesh ref={mesh} args={[undefined, undefined, Math.max(1, items.length)]} material={material} castShadow={castShadow}>
+    <boxGeometry />
+  </instancedMesh>;
+}
+
+/**
+ * Juliet rails and sill planters, one batch each. They are what makes two
+ * windows of the same size belong to different tenants.
+ */
+function FacadeDressing({ list, high }: { list: B[]; high: boolean }) {
+  const dressing = useMemo(() => planFacadeDressing(list), [list]);
+  if (!dressing.rails.length && !dressing.planters.length && !dressing.shutters.length) return null;
+  return <>
+    <BoxInstances items={dressing.rails} material={railMat} castShadow={high} />
+    <BoxInstances items={dressing.posts} material={railMat} castShadow={false} />
+    <BoxInstances items={dressing.planters} material={planterMat} castShadow={high} />
+    <BoxInstances items={dressing.planting} material={plantingMat} castShadow={false} />
+    <BoxInstances items={dressing.shutters} material={shutterMat} castShadow={high} />
+  </>;
+}
+
 function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
   const quality = useQuality();
   const gl = useThree((state) => state.gl);
@@ -893,6 +945,7 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
         material={wallMaterial}
         litMaterial={litGlassMaterial}
       />
+      <FacadeDressing list={list} high={quality.tier === "high"} />
     </>
   );
 }
