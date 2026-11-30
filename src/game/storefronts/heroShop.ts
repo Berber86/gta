@@ -115,7 +115,10 @@ export function dressHeroShop(shop: Storefront): Storefront {
     return panel;
   });
   const forecourt: ForecourtPart[] = [...shop.forecourt];
-  const fixtures: InteriorFixture[] = [...shop.interior.fixtures];
+  // The generic café already wrote a menu on the back wall; this room gets its
+  // own, drawn in more detail, so the generated one is dropped — two boards on
+  // one wall advertising the same coffee was the first thing the render showed.
+  const fixtures: InteriorFixture[] = shop.interior.fixtures.filter((piece) => piece.board !== "menu");
   const { centerZ, width, doorZ, wallX, direction } = shop;
   const xAt = (offset: number) => wallX + direction * offset;
 
@@ -314,9 +317,9 @@ export function dressHeroShop(shop: Storefront): Storefront {
   }
   // Chalk menu on the back wall, in the band above the top shelf: hung lower it
   // disappeared behind the bags, which made the best sign in the room invisible.
-  // Written as short bars of different lengths with a tall letter at the start
-  // and a price at the right, because that is what a menu looks like from two
-  // metres away — six identical stripes look like a barcode.
+  // The slate is a fixture like any other; the writing on it is one of the
+  // painted boards, at 1.78 m wide it gets about 570 pixels per metre, so a
+  // price is legible from the middle of the floor and the heading from the door.
   const board = room.depth;
   // A chalk ledge under the board with the sticks still on it: the board is
   // written by hand every morning, so the chalk lives where it is used.
@@ -324,15 +327,9 @@ export function dressHeroShop(shop: Storefront): Storefront {
   for (let i = 0; i < 3; i++) {
     place("box", board - 0.12, 2.53, -3.10 + i * 0.06, 0.012, 0.012, 0.085, i === 1 ? "#e9e2ce" : "#d8d0b8");
   }
+  // Two slats of frame, then the slate panel itself, which carries the menu.
   place("box", board - 0.06, 2.74, -2.4, 0.06, 0.42, 1.92, "#23262b");
-  place("box", board - 0.10, 2.74, -2.4, 0.09, 0.34, 1.78, "#2c3036");
-  place("box", board - 0.13, 2.868, -2.62, 0.02, 0.034, 0.46, "#e9e2ce");
-  for (let line = 0; line < 3; line++) {
-    const y = 2.788 - line * 0.058;
-    place("box", board - 0.13, y, -2.66 + line * 0.03, 0.02, 0.024, 0.40 - line * 0.05, "#cfc6ae");
-    place("box", board - 0.13, y, -1.92, 0.02, 0.024, 0.10, "#cfc6ae");
-    place("box", board - 0.13, y + 0.014, -2.98, 0.02, 0.012, 0.16, "#b9b09a");
-  }
+  place("box", board - 0.10, 2.74, -2.4, 0.09, 0.34, 1.78, "#2c3036", { board: "menu" });
   // The gantry behind the bar: one narrow shelf of cups, saucers and glasses
   // where the barista reaches for them, which is the clutter that makes a bar
   // look used rather than staged.
@@ -581,12 +578,10 @@ export function dressHeroShop(shop: Storefront): Storefront {
   // A cup on the bar in front of him: he is making something.
   body("mug", counterU, barTop - floorY + 0.05, -3.92, 0.10, 0.10, 0.10, "#efe9db");
 
-  // An "open" board hung in the window on a cord, at eye height over the sill.
+  // An "open" board hung in the window on a cord, at eye height over the sill —
+  // the one board that is meant to be read from the pavement.
   place("cylinder", 0.62, 2.945, -0.55, 0.02, 0.91, 0.02, "#2f3234");
-  place("box", 0.62, 2.32, -0.55, 0.05, 0.34, 0.56, "#23262b");
-  for (let line = 0; line < 3; line++) {
-    place("box", 0.60, 2.40 - line * 0.08, -0.55, 0.06, 0.025, 0.34 - line * 0.06, "#e6e1d4");
-  }
+  place("box", 0.62, 2.32, -0.55, 0.05, 0.34, 0.56, "#23262b", { board: "open" });
   // A plant in the corner and a mat inside the door.
   stand("cylinder", 4.15, 4.30, 0.34, 0.40, 0.34, "#8a5a3f", { solid: true });
   place("sphere", 4.15, floorY + 0.40 + 0.21, 4.30, 0.52, 0.46, 0.52, "#4c6a48");

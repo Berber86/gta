@@ -362,6 +362,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
           batches={batches.interiors}
           floorTexture={textures.floor}
           plasterTexture={textures.plaster}
+          boardTexture={textures.boards}
           sectionSize={interiorSectionSize}
         />
         <ShopInteriorLight rooms={batches.interiors.flatMap((batch) => batch.rooms)} />

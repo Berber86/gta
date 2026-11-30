@@ -30,12 +30,14 @@ function InteriorSection({
   sectionSize,
   floorTexture,
   plasterTexture,
+  boardTexture,
   emission,
 }: {
   batch: InteriorBatch;
   sectionSize: number;
   floorTexture: THREE.Texture;
   plasterTexture: THREE.Texture;
+  boardTexture: THREE.Texture;
   emission: number;
 }) {
   const z = groupZ(batch.section, sectionSize);
@@ -105,6 +107,19 @@ function InteriorSection({
           <meshStandardMaterial vertexColors roughness={0.72} metalness={0.06} side={THREE.DoubleSide} />
         </mesh>
       ) : null}
+      {geometry.boards ? (
+        <mesh geometry={geometry.boards} renderOrder={1}>
+          <meshStandardMaterial
+            map={boardTexture}
+            roughness={0.86}
+            metalness={0}
+            emissive="#d8d6c8"
+            emissiveMap={boardTexture}
+            emissiveIntensity={0.14 + emission * 0.2}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ) : null}
       {geometry.glazing ? (
         <mesh geometry={geometry.glazing} renderOrder={1}>
           <meshStandardMaterial
@@ -155,11 +170,13 @@ export function Interiors({
   batches,
   floorTexture,
   plasterTexture,
+  boardTexture,
   sectionSize,
 }: {
   batches: readonly InteriorBatch[];
   floorTexture: THREE.Texture;
   plasterTexture: THREE.Texture;
+  boardTexture: THREE.Texture;
   sectionSize: number;
 }) {
   const time = useSettings((state) => state.preferences.timeOfDay);
@@ -174,6 +191,7 @@ export function Interiors({
         sectionSize={sectionSize}
         floorTexture={floorTexture}
         plasterTexture={plasterTexture}
+        boardTexture={boardTexture}
         emission={emission}
       />
     ))}

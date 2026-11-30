@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { SHOP_SIGNS, SHOP_STYLES, type ShopKind, type ShopStyle } from "./layout";
+import { BOARD_ATLAS, BOARD_KINDS, boardRect, type BoardKind } from "./boards";
 import { Random } from "../graphics/random";
 
 interface Surface {
@@ -819,6 +820,8 @@ export function createStoreTextures(): {
   /** Shop interiors: boards underfoot and plaster on the walls. */
   floor: THREE.CanvasTexture;
   plaster: THREE.CanvasTexture;
+  /** Chalk menus, hanging signs and price cards, in one atlas. */
+  boards: THREE.CanvasTexture;
   /** The hand-drawn fascia of the dressed café. */
   heroSign: THREE.CanvasTexture;
   /** The striped cloth and its scalloped hem, cut to match that fascia. */
@@ -868,10 +871,275 @@ export function createStoreTextures(): {
     spill: paintShopSpill(),
     floor: paintShopFloor(),
     plaster: paintShopPlaster(),
+    boards: paintShopBoards(),
     heroSign: paintHeroSign(),
     heroAwning: paintHeroAwning(),
     heroValance: paintHeroValance(),
   };
+}
+
+/**
+ * Chalk, drawn as chalk and not as bars.
+ *
+ * A real stroke of chalk is a smear: it skips over the grain of the slate, it
+ * never holds one width, and it leaves dust where it stopped. So every line
+ * here is laid down several times at a couple of pixels of jitter and low
+ * alpha, then joined by a scatter of dust. The letters are a monospace face
+ * because the board is written by hand and hands are not fonts — but the
+ * shape still has to say "flat white, three twenty" to somebody standing on
+ * the pavement, and bars never did.
+ */
+function chalkStroke(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  width: number,
+  random: Random,
+  passes = 3,
+) {
+  const length = Math.hypot(x1 - x0, y1 - y0);
+  const steps = Math.max(2, Math.round(length / 18));
+  for (let pass = 0; pass < passes; pass++) {
+    ctx.beginPath();
+    for (let step = 0; step <= steps; step++) {
+      const t = step / steps;
+      const wobble = (random.next() - 0.5) * 1.8;
+      const px = x0 + (x1 - x0) * t - (y1 - y0) / length * wobble;
+      const py = y0 + (y1 - y0) * t + (x1 - x0) / length * wobble;
+      if (step === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.lineWidth = width * (0.5 + pass * 0.22);
+    ctx.strokeStyle = `rgba(238, 240, 232, ${0.42 - pass * 0.09})`;
+    ctx.lineCap = "round";
+    ctx.stroke();
+  }
+}
+
+/** Lettering, dusted: each line laid in with a slight lean and chalk grain. */
+function chalkText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  size: number,
+  random: Random,
+  options: { align?: CanvasTextAlign; track?: number; weight?: number; alpha?: number } = {},
+) {
+  const { align = "left", track = 0, weight = 500, alpha = 0.82 } = options;
+  ctx.save();
+  ctx.font = `${weight} ${size}px "Courier New", ui-monospace, monospace`;
+  ctx.textAlign = align;
+  ctx.textBaseline = "alphabetic";
+  // Three passes, each a hair off the last: the doubled edge is what reads as
+  // chalk rather than as printed paint at this distance.
+  for (let pass = 0; pass < 3; pass++) {
+    const shade = pass === 0 ? 1 : 0.55;
+    ctx.fillStyle = `rgba(236, 238, 230, ${alpha * shade})`;
+    ctx.save();
+    ctx.translate(x + (random.next() - 0.5) * 1.6, y + (random.next() - 0.5) * 1.4);
+    ctx.rotate((random.next() - 0.5) * 0.012);
+    if (track === 0) {
+      ctx.fillText(text, 0, 0);
+    } else {
+      // Tracked caps: "C O F F E E" spaced by hand rather than by letterSpacing,
+      // which not every canvas in the wild supports.
+      const width = ctx.measureText(text).width + track * (text.length - 1);
+      let cursor = align === "center" ? -width / 2 : align === "right" ? -width : 0;
+      ctx.textAlign = "left";
+      for (const letter of text) {
+        ctx.fillText(letter, cursor, 0);
+        cursor += ctx.measureText(letter).width + track;
+      }
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** A puff of dust where a stroke ended, and a few specks along it. */
+function chalkDust(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, random: Random, count = 14) {
+  for (let i = 0; i < count; i++) {
+    const angle = random.next() * Math.PI * 2;
+    const distance = Math.sqrt(random.next()) * radius;
+    const size = 0.6 + random.next() * 1.6;
+    ctx.fillStyle = `rgba(232, 236, 228, ${0.06 + random.next() * 0.12})`;
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(angle) * distance, y + Math.sin(angle) * distance, size, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** A chalk cup, for the corner of a board that would otherwise be empty. */
+function chalkCup(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, random: Random) {
+  const half = size / 2;
+  const outer = [
+    [x - half, y - half],
+    [x + half, y - half],
+    [x + half * 0.72, y + half],
+    [x - half * 0.72, y + half],
+  ];
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.moveTo(outer[i][0], outer[i][1]);
+    ctx.lineTo(outer[i + 1][0], outer[i + 1][1]);
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = "rgba(236, 238, 230, 0.7)";
+    ctx.lineCap = "round";
+    ctx.stroke();
+  }
+  // Handle, drawn as one arc and then dusted.
+  ctx.beginPath();
+  ctx.arc(x + half * 0.9, y + half * 0.1, half * 0.36, -Math.PI / 2, Math.PI / 2);
+  ctx.stroke();
+  // Steam: two curls, the second shorter, both fainter at the top.
+  for (let i = 0; i < 2; i++) {
+    const sx = x + (i - 0.5) * half * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, y - half);
+    ctx.bezierCurveTo(sx - half * 0.28, y - half * 1.4, sx + half * 0.3, y - half * 1.8, sx, y - half * 2.1);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "rgba(232, 236, 228, 0.32)";
+    ctx.stroke();
+  }
+  chalkStroke(ctx, x - half * 0.9, y - half - 2, x + half * 0.9, y - half - 2, 1.6, random, 2);
+  chalkDust(ctx, x, y, half * 1.6, random, 10);
+}
+
+/** The slate itself: near-black board with the sheen of one wiped over. */
+function paintSlate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, random: Random) {
+  const board = ctx.createLinearGradient(x, y, x + w * 0.3, y + h);
+  board.addColorStop(0, "#20262a");
+  board.addColorStop(0.5, "#171c1f");
+  board.addColorStop(1, "#141a1d");
+  ctx.fillStyle = board;
+  ctx.fillRect(x, y, w, h);
+  // Old chalk, wiped off but never quite gone: broad pale smears at low alpha.
+  for (let i = 0; i < 7; i++) {
+    const sx = x + random.next() * w;
+    const sy = y + random.next() * h;
+    const radius = 30 + random.next() * 90;
+    const smear = ctx.createRadialGradient(sx, sy, 0, sx, sy, radius);
+    smear.addColorStop(0, "rgba(214, 222, 214, 0.05)");
+    smear.addColorStop(1, "rgba(214, 222, 214, 0)");
+    ctx.fillStyle = smear;
+    ctx.fillRect(sx - radius, sy - radius, radius * 2, radius * 2);
+  }
+  // A wooden lip along the bottom, so the slate has a thickness.
+  ctx.fillStyle = "#4a3a2a";
+  ctx.fillRect(x, y + h - 7, w, 7);
+  ctx.fillStyle = "rgba(255, 236, 206, 0.16)";
+  ctx.fillRect(x, y + h - 7, w, 2);
+}
+
+/** The chalk menu over the counter: a heading, two columns of prices. */
+function paintMenuBoard(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const random = new Random(7717);
+  paintSlate(ctx, x, y, w, h, random);
+  chalkText(ctx, "COFFEE  &  BAKES", x + w / 2, y + h * 0.28, Math.round(h * 0.19), random, {
+    align: "center",
+    track: Math.round(h * 0.03),
+    weight: 700,
+  });
+  chalkStroke(ctx, x + w * 0.06, y + h * 0.36, x + w * 0.72, y + h * 0.36, 2, random, 2);
+
+  const rows: Array<[string, string]> = [
+    ["FLAT WHITE", "3.20"],
+    ["CORTADO", "2.90"],
+    ["FILTER", "2.60"],
+    ["PASTRY", "2.40"],
+    ["SOUP OF THE DAY", "4.50"],
+    ["CINNAMON BUN", "2.20"],
+  ];
+  // Small enough that the longest label and its price cannot meet in the
+  // middle: "SOUP OF THE DAY" over "4.50" is the row that broke first.
+  const size = Math.round(h * 0.1);
+  rows.forEach(([label, price], i) => {
+    const column = i < 3 ? 0 : 1;
+    const line = i % 3;
+    const left = x + w * (column === 0 ? 0.06 : 0.44);
+    const baseline = y + h * (0.52 + line * 0.155);
+    chalkText(ctx, label, left, baseline, size, random, { weight: 500 });
+    chalkText(ctx, price, left + w * 0.315, baseline, size, random, { align: "right", weight: 700 });
+    // Dotted leader, the way a café writes it.
+    const dots = 3 + Math.floor(random.next() * 2);
+    for (let d = 0; d < dots; d++) {
+      const dx = left + w * 0.19 + (d / dots) * w * 0.08;
+      ctx.beginPath();
+      ctx.arc(dx, baseline - size * 0.25, 1.2, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(228, 232, 224, 0.5)";
+      ctx.fill();
+    }
+  });
+  chalkCup(ctx, x + w * 0.86, y + h * 0.5, h * 0.3, random);
+  chalkText(ctx, "FROM 7", x + w * 0.86, y + h * 0.86, Math.round(h * 0.1), random, { align: "center" });
+  chalkDust(ctx, x + w * 0.5, y + h * 0.5, Math.min(w, h) * 0.42, random, 26);
+}
+
+/** The sign hung in the window: one word, and the hours under it. */
+function paintOpenSign(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const random = new Random(4483);
+  paintSlate(ctx, x, y, w, h, random);
+  chalkText(ctx, "OPEN", x + w / 2, y + h * 0.46, Math.round(h * 0.32), random, {
+    align: "center",
+    track: Math.round(h * 0.05),
+    weight: 700,
+  });
+  chalkStroke(ctx, x + w * 0.16, y + h * 0.55, x + w * 0.84, y + h * 0.55, 2.4, random, 3);
+  chalkText(ctx, "7 — 6", x + w / 2, y + h * 0.72, Math.round(h * 0.17), random, { align: "center" });
+  chalkText(ctx, "CLOSED MONDAY", x + w / 2, y + h * 0.88, Math.round(h * 0.09), random, {
+    align: "center",
+    track: 1,
+  });
+  chalkCup(ctx, x + w * 0.16, y + h * 0.3, h * 0.2, random);
+  chalkDust(ctx, x + w / 2, y + h / 2, Math.min(w, h) * 0.45, random, 22);
+}
+
+/** The card on the counter: today, in two lines and a price. */
+function paintPriceCard(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const random = new Random(9151);
+  paintSlate(ctx, x, y, w, h, random);
+  chalkText(ctx, "TODAY", x + w / 2, y + h * 0.24, Math.round(h * 0.13), random, {
+    align: "center",
+    track: 2,
+    weight: 700,
+  });
+  chalkText(ctx, "CINNAMON", x + w / 2, y + h * 0.5, Math.round(h * 0.17), random, {
+    align: "center",
+    weight: 700,
+  });
+  chalkText(ctx, "BUN", x + w / 2, y + h * 0.68, Math.round(h * 0.17), random, {
+    align: "center",
+    weight: 700,
+  });
+  chalkText(ctx, "2.40", x + w / 2, y + h * 0.9, Math.round(h * 0.14), random, {
+    align: "center",
+    weight: 500,
+  });
+  chalkStroke(ctx, x + w * 0.24, y + h * 0.33, x + w * 0.76, y + h * 0.33, 2, random, 2);
+  chalkDust(ctx, x + w / 2, y + h / 2, Math.min(w, h) * 0.4, random, 18);
+}
+
+/**
+ * One atlas for every board on the street, painted once at start-up.
+ */
+export function paintShopBoards(): THREE.CanvasTexture {
+  const target = surface(BOARD_ATLAS.width, BOARD_ATLAS.height);
+  const { ctx } = target;
+  ctx.fillStyle = "#101417";
+  ctx.fillRect(0, 0, BOARD_ATLAS.width, BOARD_ATLAS.height);
+  const painters: Record<BoardKind, (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => void> = {
+    menu: paintMenuBoard,
+    open: paintOpenSign,
+    card: paintPriceCard,
+  };
+  for (const kind of BOARD_KINDS) {
+    const rect = boardRect(kind);
+    painters[kind](ctx, rect.x, rect.y, rect.width, rect.height);
+  }
+  return asTexture(target.canvas);
 }
 
 /**

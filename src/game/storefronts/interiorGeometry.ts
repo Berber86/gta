@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { boardPlane } from "./boards.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bakeShading, lightingFor } from "./interiorLighting.ts";
 import { propGeometry } from "./props.ts";
@@ -68,6 +69,8 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
   glow: THREE.BufferGeometry | null;
   /** Soft dark patches under everything that stands on the floor. */
   shadows: THREE.BufferGeometry | null;
+  /** Chalk menus and price cards: quads carrying the board atlas. */
+  boards: THREE.BufferGeometry | null;
 } {
   const floors: THREE.BufferGeometry[] = [];
   const walls: THREE.BufferGeometry[] = [];
@@ -76,6 +79,7 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
   const glazing: THREE.BufferGeometry[] = [];
   const glow: THREE.BufferGeometry[] = [];
   const shadows: THREE.BufferGeometry[] = [];
+  const boards: THREE.BufferGeometry[] = [];
 
   for (const room of rooms) {
     const { centerX, centerZ, width, depth, height, floorY } = room;
@@ -186,6 +190,12 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       // Glazing and anything lit are not shaded: one is transparent and the
       // other is the light source itself.
       list.push(list === fixtures ? shaded(tinted(geometry, rgb(piece.tint))) : tinted(geometry, rgb(piece.tint)).geometry);
+      // The writing on a board is a quad in front of the slate, with its own
+      // uvs into the board atlas; the slate itself is an ordinary fixture.
+      if (piece.board) {
+        const writing = boardPlane(piece, room.direction);
+        if (writing) boards.push(writing);
+      }
     }
 
     // Pendant lamps: a cord and a warm bulb.
@@ -213,7 +223,8 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     glazing: merge(glazing),
     glow: merge(glow),
     shadows: merge(shadows),
+    boards: merge(boards),
   };
-  for (const list of [floors, walls, fixtures, lamps, glazing, glow, shadows]) for (const geometry of list) geometry.dispose();
+  for (const list of [floors, walls, fixtures, lamps, glazing, glow, shadows, boards]) for (const geometry of list) geometry.dispose();
   return result;
 }

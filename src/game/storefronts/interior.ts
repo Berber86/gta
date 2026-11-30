@@ -49,6 +49,11 @@ export interface InteriorFixture {
   /** Glows on its own, like a display fridge or a neon sign. */
   lit?: boolean;
   /**
+   * A board this piece carries: a chalk menu, a hanging sign, a price card.
+   * The piece itself is the slate; the writing is a quad from `boards.ts`.
+   */
+  board?: "menu" | "open" | "card";
+  /**
    * Cut from glass: a pastry case, a fridge door. Glazing is merged into its own
    * piece of the section, so it is drawn as one transparent mesh and whatever
    * stands behind it still shows through.
@@ -292,6 +297,9 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     // The board hangs on the plaster and the cups stand on a shelf under it;
     // both used to hang a third of a metre off the wall with nothing behind.
     place("box", depth - 0.03, 2.2, 0, 0.06, 0.86, Math.min(1.6, width - 2), "#3b4038");
+    // The menu is written on a slate hung inside that frame, at the atlas's own
+    // two-to-one shape, so the lettering is not stretched into thin chalk.
+    place("box", depth - 0.05, 2.2, 0, 0.04, 0.6, Math.min(1.2, width - 2.2), "#2c3036", { board: "menu" });
     place("box", depth - 0.17, 2.56, -halfW + 1.62, 0.3, 0.05, 1.26, "#8a6f52");
     for (let i = 0; i < 4; i++) place("box", depth - 0.17, 2.635, -halfW + 1.16 + i * 0.32, 0.2, 0.1, 0.22, "#cbb083");
   } else if (kind === "market") {
@@ -366,6 +374,9 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     const counterV = -halfW + 0.6 + run / 2;
     stand("box", 1.9, counterV, 0.7, 1.02, run, "#8d3a34", { solid: true });
     place("box", 1.9, floorY + 1.05, counterV, 0.62, 0.06, run, "#d9cdb6");
+    // The card by the till: today's plate, written on the same slate as the menu.
+    place("box", 1.72, floorY + 1.02, counterV + run / 2 - 0.34, 0.04, 0.26, 0.2, "#23262b", { board: "card" });
+    stand("plate", 1.72, counterV - run / 2 + 0.42, 0.26, 0.035, 0.26, "#e8e2d2");
     for (let i = 0; i < 4; i++) {
       const v = counterV - run / 2 + 0.6 + (i * (run - 1.2)) / 3;
       stand("cylinder", 1.05, v, 0.34, 0.64, 0.34, "#b8443c", { solid: true });
