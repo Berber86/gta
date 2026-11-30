@@ -49,7 +49,7 @@ export function ArchitectureDetails({ buildings }: { buildings: readonly Buildin
   const sectionSize = quality.tier === "high" ? 100 : 220;
   const batches = useMemo(() => batchArchitecture(buildings, sectionSize), [buildings, sectionSize]);
   return <>{batches.map((batch) => (
-    <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)}>
+    <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} from={batch.from} to={batch.to}>
       <Batch batch={batch} high={quality.tier === "high"} />
     </SectionGroup>
   ))}</>;

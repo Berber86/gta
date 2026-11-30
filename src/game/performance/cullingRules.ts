@@ -8,6 +8,33 @@
  */
 const BEHIND_MARGIN = 45;
 
+/**
+ * A batch of shopfronts or cornices is not a point: a 220 m section can hold a
+ * shop right beside the camera while its section centre is a hundred metres
+ * away. Testing that centre threw the whole batch out as "behind the camera"
+ * whenever the player turned round, which is why the windows vanished when
+ * walking back up the street.
+ */
+export interface SectionSpan {
+  from: number;
+  to: number;
+}
+
+export function spanVisible(span: SectionSpan, cameraZ: number, forward: number, range: number, behind: boolean): boolean {
+  const { from, to } = span;
+  if (![from, to, cameraZ, range].every(Number.isFinite) || range <= 0) return false;
+  const near = Math.min(from, to);
+  const far = Math.max(from, to);
+  // Wholly past the far plane, on either side.
+  if (near - cameraZ >= range || cameraZ - far >= range) return false;
+  if (!behind) return true;
+  const heading = !Number.isFinite(forward) || forward === 0 ? -1 : Math.sign(forward);
+  // The furthest edge in the direction the camera is *not* looking decides
+  // whether anything in the batch can still be on screen behind the player.
+  const trailing = heading > 0 ? far : near;
+  return (trailing - cameraZ) * heading > -BEHIND_MARGIN;
+}
+
 export function sectionVisible(z: number, cameraZ: number, forward: number, range: number, behind: boolean): boolean {
   if (![z, cameraZ, range].every(Number.isFinite) || range <= 0) return false;
   const dz = z - cameraZ;
@@ -17,6 +44,20 @@ export function sectionVisible(z: number, cameraZ: number, forward: number, rang
   // Keep a fixed margin behind the camera so turning around never pops geometry
   // into view (a proportional margin would keep half of a long range alive).
   return dz * heading > -BEHIND_MARGIN;
+}
+
+/** World-z bounds of the content in a batch, for the span-aware culling above. */
+export function spanOf(items: ReadonlyArray<{ z: number; extent?: number }>): SectionSpan {
+  let from = Infinity;
+  let to = -Infinity;
+  for (const item of items) {
+    if (!Number.isFinite(item.z)) continue;
+    const half = Math.abs(item.extent ?? 0) / 2;
+    from = Math.min(from, item.z - half);
+    to = Math.max(to, item.z + half);
+  }
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return { from: 0, to: 0 };
+  return { from, to };
 }
 
 /** Batch sections are measured from the world origin; convert to a world centre. */

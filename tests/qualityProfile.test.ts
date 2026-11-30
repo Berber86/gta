@@ -11,7 +11,9 @@ import {
 import { PIXEL_BUDGETS, pixelRatioFor } from "../src/game/performance/dynamicResolution.ts";
 import { DEFAULT_PREFERENCES, defaultGraphicsMode, graphicsMode, sanitizePreferences } from "../src/game/settings/preferences.ts";
 import { requestedPixelRatio, fitPixelRatio } from "../src/game/performance/quality.ts";
-import { groupZ, roadSectionZ, sectionVisible } from "../src/game/performance/cullingRules.ts";
+import { groupZ, roadSectionZ, sectionVisible, spanVisible } from "../src/game/performance/cullingRules.ts";
+import { batchStorefronts } from "../src/game/storefronts/layout.ts";
+import { createBuildingLots } from "../src/game/composition/districts.ts";
 
 const tiers: QualityTier[] = ["low", "medium", "high"];
 
@@ -163,4 +165,61 @@ test("a road-keyed building section sits inside the buildings it groups", () => 
   assert.notEqual(groupZ(0, 100), roadSectionZ(0, 100, roadStart));
   assert.equal(roadSectionZ(NaN, 100, 0), 0);
   assert.equal(roadSectionZ(1, 0, 0), 0);
+});
+
+test("a batch is culled by what it holds, not by where its section centre sits", () => {
+  // A phone groups shopfronts into 220 m sections, so a shop beside the player
+  // can belong to a batch whose centre is a hundred metres up the street. The
+  // old rule tested that centre and threw the batch out as "behind the camera"
+  // the moment the player turned round: the windows vanished.
+  const shopZ = -30;
+  const cameraZ = -30;
+  const centre = -110;
+  assert.equal(sectionVisible(centre, cameraZ, 1, 320, true), false, "the old point rule hid a shop beside the player");
+  assert.equal(spanVisible({ from: -220, to: 0 }, cameraZ, 1, 320, true), true);
+
+  // Wholly behind by more than the margin: it may go.
+  assert.equal(spanVisible({ from: -120, to: -80 }, cameraZ, 1, 320, true), false);
+  // Wholly past the far plane on either side: it may go too.
+  assert.equal(spanVisible({ from: 400, to: 420 }, cameraZ, -1, 320, true), false);
+  assert.equal(spanVisible({ from: -420, to: -400 }, cameraZ, 1, 320, true), false);
+  // Looking sideways (no z heading) still keeps what is beside the player.
+  assert.equal(spanVisible({ from: -60, to: 0 }, -40, 0, 320, true), true);
+  // Nonsense in, nothing drawn.
+  assert.equal(spanVisible({ from: Number.NaN, to: 0 }, 0, 1, 320, true), false);
+  assert.equal(spanVisible({ from: 0, to: 10 }, 0, 1, 0, true), false);
+  assert.equal(shopZ, cameraZ);
+});
+
+test("every shopfront batch spans the shops it actually holds", () => {
+  const batches = batchStorefronts(createBuildingLots(), 220);
+  assert.ok(batches.panels.length > 0);
+  for (const batch of batches.panels) {
+    assert.ok(Number.isFinite(batch.from) && Number.isFinite(batch.to), `${batch.key} has no span`);
+    assert.ok(batch.from <= batch.to, `${batch.key} is inside out`);
+    for (const panel of batch.panels) {
+      const half = panel.width / 2;
+      assert.ok(panel.z - half >= batch.from - 0.001 && panel.z + half <= batch.to + 0.001,
+        `${batch.key}: a ${panel.kind} at z ${panel.z} reaches outside its batch span`);
+    }
+  }
+});
+
+test("standing at any shop, looking either way up the street, its own batch is drawn", () => {
+  const sectionSize = 220;
+  const batches = batchStorefronts(createBuildingLots(), sectionSize);
+  let checked = 0;
+  for (const batch of batches.panels) {
+    for (const panel of batch.panels) {
+      for (const heading of [1, -1]) {
+        assert.equal(
+          spanVisible({ from: batch.from, to: batch.to }, panel.z, heading, 320, true),
+          true,
+          `${batch.key}: the shop at z ${panel.z} disappears when looking ${heading > 0 ? "back" : "on"} up the street`,
+        );
+        checked += 1;
+      }
+    }
+  }
+  assert.ok(checked > 100, `only ${checked} shop/heading pairs checked`);
 });

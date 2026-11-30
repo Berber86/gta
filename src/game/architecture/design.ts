@@ -370,6 +370,9 @@ export function usesOriginalRoof(building: BuildingInput): boolean {
 export interface ArchitectureBatch {
   key: string;
   section: number;
+  /** World z of the ornaments themselves, for span-aware culling. */
+  from: number;
+  to: number;
   material: ArchitecturalMaterial;
   boxes: ArchitecturalBox[];
 }
@@ -384,11 +387,23 @@ export function batchArchitecture(buildings: readonly BuildingInput[], sectionSi
       const key = `${section}:${detail.material}`;
       let batch = batches.get(key);
       if (!batch) {
-        batch = { key, section, material: detail.material, boxes: [] };
+        batch = { key, section, from: Infinity, to: -Infinity, material: detail.material, boxes: [] };
         batches.set(key, batch);
       }
       batch.boxes.push(detail);
+      if (Number.isFinite(detail.z)) {
+        const half = Math.abs(Math.max(detail.width, detail.depth)) / 2;
+        batch.from = Math.min(batch.from, detail.z - half);
+        batch.to = Math.max(batch.to, detail.z + half);
+      }
     }
   }
-  return [...batches.values()].sort((a, b) => a.section - b.section || a.material.localeCompare(b.material));
+  const list = [...batches.values()];
+  for (const batch of list) {
+    if (!Number.isFinite(batch.from) || !Number.isFinite(batch.to)) {
+      batch.from = 0;
+      batch.to = 0;
+    }
+  }
+  return list.sort((a, b) => a.section - b.section || a.material.localeCompare(b.material));
 }

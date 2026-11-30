@@ -311,12 +311,12 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
   };
   return <>
     {batches.boxes.map((batch) => (
-      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)}>
+      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} from={batch.from} to={batch.to}>
         <BoxBatch batch={batch} high={quality.tier === "high"} map={materialMap(batch.material)} />
       </SectionGroup>
     ))}
     {batches.panels.map((batch) => (
-      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={260}>
+      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={260} from={batch.from} to={batch.to}>
         <PanelBatch
           batch={batch}
           texture={
@@ -347,7 +347,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       </>
     ) : null}
     {batches.props.map((batch) => (
-      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)}>
+      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} from={batch.from} to={batch.to}>
         <Forecourt batches={[batch]} />
       </SectionGroup>
     ))}

@@ -92,7 +92,13 @@ export function ParkedCars({ surfaces, scope = "full" }: { surfaces?: readonly L
   return (
     <>
       {sections.map((section) => (
-        <SectionGroup key={section.section} z={(section.section + 0.5) * CAR_SECTION} range={240}>
+        <SectionGroup
+          key={section.section}
+          z={(section.section + 0.5) * CAR_SECTION}
+          range={240}
+          from={(section.section + 0.5) * CAR_SECTION - CAR_SECTION / 2}
+          to={(section.section + 0.5) * CAR_SECTION + CAR_SECTION / 2}
+        >
           {VEHICLE_ARCHETYPES.map((archetype) =>
             section.byType[archetype].length > 0 ? (
               <ParkedCarBatch

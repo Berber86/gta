@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { SectionGroup, groupZ } from "../performance/Culling";
@@ -36,6 +36,7 @@ function InteriorSection({
   emission: number;
 }) {
   const z = groupZ(batch.section, sectionSize);
+  const span = useMemo(() => ({ from: batch.from, to: batch.to }), [batch.from, batch.to]);
   const [geometry, setGeometry] = useState<ReturnType<typeof buildSection> | null>(null);
   const visible = useRef(false);
   // Modulo the section count, so a remount never inherits a long delay.
@@ -58,9 +59,9 @@ function InteriorSection({
     for (const part of Object.values(geometry)) part?.dispose();
   }, [geometry]);
 
-  if (!geometry) return <SectionGroup z={z} range={INTERIOR_RANGE}>{null}</SectionGroup>;
+  if (!geometry) return <SectionGroup z={z} range={INTERIOR_RANGE} from={span.from} to={span.to}>{null}</SectionGroup>;
   return (
-    <SectionGroup z={z} range={INTERIOR_RANGE}>
+    <SectionGroup z={z} range={INTERIOR_RANGE} from={span.from} to={span.to}>
       {geometry.floors ? (
         <mesh geometry={geometry.floors} receiveShadow>
           <meshStandardMaterial

@@ -857,7 +857,7 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: 
 
   return <>
     {batches.map((batch) => (
-      <SectionGroup key={batch.key} z={batch.z} range={360}>
+      <SectionGroup key={batch.key} z={batch.z} range={360} from={batch.z - 50} to={batch.z + 50}>
         {batch.panels ? <mesh geometry={batch.panels} material={material} castShadow receiveShadow /> : null}
         {batch.trim ? <mesh geometry={batch.trim} material={trimMaterial} castShadow receiveShadow /> : null}
         {batch.dark ? <mesh geometry={batch.dark} material={glassMaterial} /> : null}
@@ -981,7 +981,7 @@ function BuildingGroup({
   return (
     <>
       <BuildingDetails list={list} variant={variant} high={quality.tier === "high"} />
-      {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={360}>
+      {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={360} from={batch.z - 50} to={batch.z + 50}>
         <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow />
         <mesh geometry={batch.roofs} material={roofMat} receiveShadow />
       </SectionGroup>)}
@@ -1008,7 +1008,7 @@ function Palms({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
   const items = useMemo(() => createPalms(scope), [scope]);
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   return <>{sections.map((section) => (
-    <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={quality.tier === "high" ? 300 : 210}>
+    <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={quality.tier === "high" ? 300 : 210} from={groupZ(section.section, PALM_SECTION) - PALM_SECTION / 2} to={groupZ(section.section, PALM_SECTION) + PALM_SECTION / 2}>
       <PalmBatch items={section.items} tier={tier} />
     </SectionGroup>
   ))}</>;
@@ -1110,7 +1110,7 @@ function Trees({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
   const items = useMemo(() => streetTrees(77).filter((item) => inWorldScopeXZ(item.x, item.z, scope, -2, -2)), [scope]);
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   return <>{sections.map((section) => (
-    <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={qualityProfile(tier).tier === "high" ? 260 : 190}>
+    <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={qualityProfile(tier).tier === "high" ? 260 : 190} from={groupZ(section.section, PALM_SECTION) - PALM_SECTION / 2} to={groupZ(section.section, PALM_SECTION) + PALM_SECTION / 2}>
       <TreeBatch items={section.items} section={section.section} tier={tier} />
     </SectionGroup>
   ))}</>;

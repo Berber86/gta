@@ -472,6 +472,9 @@ export function createStorefront(building: BuildingInput): Storefront | null {
 export interface StoreBoxBatch {
   key: string;
   section: number;
+  /** World z of the content itself, so culling does not trust the section centre. */
+  from: number;
+  to: number;
   material: ShopMaterial;
   boxes: StoreBox[];
 }
@@ -479,24 +482,36 @@ export interface StoreBoxBatch {
 export interface InteriorBatch {
   key: string;
   section: number;
+  /** World z of the content itself, so culling does not trust the section centre. */
+  from: number;
+  to: number;
   rooms: InteriorRoom[];
 }
 
 export interface LightPoolBatch {
   key: string;
   section: number;
+  /** World z of the content itself, so culling does not trust the section centre. */
+  from: number;
+  to: number;
   pools: LightPool[];
 }
 
 export interface ForecourtBatch {
   key: string;
   section: number;
+  /** World z of the content itself, so culling does not trust the section centre. */
+  from: number;
+  to: number;
   parts: ForecourtPart[];
 }
 
 export interface StorePanelBatch {
   key: string;
   section: number;
+  /** World z of the content itself, so culling does not trust the section centre. */
+  from: number;
+  to: number;
   style: number;
   kind: PanelKind;
   sign?: number;
@@ -540,6 +555,19 @@ export function walkInOpenings<T extends BuildingInput>(buildings: readonly T[])
     });
   }
   return openings;
+}
+
+/**
+ * Extend a batch's world-z span. A batch is drawn or skipped as a whole, so it
+ * has to know how far its own content reaches: on a phone the sections are
+ * 220 m long, and a shop beside the player could sit 100 m from its section
+ * centre and be culled as "behind the camera" the moment they turned round.
+ */
+function grow(batch: { from: number; to: number }, z: number, extent: number): void {
+  if (!Number.isFinite(z)) return;
+  const half = Number.isFinite(extent) ? Math.abs(extent) / 2 : 0;
+  batch.from = Math.min(batch.from, z - half);
+  batch.to = Math.max(batch.to, z + half);
 }
 
 /** Batch by material and district rather than allocating a mesh for every frame. */
@@ -598,19 +626,21 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
       const key = `${section}:${item.material}`;
       let batch = boxes.get(key);
       if (!batch) {
-        batch = { key, section, material: item.material, boxes: [] };
+        batch = { key, section, from: Infinity, to: -Infinity, material: item.material, boxes: [] };
         boxes.set(key, batch);
       }
       batch.boxes.push(item);
+      grow(batch, item.z, Math.max(item.width, item.depth));
     }
     for (const item of shop.panels) {
       const key = `${section}:${item.style}:${item.kind}:${item.sign ?? 0}`;
       let batch = panels.get(key);
       if (!batch) {
-        batch = { key, section, style: item.style, kind: item.kind, sign: item.sign ?? 0, panels: [] };
+        batch = { key, section, from: Infinity, to: -Infinity, style: item.style, kind: item.kind, sign: item.sign ?? 0, panels: [] };
         panels.set(key, batch);
       }
       batch.panels.push(item);
+      grow(batch, item.z, item.width);
     }
   }
   const props = new Map<string, ForecourtBatch>();
@@ -620,10 +650,11 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
     const key = `${section}:forecourt`;
     let batch = props.get(key);
     if (!batch) {
-      batch = { key, section, parts: [] };
+      batch = { key, section, from: Infinity, to: -Infinity, parts: [] };
       props.set(key, batch);
     }
     batch.parts.push(...shop.forecourt);
+    for (const part of shop.forecourt) grow(batch, part.z, Math.max(part.width, part.depth));
   }
   const poolBatches = new Map<string, LightPoolBatch>();
   for (const { building, shop } of built) {
@@ -632,10 +663,11 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
     const key = `${section}:pools`;
     let batch = poolBatches.get(key);
     if (!batch) {
-      batch = { key, section, pools: [] };
+      batch = { key, section, from: Infinity, to: -Infinity, pools: [] };
       poolBatches.set(key, batch);
     }
     batch.pools.push(...shop.pools);
+    for (const pool of shop.pools) grow(batch, pool.z, pool.width);
   }
   const interiors = new Map<string, InteriorBatch>();
   for (const { building, shop } of built) {
@@ -644,17 +676,27 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
     const key = `${section}:interiors`;
     let batch = interiors.get(key);
     if (!batch) {
-      batch = { key, section, rooms: [] };
+      batch = { key, section, from: Infinity, to: -Infinity, rooms: [] };
       interiors.set(key, batch);
     }
     batch.rooms.push(shop.interior);
+    grow(batch, shop.interior.centerZ, shop.interior.width);
   }
+  const close = <T extends { from: number; to: number }>(list: T[]): T[] => {
+    for (const batch of list) {
+      if (!Number.isFinite(batch.from) || !Number.isFinite(batch.to)) {
+        batch.from = 0;
+        batch.to = 0;
+      }
+    }
+    return list;
+  };
   return {
-    boxes: [...boxes.values()].sort((a, b) => a.key.localeCompare(b.key)),
-    panels: [...panels.values()].sort((a, b) => a.key.localeCompare(b.key)),
-    props: [...props.values()].sort((a, b) => a.key.localeCompare(b.key)),
-    pools: [...poolBatches.values()].sort((a, b) => a.key.localeCompare(b.key)),
-    interiors: [...interiors.values()].sort((a, b) => a.key.localeCompare(b.key)),
+    boxes: close([...boxes.values()]).sort((a, b) => a.key.localeCompare(b.key)),
+    panels: close([...panels.values()]).sort((a, b) => a.key.localeCompare(b.key)),
+    props: close([...props.values()]).sort((a, b) => a.key.localeCompare(b.key)),
+    pools: close([...poolBatches.values()]).sort((a, b) => a.key.localeCompare(b.key)),
+    interiors: close([...interiors.values()]).sort((a, b) => a.key.localeCompare(b.key)),
     count,
   };
 }
