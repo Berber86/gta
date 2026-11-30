@@ -819,13 +819,14 @@ function mergeOrNull(list: THREE.BufferGeometry[]): THREE.BufferGeometry | null 
   return merged;
 }
 
-function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: {
+function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial, openings }: {
   list: B[];
   variant: number;
   tileW: number;
   tileH: number;
   material: THREE.Material;
   litMaterial: THREE.Material;
+  openings: Map<B, WallOpening>;
 }) {
   const batches = useMemo<FacadeBatch[]>(() => {
     const bySection = new Map<number, B[]>();
@@ -854,7 +855,7 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: 
           .lerp(surround, 0.4)
           .multiplyScalar(0.94 + ((seed >>> 11) % 13) / 100);
         const tint = buildingTint(building);
-        panels.push(buildFacadePanel(windows, tileW, tileH, new THREE.Color(tint[0], tint[1], tint[2])));
+        panels.push(buildFacadePanel(windows, tileW, tileH, new THREE.Color(tint[0], tint[1], tint[2]), openings.get(building)));
         trims.push(buildWindowTrim(windows, stone, joinery));
         dark.push(buildWindowGlass(windows, buildingSeed(building), false));
         lit.push(buildWindowGlass(windows, buildingSeed(building), true));
@@ -869,7 +870,7 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: 
       });
     }
     return out;
-  }, [list, variant, tileW, tileH]);
+  }, [list, variant, tileW, tileH, openings]);
 
   useEffect(() => () => {
     for (const batch of batches) {
@@ -1018,6 +1019,7 @@ function BuildingGroup({
         tileH={wall.tileH}
         material={wallMaterial}
         litMaterial={litGlassMaterial}
+        openings={openings}
       />
       <FacadeDressing list={list} high={quality.tier === "high"} />
     </>

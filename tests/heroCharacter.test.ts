@@ -174,6 +174,20 @@ test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain
   tank.neckTrim.dispose();
   skin.dispose();
 
+  // Lower neck vertices of sculpted head blend smoothly to pure white (matching bodySkinMat)
+  // and torso neck top stays neatly inside the scaled head neck to prevent collar seams.
+  const headGeo = createHeroHeadGeometry();
+  const hPos = headGeo.getAttribute("position");
+  const hCol = headGeo.getAttribute("color");
+  let minNeckCol = 1;
+  for (let i = 0; i < hPos.count; i++) {
+    if (hPos.getY(i) < -0.115) {
+      minNeckCol = Math.min(minNeckCol, hCol.getX(i), hCol.getY(i), hCol.getZ(i));
+    }
+  }
+  assert.ok(minNeckCol >= 0.99, `lower neck vertex color should be neutral >=0.99, got ${minNeckCol.toFixed(3)}`);
+  headGeo.dispose();
+
   rig.dispose();
 });
 

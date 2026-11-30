@@ -37,8 +37,8 @@ test("the dressed frontage gets a stall riser, transoms, lamps and a mat", () =>
     assert.ok(roles.has(role), `the hero frontage has no ${role}`);
   }
   assert.equal(added.filter((box) => box.role === "transom").length, 2, "a transom over each pane");
-  // Nothing was taken away, and the shop is otherwise the same shop.
-  assert.equal(dressed.panels.length, shops[hero].panels.length);
+  // Nothing was taken away, and the shop is otherwise the same shop (plus the painted double-sided blade sign).
+  assert.equal(dressed.panels.filter((p) => p.kind !== "hero-blade").length, shops[hero].panels.length);
   assert.equal(dressed.doorZ, shops[hero].doorZ);
   for (const box of added) assert.ok(box.height > 0 && box.width > 0 && box.depth > 0);
 });
@@ -181,6 +181,29 @@ test("the batched street puts the café's own cloth on the café and nobody else
   assert.equal(clothBatches.length, 1, "the striped canvas is hung on more than one frontage");
   const hemBatches = batches.panels.filter((batch) => batch.kind === "hero-valance");
   assert.equal(hemBatches.length, 1, "the scalloped hem is on more than one frontage");
+  const bladeBatches = batches.panels.filter((batch) => batch.kind === "hero-blade");
+  assert.equal(bladeBatches.length, 1, "only the hero café hangs the painted Coast Coffee blade sign");
+});
+
+test("hero valance sits proud of awning-bar and blade sign carries double-sided Coast Coffee artwork", () => {
+  const { shops, hero } = allShops();
+  const dressed = dressHeroShop(shops[hero]);
+  const bar = dressed.boxes.find((b) => b.role === "awning-bar");
+  const hem = dressed.panels.find((p) => p.kind === "hero-valance");
+  assert.ok(bar && hem, "awning bar and hero valance exist");
+  const barFront = bar.x + dressed.direction * (bar.width / 2);
+  assert.ok(
+    (hem.x - barFront) * dressed.direction >= 0,
+    "hero valance sits in front of awning-bar so the bar UV never smears across the hem",
+  );
+
+  const blades = dressed.panels.filter((p) => p.kind === "hero-blade");
+  assert.equal(blades.length, 2, "hanging blade sign has painted panels on both sides");
+  assert.deepEqual(
+    blades.map((b) => b.yaw).sort((a, b) => (a ?? 0) - (b ?? 0)),
+    [0, Math.PI],
+    "blade panels face both +Z and -Z down the sidewalk",
+  );
 });
 
 test("hero barista renders as sculpted articulated rig and metal hardware separates cleanly", () => {

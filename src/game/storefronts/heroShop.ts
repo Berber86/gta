@@ -110,10 +110,35 @@ export function dressHeroShop(shop: Storefront): Storefront {
         x: panel.x + shop.direction * 0.012,
       };
     }
-    // The hem under that awning is cut from the same two cloths.
-    if (panel.kind === "valance") return { ...panel, kind: "hero-valance" as const };
+    // The hem under that awning is cut from the same two cloths and placed
+    // flush at the front edge of the awning bar so the bar never smears across it.
+    if (panel.kind === "valance") {
+      return {
+        ...panel,
+        kind: "hero-valance" as const,
+        x: panel.x + shop.direction * 0.082,
+        y: panel.y + 0.016,
+      };
+    }
     return panel;
   });
+  // Paint both faces of the hanging blade sign with the Coast Coffee crest.
+  const blade = shop.boxes.find((b) => b.role === "blade-face");
+  if (blade) {
+    for (const [dz, yaw] of [[blade.depth / 2 + 0.004, 0], [-blade.depth / 2 - 0.004, Math.PI]] as const) {
+      panels.push({
+        x: blade.x,
+        y: blade.y,
+        z: blade.z + dz,
+        width: blade.width,
+        height: blade.height,
+        direction: shop.direction,
+        style: shop.styleIndex,
+        kind: "hero-blade",
+        yaw,
+      });
+    }
+  }
   const forecourt: ForecourtPart[] = [...shop.forecourt];
   // Drop the generic menu board, the overlapping generic floor rug, and the
   // cylindrical stump stools around the window tables (replaced by sculpted

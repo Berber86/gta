@@ -108,7 +108,13 @@ function InteriorSection({
       ) : null}
       {geometry.fixtures ? (
         <mesh geometry={geometry.fixtures} receiveShadow={high}>
-          <meshStandardMaterial vertexColors roughness={0.68} metalness={0.04} />
+          <meshStandardMaterial
+            vertexColors
+            roughness={0.68}
+            metalness={0.04}
+            emissive="#2e2216"
+            emissiveIntensity={0.07 + emission * 0.14}
+          />
         </mesh>
       ) : null}
       {geometry.metals ? (
@@ -129,7 +135,7 @@ function InteriorSection({
             metalness={0}
             emissive="#d8d6c8"
             emissiveMap={boardTexture}
-            emissiveIntensity={0.16 + emission * 0.22}
+            emissiveIntensity={0.22 + emission * 0.26}
           />
         </mesh>
       ) : null}
@@ -234,9 +240,8 @@ export function ShopInteriorLight({ rooms }: { rooms: readonly InteriorRoom[] })
     for (const room of rooms) {
       const dx = Math.abs(focus.x - room.centerX);
       const dz = Math.abs(focus.z - room.centerZ);
-      // The room the player is standing in, or the one they are walking past on
-      // the pavement: light from a window is what you see from the street.
-      if (dx > room.depth / 2 + 4.5 || dz > room.width / 2 + 4.5) continue;
+      // Light whichever room the player is inside or viewing from across the street.
+      if (dx > room.depth / 2 + 12 || dz > room.width / 2 + 8) continue;
       const distance = dx * dx + dz * dz;
       if (distance < bestDistance) {
         bestDistance = distance;

@@ -239,14 +239,13 @@ export function Scene() {
   const enableLampPointLights =
     tierQuality.pointLights.streetLamps > 0 &&
     (profile.streetLights >= 0.5 || (tier === "high" && profile.streetLights > 0));
-  const isTouchDevice = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
   return (
     <Canvas
       shadows={tier === "high" ? "soft" : tier === "medium" ? "percentage" : "basic"}
       dpr={ratio}
       camera={{ fov: 60, near: 0.3, far: 1600, position: [0, 3, 8] }}
       gl={{
-        antialias: !isTouchDevice,
+        antialias: tier !== "low",
         powerPreference: "high-performance",
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 0.95,

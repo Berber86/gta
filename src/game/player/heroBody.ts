@@ -94,10 +94,9 @@ const TORSO_PROFILE: readonly ProfileRow[] = [
   [1.446, 0.144, 0.090, -0.004],
   [1.465, 0.132, 0.083, -0.005],
   [1.488, 0.114, 0.076, -0.006],
-  [1.512, 0.096, 0.074, -0.007],
-  [1.540, 0.079, 0.070, -0.008],
-  [1.575, 0.066, 0.063, -0.009],
-  [1.620, 0.060, 0.058, -0.010],
+  [1.512, 0.088, 0.068, -0.005],
+  [1.540, 0.063, 0.059, -0.004],
+  [1.575, 0.048, 0.046, -0.003],
 ];
 
 /** Muscle relief layered on top of the profile table. */
@@ -128,7 +127,7 @@ function torsoRelief(y: number, theta: number): number {
 }
 
 const TORSO_HEM = 0.845;
-const TORSO_TOP = 1.615;
+const TORSO_TOP = 1.575;
 
 export function createTorsoGeometry(): THREE.BufferGeometry {
   const cols = 40;

@@ -17,7 +17,7 @@ export type ShopMaterial =
   | "awning-cream"
   /** The striped cloth of the one frontage dressed by hand. */
   | "awning-hero";
-export type PanelKind = "window" | "sign" | "glass" | "valance" | "shutter" | "hero-sign" | "hero-valance";
+export type PanelKind = "window" | "sign" | "glass" | "valance" | "shutter" | "hero-sign" | "hero-valance" | "hero-blade";
 
 /**
  * How far each layer of a frontage stands off the wall plane, in metres.
@@ -131,6 +131,8 @@ export interface StorePanel {
   kind: PanelKind;
   /** Fascia name variant, for the sign panels. */
   sign?: number;
+  /** Optional explicit Y rotation in radians (defaults to direction * PI / 2). */
+  yaw?: number;
 }
 
 /** Warm light spilling from a lit shopfront onto the paving in front of it. */

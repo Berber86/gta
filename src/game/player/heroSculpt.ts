@@ -395,16 +395,20 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
     const n = noise3(p.x * 260, p.y * 260, p.z * 260);
     const fine = noise3(p.x * 1400, p.y * 1400, p.z * 1400);
 
-    const v = 0.96 + 0.05 * noise3(p.x * 65, p.y * 65, p.z * 65);
+    // Keep base skin luminance neutral (1.0) on the neck so headSkinMat matches
+    // bodySkinMat seamlessly at the throat/nape collar transition.
+    const neckBlend = sm(-p.y, 0.068, 0.115);
+    const v = THREE.MathUtils.lerp(0.988 + 0.024 * noise3(p.x * 65, p.y * 65, p.z * 65), 1.0, neckBlend);
     sr *= v;
     sg *= v;
     sb *= v;
 
     // Subtle skin flush on nose, cheekbones & ears
     const warm =
-      0.42 * gauss(p.y + 0.028, 0.014) * gauss(p.x, 0.016) * front +
-      0.28 * gauss(ax - 0.046, 0.020) * gauss(p.y + 0.018, 0.020) * front +
-      0.42 * sm(ax, 0.068, 0.084) * gauss(p.y + 0.012, 0.030);
+      (0.42 * gauss(p.y + 0.028, 0.014) * gauss(p.x, 0.016) * front +
+        0.28 * gauss(ax - 0.046, 0.020) * gauss(p.y + 0.018, 0.020) * front +
+        0.42 * sm(ax, 0.068, 0.084) * gauss(p.y + 0.012, 0.030)) *
+      (1 - neckBlend);
     sg *= 1 - 0.10 * warm;
     sb *= 1 - 0.14 * warm;
 
@@ -463,19 +467,19 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
     sg *= lk;
     sb *= lk;
 
-    // Clean short buzz fade along temples & nape
+    // Clean short buzz fade along temples & nape, staying neatly above the neck collar
     const inSideburn = ax > 0.058 && p.z < 0.032 && p.z > -0.020 && p.y > -0.018 && p.y < 0.048;
-    const inNape = p.z < -0.014 && p.y > -0.058 && p.y < 0.054 && !(ax > 0.062 && p.z > -0.024 && p.y < 0.014);
+    const inNape = p.z < -0.018 && p.y > -0.040 && p.y < 0.054 && !(ax > 0.062 && p.z > -0.024 && p.y < 0.014);
     if (inSideburn || inNape) {
-      const fadeBottom = inSideburn ? sm(p.y, -0.018, 0.006) : sm(p.y, -0.058, -0.028);
+      const fadeBottom = inSideburn ? sm(p.y, -0.018, 0.006) : sm(p.y, -0.040, -0.012);
       const fadeFront = inSideburn ? 1 - sm(p.z, 0.014, 0.032) : 1;
-      const buzz = 0.82 * fadeBottom * fadeFront * (0.68 + 0.32 * fine);
-      sr *= 1 - 0.68 * buzz;
-      sg *= 1 - 0.72 * buzz;
-      sb *= 1 - 0.72 * buzz;
+      const buzz = 0.80 * fadeBottom * fadeFront * (0.68 + 0.32 * fine);
+      sr *= 1 - 0.66 * buzz;
+      sg *= 1 - 0.70 * buzz;
+      sb *= 1 - 0.70 * buzz;
     }
 
-    const chinAO = 0.22 * sm(-p.y, 0.084, 0.114) * sm(p.z, 0.006, 0.064);
+    const chinAO = 0.20 * sm(-p.y, 0.078, 0.096) * (1 - sm(-p.y, 0.100, 0.118)) * sm(p.z, 0.016, 0.064);
     sr *= 1 - chinAO;
     sg *= 1 - chinAO;
     sb *= 1 - chinAO;
@@ -511,11 +515,14 @@ export function buildSculptedHeroHairGeometry(): THREE.BufferGeometry {
     const phi = THREE.MathUtils.lerp(-0.34, 0.28, v);
     const lat = Math.cos(phi);
     const yBase = 0.020 + Math.sin(phi) * 0.082;
+    // Taper smoothly from flush at the bottom hairline (0.2 mm) up to ~2.2 mm
+    // inside the cap rim so there is neither Z-fighting nor a hard step.
+    const lift = 0.0002 + 0.0020 * Math.sin(v * Math.PI * 0.65);
     for (let c = 0; c <= segs; c++) {
       const u = c / segs;
       const theta = THREE.MathUtils.lerp(-Math.PI * 0.78, -Math.PI * 0.22, u);
       tmp.set(0.074 * lat * Math.cos(theta), yBase, -0.012 + 0.095 * lat * Math.sin(theta));
-      shrinkWrapToSkull(tmp, 0.0007);
+      shrinkWrapToSkull(tmp, lift);
       positions.push(tmp.x, tmp.y, tmp.z);
       uvs.push(u, v);
     }

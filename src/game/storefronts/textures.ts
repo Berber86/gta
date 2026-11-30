@@ -759,7 +759,7 @@ export function paintHeroAwning(): THREE.CanvasTexture {
  * the valance land on the stripes of the canvas above it.
  */
 export function paintHeroValance(): THREE.CanvasTexture {
-  const s = surface(256, 96);
+  const s = surface(512, 128);
   const { ctx, width, height } = s;
   const GREEN = "#315645";
   const CREAM = "#e4d8bd";
@@ -768,39 +768,46 @@ export function paintHeroValance(): THREE.CanvasTexture {
   // order that puts a green stripe under a green stripe along the whole hem.
   rect(ctx, GREEN, 0, 0, half, height);
   rect(ctx, CREAM, half, 0, half, height);
-  // The seam between the panels, and the weave.
-  rect(ctx, "rgba(22,18,15,0.30)", half - 2, 0, 4, height);
-  for (let x = 0; x < width; x += 5) rect(ctx, "rgba(18,16,14,0.06)", x, 0, 1, height);
-  // Shade under the awning edge, light on the hem.
+  // The seam between the panels, and subtle woven threads.
+  rect(ctx, "rgba(22,18,15,0.28)", half - 3, 0, 6, height);
+  for (let x = 0; x < width; x += 8) rect(ctx, "rgba(18,16,14,0.05)", x, 0, 2, height);
+  // Shade under the awning edge, soft highlight toward the hem.
   const fold = ctx.createLinearGradient(0, 0, 0, height);
-  fold.addColorStop(0, "rgba(18,14,12,0.40)");
-  fold.addColorStop(0.45, "rgba(0,0,0,0)");
-  fold.addColorStop(1, "rgba(255,250,240,0.16)");
+  fold.addColorStop(0, "rgba(18,14,12,0.42)");
+  fold.addColorStop(0.38, "rgba(0,0,0,0)");
+  fold.addColorStop(1, "rgba(255,250,240,0.14)");
   ctx.fillStyle = fold;
   ctx.fillRect(0, 0, width, height);
-  // Tension rod at the top.
-  rect(ctx, "rgba(24,20,18,0.55)", 0, 0, width, 3);
-  // Two scallops per canvas, repeated across the frontage: the hem follows the
-  // panels, one arc per stripe.
+  // Tension rod binding at the top.
+  rect(ctx, "rgba(24,20,18,0.65)", 0, 0, width, 6);
+
+  // Gentle shallow scalloped hem: rounded downward lobes with ~16px arch
+  // depth instead of deep 64px cutouts that chew away the stripes at mobile DPR.
+  const lobeBase = height - 18;
   ctx.globalCompositeOperation = "destination-out";
-  for (let i = 0; i < 2; i++) {
-    ctx.beginPath();
-    ctx.arc(half / 2 + i * half, height, half / 2, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-  }
+  ctx.beginPath();
+  ctx.moveTo(0, lobeBase);
+  ctx.quadraticCurveTo(half * 0.5, height + 14, half, lobeBase);
+  ctx.quadraticCurveTo(half * 1.5, height + 14, width, lobeBase);
+  ctx.lineTo(width, height);
+  ctx.lineTo(0, height);
+  ctx.closePath();
+  ctx.fill();
+
+  // Warm cream/gold braided trim tracing the scalloped bottom hem cleanly.
   ctx.globalCompositeOperation = "source-over";
-  ctx.strokeStyle = "rgba(250,244,230,0.32)";
-  ctx.lineWidth = 1.4;
-  for (let i = 0; i < 2; i++) {
-    ctx.beginPath();
-    ctx.arc(half / 2 + i * half, height - 5, half / 2 - 4, Math.PI, 0);
-    ctx.stroke();
-  }
+  ctx.strokeStyle = "rgba(244,235,216,0.72)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(0, lobeBase - 2);
+  ctx.quadraticCurveTo(half * 0.5, height + 11, half, lobeBase - 2);
+  ctx.quadraticCurveTo(half * 1.5, height + 11, width, lobeBase - 2);
+  ctx.stroke();
+
   const tex = asTexture(s.canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  // The hem spans the same frontage as the canvas it hangs from, so it takes the
-  // same number of repeats and every scallop sits under a stripe.
+  tex.wrapS = THREE.RepeatWrapping;
+  // Clamp vertically so the transparent bottom hem never wraps onto the top edge.
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.repeat.set(8, 1);
   return tex;
 }
@@ -827,6 +834,8 @@ export function createStoreTextures(): {
   /** The striped cloth and its scalloped hem, cut to match that fascia. */
   heroAwning: THREE.CanvasTexture;
   heroValance: THREE.CanvasTexture;
+  /** Painted double-sided hanging blade sign for Coast Coffee. */
+  heroBlade: THREE.CanvasTexture;
 } {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[][] = [];
@@ -875,6 +884,7 @@ export function createStoreTextures(): {
     heroSign: paintHeroSign(),
     heroAwning: paintHeroAwning(),
     heroValance: paintHeroValance(),
+    heroBlade: paintHeroBlade(),
   };
 }
 
@@ -1253,6 +1263,92 @@ export function paintHeroSign(): THREE.CanvasTexture {
     ctx.lineTo(to, h * 0.78);
     ctx.stroke();
   }
+
+  const texture = asTexture(target.canvas);
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+/**
+ * Painted double-sided hanging blade sign for Coast Coffee: forest-green
+ * enamel, brass pinstripe border, cup emblem and legible lettering.
+ */
+export function paintHeroBlade(): THREE.CanvasTexture {
+  const target = surface(256, 512);
+  const { ctx, width: w, height: h } = target;
+  const brass = "#c9a46a";
+
+  const body = ctx.createLinearGradient(0, 0, 0, h);
+  body.addColorStop(0, "#193128");
+  body.addColorStop(0.45, "#234437");
+  body.addColorStop(1, "#152921");
+  ctx.fillStyle = body;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = brass;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(12, 12, w - 24, h - 24);
+  ctx.strokeStyle = "rgba(201,164,106,0.45)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(22, 22, w - 44, h - 44);
+
+  // Brass emblem ring + coffee cup silhouette
+  const cx = w / 2;
+  const cy = 152;
+  ctx.strokeStyle = brass;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = "#f0e6d2";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(cx - 30, cy - 14);
+  ctx.lineTo(cx + 18, cy - 14);
+  ctx.quadraticCurveTo(cx + 16, cy + 20, cx - 6, cy + 20);
+  ctx.quadraticCurveTo(cx - 28, cy + 20, cx - 30, cy - 14);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx + 26, cy + 2, 13, -Math.PI / 2.2, Math.PI / 2.2);
+  ctx.stroke();
+
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = "rgba(240,230,210,0.8)";
+  for (const dx of [-14, 2]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx, cy - 24);
+    ctx.bezierCurveTo(cx + dx - 8, cy - 36, cx + dx + 8, cy - 44, cx + dx, cy - 56);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = brass;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx - 32, cy + 32);
+  ctx.quadraticCurveTo(cx - 16, cy + 42, cx, cy + 32);
+  ctx.quadraticCurveTo(cx + 16, cy + 22, cx + 32, cy + 32);
+  ctx.stroke();
+
+  // Lettering
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#f4ebd8";
+  ctx.font = "700 44px Georgia, 'Times New Roman', serif";
+  ctx.fillText("COAST", cx, 294);
+  ctx.font = "700 38px Georgia, 'Times New Roman', serif";
+  ctx.fillText("COFFEE", cx, 346);
+
+  ctx.strokeStyle = "rgba(201,164,106,0.55)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(46, 386);
+  ctx.lineTo(w - 46, 386);
+  ctx.stroke();
+
+  ctx.fillStyle = brass;
+  ctx.font = "600 22px Georgia, 'Times New Roman', serif";
+  ctx.fillText("EST. 1998", cx, 422);
 
   const texture = asTexture(target.canvas);
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;

@@ -29,7 +29,7 @@ const MATERIALS: Record<ShopMaterial, MaterialDefinition> = {
   frame: { color: "#364042", roughness: 0.45, metalness: 0.65 },
   stone: { color: "#cabfa9", roughness: 0.91, metalness: 0.02 },
   brass: { color: "#c4a26a", roughness: 0.36, metalness: 0.72 },
-  door: { color: "#122127", roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.24, depthWrite: false },
+  door: { color: "#d8eaef", roughness: 0.08, metalness: 0.14, transparent: true, opacity: 0.14, depthWrite: false },
   "awning-red": { color: "#ffffff", roughness: 0.93, metalness: 0 },
   "awning-green": { color: "#ffffff", roughness: 0.93, metalness: 0 },
   "awning-blue": { color: "#ffffff", roughness: 0.93, metalness: 0 },
@@ -88,7 +88,7 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
   const steel = batch.kind === "shutter";
   // The fascia name is lit from within at night: the sign's own canvas supplies
   // the letters, so only the paint glows and the board stays dark.
-  const sign = batch.kind === "sign" || batch.kind === "hero-sign";
+  const sign = batch.kind === "sign" || batch.kind === "hero-sign" || batch.kind === "hero-blade";
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
@@ -98,7 +98,7 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
     const transform = new THREE.Object3D();
     batch.panels.forEach((panel, index) => {
       transform.position.set(panel.x, panel.y, panel.z);
-      transform.rotation.set(0, panel.direction * Math.PI / 2, 0);
+      transform.rotation.set(0, panel.yaw ?? (panel.direction * Math.PI) / 2, 0);
       transform.scale.set(panel.width, panel.height, 1);
       transform.updateMatrix();
       mesh.current!.setMatrixAt(index, transform.matrix);
@@ -110,17 +110,16 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
     <planeGeometry />
     <meshStandardMaterial
       map={texture ?? null}
-      color={glass ? "#c3d6de" : "#ffffff"}
-      roughness={glass ? 0.07 : fabric ? 0.92 : steel ? 0.52 : batch.kind === "window" ? 0.11 : 0.85}
-      // A pane is a hint of a reflection, not a milky sheet: at 0.62 metalness
-      // and 2.1 env intensity the glass mirrored the sky hard enough that the
-      // room behind it read as a blank beige panel.
-      metalness={glass ? 0.28 : steel ? 0.55 : batch.kind === "window" ? 0.22 : 0}
-      envMapIntensity={glass ? 0.85 : batch.kind === "window" ? 1.65 : steel ? 1.1 : 0.9}
-      transparent={glass || fabric}
-      alphaTest={fabric ? 0.45 : 0}
+      color={glass ? "#e6f2f5" : "#ffffff"}
+      roughness={glass ? 0.05 : fabric ? 0.92 : steel ? 0.52 : batch.kind === "window" ? 0.11 : 0.85}
+      // Clear architectural shopfront glass: subtle specular sheen without
+      // veiling the warm interior behind a milky reflection sheet.
+      metalness={glass ? 0.14 : steel ? 0.55 : batch.kind === "window" ? 0.22 : 0}
+      envMapIntensity={glass ? 0.50 : batch.kind === "window" ? 1.65 : steel ? 1.1 : 0.9}
+      transparent={glass}
+      alphaTest={fabric ? 0.5 : 0}
       side={fabric ? THREE.DoubleSide : THREE.FrontSide}
-      opacity={glass ? 0.14 : 1}
+      opacity={glass ? 0.09 : 1}
       depthWrite={!glass}
       emissive={batch.kind === "window" ? "#ffdcb0" : sign ? "#fff0d2" : "#000000"}
       emissiveMap={batch.kind === "window" || sign ? texture ?? null : null}
@@ -298,6 +297,8 @@ function panelTexture(
       return textures.heroSign;
     case "hero-valance":
       return textures.heroValance;
+    case "hero-blade":
+      return textures.heroBlade;
     case "window":
       return textures.windows[batch.style];
     case "valance":
@@ -329,6 +330,14 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       ...Object.values(textures.awnings),
       ...Object.values(textures.valances),
       ...textures.shutters,
+      textures.spill,
+      textures.floor,
+      textures.plaster,
+      textures.boards,
+      textures.heroSign,
+      textures.heroAwning,
+      textures.heroValance,
+      textures.heroBlade,
     ];
     for (const texture of all) texture.dispose();
   }, [textures]);

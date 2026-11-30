@@ -86,18 +86,20 @@ function createBodySkinTextures(): TextureTriplet {
   const [roughC, rCtx] = makeCanvas(256, 256);
   const rng = makePrng(9021);
 
+  // Match createHeadSkinTextures (#d9a280, roughness #d0d0d0) at the collar/neck so the
+  // throat and nape meet the head without a tone or sheen step.
   const grad = aCtx.createLinearGradient(0, 0, 0, 512);
   grad.addColorStop(0.0, "#d9a280");
-  grad.addColorStop(0.5, "#d89f7d");
-  grad.addColorStop(1.0, "#d29876");
+  grad.addColorStop(0.65, "#d9a280");
+  grad.addColorStop(1.0, "#d59c7a");
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, 512, 512);
 
-  // Subtle tonal warmth, collarbone/pectoral occlusion & muscle definition
-  const clavShade = aCtx.createRadialGradient(256, 220, 12, 256, 220, 180);
-  clavShade.addColorStop(0, "rgba(255,222,194,0.08)");
-  clavShade.addColorStop(0.65, "rgba(180,115,82,0.04)");
-  clavShade.addColorStop(1, "rgba(110,62,42,0.06)");
+  // Subtle tonal warmth near mid-torso without darkening the upper neck/traps
+  const clavShade = aCtx.createRadialGradient(256, 285, 16, 256, 285, 165);
+  clavShade.addColorStop(0, "rgba(255,222,194,0.06)");
+  clavShade.addColorStop(0.65, "rgba(180,115,82,0.025)");
+  clavShade.addColorStop(1, "rgba(110,62,42,0.0)");
   aCtx.fillStyle = clavShade;
   aCtx.fillRect(0, 0, 512, 512);
 
@@ -110,8 +112,8 @@ function createBodySkinTextures(): TextureTriplet {
 
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 256, 256);
-  // Natural dry matte skin roughness (~0.83) — avoids shiny latex/plastic highlights under sunset lights
-  rCtx.fillStyle = "#d4d4d4";
+  // Match head skin matte roughness (#d0d0d0) seamlessly
+  rCtx.fillStyle = "#d0d0d0";
   rCtx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 7000; i++) {
     const px = rng() * 256;
