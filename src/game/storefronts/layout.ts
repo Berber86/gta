@@ -181,6 +181,16 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   for (const bz of [left + 0.26, right - 0.26]) {
     addBox(boxes, "frame", "awning-bracket", xAt(0.24), 2.84, bz, 0.44, 0.05, 0.05);
   }
+  // A blade sign projecting into the sidewalk air, mounted clear of the
+  // openings so the frontage has depth when read along the avenue rather than
+  // only face-on.
+  const bladeZ = doorOffset > 0 ? left + 0.42 : right - 0.42;
+  const bladeY = Math.min(4.24, Math.max(3.9, building.h - 1.3));
+  addBox(boxes, "frame", "blade-sign", xAt(0.34), bladeY, bladeZ, 0.52, 1.02, 0.09);
+  addBox(boxes, style.awning, "blade-face", xAt(0.60), bladeY, bladeZ, 0.03, 0.86, 0.10);
+  addBox(boxes, "brass", "blade-cap", xAt(0.34), bladeY + 0.55, bladeZ, 0.54, 0.07, 0.11);
+  addBox(boxes, "brass", "blade-bracket", xAt(0.16), bladeY + 0.50, bladeZ, 0.30, 0.06, 0.05);
+
   addBox(boxes, "stone", "sign-top", xAt(0.11), 3.68, building.z, 0.19, 0.12, width);
   addBox(boxes, "stone", "sign-bottom", xAt(0.11), 2.97, building.z, 0.19, 0.10, width);
 

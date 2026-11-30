@@ -217,3 +217,22 @@ test("batching filters ineligible buildings and rejects invalid section sizes", 
   assert.throws(() => batchStorefronts([good], Infinity));
   assert.deepEqual(batchStorefronts([good]), batchStorefronts([good]));
 });
+
+test("a blade sign projects into the sidewalk above the awning", () => {
+  for (const side of [-1, 1] as const) {
+    for (const h of [6, 12, 19.2]) {
+      const shop = createStorefront({ ...building(side, -40, 16), h })!;
+      const blade = shop.boxes.filter((box) => box.role === "blade-sign");
+      assert.equal(blade.length, 1, "one blade per frontage");
+      const [sign] = blade;
+      const proud = (sign.x + (sign.width / 2) * shop.direction - shop.wallX) * shop.direction;
+      assert.ok(proud >= 0.5 && proud <= 0.62, `blade reaches ${proud.toFixed(2)} m into the walkway`);
+      const awning = shop.boxes.filter((box) => box.role === "awning");
+      assert.ok(sign.y - sign.height / 2 > Math.max(...awning.map((box) => box.y + box.height / 2)), "blade clears the awning");
+      assert.ok(sign.y + sign.height / 2 <= h, "blade stays under the roofline");
+      assert.ok(sign.z - sign.depth / 2 >= -40 - shop.width / 2, "blade hangs inside the frontage");
+      assert.ok(sign.z + sign.depth / 2 <= -40 + shop.width / 2);
+      assert.ok(shop.boxes.some((box) => box.role === "blade-bracket"), "it is bracketed to the wall");
+    }
+  }
+});
