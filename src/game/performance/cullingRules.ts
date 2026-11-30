@@ -46,19 +46,6 @@ export function sectionVisible(z: number, cameraZ: number, forward: number, rang
   return dz * heading > -BEHIND_MARGIN;
 }
 
-/** World-z bounds of the content in a batch, for the span-aware culling above. */
-export function spanOf(items: ReadonlyArray<{ z: number; extent?: number }>): SectionSpan {
-  let from = Infinity;
-  let to = -Infinity;
-  for (const item of items) {
-    if (!Number.isFinite(item.z)) continue;
-    const half = Math.abs(item.extent ?? 0) / 2;
-    from = Math.min(from, item.z - half);
-    to = Math.max(to, item.z + half);
-  }
-  if (!Number.isFinite(from) || !Number.isFinite(to)) return { from: 0, to: 0 };
-  return { from, to };
-}
 
 /** Batch sections are measured from the world origin; convert to a world centre. */
 export function groupZ(section: number, sectionSize: number): number {

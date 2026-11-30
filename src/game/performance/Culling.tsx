@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { sectionVisible, spanVisible } from "./cullingRules";
 
-export { detailBatchBudget, groupZ, sectionVisible, spanOf, spanVisible } from "./cullingRules";
+export { detailBatchBudget, groupZ, sectionVisible, spanVisible } from "./cullingRules";
 
 /**
  * Batching every building detail into per-section instanced meshes removed draw
