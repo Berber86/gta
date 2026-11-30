@@ -458,6 +458,18 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("cylinder", counterU + 0.02, barTop + 0.003, v, 0.94, 0.003, 0.94, "#8a6a44", { lit: true });
   }
 
+  // A bread basket at the far end of each window plinth, so the display is a
+  // window of things rather than one object on a dark box.
+  for (const side of [-1, 1]) {
+    const v = side * 4.34;
+    place("cylinder", 0.60, floorY + 0.67, v, 0.26, 0.10, 0.26, "#a0773f");
+    place("cylinder", 0.60, floorY + 0.725, v, 0.22, 0.02, 0.22, "#8a6234");
+    for (let i = 0; i < 3; i++) {
+      const angle = (i / 3) * Math.PI * 2;
+      place("sphere", 0.60 + Math.cos(angle) * 0.055, floorY + 0.79, v + Math.sin(angle) * 0.055, 0.11, 0.09, 0.11, i === 1 ? "#d9a45c" : "#c08a4a");
+    }
+  }
+
   // Every table in the room is set for someone: a saucer and a cup on one side,
   // a stem in a bottle on the other. Empty tables read as a shop that is shut.
   // The tables are found rather than assumed, because the generator puts one on
@@ -479,7 +491,7 @@ export function dressHeroShop(shop: Storefront): Storefront {
   // what a shop fitted into an old building has, and what stops the ceiling
   // reading as a flat lid when you look up from the bar.
   for (const u of [1.15, 2.15, 3.15, 4.15]) {
-    place("box", u, floorY + 3.34, centerZ, 0.12, 0.12, width - 0.9, "#5a4b3c");
+    place("box", u, floorY + 3.34, 0, 0.12, 0.12, width - 0.9, "#5a4b3c");
   }
 
   // Three brass pendants over the bar. The shop's own lamps sit up in the
