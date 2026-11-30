@@ -5,6 +5,7 @@ import {
   FACADE_DETAIL_MAX_X,
   STOREY,
   WINDOW_RHYTHMS,
+  facadeRhythm,
   layoutFacadeWindows,
   usesFacadeDetail,
   windowRhythm,
@@ -237,4 +238,34 @@ test("downspouts keep clear of the opening bays", () => {
       assert.ok(pipe.z - pipe.width / 2 >= windows.zStart && pipe.z + pipe.width / 2 <= windows.zEnd);
     }
   }
+});
+
+test("two neighbours in the same style get different windows", () => {
+  const signatures = new Set<string>();
+  const base = WINDOW_RHYTHMS.masonry;
+  for (let k = 0; k < 14; k++) {
+    const input: BuildingInput = { x: 20, z: -40 - k * 21, w: 18, d: 16, h: 19.2, v: 2 };
+    const style = styleForBuilding(input);
+    const rhythm = facadeRhythm(input, style);
+    // The style still owns the window: the bend stays inside a sixth.
+    assert.ok(rhythm.width > base.width * 0.85 && rhythm.width < base.width * 1.15, `width ${rhythm.width}`);
+    assert.ok(rhythm.height > base.height * 0.9 && rhythm.height < base.height * 1.1);
+    assert.ok(rhythm.reveal >= 0.06 && rhythm.reveal <= 0.24, `reveal ${rhythm.reveal}`);
+    assert.ok(rhythm.pitch > rhythm.width + 0.5, "bays keep their pier");
+    assert.equal(rhythm.firstSill, base.firstSill, "the storey grid is shared with the whole street");
+    assert.deepEqual(facadeRhythm(input, style), rhythm, "deterministic per building");
+
+    const windows = layoutFacadeWindows(input, style)!;
+    for (const opening of windows.openings) {
+      const storey = (opening.y - windows.rhythm.firstSill) / STOREY;
+      assert.ok(Math.abs(storey - Math.round(storey)) < 1e-6);
+    }
+    signatures.add(`${rhythm.width.toFixed(2)}/${rhythm.pitch.toFixed(2)}/${rhythm.mullions}/${rhythm.sill.toFixed(2)}`);
+  }
+  assert.ok(signatures.size >= 10, `only ${signatures.size} of 14 neighbours differ`);
+
+  // And the same wall does not move when its neighbours change.
+  const alone = layoutFacadeWindows(fixture({ z: -70 }), "masonry")!;
+  const crowded = layoutFacadeWindows({ ...fixture({ z: -70 }), w: 18 }, "masonry")!;
+  assert.deepEqual(alone.openings, crowded.openings);
 });

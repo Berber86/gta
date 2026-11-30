@@ -1,4 +1,5 @@
 import { Random } from "../graphics/random.ts";
+import { buildingTint } from "../buildingGeometry.ts";
 import type { BuildingDimensions } from "../buildingGeometry.ts";
 import { STOREY, layoutFacadeWindows, usesFacadeDetail, type FacadeWindows } from "./facadeWindows.ts";
 
@@ -20,6 +21,8 @@ export interface ArchitecturalBox {
   material: ArchitecturalMaterial;
   /** A semantic tag makes generation inspectable and testable. */
   role: string;
+  /** Per-building tint, so two blocks of one style are not the same stone. */
+  tint?: [number, number, number];
 }
 
 export interface BuildingDesign {
@@ -135,47 +138,71 @@ function airConditioners(boxes: ArchitecturalBox[], b: BuildingInput, windows: F
   }
 }
 
+/** A jittered value: the style sets the mean, the building's seed sets the rest. */
+function near(r: Random, value: number, spread: number, floor = 0.02): number {
+  return Math.max(floor, value * (1 - spread + r.next() * spread * 2));
+}
+
 function modern(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
   // Narrow fins and recessed blue panels produce a vertical glass-office rhythm.
-  const piers = Math.max(3, Math.floor(b.w / 3.8));
-  const span = b.w - 1.2;
+  const piers = Math.max(3, Math.floor(b.w / near(r, 3.8, 0.14)));
+  const span = b.w - near(r, 1.2, 0.3);
+  const bayWidth = span / piers;
   for (let i = 0; i < piers; i++) {
-    const z = b.z - span / 2 + (i + 0.5) * span / piers;
-    frontElement(boxes, b, z, (b.h + 3.8) / 2, Math.min(1.25, span / piers * 0.45), b.h - 4.1, "glass", "glazed-bay", 0.08);
+    const z = b.z - span / 2 + (i + 0.5) * bayWidth;
+    frontElement(boxes, b, z, (b.h + 3.8) / 2, Math.min(near(r, 1.25, 0.12), bayWidth * 0.45), b.h - near(r, 4.1, 0.2), "glass", "glazed-bay", near(r, 0.08, 0.3));
   }
-  frontPiers(boxes, b, 4, 0.13, "dark-metal", "vertical-mullion");
-  for (let y = 6.4; y < b.h - 1; y += 6.4) {
-    frontElement(boxes, b, b.z, y, b.w - 0.4, 0.13, "dark-metal", "floor-mullion");
+  frontPiers(boxes, b, near(r, 4, 0.12), near(r, 0.13, 0.2, 0.06), "dark-metal", "vertical-mullion");
+  const bay = near(r, 6.4, 0.08, 3);
+  for (let y = bay; y < b.h - 1; y += bay) {
+    frontElement(boxes, b, b.z, y, b.w - 0.4, near(r, 0.13, 0.25), "dark-metal", "floor-mullion");
   }
-  band(boxes, b, b.h + 0.12, 0.24, "dark-metal", "modern-roof-edge", 0.1);
-  const roofHeight = Math.min(3.5, Math.max(1.5, b.h * 0.16));
-  box(boxes, "modern-penthouse", "glass", b.x, b.h + roofHeight / 2, b.z, b.d * 0.62, roofHeight, b.w * 0.62);
-  box(boxes, "penthouse-cap", "dark-metal", b.x, b.h + roofHeight + 0.12, b.z, b.d * 0.64, 0.24, b.w * 0.64);
-  if (r.chance(0.45)) box(boxes, "screen", "dark-metal", b.x, b.h + roofHeight + 0.65, b.z, b.d * 0.35, 1.1, 0.12);
+  band(boxes, b, b.h + 0.12, near(r, 0.24, 0.25), "dark-metal", "modern-roof-edge", near(r, 0.1, 0.6));
+  const roofHeight = Math.min(3.6, Math.max(1.4, near(r, b.h * 0.16, 0.2)));
+  const inset = near(r, 0.62, 0.12, 0.4);
+  box(boxes, "modern-penthouse", "glass", b.x, b.h + roofHeight / 2, b.z, b.d * inset, roofHeight, b.w * near(r, 0.62, 0.12, 0.35));
+  box(boxes, "penthouse-cap", "dark-metal", b.x, b.h + roofHeight + 0.12, b.z, b.d * (inset + 0.02), 0.24, b.w * near(r, 0.64, 0.12, 0.3));
+  if (r.chance(0.55)) {
+    box(boxes, "screen", "dark-metal", b.x, b.h + roofHeight + near(r, 0.7, 0.2), b.z + (r.next() - 0.5) * b.w * 0.3, b.d * near(r, 0.35, 0.3), near(r, 1.1, 0.3), 0.12);
+  }
+  // A rooftop plant box on some towers.
+  if (r.chance(0.35)) {
+    box(boxes, "roof-plant", "concrete", b.x - Math.sign(b.x) * b.d * 0.12, b.h + near(r, 0.9, 0.3) / 2, b.z - b.w * 0.22, b.d * near(r, 0.22, 0.25), near(r, 0.9, 0.3), b.w * near(r, 0.18, 0.25));
+  }
 }
 
 function artDeco(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
-  frontPiers(boxes, b, 3.8, 0.35, "warm-stone", "deco-pier");
-  for (let y = 6.4; y < b.h - 2; y += 9.6) {
-    frontElement(boxes, b, b.z, y, b.w - 0.3, 0.22, "warm-stone", "deco-stringcourse");
+  frontPiers(boxes, b, near(r, 3.8, 0.1), near(r, 0.35, 0.22, 0.18), "warm-stone", "deco-pier");
+  const spacing = near(r, 9.6, 0.12, 7);
+  for (let y = 6.4; y < b.h - 2; y += spacing) {
+    frontElement(boxes, b, b.z, y, b.w - 0.3, near(r, 0.22, 0.25), "warm-stone", "deco-stringcourse");
   }
-  band(boxes, b, b.h - 0.35, 0.42, "warm-stone", "deco-cornice", 0.05);
-  const steps = b.h > 19 ? 3 : 2;
+  band(boxes, b, b.h - near(r, 0.35, 0.25), near(r, 0.46, 0.3), "warm-stone", "deco-cornice", near(r, 0.05, 0.8));
+  const steps = b.h > 19 ? (r.chance(0.5) ? 3 : 4) : (r.chance(0.4) ? 2 : 3);
   for (let i = 0; i < steps; i++) {
-    const factor = 0.8 - i * 0.19;
-    const height = 0.9 + (steps - i) * 0.3;
-    const base = b.h + i * 1.05;
+    const factor = 0.82 - i * near(r, 0.19, 0.12, 0.09);
+    const height = near(r, 0.9 + (steps - i) * 0.3, 0.2);
+    const base = b.h + i * near(r, 1.05, 0.15);
     box(boxes, "deco-setback", "warm-stone", b.x, base + height / 2, b.z, b.d * factor, height, b.w * factor);
   }
-  if (r.chance(0.4)) box(boxes, "deco-finial", "dark-metal", b.x, b.h + steps * 1.05 + 0.7, b.z, 0.18, 1.4, 0.18);
+  if (r.chance(0.45)) {
+    box(boxes, "deco-finial", "dark-metal", b.x, b.h + steps * 1.05 + near(r, 0.7, 0.3), b.z, 0.18, near(r, 1.4, 0.3), 0.18);
+  }
+  // Vertical fluting down two of the piers, the way a deco tower is drawn.
+  if (r.chance(0.5)) {
+    const z = b.z + (r.next() - 0.5) * b.w * 0.6;
+    frontElement(boxes, b, z, (b.h + 4) / 2, near(r, 0.42, 0.3, 0.2), b.h - 4.4, "warm-stone", "deco-fluting", 0.05);
+  }
 }
 
 function masonry(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
   const material = r.chance(0.5) ? "terracotta" : "warm-stone";
-  band(boxes, b, b.h - 0.35, 0.52, material, "masonry-cornice", 0.03);
-  frontElement(boxes, b, b.z, 3.65, b.w - 0.2, 0.25, material, "masonry-base-band");
-  for (let y = 9.6; y < b.h - 2; y += 9.6) {
-    frontElement(boxes, b, b.z, y, b.w - 0.3, 0.18, material, "masonry-band");
+  const cornice = near(r, 0.52, 0.35, 0.3);
+  band(boxes, b, b.h - cornice * 0.7, cornice, material, "masonry-cornice", near(r, 0.03, 1.6, 0));
+  frontElement(boxes, b, b.z, 3.65, b.w - 0.2, near(r, 0.25, 0.25), material, "masonry-base-band");
+  const spacing = near(r, 9.6, 0.14, 7.5);
+  for (let y = spacing; y < b.h - 2; y += spacing) {
+    frontElement(boxes, b, b.z, y, b.w - 0.3, near(r, 0.18, 0.3), material, "masonry-band");
   }
   const count = Math.max(2, Math.floor(b.w / 4));
   // A street-wall building gets its sills modelled with its openings, so the
@@ -196,26 +223,29 @@ function masonry(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
   }
   for (const dz of [-1, 1]) {
     if (b.w > 9) {
-      frontElement(boxes, b, b.z + dz * (b.w / 2 - 0.45), (b.h + 3.2) / 2, 0.14, Math.max(0.5, b.h - 3.6), "dark-metal", "downspout", 0.14);
+      frontElement(boxes, b, b.z + dz * (b.w / 2 - 0.45), (b.h + 3.2) / 2, near(r, 0.14, 0.2, 0.08), Math.max(0.5, b.h - 3.6), "dark-metal", "downspout", near(r, 0.14, 0.25));
     }
   }
-  const chimneyHeight = 1.5 + r.range(0, 1.2);
-  for (const dz of [-1, 1]) {
-    box(boxes, "chimney", material, b.x + b.d * 0.25, b.h + chimneyHeight / 2, b.z + dz * b.w * 0.28, 0.75, chimneyHeight, 0.8);
-    box(boxes, "chimney-cap", "dark-metal", b.x + b.d * 0.25, b.h + chimneyHeight, b.z + dz * b.w * 0.28, 0.95, 0.15, 1);
+  const chimneyHeight = near(r, 1.5 + r.range(0, 1.2), 0.3);
+  const chimneys = r.chance(0.45) ? 3 : 2;
+  for (let i = 0; i < chimneys; i++) {
+    const dz = i === 2 ? 0 : (i === 0 ? -1 : 1) * near(r, 0.28, 0.2, 0.1);
+    const z = b.z + dz * b.w;
+    box(boxes, "chimney", material, b.x + b.d * near(r, 0.25, 0.4), b.h + chimneyHeight / 2, z, near(r, 0.75, 0.2, 0.45), chimneyHeight, near(r, 0.8, 0.2, 0.5));
+    box(boxes, "chimney-cap", "dark-metal", b.x + b.d * near(r, 0.25, 0.4), b.h + chimneyHeight, z, near(r, 0.95, 0.2, 0.6), 0.15, near(r, 1, 0.2, 0.6));
   }
 }
 
 function residential(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
-  frontElement(boxes, b, b.z, 3.8, b.w - 0.3, 0.25, "light-stone", "residential-base");
+  frontElement(boxes, b, b.z, 3.8, b.w - 0.3, near(r, 0.25, 0.25), "light-stone", "residential-base");
   // Inset vertical strips suggest stairwells without hiding the existing windows.
   const columns = b.w > 16 ? 2 : 1;
   for (let i = 0; i < columns; i++) {
     const z = b.z - b.w * 0.25 + (columns === 1 ? b.w * 0.25 : i * b.w * 0.5);
-    frontElement(boxes, b, z, (b.h + 4) / 2, 0.35, Math.max(0.5, b.h - 4.3), "light-stone", "stairwell-pier");
+    frontElement(boxes, b, z, (b.h + 4) / 2, near(r, 0.35, 0.28, 0.22), Math.max(0.5, b.h - 4.3), "light-stone", "stairwell-pier");
   }
   if (b.w > 9) {
-    frontElement(boxes, b, b.z - (b.w / 2 - 0.45), (b.h + 3.2) / 2, 0.14, Math.max(0.5, b.h - 3.6), "dark-metal", "downspout", 0.14);
+    frontElement(boxes, b, b.z - (b.w / 2 - 0.45), (b.h + 3.2) / 2, near(r, 0.14, 0.25, 0.08), Math.max(0.5, b.h - 3.6), "dark-metal", "downspout", near(r, 0.14, 0.25));
   }
   const windows = usesFacadeDetail(b) ? layoutFacadeWindows(b, "residential") : null;
   if (windows) {
@@ -228,38 +258,51 @@ function residential(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
       }
     }
   }
-  band(boxes, b, b.h - 0.22, 0.38, "light-stone", "residential-cornice", 0.02);
-  band(boxes, b, b.h + 0.18, 0.16, "dark-metal", "residential-coping", 0.01);
-  const penthouseHeight = r.range(2.0, 3.2);
-  box(boxes, "residential-penthouse", "concrete", b.x + b.d * 0.08, b.h + penthouseHeight / 2, b.z, b.d * 0.56, penthouseHeight, b.w * 0.52);
-  box(boxes, "penthouse-roof", "light-stone", b.x + b.d * 0.08, b.h + penthouseHeight, b.z, b.d * 0.59, 0.22, b.w * 0.55);
+  const cornice = near(r, 0.38, 0.3, 0.24);
+  band(boxes, b, b.h - cornice * 0.6, cornice, "light-stone", "residential-cornice", near(r, 0.02, 1.5, 0));
+  band(boxes, b, b.h + 0.18, near(r, 0.16, 0.3), "dark-metal", "residential-coping", near(r, 0.01, 2, 0));
+  const penthouseHeight = r.range(2.0, 3.4);
+  const inset = near(r, 0.56, 0.14, 0.36);
+  box(boxes, "residential-penthouse", "concrete", b.x + b.d * near(r, 0.08, 0.8), b.h + penthouseHeight / 2, b.z, b.d * inset, penthouseHeight, b.w * near(r, 0.52, 0.16, 0.3));
+  box(boxes, "penthouse-roof", "light-stone", b.x + b.d * 0.08, b.h + penthouseHeight, b.z, b.d * (inset + 0.03), 0.22, b.w * near(r, 0.55, 0.16, 0.3));
 }
 
 function industrial(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
-  frontPiers(boxes, b, 5, 0.28, "concrete", "industrial-column");
-  for (let y = 6.4; y < b.h - 1; y += 6.4) {
-    frontElement(boxes, b, b.z, y, b.w - 0.3, 0.28, "concrete", "industrial-beam");
+  frontPiers(boxes, b, near(r, 5, 0.12), near(r, 0.28, 0.25, 0.16), "concrete", "industrial-column");
+  const bay = near(r, 6.4, 0.1, 5);
+  for (let y = bay; y < b.h - 1; y += bay) {
+    frontElement(boxes, b, b.z, y, b.w - 0.3, near(r, 0.28, 0.25), "concrete", "industrial-beam");
   }
-  band(boxes, b, b.h - 0.2, 0.3, "dark-metal", "industrial-roof-edge", 0.03);
-  const vents = b.w > 15 ? 3 : 2;
+  band(boxes, b, b.h - near(r, 0.2, 0.3), near(r, 0.3, 0.3), "dark-metal", "industrial-roof-edge", near(r, 0.03, 1.5));
+  const vents = b.w > 15 && r.chance(0.6) ? 3 : 2;
   for (let i = 0; i < vents; i++) {
     const z = b.z - b.w * 0.28 + (i * b.w * 0.56 / (vents - 1));
-    const height = r.range(0.7, 1.3);
-    box(boxes, "vent-housing", "dark-metal", b.x, b.h + height / 2, z, b.d * 0.35, height, 1.1);
-    box(boxes, "vent-cap", "concrete", b.x, b.h + height, z, b.d * 0.38, 0.12, 1.25);
+    const height = r.range(0.7, 1.4);
+    box(boxes, "vent-housing", "dark-metal", b.x, b.h + height / 2, z, near(r, 0.35, 0.25), height, near(r, 1.1, 0.3, 0.7));
+    box(boxes, "vent-cap", "concrete", b.x, b.h + height, z, near(r, 0.38, 0.25), 0.12, near(r, 1.25, 0.3, 0.8));
+  }
+  // A saw-tooth roof light strip on the wide sheds.
+  if (b.w > 14 && r.chance(0.55)) {
+    box(boxes, "roof-light", "glass", b.x - Math.sign(b.x) * b.d * 0.1, b.h + 0.55, b.z, b.d * 0.24, 0.6, b.w * near(r, 0.5, 0.3, 0.3));
   }
 }
 
 function civic(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
-  frontPiers(boxes, b, 4.5, 0.5, "light-stone", "civic-pilaster");
-  frontElement(boxes, b, b.z, 4.1, b.w - 0.2, 0.38, "light-stone", "civic-entablature");
-  band(boxes, b, b.h - 0.3, 0.55, "light-stone", "civic-cornice", 0.02);
-  const pedimentWidth = Math.min(b.w * 0.6, 9);
-  const tiers = 3;
+  frontPiers(boxes, b, near(r, 4.5, 0.1), near(r, 0.5, 0.2, 0.3), "light-stone", "civic-pilaster");
+  frontElement(boxes, b, b.z, 4.1, b.w - 0.2, near(r, 0.38, 0.2), "light-stone", "civic-entablature");
+  band(boxes, b, b.h - near(r, 0.3, 0.3), near(r, 0.55, 0.22), "light-stone", "civic-cornice", near(r, 0.02, 1.5, 0));
+  const pedimentWidth = Math.min(b.w * near(r, 0.6, 0.2, 0.42), 9.5);
+  const tiers = b.h > 20 && r.chance(0.5) ? 4 : 3;
   for (let i = 0; i < tiers; i++) {
-    box(boxes, "civic-crown", "light-stone", b.x - Math.sign(b.x) * b.d * 0.18, b.h + 0.35 + i * 0.55, b.z, b.d * 0.42, 0.7, pedimentWidth * (1 - i * 0.23));
+    box(boxes, "civic-crown", "light-stone", b.x - Math.sign(b.x) * b.d * 0.18, b.h + 0.35 + i * near(r, 0.55, 0.2), b.z, b.d * near(r, 0.42, 0.15), near(r, 0.7, 0.2, 0.4), pedimentWidth * (1 - i * near(r, 0.23, 0.2)));
   }
-  if (r.chance(0.5)) box(boxes, "civic-marker", "warm-stone", b.x, b.h + 2.2, b.z, 0.5, 1.1, 0.5);
+  if (r.chance(0.5)) box(boxes, "civic-marker", "warm-stone", b.x, b.h + near(r, 2.2, 0.2), b.z, near(r, 0.5, 0.3, 0.3), near(r, 1.1, 0.3, 0.5), near(r, 0.5, 0.3, 0.3));
+  if (r.chance(0.4)) {
+    // A flagpole row along the entablature of the grander civic blocks.
+    for (const dz of [-0.3, 0.3]) {
+      box(boxes, "civic-flagpole", "dark-metal", b.x - Math.sign(b.x) * (b.d / 2 - 0.3), Math.min(b.h, 14) / 2 + 3, b.z + dz * b.w, 0.09, Math.min(b.h, 14) - 3, 0.09);
+    }
+  }
 }
 
 /** Add coherent details to an existing mass, without touching roads or neighbouring plots. */
@@ -279,6 +322,10 @@ export function designBuilding(b: BuildingInput): BuildingDesign {
     case "industrial": industrial(boxes, b, random); break;
     case "civic": civic(boxes, b, random); break;
   }
+  // Every ornament of one building shares its stone tone; the tint rides along
+  // as an instance colour, so batching is untouched.
+  const tint = buildingTint(b);
+  for (const item of boxes) item.tint = tint;
   return { style, seed, boxes, top: boxes.reduce((top, item) => Math.max(top, item.y + item.height / 2), b.h) };
 }
 

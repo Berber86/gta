@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
-import { buildBuildingGeometry } from "./buildingGeometry";
+import { buildBuildingGeometry, buildingTint } from "./buildingGeometry";
 import { ArchitectureDetails } from "./architecture/ArchitectureDetails";
 import { Storefronts } from "./storefronts/Storefronts";
 import { RoadWear } from "./roadSurface/RoadWear";
@@ -566,65 +566,131 @@ const parapetMat = new THREE.MeshStandardMaterial({ color: "#6a645c", roughness:
 const acMat = new THREE.MeshStandardMaterial({ color: "#a0a39f", roughness: 0.5, metalness: 0.5 });
 const tankMat = new THREE.MeshStandardMaterial({ color: "#6b4b35", roughness: 0.9 });
 
-/** Batched rooftop details: real perimeter parapets leave the roof visible. */
+interface RoofItem { x: number; y: number; z: number; sx: number; sy: number; sz: number }
+
+/**
+ * Batched rooftop details: real perimeter parapets leave the roof visible.
+ *
+ * Every roof used to carry the same four walls, the same condenser in the same
+ * corner and the same tank, so a street of brick blocks had one skyline repeated.
+ * The clutter is now seeded per building: parapet height, a missing edge where a
+ * roof was extended, none or two condensers, and a tank of its own size.
+ */
 function RooftopDetails({ list }: { list: B[] }) {
+  const items = useMemo(() => {
+    const walls: RoofItem[] = [];
+    const units: RoofItem[] = [];
+    const tanks: RoofItem[] = [];
+    const caps: RoofItem[] = [];
+    const legs: RoofItem[] = [];
+    for (const b of list) {
+      const random = rng((buildingSeed(b) >>> 3) + 1);
+      const height = 0.45 + random() * 0.65;
+      const edges: RoofItem[] = [
+        { x: b.x, y: 0, z: b.z - b.w / 2, sx: b.d, sy: height, sz: 0.24 },
+        { x: b.x, y: 0, z: b.z + b.w / 2, sx: b.d, sy: height, sz: 0.24 },
+        { x: b.x - b.d / 2, y: 0, z: b.z, sx: 0.24, sy: height, sz: b.w },
+        { x: b.x + b.d / 2, y: 0, z: b.z, sx: 0.24, sy: height, sz: b.w },
+      ];
+      edges.forEach((edge, index) => {
+        if (index === 1 && random() < 0.22) return;
+        walls.push({ ...edge, y: b.h + height / 2 });
+      });
+      const roll = random();
+      const unitCount = roll < 0.16 ? 0 : roll < 0.62 ? 1 : 2;
+      for (let i = 0; i < unitCount; i++) {
+        units.push({
+          x: b.x + (random() - 0.5) * Math.max(0.6, b.d * 0.5 - 2),
+          y: b.h + 0.55,
+          z: b.z + (random() - 0.5) * Math.max(0.6, b.w * 0.5 - 2),
+          sx: 1.7 + random() * 0.8,
+          sy: 0.9 + random() * 0.7,
+          sz: 1.5 + random() * 0.9,
+        });
+      }
+      if (!b.tank) continue;
+      const radius = 0.85 + random() * 0.3;
+      const tankHeight = 2.3 + random() * 1.3;
+      const x = b.x + (random() - 0.5) * Math.max(0, b.d * 0.45);
+      const z = b.z + (random() - 0.5) * Math.max(0, b.w * 0.45);
+      tanks.push({ x, y: b.h + 1.2 + tankHeight / 2, z, sx: radius, sy: tankHeight, sz: radius });
+      caps.push({ x, y: b.h + 1.2 + tankHeight, z, sx: radius * 1.08, sy: 0.75 + random() * 0.35, sz: radius * 1.08 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        legs.push({ x: x + sx * radius * 0.72, y: b.h + 0.6, z: z + sz * radius * 0.72, sx: 0.15, sy: 1.2, sz: 0.15 });
+      }
+    }
+    return { walls, units, tanks, caps, legs };
+  }, [list]);
   const walls = useRef<THREE.InstancedMesh>(null);
   const units = useRef<THREE.InstancedMesh>(null);
   const tanks = useRef<THREE.InstancedMesh>(null);
   const caps = useRef<THREE.InstancedMesh>(null);
   const legs = useRef<THREE.InstancedMesh>(null);
-  const tankBuildings = useMemo(() => list.filter((b) => b.tank), [list]);
   useLayoutEffect(() => {
-    if (!walls.current || !units.current || !tanks.current || !caps.current || !legs.current) return;
-    list.forEach((b, i) => {
-      const edges = [
-        { x: b.x, z: b.z - b.w / 2, sx: b.d, sz: 0.24 },
-        { x: b.x, z: b.z + b.w / 2, sx: b.d, sz: 0.24 },
-        { x: b.x - b.d / 2, z: b.z, sx: 0.24, sz: b.w },
-        { x: b.x + b.d / 2, z: b.z, sx: 0.24, sz: b.w },
-      ];
-      edges.forEach((edge, k) => {
-        dummy.position.set(edge.x, b.h + 0.35, edge.z);
-        dummy.rotation.set(0, 0, 0); dummy.scale.set(edge.sx, 0.7, edge.sz); dummy.updateMatrix();
-        walls.current!.setMatrixAt(i * 4 + k, dummy.matrix);
-      });
-      dummy.position.set(b.x + b.d * 0.2, b.h + 0.7, b.z - b.w * 0.2);
-      dummy.scale.set(2.2, 1.4, 2.2); dummy.updateMatrix(); units.current!.setMatrixAt(i, dummy.matrix);
-    });
-    tankBuildings.forEach((b, i) => {
-      const x = b.x - b.d * 0.2, z = b.z + b.w * 0.2;
-      dummy.rotation.set(0, 0, 0); dummy.position.set(x, b.h + 2.8, z);
-      dummy.scale.set(1.5, 3.2, 1.5); dummy.updateMatrix(); tanks.current!.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(x, b.h + 4.8, z); dummy.scale.set(1.6, 0.9, 1.6); dummy.updateMatrix(); caps.current!.setMatrixAt(i, dummy.matrix);
-      let j = 0;
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        dummy.position.set(x + sx, b.h + 0.6, z + sz); dummy.scale.set(0.15, 1.2, 0.15);
-        dummy.updateMatrix(); legs.current!.setMatrixAt(i * 4 + j++, dummy.matrix);
+    const rows: Array<[THREE.InstancedMesh | null, RoofItem[]]> = [
+      [walls.current, items.walls],
+      [units.current, items.units],
+      [tanks.current, items.tanks],
+      [caps.current, items.caps],
+      [legs.current, items.legs],
+    ];
+    for (const [mesh, list] of rows) {
+      if (!mesh) continue;
+      for (let i = 0; i < mesh.count; i++) {
+        const item = list[i];
+        if (!item) {
+          dummy.position.set(0, -1000, 0); dummy.scale.set(0.0001, 0.0001, 0.0001);
+        } else {
+          dummy.position.set(item.x, item.y, item.z);
+          dummy.scale.set(item.sx, item.sy, item.sz);
+        }
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
       }
-    });
-    for (const mesh of [walls.current, units.current, tanks.current, caps.current, legs.current]) mesh.instanceMatrix.needsUpdate = true;
-  }, [list, tankBuildings]);
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }, [items]);
+  const capacity = (count: number) => Math.max(1, count);
   return <>
-    <instancedMesh ref={walls} args={[undefined, undefined, Math.max(1, list.length * 4)]} material={parapetMat} castShadow><boxGeometry /></instancedMesh>
-    <instancedMesh ref={units} args={[undefined, undefined, Math.max(1, list.length)]} material={acMat} castShadow><boxGeometry /></instancedMesh>
-    <instancedMesh ref={tanks} args={[undefined, undefined, Math.max(1, tankBuildings.length)]} material={tankMat} castShadow><cylinderGeometry args={[1, 1, 1, 12]} /></instancedMesh>
-    <instancedMesh ref={caps} args={[undefined, undefined, Math.max(1, tankBuildings.length)]} material={tankMat} castShadow><coneGeometry args={[1, 1, 12]} /></instancedMesh>
-    <instancedMesh ref={legs} args={[undefined, undefined, Math.max(1, tankBuildings.length * 4)]} material={acMat}><boxGeometry /></instancedMesh>
+    <instancedMesh ref={walls} args={[undefined, undefined, capacity(items.walls.length)]} material={parapetMat} castShadow><boxGeometry /></instancedMesh>
+    <instancedMesh ref={units} args={[undefined, undefined, capacity(items.units.length)]} material={acMat} castShadow><boxGeometry /></instancedMesh>
+    <instancedMesh ref={tanks} args={[undefined, undefined, capacity(items.tanks.length)]} material={tankMat} castShadow><cylinderGeometry args={[1, 1, 1, 12]} /></instancedMesh>
+    <instancedMesh ref={caps} args={[undefined, undefined, capacity(items.caps.length)]} material={tankMat} castShadow><coneGeometry args={[1, 1, 12]} /></instancedMesh>
+    <instancedMesh ref={legs} args={[undefined, undefined, capacity(items.legs.length)]} material={acMat}><boxGeometry /></instancedMesh>
   </>;
 }
 
 const balconySlab = new THREE.MeshStandardMaterial({ color: "#b4aa9b", roughness: 0.9 });
 const balconyRail = new THREE.MeshStandardMaterial({ color: "#45494a", metalness: 0.6, roughness: 0.55 });
+/**
+ * Fire-escape balconies, scattered per building.
+ *
+ * They used to sit on a perfect 6.4 m by 6 m grid on every eligible block, which
+ * is the most obviously procedural line in the whole street. Each building now
+ * decides for itself how many floors are served, which bays are used and whether
+ * it carries a stack at all, so the same style of block stops being identical.
+ */
 function BuildingDetails({ list, variant, high }: { list: B[]; variant: number; high: boolean }) {
   const items = useMemo(() => {
     if (variant % 3 === 1) return [];
     return list.flatMap((b) => {
       if (Math.abs(b.x) >= 26 || b.h < 9.6 || b.w < 10) return [];
+      const random = rng(buildingSeed(b) % 65536 + 7);
+      if (random() < 0.22) return [];
       const side = Math.sign(b.x);
       const x = b.x - side * (b.d / 2 + 0.5);
       const out: { x: number; y: number; z: number; side: number }[] = [];
-      for (let y = 6.4; y < Math.min(b.h - 1.5, 19); y += 6.4) {
-        for (let z = -b.w / 2 + 3; z < b.w / 2 - 2; z += 6) out.push({ x, y, z: b.z + z, side });
+      const bays = Math.max(1, Math.floor((b.w - 4) / 6) + 1);
+      const stop = Math.min(b.h - 1.5, 19 + random() * 3);
+      for (let y = 6.4; y < stop; y += 6.4) {
+        if (random() < 0.24) continue;
+        const skipBay = random() < 0.5 ? Math.floor(random() * bays) : -1;
+        for (let i = 0; i < bays; i++) {
+          if (i === skipBay) continue;
+          out.push({ x, y: y + (random() - 0.5) * 0.12, z: b.z - b.w / 2 + 3 + i * 6 + (random() - 0.5) * 0.5, side });
+        }
       }
       return out;
     });
@@ -667,6 +733,8 @@ function BuildingDetails({ list, variant, high }: { list: B[]; variant: number; 
  * invisible from the pavement.
  */
 const trimMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02, envMapIntensity: 1.0 });
+/** Dressed-stone tones the surrounds are drawn from; the style mixes them its way. */
+const STONE_TONES = ["#e8dfcd", "#dccfb8", "#d0c1a6", "#c4ad91", "#b6a390", "#d9d2c6", "#aca79e", "#cd9a7f", "#9fa8a2", "#b9b0a0"];
 const glassMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.55, envMapIntensity: 1.35 });
 
 interface FacadeBatch {
@@ -708,7 +776,7 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: 
       group.push(building);
       bySection.set(section, group);
     }
-    const trim = new THREE.Color(facadePattern(variant).surround);
+    const surround = new THREE.Color(facadePattern(variant).surround);
     const joinery = new THREE.Color(facadePalette(variant).frame);
     const out: FacadeBatch[] = [];
     for (const [key, group] of bySection.entries()) {
@@ -719,8 +787,15 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: 
       for (const building of group) {
         const windows = layoutFacadeWindows(building, styleForBuilding(building));
         if (!windows) continue;
-        panels.push(buildFacadePanel(windows, tileW, tileH));
-        trims.push(buildWindowTrim(windows, trim, joinery));
+        // Each building gets its own dressed-stone tone, blended towards the
+        // style surround so the block still belongs to its street.
+        const seed = buildingSeed(building);
+        const stone = new THREE.Color(STONE_TONES[seed % STONE_TONES.length])
+          .lerp(surround, 0.4)
+          .multiplyScalar(0.94 + ((seed >>> 11) % 13) / 100);
+        const tint = buildingTint(building);
+        panels.push(buildFacadePanel(windows, tileW, tileH, new THREE.Color(tint[0], tint[1], tint[2])));
+        trims.push(buildWindowTrim(windows, stone, joinery));
         dark.push(buildWindowGlass(windows, buildingSeed(building), false));
         lit.push(buildWindowGlass(windows, buildingSeed(building), true));
       }
@@ -768,12 +843,12 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const facadeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
-    map: f.map, emissiveMap: f.emissive, normalMap: f.normal, roughnessMap: f.roughness,
+    map: f.map, emissiveMap: f.emissive, normalMap: f.normal, roughnessMap: f.roughness, vertexColors: true,
     normalScale: new THREE.Vector2(0.85, 0.85), emissive: new THREE.Color("#ffb67a"),
     emissiveIntensity: 0, roughness: 1, metalness: 0.08, envMapIntensity: 1.15,
   }), [f]);
   const wallMaterial = useMemo(() => new THREE.MeshStandardMaterial({
-    map: wall.map, normalMap: wall.normal, normalScale: new THREE.Vector2(0.9, 0.9),
+    map: wall.map, normalMap: wall.normal, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true,
     roughness: 0.94, metalness: 0.04, envMapIntensity: 1.05,
   }), [wall]);
   // By day a lit window is just glass; the warm colour lives in the emissive so

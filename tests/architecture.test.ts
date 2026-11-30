@@ -191,3 +191,42 @@ test("masonry and residential facades include wall relief such as downspouts and
     }
   }
 });
+
+test("blocks of the same style are not copies of each other", () => {
+  const signatures = new Set<string>();
+  for (let k = 0; k < 10; k++) {
+    const input = fixture(2, { z: -40 - k * 23, w: 18, h: 19.2 });
+    const design = designBuilding(input);
+    // Compare shapes only: the position of the block must not be what differs.
+    const shape = design.boxes
+      .map((box) => `${box.role}:${box.height.toFixed(1)}:${box.depth.toFixed(1)}`)
+      .sort()
+      .join("|");
+    signatures.add(shape);
+  }
+  assert.ok(signatures.size >= 8, `only ${signatures.size} of 10 masonry blocks look different`);
+
+  // The roof line of a residential block is individual too: cornice, coping and
+  // penthouse are all bent by the building's own seed.
+  const cornices = new Set<number>();
+  for (let k = 0; k < 8; k++) {
+    const input = fixture(3, { z: -40 - k * 27, w: 18, h: 19.2 });
+    const cornice = designBuilding(input).boxes.find((box) => box.role === "residential-cornice");
+    assert.ok(cornice);
+    cornices.add(Number(cornice.height.toFixed(2)));
+  }
+  assert.ok(cornices.size >= 5, `only ${cornices.size} different cornice depths in 8 blocks`);
+});
+
+test("ornaments of one building share its stone tone, neighbours do not", () => {
+  const tints = new Set<string>();
+  for (let k = 0; k < 6; k++) {
+    const design = designBuilding(fixture(2, { z: -40 - k * 26 }));
+    const shared = new Set(design.boxes.map((box) => (box.tint ?? [0, 0, 0]).map((c) => c.toFixed(4)).join("/")));
+    assert.equal(shared.size, 1, "one tint per building");
+    const [r, g, b] = design.boxes[0].tint!;
+    for (const channel of [r, g, b]) assert.ok(channel > 0.78 && channel < 1.22, `tint ${channel}`);
+    tints.add([r, g, b].map((c) => c.toFixed(3)).join("/"));
+  }
+  assert.ok(tints.size >= 4, `only ${tints.size} of 6 neighbouring blocks share a tone`);
+});

@@ -108,13 +108,13 @@ function holeCells(windows: FacadeWindows): Set<string> {
  * couple of centimetres in front of the original box so it covers the painted
  * windows underneath without fighting them for depth.
  */
-export function buildFacadePanel(windows: FacadeWindows, tileW: number, tileH: number): THREE.BufferGeometry {
+export function buildFacadePanel(windows: FacadeWindows, tileW: number, tileH: number, tint?: THREE.Color): THREE.BufferGeometry {
   if (!(tileW > 0) || !(tileH > 0)) throw new Error("Facade tile dimensions must be positive");
   const builder = new MeshBuilder();
   const { columns, rows, faceX, facing, zStart } = windows;
   const holes = holeCells(windows);
   const x = faceX + facing * PANEL_PROUD;
-  const white = new THREE.Color(1, 1, 1);
+  const white = tint ?? new THREE.Color(1, 1, 1);
   const normal: Vec3 = [facing, 0, 0];
   for (let i = 0; i < columns.length - 1; i++) {
     for (let j = 0; j < rows.length - 1; j++) {
@@ -189,7 +189,7 @@ export function buildWindowTrim(windows: FacadeWindows, trim: THREE.Color, joine
       const half = MULLION / 2;
       builder.quad([mullX, y0, mz - half], [mullX, y1, mz - half], [mullX, y1, mz + half], [mullX, y0, mz + half], FLAT_UV, joinery, out);
     }
-    if (opening.height > 2.15) {
+    if (rhythm.transom || opening.height > 2.15) {
       const my = y0 + opening.height * 0.66;
       builder.quad([mullX, my - MULLION / 2, z0], [mullX, my + MULLION / 2, z0], [mullX, my + MULLION / 2, z1], [mullX, my - MULLION / 2, z1], FLAT_UV, joinery, out);
     }

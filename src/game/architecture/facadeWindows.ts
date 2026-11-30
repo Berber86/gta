@@ -1,4 +1,5 @@
 import type { BuildingInput, BuildingStyle } from "./design.ts";
+import { Random } from "../graphics/random.ts";
 
 /**
  * The window grid a facade is punched with.
@@ -38,6 +39,8 @@ export interface WindowRhythm {
   rows: number;
   /** Opening height / width that the style wants when the wall allows it. */
   bays: "paired" | "ribbon" | "grid" | "civic";
+  /** Force a transom bar across every opening, whatever its height. */
+  transom?: boolean;
 }
 
 /** Storey height the whole city is modelled on; the facade texture tiles at 4 of these. */
@@ -59,6 +62,45 @@ export const WINDOW_RHYTHMS: Record<BuildingStyle, WindowRhythm> = {
 
 export function windowRhythm(style: BuildingStyle): WindowRhythm {
   return WINDOW_RHYTHMS[style];
+}
+
+/** Salted differently from the massing seed: the openings may vary without moving the building. */
+function facadeSeed(building: BuildingInput): number {
+  const x = Math.round(building.x * 100);
+  const z = Math.round(building.z * 100);
+  const variant = Number.isFinite(building.v) ? Math.trunc(building.v) : 0;
+  return (Math.imul(x, 2654435761) ^ Math.imul(z, 40503) ^ Math.imul(variant + 1, 0x9e3779b1)) >>> 0;
+}
+
+/**
+ * The rhythm one building actually gets.
+ *
+ * The style decides the kind of window -- a civic block still has tall single
+ * openings and a modern tower still has a ribbon -- but the building's own seed
+ * bends the bay width, the reveal depth, the sill and the joinery by up to a
+ * sixth. Two masonry blocks side by side were previously the same window
+ * repeated on a different wall, which is what makes a procedural street read as
+ * wallpaper.
+ */
+export function facadeRhythm(building: BuildingInput, style: BuildingStyle): WindowRhythm {
+  const base = windowRhythm(style);
+  if (![building.x, building.z].every(Number.isFinite)) return base;
+  const random = new Random(facadeSeed(building));
+  const vary = (value: number, spread: number, floor = 0) =>
+    Math.max(floor, value * (1 - spread + random.next() * spread * 2));
+  const mullions = base.mullions === 0
+    ? (random.chance(0.3) ? 1 : 0)
+    : Math.max(0, base.mullions + (random.chance(0.5) ? -1 : 1));
+  return {
+    ...base,
+    width: vary(base.width, 0.1, 0.65),
+    height: vary(base.height, 0.06, 1.3),
+    pitch: vary(base.pitch, 0.08, base.width + 0.85),
+    reveal: vary(base.reveal, 0.12, 0.05),
+    sill: base.sill > 0 ? vary(base.sill, 0.25, 0.04) : 0,
+    mullions,
+    transom: base.height > 2.15 || random.chance(0.35),
+  };
 }
 
 export interface WindowOpening {
@@ -108,7 +150,7 @@ export function usesFacadeDetail(building: BuildingInput): boolean {
  * facade look generated rather than built.
  */
 export function layoutFacadeWindows(building: BuildingInput, style: BuildingStyle): FacadeWindows | null {
-  const rhythm = windowRhythm(style);
+  const rhythm = facadeRhythm(building, style);
   if (![building.x, building.z, building.w, building.d, building.h].every(Number.isFinite)) return null;
   if (building.w < 6 || building.h < 8) return null;
   const side = Math.sign(building.x) || 1;

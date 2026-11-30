@@ -43,3 +43,26 @@ test("landmark volumes tile their facade by storey instead of stretching one til
   assert.throws(() => buildMonumentGeometry(0, 10, 4, 7.2, 12.8));
   assert.throws(() => buildMonumentGeometry(4, 10, 4, 7.2, 0));
 });
+
+test('walls carry a per-building tint so neighbours of one style differ', () => {
+  const a = { x: 20, z: -30, d: 14.4, w: 21.6, h: 25.6, v: 2 };
+  const b = { x: 20, z: -55, d: 14.4, w: 21.6, h: 25.6, v: 2 };
+  const { walls } = buildBuildingGeometry([a, b], 7.2, 12.8);
+  const colours = walls.getAttribute('color');
+  assert.ok(colours, 'walls carry vertex colours for the shared facade material');
+  const first = [colours.getX(0), colours.getY(0), colours.getZ(0)];
+  const second = [colours.getX(24), colours.getY(24), colours.getZ(24)];
+  for (const channel of [...first, ...second]) assert.ok(channel > 0.78 && channel < 1.22, `tint ${channel}`);
+  assert.notDeepEqual(first, second, 'neighbouring blocks are not the same colour');
+  // One tint per building, not per vertex.
+  for (let i = 0; i < 24; i++) {
+    assert.ok(Math.abs(colours.getX(i) - first[0]) < 1e-6);
+    assert.ok(Math.abs(colours.getZ(i) - first[2]) < 1e-6);
+  }
+  // Deterministic, and independent of the batch order.
+  const again = buildBuildingGeometry([a, b], 7.2, 12.8).walls.getAttribute('color');
+  assert.equal(again.getX(0), first[0]);
+  const reversed = buildBuildingGeometry([b, a], 7.2, 12.8).walls.getAttribute('color');
+  assert.equal(reversed.getX(0), second[0]);
+  walls.dispose();
+});

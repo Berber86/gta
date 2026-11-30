@@ -18,13 +18,17 @@ function Batch({ batch, high }: { batch: ArchitectureBatch; high: boolean }) {
   useLayoutEffect(() => {
     if (!mesh.current) return;
     const object = new THREE.Object3D();
+    const tint = new THREE.Color();
     batch.boxes.forEach((box, i) => {
       object.position.set(box.x, box.y, box.z);
       object.scale.set(box.width, box.height, box.depth);
       object.updateMatrix();
       mesh.current!.setMatrixAt(i, object.matrix);
+      const colour = box.tint ?? [1, 1, 1];
+      mesh.current!.setColorAt(i, tint.setRGB(colour[0], colour[1], colour[2]));
     });
     mesh.current.instanceMatrix.needsUpdate = true;
+    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
     mesh.current.computeBoundingSphere();
   }, [batch]);
   const material = MATERIALS[batch.material];
