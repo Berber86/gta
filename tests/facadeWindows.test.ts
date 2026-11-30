@@ -98,7 +98,7 @@ test("the openings sit inside the facade, above the shopfront and off the corner
   }
 });
 
-test("facades are symmetric and rows are capped", () => {
+test("facades are symmetric and punched to the roofline", () => {
   const windows = layoutFacadeWindows(fixture({ w: 20 }), "masonry")!;
   const first = windows.openings[0];
   const row = windows.openings.filter((o) => Math.abs(o.y - first.y) < 1e-9);
@@ -106,7 +106,21 @@ test("facades are symmetric and rows are capped", () => {
   const rightPier = windows.zEnd - (row[row.length - 1].z + row[row.length - 1].width / 2);
   assert.ok(Math.abs(leftPier - rightPier) < 1e-6, "end piers must match");
   const rows = new Set(windows.openings.map((o) => o.y));
-  assert.ok(rows.size <= WINDOW_RHYTHMS.masonry.rows, "rows are capped by the rhythm");
+  assert.equal(rows.size, 4, "a 19.2 m masonry block gets four punched storeys");
+  // No blank masonry band: the top punched storey sits in the top fifth of the
+  // wall, so what is left above it is a parapet rather than a missing floor.
+  const top = Math.max(...windows.openings.map((o) => o.y + o.height));
+  assert.ok(top >= 19.2 * 0.72, `highest opening head is only at ${top.toFixed(1)} m`);
+  for (const style of BUILDING_STYLES) {
+    for (const h of [12.8, 22.4, 35.2, 41.6]) {
+      const tall = layoutFacadeWindows(fixture({ h }), style);
+      if (!tall) continue;
+      const head = Math.max(...tall.openings.map((o) => o.y + o.height));
+      assert.ok(head >= h * 0.72, `${style} at ${h} m leaves bare wall above ${head.toFixed(1)} m`);
+      const storeys = new Set(tall.openings.map((o) => o.y)).size;
+      assert.equal(storeys, Math.floor((h - tall.rhythm.height - 0.7 - tall.rhythm.firstSill) / STOREY) + 1);
+    }
+  }
   assert.equal(layoutFacadeWindows(fixture({ w: 5 }), "masonry"), null);
   assert.equal(layoutFacadeWindows(fixture({ h: 7 }), "masonry"), null);
 });

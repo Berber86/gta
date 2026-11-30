@@ -30,7 +30,11 @@ export interface WindowRhythm {
   sill: number;
   /** Number of vertical bars inside the opening. */
   mullions: number;
-  /** How many storeys of real openings this style is worth spending triangles on. */
+  /**
+   * Storeys a reference building of this style carries. The panel models every
+   * storey it has, so this is a description rather than a cap -- capping it left
+   * blank masonry above the third floor on every tower.
+   */
   rows: number;
   /** Opening height / width that the style wants when the wall allows it. */
   bays: "paired" | "ribbon" | "grid" | "civic";
@@ -124,8 +128,12 @@ export function layoutFacadeWindows(building: BuildingInput, style: BuildingStyl
   const pitch = usable / count;
   const width = Math.min(rhythm.width, pitch * 0.78);
 
+  // Punch every storey the building has. The old three-row cap was a triangle
+  // budget from before the detail was limited to the avenue frontage; what it
+  // actually bought was a tower with windows up to the fourth floor and bare
+  // masonry above, which is the one thing that made the skyline look unfinished.
   const lastRow = building.h - rhythm.height - 0.7;
-  const rows = Math.max(0, Math.min(rhythm.rows, Math.floor((lastRow - rhythm.firstSill) / STOREY) + 1));
+  const rows = Math.max(0, Math.floor((lastRow - rhythm.firstSill) / STOREY) + 1);
   if (rows <= 0) return null;
 
   const openings: WindowOpening[] = [];

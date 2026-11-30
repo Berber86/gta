@@ -16,7 +16,8 @@ import {
   STREET_WALL,
 } from "../src/game/composition/districts.ts";
 import { createSkyline, isSkylineReserved, skylineBands, skylineClearsRoads } from "../src/game/composition/skyline.ts";
-import { CROSS_HALF, CROSS_STREETS, LANDMARKS, ROAD_END, ROAD_START, SIDE_STREETS, isDriveable } from "../src/game/world.ts";
+import { CROSS_HALF, CROSS_STREETS, DISTRICT_HALF_WIDTH, DISTRICT_ROAD_END, DISTRICT_ROAD_START, LANDMARKS, ROAD_END, ROAD_START, SIDE_STREETS, isDriveable } from "../src/game/world.ts";
+import { BUILDING_STYLES, styleForBuilding } from "../src/game/architecture/design.ts";
 import { DESTINATIONS } from "../src/game/navigation/destinations.ts";
 import { findRoute } from "../src/game/navigation/routing.ts";
 
@@ -231,4 +232,34 @@ test("district banners attach to existing central lamps, one per district", () =
     assert.ok(lights.some((lamp) => lamp.x === banner.x && lamp.z === banner.z));
     assert.equal(banner.title, district.caption);
   }
+});
+
+test("the compact district shows every facade trade and a skyline of its own", () => {
+  const lots = createBuildingLots();
+  const inScope = lots.filter((lot) => lot.z <= DISTRICT_ROAD_START && lot.z >= DISTRICT_ROAD_END && Math.abs(lot.x) <= DISTRICT_HALF_WIDTH);
+  assert.ok(inScope.length > 40, `the compact map keeps ${inScope.length} lots`);
+
+  const styles = new Map<string, number>();
+  for (const lot of inScope) {
+    const style = styleForBuilding({ ...lot });
+    styles.set(style, (styles.get(style) ?? 0) + 1);
+  }
+  assert.equal(styles.size, BUILDING_STYLES.length, `only ${[...styles.keys()].join(", ")} in the district`);
+  for (const style of BUILDING_STYLES) {
+    assert.ok((styles.get(style) ?? 0) >= 1, `${style} never shows up in the compact district`);
+  }
+  const counts = [...styles.values()];
+  assert.ok(Math.max(...counts) <= inScope.length * 0.5, "no single trade owns the district");
+
+  const heights = inScope.map((lot) => lot.h).sort((a, b) => a - b);
+  assert.ok(heights[0] <= 9.6, "the district keeps its low-rise grain");
+  assert.ok(heights[heights.length - 1] >= 28.8, "a corner tower breaks the skyline");
+  const tall = heights.filter((height) => height >= 28.8).length;
+  assert.ok(tall <= inScope.length * 0.2, "towers stay a minority");
+
+  // The district's own palette still leads, so it does not turn into soup.
+  const north = DISTRICTS.find((district) => district.id === "north")!;
+  const palette = inScope.filter((lot) => lot.z >= -130).map((lot) => styleForBuilding({ ...lot }));
+  const inPalette = palette.filter((style) => north.facadeVariants.includes(BUILDING_STYLES.indexOf(style))).length;
+  assert.ok(inPalette / palette.length >= 0.6, "most of the district is still built in its own trades");
 });

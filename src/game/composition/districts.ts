@@ -1,4 +1,5 @@
 import { CROSS_HALF, CROSS_STREETS, LANDMARKS, ROAD_END, ROAD_START } from "../world.ts";
+import { BUILDING_STYLES } from "../architecture/design.ts";
 import { Random } from "../graphics/random.ts";
 
 export type DistrictId = "north" | "solar" | "garden" | "civic" | "south";
@@ -17,7 +18,7 @@ export interface District {
 
 /** Vary height, materials and skyline in coherent districts instead of uniform noise. */
 export const DISTRICTS: readonly District[] = [
-  { id: "north", name: "Северные ворота", minZ: -130, maxZ: ROAD_START, innerFloors: [2, 5], outerFloors: [3, 7], facadeVariants: [0, 2, 3, 5], signColor: "#496954", caption: "NORTH GATE" },
+  { id: "north", name: "Северные ворота", minZ: -130, maxZ: ROAD_START, innerFloors: [2, 6], outerFloors: [3, 8], facadeVariants: [0, 2, 3, 5], signColor: "#496954", caption: "NORTH GATE" },
   { id: "solar", name: "Солнечный квартал", minZ: -260, maxZ: -130, innerFloors: [4, 8], outerFloors: [7, 12], facadeVariants: [0, 1, 4, 5], signColor: "#51627a", caption: "SOLAR DISTRICT" },
   { id: "garden", name: "Садовый район", minZ: -390, maxZ: -260, innerFloors: [2, 5], outerFloors: [3, 6], facadeVariants: [2, 3, 5], signColor: "#526c4a", caption: "GARDEN DISTRICT" },
   { id: "civic", name: "Культурный квартал", minZ: -520, maxZ: -390, innerFloors: [3, 7], outerFloors: [5, 9], facadeVariants: [0, 2, 3, 5], signColor: "#785d50", caption: "CIVIC DISTRICT" },
@@ -80,8 +81,43 @@ function floors(random: Random, range: readonly [number, number]): number {
   return random.integer(range[0], range[1] + 1);
 }
 
+/**
+ * A fifth of the lots borrow a style from outside the district palette. Every
+ * district still has its own character (the palace row stays civic, the garden
+ * rows stay low and brick), but the compact playable district is only two
+ * blocks long, and without this it would show four of the six facades and never
+ * a modern tower or an industrial shed.
+ */
+const GUEST_STYLE_CHANCE = 0.22;
+
 function variant(random: Random, district: District): number {
+  // The guest draw only picks trades the district itself never uses, so the
+  // outsiders are recognisable as such instead of blurring every district into
+  // the same soup.
+  if (random.chance(GUEST_STYLE_CHANCE)) {
+    const outsiders = BUILDING_STYLES.map((_, index) => index).filter((index) => !district.facadeVariants.includes(index));
+    if (outsiders.length) return outsiders[random.integer(0, outsiders.length)];
+  }
   return random.pick(district.facadeVariants) ?? 0;
+}
+
+/**
+ * Corner lots a stone's throw from a crossing get a chance to rise well above
+ * their neighbours; the resulting towers are what make the compact district
+ * read as a skyline rather than a long wall of five-storey blocks.
+ */
+const CORNER_REACH = 22;
+const CORNER_TOWER_CHANCE = 0.4;
+const CORNER_TOWER_MIN = 9;
+const CORNER_TOWER_MAX = 13;
+
+function nearCrossing(z: number): boolean {
+  return CROSS_STREETS.some((cross) => Math.abs(z - cross) <= CORNER_REACH);
+}
+
+function cornerTowerFloors(z: number, floors: number, random: Random): number {
+  if (!nearCrossing(z) || !random.chance(CORNER_TOWER_CHANCE)) return floors;
+  return Math.max(floors, random.integer(CORNER_TOWER_MIN, CORNER_TOWER_MAX + 1));
 }
 
 /**
@@ -165,12 +201,14 @@ export function createBuildingLots(seed = 99): BuildingLot[] {
           // Slight setback variation keeps the wall from looking extruded, while
           // the face stays at or behind the frontage line.
           const setback = row.front === STREET_WALL ? random.next() * 0.5 : random.next() * 1.4;
+          const baseFloors = floorsFor(district, row, random);
+          const towerFloors = row.front === STREET_WALL ? cornerTowerFloors(centerZ, baseFloors, random) : baseFloors;
           push({
             x: side * (row.front + setback + depth / 2),
             z: centerZ,
             w: width,
             d: depth,
-            h: floorsFor(district, row, random) * 3.2,
+            h: towerFloors * 3.2,
             v: variant(random, district),
             tank: random.chance(row.tankChance),
           });
