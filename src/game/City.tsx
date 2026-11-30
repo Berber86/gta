@@ -874,13 +874,15 @@ function BoxInstances({ items, material, castShadow }: { items: DressingItem[]; 
  */
 function FacadeDressing({ list, high }: { list: B[]; high: boolean }) {
   const dressing = useMemo(() => planFacadeDressing(list), [list]);
-  if (!dressing.rails.length && !dressing.planters.length && !dressing.shutters.length) return null;
+  if (!dressing.rails.length && !dressing.planters.length && !dressing.shutters.length && !dressing.balconies.length) return null;
   return <>
     <BoxInstances items={dressing.rails} material={railMat} castShadow={high} />
     <BoxInstances items={dressing.posts} material={railMat} castShadow={false} />
     <BoxInstances items={dressing.planters} material={planterMat} castShadow={high} />
     <BoxInstances items={dressing.planting} material={plantingMat} castShadow={false} />
     <BoxInstances items={dressing.shutters} material={shutterMat} castShadow={high} />
+    <BoxInstances items={dressing.balconies} material={balconySlab} castShadow={high} />
+    <BoxInstances items={dressing.balconyRails} material={railMat} castShadow={false} />
   </>;
 }
 

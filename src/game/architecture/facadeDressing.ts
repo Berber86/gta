@@ -35,9 +35,15 @@ export interface FacadeDressing {
   planting: DressingItem[];
   /** Pairs of timber shutters on the blocks that have them. */
   shutters: DressingItem[];
+  /** Projecting balcony slabs, one per residential flat that has one. */
+  balconies: DressingItem[];
+  /** The rail around a balcony: front bar plus two returns. */
+  balconyRails: DressingItem[];
 }
 
-const EMPTY: FacadeDressing = { rails: [], posts: [], planters: [], planting: [], shutters: [] };
+const EMPTY: FacadeDressing = {
+  rails: [], posts: [], planters: [], planting: [], shutters: [], balconies: [], balconyRails: [],
+};
 
 /**
  * Painted timber the shutters are drawn from. A block keeps one colour for all
@@ -73,6 +79,8 @@ export function planFacadeDressing(buildings: readonly BuildingInput[]): FacadeD
   const planters: DressingItem[] = [];
   const planting: DressingItem[] = [];
   const shutters: DressingItem[] = [];
+  const balconies: DressingItem[] = [];
+  const balconyRails: DressingItem[] = [];
   for (const building of buildings) {
     if (!usesFacadeDetail(building)) continue;
     const style = styleForBuilding(building);
@@ -113,6 +121,33 @@ export function planFacadeDressing(buildings: readonly BuildingInput[]): FacadeD
           });
         }
       }
+      // A projecting balcony: a slab under the window with a rail round it.
+      // Only on flats that would plausibly have one, and never on the lowest
+      // punched storey, where it would overhang the shopfront awning.
+      if (style === "residential" && opening.y > 6 && random.next() < 0.22) {
+        const depth = opening.width + 0.25;
+        const out = 1.15;
+        balconies.push({
+          x: faceX + facing * (out / 2 + 0.02),
+          y: y0 - 0.08,
+          z: opening.z,
+          width: out,
+          height: 0.14,
+          depth,
+        });
+        const railX = faceX + facing * (out - 0.02);
+        balconyRails.push({ x: railX, y: y0 + 0.46, z: opening.z, width: 0.05, height: 0.9, depth });
+        for (const side of [-1, 1]) {
+          balconyRails.push({
+            x: faceX + facing * (out / 2 + 0.02),
+            y: y0 + 0.46,
+            z: opening.z + side * (depth / 2 - 0.03),
+            width: out,
+            height: 0.9,
+            depth: 0.05,
+          });
+        }
+      }
       // A planter needs a sill to stand on.
       if (rhythm.sill <= 0) continue;
       if (random.next() >= odds.planter) continue;
@@ -123,5 +158,5 @@ export function planFacadeDressing(buildings: readonly BuildingInput[]): FacadeD
       planting.push({ x, y: y0 + 0.28, z: opening.z, width: 0.22, height: 0.16, depth: depth * 0.9 });
     }
   }
-  return { rails, posts, planters, planting, shutters };
+  return { rails, posts, planters, planting, shutters, balconies, balconyRails };
 }
