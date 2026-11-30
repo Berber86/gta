@@ -7,7 +7,7 @@ import { dressHeroShop, heroShopIndex } from "./heroShop.ts";
 
 export type ShopKind = "cafe" | "market" | "books" | "florist" | "diner" | "tailor";
 export type ShopMaterial = "frame" | "stone" | "brass" | "door" | "awning-red" | "awning-green" | "awning-blue" | "awning-cream";
-export type PanelKind = "window" | "sign" | "glass" | "valance" | "shutter";
+export type PanelKind = "window" | "sign" | "glass" | "valance" | "shutter" | "hero-sign";
 
 /**
  * How far each layer of a frontage stands off the wall plane, in metres.

@@ -87,7 +87,7 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
   const steel = batch.kind === "shutter";
   // The fascia name is lit from within at night: the sign's own canvas supplies
   // the letters, so only the paint glows and the board stays dark.
-  const sign = batch.kind === "sign";
+  const sign = batch.kind === "sign" || batch.kind === "hero-sign";
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
@@ -328,7 +328,9 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
           texture={
             batch.kind === "glass"
               ? undefined
-              : batch.kind === "window"
+              : batch.kind === "hero-sign"
+                ? textures.heroSign
+                : batch.kind === "window"
                 ? textures.windows[batch.style]
                 : batch.kind === "valance"
                   ? textures.valances[batchStyleAwning(batch.style)]

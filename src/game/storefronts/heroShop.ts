@@ -90,7 +90,22 @@ export function dressHeroShop(shop: Storefront): Storefront {
     });
   };
   const boxes: StoreBox[] = [...shop.boxes];
-  const panels: StorePanel[] = [...shop.panels];
+  // The generic fascia becomes the hand-drawn one, a touch wider and standing a
+  // centimetre proud of the board it replaces.
+  const signWidth = Math.min(shop.width - 0.5, 8.2);
+  const panels: StorePanel[] = shop.panels.map((panel) =>
+    panel.kind === "sign"
+      ? {
+          ...panel,
+          kind: "hero-sign" as const,
+          width: signWidth,
+          // The canvas is drawn at 2048 x 160, so the board is cut to the same
+          // 12.8 : 1 rather than stretching the lettering across a wider one.
+          height: Math.min(0.66, signWidth / 12.8),
+          x: panel.x + shop.direction * 0.012,
+        }
+      : panel,
+  );
   const forecourt: ForecourtPart[] = [...shop.forecourt];
   const fixtures: InteriorFixture[] = [...shop.interior.fixtures];
   const { centerZ, width, doorZ, wallX, direction } = shop;
@@ -256,6 +271,43 @@ export function dressHeroShop(shop: Storefront): Storefront {
     stand("cylinder", 2.35, v, 0.07, 0.66, 0.07, "#2f3234", true);
     place("cylinder", 2.35, floorY + 0.70, v, 0.34, 0.07, 0.34, "#7d5f42", true);
   }
+  // The barista. A bar with a machine on it and nobody behind it is a display
+  // case; one figure in a shop apron, turned to the door, is what makes the
+  // room read as working from across the street.
+  const personU = 3.98;
+  const personV = -3.55;
+  const SHIRT = "#e6dfcd";
+  const APRON = "#2c4a3c";
+  const TROUSER = "#33383d";
+  const SKIN = "#c08a63";
+  const HAIR = "#3b2b22";
+  /** Height above the floor rather than above the pavement: a person, not stock. */
+  const body = (
+    shape: InteriorShape,
+    u: number,
+    y: number,
+    v: number,
+    w: number,
+    h: number,
+    d: number,
+    tint: string,
+  ): void => place(shape, u, floorY + y, v, w, h, d, tint);
+  for (const side of [-1, 1]) {
+    body("box", personU - 0.03, 0.045, personV + side * 0.11, 0.27, 0.09, 0.12, "#24272a");
+    body("box", personU, 0.45, personV + side * 0.11, 0.15, 0.72, 0.13, TROUSER);
+    body("box", personU, 1.11, personV + side * 0.27, 0.12, 0.46, 0.11, SHIRT);
+    body("sphere", personU - 0.01, 0.86, personV + side * 0.27, 0.10, 0.10, 0.10, SKIN);
+  }
+  body("box", personU, 1.085, personV, 0.26, 0.55, 0.42, SHIRT);
+  body("box", personU - 0.14, 1.13, personV, 0.02, 0.62, 0.36, APRON);
+  body("box", personU - 0.14, 1.42, personV, 0.02, 0.04, 0.10, APRON);
+  body("cylinder", personU, 1.40, personV, 0.09, 0.09, 0.09, SKIN);
+  body("sphere", personU, 1.55, personV, 0.23, 0.24, 0.23, SKIN);
+  body("sphere", personU + 0.03, 1.59, personV, 0.245, 0.20, 0.245, HAIR);
+  body("box", personU, 1.665, personV, 0.26, 0.05, 0.26, APRON);
+  // A cup on the bar in front of him: he is making something.
+  body("cylinder", counterU, barTop - floorY + 0.05, -3.92, 0.09, 0.10, 0.09, "#efe9db");
+
   // An "open" board hung in the window on a cord, at eye height over the sill.
   place("cylinder", 0.62, 2.945, -0.55, 0.02, 0.91, 0.02, "#2f3234");
   place("box", 0.62, 2.32, -0.55, 0.05, 0.34, 0.56, "#23262b");

@@ -103,3 +103,38 @@ test("nothing solid stands in the line you walk in on", () => {
     assert.ok(u > 2.6, `a solid ${piece.tint} stands ${u.toFixed(2)} m in, right where you walk in`);
   }
 });
+
+test("the bar has a barista behind it, standing on its own floor", () => {
+  const { shops, hero } = allShops();
+  const dressed = dressHeroShop(shops[hero]);
+  const room = dressed.interior;
+  const floorY = room.floorY;
+  // The figure is the only thing in the room wearing the shop's apron green.
+  const apron = room.fixtures.filter((piece) => piece.tint === "#2c4a3c");
+  assert.ok(apron.length >= 2, "nobody is wearing the apron");
+  const heads = room.fixtures.filter(
+    (piece) => piece.shape === "sphere" && piece.tint === "#c08a63" && piece.y - floorY > 1.4,
+  );
+  assert.equal(heads.length, 1, "the barista has one head");
+  const head = heads[0];
+  assert.ok(head.y - floorY > 1.4 && head.y - floorY < 1.9, "the barista is not a person's height");
+  // Behind the bar, not in it and not through the wall behind.
+  const u = (dressed.wallX - head.x) * dressed.direction;
+  assert.ok(u > 3.6 && u < room.depth - 0.2, `the barista stands ${u.toFixed(2)} m in, off the back of the bar`);
+  for (const piece of apron) {
+    const depth = (dressed.wallX - piece.x) * dressed.direction;
+    assert.ok(depth > 3.6 && depth < room.depth, "an apron is hanging in the bar or in the wall");
+  }
+});
+
+test("the fascias the player meets are painted by hand, not by the generator", () => {
+  const { shops, hero } = allShops();
+  const dressed = dressHeroShop(shops[hero]);
+  const sign = dressed.panels.find((panel) => panel.kind === "hero-sign");
+  assert.ok(sign, "the dressed café still carries a generic fascia");
+  assert.equal(dressed.panels.filter((panel) => panel.kind === "sign").length, 0, "a generic fascia survived");
+  // No wider than its own frontage, and no wider than the painted canvas reads.
+  assert.ok(sign.width <= dressed.width - 0.4, "the fascia overhangs its own shop");
+  assert.ok(sign.width <= 8.2 + 1e-6, "the fascia is wider than the texture was drawn for");
+  assert.ok(sign.height > 0.4 && sign.height < 1, "the fascia is not a fascia");
+});

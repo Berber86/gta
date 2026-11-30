@@ -723,6 +723,8 @@ export function createStoreTextures(): {
   /** Shop interiors: boards underfoot and plaster on the walls. */
   floor: THREE.CanvasTexture;
   plaster: THREE.CanvasTexture;
+  /** The hand-drawn fascia of the dressed café. */
+  heroSign: THREE.CanvasTexture;
 } {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[][] = [];
@@ -767,5 +769,123 @@ export function createStoreTextures(): {
     spill: paintShopSpill(),
     floor: paintShopFloor(),
     plaster: paintShopPlaster(),
+    heroSign: paintHeroSign(),
   };
+}
+
+/**
+ * The fascia of the one café that is dressed by hand.
+ *
+ * Every other shop on the street gets a name from the shared per-trade texture;
+ * this one gets a sign that was drawn rather than typeset: deep green enamel,
+ * a brass double pinstripe, a coffee cup over a wave for the coast, serif
+ * lettering with real tracking and the founding year in small caps. It is the
+ * only hand-made texture in the city, and it is the one the player reads first.
+ */
+export function paintHeroSign(): THREE.CanvasTexture {
+  const target = surface(2048, 160);
+  const { ctx, width: w, height: h } = target;
+
+  // Enamelled panel: darker at the top, a lit sheen across the middle.
+  const body = ctx.createLinearGradient(0, 0, 0, h);
+  body.addColorStop(0, "#1b332a");
+  body.addColorStop(0.42, "#234437");
+  body.addColorStop(0.62, "#2a4f40");
+  body.addColorStop(1, "#152a22");
+  ctx.fillStyle = body;
+  ctx.fillRect(0, 0, w, h);
+
+  // Brass pinstripe and a second finer rule inside it.
+  const brass = "#c9a46a";
+  ctx.strokeStyle = brass;
+  ctx.lineWidth = 3;
+  ctx.strokeRect(9, 9, w - 18, h - 18);
+  ctx.strokeStyle = "rgba(201,164,106,0.45)";
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(17, 17, w - 34, h - 34);
+
+  // Crest: a brass ring with a cup standing over a wave.
+  const cx = 96;
+  const cy = h / 2;
+  ctx.strokeStyle = brass;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(201,164,106,0.35)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 60, 0, Math.PI * 2);
+  ctx.stroke();
+  // Cup and saucer.
+  ctx.strokeStyle = "#f0e6d2";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(cx - 26, cy - 16);
+  ctx.lineTo(cx + 16, cy - 16);
+  ctx.quadraticCurveTo(cx + 14, cy + 14, cx - 6, cy + 14);
+  ctx.quadraticCurveTo(cx - 24, cy + 14, cx - 26, cy - 16);
+  ctx.stroke();
+  // Handle.
+  ctx.beginPath();
+  ctx.arc(cx + 22, cy - 2, 12, -Math.PI / 2.2, Math.PI / 2.2);
+  ctx.stroke();
+  // Steam.
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(240,230,210,0.75)";
+  for (const dx of [-12, 2]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx, cy - 24);
+    ctx.bezierCurveTo(cx + dx - 8, cy - 34, cx + dx + 8, cy - 40, cx + dx, cy - 50);
+    ctx.stroke();
+  }
+  // Wave under the saucer.
+  ctx.strokeStyle = brass;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(cx - 30, cy + 28);
+  ctx.quadraticCurveTo(cx - 15, cy + 38, cx, cy + 28);
+  ctx.quadraticCurveTo(cx + 15, cy + 18, cx + 30, cy + 28);
+  ctx.stroke();
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+
+  /** Letters with a cast shadow, so the name sits on the enamel. */
+  const embossed = (text: string, size: number, weight: number, centerX: number, baseline: number, spacing: number) => {
+    ctx.font = `${weight} ${size}px Georgia, 'Times New Roman', serif`;
+    const widths = [...text].map((ch) => ctx.measureText(ch).width);
+    const total = widths.reduce((sum, value) => sum + value, 0) + spacing * (text.length - 1);
+    const draw = (fill: string, dx: number, dy: number) => {
+      ctx.fillStyle = fill;
+      let x = centerX - total / 2;
+      [...text].forEach((ch, i) => {
+        ctx.fillText(ch, x + dx, baseline + dy);
+        x += widths[i] + spacing;
+      });
+    };
+    draw("rgba(6,14,11,0.55)", 2.5, 3);
+    draw(text === "COAST COFFEE" ? "#f4ebd8" : brass, 0, 0);
+    return { total, left: centerX - total / 2, right: centerX + total / 2 };
+  };
+
+  const center = w * 0.55;
+  embossed("COAST COFFEE", 86, 700, center, h * 0.58, 7);
+  const sub = embossed("COFFEE · BAKES · EST. 1998", 27, 600, center, h * 0.82, 5);
+
+  // Gold hairlines running from the panel edges to the subtitle, which is what
+  // fills the ends of a fascia this wide.
+  ctx.strokeStyle = "rgba(201,164,106,0.55)";
+  ctx.lineWidth = 2;
+  for (const [from, to] of [[188, sub.left - 26], [sub.right + 26, w - 44]] as const) {
+    if (to - from < 20) continue;
+    ctx.beginPath();
+    ctx.moveTo(from, h * 0.78);
+    ctx.lineTo(to, h * 0.78);
+    ctx.stroke();
+  }
+
+  const texture = asTexture(target.canvas);
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
 }

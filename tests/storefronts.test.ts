@@ -365,8 +365,9 @@ test("batches retain every part grouped by material and section", () => {
 test("batching deduplicates adjacent identical tenant styles on the same street side", () => {
   const sameSideInputs = Array.from({ length: 16 }, (_, i) => building(1, -10 - i * 20));
   const result = batchStorefronts(sameSideInputs);
+  // The hand-dressed café carries its own fascia, but it is still a fascia.
   const signs = result.panels
-    .filter((b) => b.kind === "sign")
+    .filter((b) => b.kind === "sign" || b.kind === "hero-sign")
     .flatMap((b) => b.panels)
     .sort((a, b) => b.z - a.z);
   assert.equal(signs.length, sameSideInputs.length);
