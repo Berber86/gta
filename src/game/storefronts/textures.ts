@@ -519,59 +519,112 @@ function paintShutter(base: string, tag: string, seed: number): THREE.CanvasText
 /**
  * Shop floor: boards running across the frontage, joints and a little wear.
  * Kept light and neutral so each room's own tint colours it.
+ *
+ * The canvas is 512 px square and covers two metres, so a board is 12.5 cm
+ * wide and up to two metres long - the scale of real floorboards rather than
+ * the fat planks a 256 px tile was giving. Every joint is drawn twice, at `x`
+ * and `x - width`, so the tile wraps without a seam.
  */
 function paintShopFloor(): THREE.CanvasTexture {
-  const s = surface(256, 256);
+  const s = surface(512, 512);
   const { ctx, width, height } = s;
   rect(ctx, "#bcb3a4", 0, 0, width, height);
   const r = new Random(4409);
   const plank = 32;
   for (let y = 0; y < height; y += plank) {
     // Each board is a touch lighter or darker than its neighbour.
-    rect(ctx, `rgba(${r.chance(0.5) ? 255 : 40},${r.chance(0.5) ? 250 : 36},${r.chance(0.5) ? 240 : 30},${0.02 + r.next() * 0.05})`, 0, y, width, plank - 1);
-    rect(ctx, "rgba(48,38,28,0.42)", 0, y + plank - 2, width, 2);
-    // Grain.
-    for (let i = 0; i < 5; i++) {
+    // One lightness per board: pulling red, green and blue apart gave the
+    // floor a pink-and-green cast, not a worn one.
+    const tone = r.chance(0.5) ? 250 : 44;
+    rect(ctx, `rgba(${tone},${tone - 6},${tone - 16},${0.02 + r.next() * 0.05})`, 0, y, width, plank - 1);
+    rect(ctx, "rgba(48,38,28,0.38)", 0, y + plank - 2, width, 2);
+    // Grain: a couple of hairs per board, wandering the full length.
+    for (let i = 0; i < 4; i++) {
       const gy = y + 3 + r.next() * (plank - 8);
-      ctx.strokeStyle = `rgba(70,54,38,${0.05 + r.next() * 0.06})`;
+      ctx.strokeStyle = `rgba(70,54,38,${0.05 + r.next() * 0.05})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, gy);
-      ctx.bezierCurveTo(width * 0.3, gy + (r.next() - 0.5) * 4, width * 0.7, gy + (r.next() - 0.5) * 4, width, gy);
+      ctx.bezierCurveTo(width * 0.3, gy + (r.next() - 0.5) * 3, width * 0.7, gy + (r.next() - 0.5) * 3, width, gy);
       ctx.stroke();
     }
-    // Board ends, staggered down the room.
-    const seam = (y / plank) % 2 ? width * 0.28 : width * 0.72;
-    rect(ctx, "rgba(48,38,28,0.35)", seam, y, 2, plank);
+    // Board ends, staggered so the joins never line up into a ladder.
+    const seam = ((y / plank) % 4) * width * 0.25 + r.next() * width * 0.08;
+    rect(ctx, "rgba(48,38,28,0.3)", seam, y, 2, plank);
+    if (seam < 8) rect(ctx, "rgba(48,38,28,0.3)", seam + width, y, 2, plank);
+  }
+  // Fine dust and scuffs, wrapped the same way.
+  for (let i = 0; i < 220; i++) {
+    const x = r.next() * width;
+    const y = r.next() * height;
+    const size = 1 + r.next() * 3;
+    ctx.fillStyle = r.chance(0.5) ? `rgba(255,250,238,${0.03 + r.next() * 0.05})` : `rgba(52,42,32,${0.03 + r.next() * 0.05})`;
+    ctx.fillRect(x, y, size, size);
+    if (x < 4) ctx.fillRect(x + width, y, size, size);
+    if (y < 4) ctx.fillRect(x, y + height, size, size);
   }
   const tex = asTexture(s.canvas);
+  tex.anisotropy = 8;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
 
-/** Interior plaster: mottled trowel work, light enough to take any tint. */
+/**
+ * Interior plaster: mottled trowel work, light enough to take any tint.
+ *
+ * One metre of wall per tile at 256 px, and every blob is stamped nine times,
+ * offset by the tile in each direction, so blobs that cross an edge come back
+ * on the far side. The old baked-in damp band along the bottom was what made
+ * the wall read as horizontal stripes repeating every 1.6 m; the skirting owns
+ * that job now.
+ */
 function paintShopPlaster(): THREE.CanvasTexture {
-  const s = surface(128, 128);
+  const s = surface(256, 256);
   const { ctx, width, height } = s;
   rect(ctx, "#c8c0b0", 0, 0, width, height);
   const r = new Random(7717);
-  for (let i = 0; i < 260; i++) {
+  const blob = (x: number, y: number, radius: number, squash: number, angle: number, fill: string) => {
+    ctx.fillStyle = fill;
+    for (const ox of [-width, 0, width]) {
+      for (const oy of [-height, 0, height]) {
+        if (x + ox + radius < 0 || x + ox - radius > width) continue;
+        if (y + oy + radius < 0 || y + oy - radius > height) continue;
+        ctx.beginPath();
+        ctx.ellipse(x + ox, y + oy, radius, radius * squash, angle, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  };
+  // Fine trowel speckle only. Anything broader than a few pixels turns into a
+  // legible ring pattern once the tile repeats across a ten-metre wall.
+  for (let i = 0; i < 820; i++) {
     const x = r.next() * width;
     const y = r.next() * height;
-    const radius = 3 + r.next() * 16;
+    const radius = 1 + r.next() * 4.5;
     const light = r.chance(0.5);
-    ctx.fillStyle = light ? `rgba(255,252,244,${0.02 + r.next() * 0.05})` : `rgba(84,74,60,${0.02 + r.next() * 0.05})`;
-    ctx.beginPath();
-    ctx.ellipse(x, y, radius, radius * (0.5 + r.next()), r.next() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
+    const fill = light ? `rgba(255,252,244,${0.02 + r.next() * 0.05})` : `rgba(84,74,60,${0.02 + r.next() * 0.05})`;
+    blob(x, y, radius, 0.5 + r.next(), r.next() * Math.PI, fill);
   }
-  // Damp creeping up from the skirting.
-  const damp = ctx.createLinearGradient(0, height, 0, height * 0.55);
-  damp.addColorStop(0, "rgba(96,88,74,0.22)");
-  damp.addColorStop(1, "rgba(96,88,74,0)");
-  ctx.fillStyle = damp;
-  ctx.fillRect(0, 0, width, height);
+  // Broad, faint sweep marks, wrapped like the blobs. Kept weak on purpose:
+  // any stronger and the arcs line up into a wallpaper pattern.
+  for (let i = 0; i < 7; i++) {
+    const x = r.next() * width;
+    const y = r.next() * height;
+    const radius = 18 + r.next() * 26;
+    const start = r.next() * Math.PI * 2;
+    const sweep = 1.2 + r.next() * 1.6;
+    ctx.strokeStyle = r.chance(0.5) ? `rgba(255,250,240,${0.015 + r.next() * 0.015})` : `rgba(92,82,68,${0.012 + r.next() * 0.015})`;
+    ctx.lineWidth = 6 + r.next() * 10;
+    for (const ox of [-width, 0, width]) {
+      for (const oy of [-height, 0, height]) {
+        ctx.beginPath();
+        ctx.arc(x + ox, y + oy, radius, start, start + sweep);
+        ctx.stroke();
+      }
+    }
+  }
   const tex = asTexture(s.canvas);
+  tex.anisotropy = 8;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }

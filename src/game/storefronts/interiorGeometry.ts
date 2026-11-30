@@ -9,8 +9,13 @@ import type { InteriorRoom } from "./interior";
  * renderer.
  */
 
-const FLOOR_TILE = 1.3;
-const WALL_TILE = 1.6;
+/**
+ * Metres of room per repeat of the floor and wall textures. The floor canvas
+ * holds sixteen 12.5 cm boards across two metres; the plaster one holds a metre
+ * of trowel work. Anything coarser reads as painted backdrop at arm's length.
+ */
+const FLOOR_TILE = 2;
+const WALL_TILE = 1;
 
 /** Where the shopfront head starts, and how far it sits back from the glazing. */
 const SHOPFIT = { head: 2.72, headInset: 0.05 } as const;

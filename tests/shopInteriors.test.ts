@@ -4,7 +4,7 @@ import { createBuildingLots } from "../src/game/composition/districts.ts";
 import { createStorefront, shopName, walkInOpenings } from "../src/game/storefronts/layout.ts";
 import { shopRoomAt } from "../src/game/player/walkable.ts";
 import { buildBuildingGeometry } from "../src/game/buildingGeometry.ts";
-import { planInterior, SHOP_ROOM } from "../src/game/storefronts/interior.ts";
+import { isSupported, planInterior, SHOP_ROOM } from "../src/game/storefronts/interior.ts";
 import { buildSection } from "../src/game/storefronts/interiorGeometry.ts";
 
 const entries = createBuildingLots()
@@ -279,6 +279,32 @@ test("nothing stands in the opening of a shop you can walk into", () => {
         false,
         `${box.role} is standing in the doorway at ${box.y.toFixed(2)} m`,
       );
+    }
+  }
+});
+
+test("nothing floats: every piece stands on something, hangs on a cord, or is on the wall", () => {
+  let counted = 0;
+  for (const { shop } of walkIn) {
+    const room = shop!.interior;
+    for (const piece of room.fixtures) {
+      counted += 1;
+      assert.ok(
+        isSupported(piece, room.fixtures, room),
+        `${shop!.style.kind}: ${piece.shape} ${piece.tint} at y ${piece.y.toFixed(2)} has nothing under it`,
+      );
+    }
+  }
+  assert.ok(counted > 5000, `only ${counted} pieces in ${walkIn.length} rooms`);
+});
+
+test("goods are laid out, not three of them stacked on the same point", () => {
+  for (const { shop } of walkIn) {
+    const seen = new Set<string>();
+    for (const piece of shop!.interior.fixtures) {
+      const key = [piece.shape, piece.x, piece.y, piece.z, piece.width, piece.height, piece.depth].map((v) => (typeof v === "number" ? v.toFixed(3) : v)).join(":");
+      assert.ok(!seen.has(key), `${shop!.style.kind}: two ${piece.shape}s sit in exactly the same place`);
+      seen.add(key);
     }
   }
 });

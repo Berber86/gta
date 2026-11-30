@@ -70,6 +70,48 @@ const FLOWERS = ["#c94f5a", "#e08a3c", "#d9c249", "#b45c9a", "#e6e0d2"];
 const CLOTH = ["#7a4a5a", "#41586b", "#6b6a4a", "#8a6a4a", "#5a5a6b"];
 const RUGS = ["#5c4436", "#40484f", "#5d4a4a", "#3f4a42"];
 
+/** Do two pieces of furniture overlap when seen from above? */
+function overlaps(a: InteriorFixture, b: InteriorFixture, slack = 0.02): boolean {
+  // `width` runs along the frontage-to-back axis of the room, `depth` along it.
+  const ax = a.width / 2;
+  const az = a.depth / 2;
+  const bx = b.width / 2;
+  const bz = b.depth / 2;
+  // Footprints are axis-aligned in the shop's own frame, so a box test is
+  // enough: it only has to be honest about "is there anything underneath".
+  return Math.abs(a.x - b.x) < ax + bx + slack && Math.abs(a.z - b.z) < az + bz + slack;
+}
+
+/**
+ * True when a piece has something to hold it up: the floor, another piece whose
+ * top it sits on, the back wall it is mounted on, or a cord up to the ceiling.
+ * Goods that hover are the fastest way to make a room read as a render, so the
+ * test suite holds every planned room to this.
+ */
+export function isSupported(piece: InteriorFixture, pieces: readonly InteriorFixture[], room: InteriorRoom): boolean {
+  const ceiling = room.floorY + room.height;
+  const bottom = piece.y - piece.height / 2;
+  const top = piece.y + piece.height / 2;
+  if (bottom <= room.floorY + 0.05) return true;
+  if (top >= ceiling - 0.06) return true;
+  // Mounted flat on the wall at the back of the room: `u` runs in from the
+  // frontage, so the far face of the piece is u + its thickness.
+  const along = (room.centerX + room.direction * (room.depth / 2) - piece.x) * room.direction;
+  if (along + piece.width / 2 >= room.depth - 0.04) return true;
+  for (const other of pieces) {
+    if (other === piece) continue;
+    const otherTop = other.y + other.height / 2;
+    const otherBottom = other.y - other.height / 2;
+    if (!overlaps(other, piece)) continue;
+    // Standing on it, or set into it: the other piece's body reaches the
+    // underside of this one.
+    if (otherTop >= bottom - 0.02 && otherBottom <= bottom + 0.06) return true;
+    // Hung from a cord: the cord ends where this piece begins and reaches the ceiling.
+    if (other.shape === "cylinder" && other.width <= 0.06 && otherTop >= ceiling - 0.06 && otherBottom <= top + 0.03) return true;
+  }
+  return false;
+}
+
 /**
  * One room per shop, laid out in the shop's own frame: `u` runs in from the
  * frontage, `v` along it from the middle of the frontage.
@@ -112,6 +154,49 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     tint: string,
     extra: Partial<InteriorFixture> = {},
   ) => place(shape, u, floorY + h / 2, v, w, h, d, tint, extra);
+  /**
+   * An open shelving run: back panel, two ends and planks. Goods set into a
+   * solid block are goods nobody can see - which is what the shelves used to
+   * be - so the unit is built as a frame and the stock sits on the planks.
+   */
+  const shelving = (
+    u: number,
+    v: number,
+    across: number,
+    height: number,
+    planks: number,
+    tint: string,
+    deep = 0.36,
+  ) => {
+    const board = 0.045;
+    // Back panel against the wall side of the unit, ends capping both flanks.
+    place("box", u + deep / 2 - board / 2, floorY + height / 2, v, board, height, across, tint);
+    for (const side of [-1, 1]) {
+      place("box", u, floorY + height / 2, v + side * (across / 2 - board / 2), deep, height, board, tint, { solid: true });
+    }
+    for (let i = 0; i <= planks; i++) {
+      const y = floorY + 0.1 + (i * (height - 0.16)) / planks;
+      place("box", u - 0.01, y, v, deep, board, across - board * 2, tint);
+    }
+  };
+  /** Height of the top of a shelf plank, counting from the first one. */
+  const shelfTop = (plank: number, height: number, planks: number) =>
+    floorY + 0.1 + (plank * (height - 0.16)) / planks + 0.0225;
+
+  /**
+   * A bunch in a vase: a mound of foliage with blooms set into it, one tone per
+   * bunch and a few neighbours for variety. Three spheres stacked on the same
+   * point was what a "bouquet" used to be.
+   */
+  const bouquet = (u: number, v: number, base: number, seedOffset: number) => {
+    const tone = FLOWERS[random.integer(0, FLOWERS.length)];
+    place("sphere", u, base + 0.13, v, 0.3, 0.24, 0.3, "#4f7a3f");
+    for (let b = 0; b < 5; b++) {
+      const angle = (b / 5) * Math.PI * 2 + seedOffset;
+      const tint = b % 3 === 0 ? FLOWERS[(seedOffset + b) % FLOWERS.length] : tone;
+      place("sphere", u + Math.cos(angle) * 0.11, base + 0.24 + (b % 2) * 0.05, v + Math.sin(angle) * 0.11, 0.14, 0.15, 0.14, tint);
+    }
+  };
 
   if (kind === "cafe") {
     const run = Math.min(3.2, width - 2.6);
@@ -127,34 +212,51 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     }
     // A chalkboard reads as a hole in the wall; keep it slate grey so the menu
     // still reads once the shop lights are on.
-    place("box", depth - 0.34, 2.2, 0, 0.06, 0.86, Math.min(1.6, width - 2), "#3b4038");
-    for (let i = 0; i < 4; i++) place("box", depth - 0.36, 2.75 - 0.16, -halfW + 1.1 + i * 0.34, 0.2, 0.1, 0.24, "#cbb083");
+    // The board hangs on the plaster and the cups stand on a shelf under it;
+    // both used to hang a third of a metre off the wall with nothing behind.
+    place("box", depth - 0.03, 2.2, 0, 0.06, 0.86, Math.min(1.6, width - 2), "#3b4038");
+    place("box", depth - 0.17, 2.56, -halfW + 1.62, 0.3, 0.05, 1.26, "#8a6f52");
+    for (let i = 0; i < 4; i++) place("box", depth - 0.17, 2.635, -halfW + 1.16 + i * 0.32, 0.2, 0.1, 0.22, "#cbb083");
   } else if (kind === "market") {
     for (const v of [-halfW + 1.5, halfW - 1.5]) {
-      stand("box", 2.2, v, 0.62, 1.55, 2.4, "#8d8579", { solid: true });
-      for (let shelf = 0; shelf < 3; shelf++) {
+      shelving(2.2, v, 2.4, 1.55, 3, "#8d8579", 0.62);
+      for (let shelf = 1; shelf <= 3; shelf++) {
+        const top = shelfTop(shelf, 1.55, 3);
         for (let i = 0; i < 5; i++) {
-          place("box", 2.2, floorY + 0.34 + shelf * 0.46, v - 1 + i * 0.5, 0.22, 0.22, 0.3, GOODS[random.integer(0, GOODS.length)]);
+          place("box", 2.2 - 0.12, top + 0.11, v - 1 + i * 0.5, 0.22, 0.22, 0.3, GOODS[random.integer(0, GOODS.length)]);
         }
       }
     }
     stand("box", depth - 0.85, -halfW + 1.6, 0.55, 1.0, 2.4, "#6f6a62", { solid: true });
     place("box", depth - 0.85, floorY + 1.12, -halfW + 1.6, 0.3, 0.26, 0.3, "#2c3034"); // till
-    place("box", depth - 0.22, 1.9, 1.5, 0.12, 1.7, 0.9, "#cfd8d4", { lit: true }); // glowing fridge
+    // The glowing fridge is a cabinet standing against the back wall, not a
+    // lit panel hanging in mid-air.
+    stand("box", depth - 0.42, 1.5, 0.6, 1.78, 1.0, "#cfd8d4", { solid: true, lit: true });
     for (let i = 0; i < 3; i++) {
       const v = halfW - 0.9 - i * 0.6;
       stand("box", 1.2, v, 0.46, 0.36, 0.46, "#9c7a4e", { solid: true });
-      for (let j = 0; j < 3; j++) place("sphere", 1.2, floorY + 0.5, v, 0.16, 0.14, 0.16, PRODUCE[j]);
+      // Four fruits in a heap. Three spheres at the same point with different
+      // tints were fighting for the same pixels.
+      for (let j = 0; j < 4; j++) {
+        const angle = (j / 4) * Math.PI * 2;
+        place("sphere", 1.2 + Math.cos(angle) * 0.1, floorY + 0.56, v + Math.sin(angle) * 0.1, 0.15, 0.13, 0.15, PRODUCE[j % PRODUCE.length]);
+      }
     }
   } else if (kind === "books") {
     const bays = 3;
     const bayWidth = (width - 1.8) / bays;
     for (let bay = 0; bay < bays; bay++) {
       const v = -halfW + 0.9 + bay * bayWidth + bayWidth / 2;
-      stand("box", depth - 0.55, v, 0.34, 2.25, bayWidth - 0.1, "#5a4029", { solid: true });
-      for (let row = 0; row < 4; row++) {
-        for (let i = 0; i < 8; i++) {
-          place("box", depth - 0.74, floorY + 0.42 + row * 0.52, v - bayWidth / 2 + 0.16 + i * 0.15, 0.18, 0.34, 0.05, SPINES[random.integer(0, SPINES.length)]);
+      shelving(depth - 0.45, v, bayWidth - 0.12, 2.25, 4, "#5a4029");
+      // Spines fill the plank, with the odd gap and a couple of leaners, so a
+      // bay reads as stock rather than a row of coloured blocks.
+      const perRow = Math.max(6, Math.floor((bayWidth - 0.3) / 0.075));
+      for (let row = 1; row <= 4; row++) {
+        const top = shelfTop(row, 2.25, 4);
+        for (let i = 0; i < perRow; i++) {
+          if (random.chance(0.06)) continue;
+          const tall = 0.26 + random.next() * 0.12;
+          place("box", depth - 0.52, top + tall / 2, v - bayWidth / 2 + 0.17 + i * 0.075, 0.18, tall, 0.06, SPINES[random.integer(0, SPINES.length)]);
         }
       }
     }
@@ -167,11 +269,16 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
       const u = 1.4 + (i % 2) * 0.7;
       const v = -halfW + 0.85 + Math.floor(i / 2) * 2.0;
       stand("cylinder", u, v, 0.34, 0.34, 0.34, "#7d8a80", { solid: true });
-      for (let b = 0; b < 3; b++) place("sphere", u, floorY + 0.55, v, 0.22, 0.3, 0.22, FLOWERS[random.integer(0, FLOWERS.length)]);
+      bouquet(u, v, floorY + 0.34, i);
     }
+    // Hanging baskets get a cord up to the ceiling: three green balls at eye
+    // level with nothing holding them was the worst float in the game.
     for (let i = 0; i < 3; i++) {
+      const u = 2.2 + (i % 2) * 0.7;
       const v = -halfW + 1.1 + i * ((width - 2.2) / 2);
-      place("sphere", 2.2 + (i % 2) * 0.7, 2.35, v, 0.34, 0.4, 0.34, "#4f7a3f");
+      const hanger = floorY + height - 2.55;
+      place("cylinder", u, 2.55 + hanger / 2, v, 0.02, hanger, 0.02, "#3b3730");
+      place("sphere", u, 2.35, v, 0.34, 0.4, 0.34, "#4f7a3f");
     }
     for (let i = 0; i < 3; i++) stand("box", depth - 0.5, -halfW + 0.8 + i * 0.9, 0.3, 0.24, 0.3, "#8f7b5e");
   } else if (kind === "diner") {
@@ -192,8 +299,13 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
         stand("box", depth - 1.5 + du, v, 0.1, 0.88, 1.25, "#6d332e");
       }
     }
-    place("box", depth - 0.34, 2.3, 0, 0.06, 0.7, Math.min(2.2, width - 2), "#d4503f", { lit: true });
-    for (let i = 0; i < 3; i++) place("sphere", 2.1, 2.62, -1.2 + i * 1.2, 0.12, 0.12, 0.12, "#fff0c8", { lit: true });
+    place("box", depth - 0.03, 2.3, 0, 0.06, 0.7, Math.min(2.2, width - 2), "#d4503f", { lit: true });
+    // Bare bulbs hung on flex from the ceiling, rather than floating in the air.
+    for (let i = 0; i < 3; i++) {
+      const v = -1.2 + i * 1.2;
+      place("cylinder", 2.1, (2.68 + floorY + height) / 2, v, 0.018, floorY + height - 2.68, 0.018, "#2c2c2c");
+      place("sphere", 2.1, 2.62, v, 0.12, 0.12, 0.12, "#fff0c8", { lit: true });
+    }
   } else {
     stand("box", depth - 1.15, -halfW + 1.7, 1.0, 0.88, 2.2, "#6d5a44", { solid: true });
     for (let i = 0; i < 5; i++) {
@@ -201,8 +313,10 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     }
     for (let i = 0; i < 2; i++) {
       const v = halfW - 1.25 - i * 0.95;
-      stand("box", depth - 0.42, v, 0.4, 2.1, 0.72, "#584434", { solid: true });
-      for (let b = 0; b < 3; b++) place("box", depth - 0.24, floorY + 0.5 + b * 0.5, v, 0.16, 0.34, 0.5, CLOTH[(b + i) % CLOTH.length]);
+      shelving(depth - 0.42, v, 0.72, 2.1, 3, "#584434", 0.4);
+      for (let b = 1; b <= 3; b++) {
+        place("box", depth - 0.48, shelfTop(b, 2.1, 3) + 0.17, v, 0.2, 0.34, 0.5, CLOTH[(b + i) % CLOTH.length]);
+      }
     }
     // Mannequin on a stand, near the window.
     stand("cylinder", 1.5, halfW - 1.7, 0.3, 0.06, 0.3, "#3a3a3c");
@@ -224,14 +338,23 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     } else if (kind === "market") {
       for (let i = 0; i < 5; i++) place("sphere", 0.6, top + 0.1, v - 0.36 + i * 0.18, 0.18, 0.16, 0.18, PRODUCE[i % PRODUCE.length]);
     } else if (kind === "books") {
-      for (let i = 0; i < 6; i++) place("box", 0.6, top + 0.05 + i * 0.05, v - 0.3 + (i % 3) * 0.28, 0.3, 0.05, 0.24, SPINES[i % SPINES.length]);
+      // Two piles of three, each book resting on the one under it. The old row
+      // marched along the table while climbing in the air, and floated.
+      for (let i = 0; i < 6; i++) {
+        const pile = i % 2;
+        const level = Math.floor(i / 2);
+        place("box", 0.6, top + 0.025 + level * 0.05, v - 0.28 + pile * 0.56, 0.3, 0.05, 0.24, SPINES[i % SPINES.length]);
+      }
     } else if (kind === "florist") {
-      stand("cylinder", 0.6, v - 0.25, 0.28, 0.3, 0.28, "#7d8a80");
-      for (let i = 0; i < 3; i++) place("sphere", 0.6, top + 0.28, v - 0.25, 0.2, 0.26, 0.2, FLOWERS[i]);
-      stand("cylinder", 0.6, v + 0.3, 0.24, 0.24, 0.24, "#5f6b63");
+      // Pots on the display table, not on the floor beside it.
+      place("cylinder", 0.6, top + 0.15, v - 0.25, 0.28, 0.3, 0.28, "#7d8a80");
+      bouquet(0.6, v - 0.25, top + 0.3, 1);
+      place("cylinder", 0.6, top + 0.12, v + 0.3, 0.24, 0.24, 0.24, "#5f6b63");
+      place("sphere", 0.6, top + 0.32, v + 0.3, 0.22, 0.2, 0.22, "#4f7a3f");
     } else if (kind === "diner") {
       place("cylinder", 0.6, top + 0.15, v, 0.4, 0.3, 0.4, "#d9c8a4");
-      for (let i = 0; i < 2; i++) place("sphere", 0.6, top + 0.34, v, 0.18, 0.12, 0.18, "#c9803f");
+      // Two buns on the plate, side by side rather than one inside the other.
+      for (let i = 0; i < 2; i++) place("sphere", 0.6, top + 0.34, v - 0.1 + i * 0.2, 0.18, 0.12, 0.18, "#c9803f");
     } else {
       for (let i = 0; i < 4; i++) place("box", 0.6, top + 0.06 + i * 0.1, v, 0.34, 0.09, 0.6, CLOTH[i % CLOTH.length]);
     }
@@ -257,7 +380,25 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     const acrossDoor = Math.abs(piece.z - shop.doorZ) < 1.0 + piece.depth / 2;
     return !(nearEntry && acrossDoor);
   };
-  const walkableFixtures = fixtures.filter((piece) => !piece.solid || clearOfDoor(piece));
+  // The entry has to stay clear, but anything dropped for the doorway takes
+  // what it was holding up with it: a counter that goes leaves its top slab,
+  // a table leaves its croissants, a plant stand leaves its pot.
+  const dropped = new Set<InteriorFixture>();
+  for (const piece of fixtures) {
+    if (piece.solid && !clearOfDoor(piece)) dropped.add(piece);
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    for (const piece of fixtures) {
+      if (dropped.has(piece)) continue;
+      const bottom = piece.y - piece.height / 2;
+      // Anything standing on the floor stays where it is; only pieces held up
+      // by a dropped one follow it out.
+      if (bottom <= floorY + 0.05) continue;
+      const held = fixtures.some((other) => dropped.has(other) && overlaps(other, piece) && other.y + other.height / 2 >= bottom - 0.02);
+      if (held) dropped.add(piece);
+    }
+  }
+  const walkableFixtures = fixtures.filter((piece) => !dropped.has(piece));
 
   const lamps = [-1, 1].map((side) => ({
     ...at(depth * 0.42, side * Math.min(halfW - 1.2, 2.2)),
