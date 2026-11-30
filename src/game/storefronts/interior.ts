@@ -135,6 +135,10 @@ export function isSupported(piece: InteriorFixture, pieces: readonly InteriorFix
   // frontage, so the far face of the piece is u + its thickness.
   const along = (room.centerX + room.direction * (room.depth / 2) - piece.x) * room.direction;
   if (along + piece.width / 2 >= room.depth - 0.04) return true;
+  // Mounted flat on one of the side walls, where `v` runs: the outer face of the
+  // piece is depth / 2 from the room's centre line.
+  const across = Math.abs(piece.z - room.centerZ);
+  if (across + piece.depth / 2 >= room.width / 2 - 0.04) return true;
   for (const other of pieces) {
     if (other === piece) continue;
     const otherTop = other.y + other.height / 2;

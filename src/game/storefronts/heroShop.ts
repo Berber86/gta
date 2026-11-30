@@ -354,6 +354,16 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("sphere", 0.80, floorY + 0.52, v, 0.34, 0.34, 0.34, "#4f7a3f");
     place("sphere", 0.80, floorY + 0.70, v, 0.22, 0.20, 0.22, "#5b8a4a");
   }
+  // Two framed prints on the side walls of the seating area: a room this wide
+  // has something hung in it, and the bare plaster read as unfinished from the
+  // pavement.
+  for (const side of [-1, 1]) {
+    const v = side * 4.97;
+    place("box", 2.30, floorY + 1.80, v, 0.54, 0.70, 0.06, "#3a332c");
+    place("box", 2.30, floorY + 1.80, v - side * 0.038, 0.44, 0.58, 0.02, "#e9e1cf");
+    place("box", 2.30, floorY + 1.90, v - side * 0.050, 0.30, 0.10, 0.01, "#8d6a4a");
+  }
+
   // A jug of milk and a stack of saucers where the barista works.
   place("cylinder", counterU + 0.18, barTop + 0.10, -2.36, 0.11, 0.20, 0.11, "#eef1ee");
   for (let i = 0; i < 4; i++) {

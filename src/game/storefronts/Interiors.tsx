@@ -204,9 +204,15 @@ export function ShopInteriorLight({ rooms }: { rooms: readonly InteriorRoom[] })
       lamp.intensity = 0;
       return;
     }
-    lamp.position.set(best.centerX, best.floorY + best.height - 0.45, best.centerZ);
-    lamp.intensity = 26 + emission * 34;
+    // Hung over the counter rather than the middle of the room: that is where
+    // the work happens, and it is what the street sees through the window.
+    lamp.position.set(
+      best.centerX - best.direction * best.depth * 0.18,
+      best.floorY + best.height - 0.62,
+      best.centerZ,
+    );
+    lamp.intensity = 28 + emission * 34;
   });
 
-  return <pointLight ref={light} color="#ffd7a3" intensity={0} distance={11} decay={2} />;
+  return <pointLight ref={light} color="#ffd7a3" intensity={0} distance={10} decay={2} />;
 }
