@@ -20,6 +20,7 @@ import { createBuildingDropWirePoints, createCatenaryWirePoints, createCurbZones
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
 import { paintWearTexture } from "./graphics/streetTextures";
+import { getVehicleGlowTexture } from "./vehicles/vehicleGlow";
 import { buildingSeed, styleForBuilding, usesOriginalRoof } from "./architecture/design";
 import { layoutFacadeWindows, usesFacadeDetail } from "./architecture/facadeWindows";
 import { buildFacadePanel, buildWindowGlass, buildWindowTrim } from "./architecture/facadeGeometry";
@@ -1325,6 +1326,10 @@ function Lamps({ scope }: { scope: WorldScope }) {
   const arms = useRef<THREE.InstancedMesh>(null);
   const heads = useRef<THREE.InstancedMesh>(null);
   const items = useMemo(() => createStreetLights().filter((l) => inWorldScopeXZ(l.x, l.z, scope, -2, -2)), [scope]);
+  const poolRef = useRef<THREE.InstancedMesh>(null);
+  // One soft radial sprite, reused by every lamp: the pool of light the sodium
+  // head actually throws on the asphalt after dark.
+  const pool = useMemo(() => getVehicleGlowTexture(), []);
   const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const lampIntensity = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
@@ -1348,6 +1353,17 @@ function Lamps({ scope }: { scope: WorldScope }) {
     poles.current.instanceMatrix.needsUpdate = true;
     arms.current.instanceMatrix.needsUpdate = true;
     heads.current.instanceMatrix.needsUpdate = true;
+    if (poolRef.current) {
+      items.forEach((l, i) => {
+        dummy.position.set(l.x - l.side * 3.1, 0.018, l.z);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
+        dummy.scale.set(9.4, 11.5, 1);
+        dummy.updateMatrix();
+        poolRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      poolRef.current.instanceMatrix.needsUpdate = true;
+      poolRef.current.computeBoundingSphere();
+    }
   }, [items]);
   return (
     <>
@@ -1361,6 +1377,20 @@ function Lamps({ scope }: { scope: WorldScope }) {
         <boxGeometry args={[1.0, 0.2, 0.45]} />
         <meshStandardMaterial color="#fff2d0" emissive="#ffd890" emissiveIntensity={0.2 + lampIntensity * 2.5} />
       </instancedMesh>
+      {pool && (
+        <instancedMesh ref={poolRef} args={[undefined, undefined, Math.max(1, items.length)]} renderOrder={1}>
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial
+            map={pool}
+            color="#ffcf92"
+            transparent
+            opacity={lampIntensity * 0.55}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </instancedMesh>
+      )}
     </>
   );
 }
