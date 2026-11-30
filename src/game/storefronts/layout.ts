@@ -1,5 +1,6 @@
 import { SIDE_STREETS } from "../world.ts";
 import { Random } from "../graphics/random.ts";
+import { planForecourt, type ForecourtPart } from "./forecourt.ts";
 import type { BuildingInput } from "../architecture/design.ts";
 
 export type ShopKind = "cafe" | "market" | "books" | "florist" | "diner" | "tailor";
@@ -17,6 +18,9 @@ export type PanelKind = "window" | "sign" | "glass";
  * order is the order you would build it in: wall, panel, painted room, mullions,
  * glass, stone surround.
  */
+/** How far the awning reaches over the pavement, from its wall edge. */
+const AWNING_PROJECTION = 0.92;
+
 export const FRONTAGE_DEPTH = {
   /** Painted interior behind the glass. */
   display: 0.075,
@@ -34,8 +38,8 @@ export const FRONTAGE_DEPTH = {
   surroundBack: 0.06,
   /** Brassware, thresholds and brackets that stand proud of the frame. */
   proud: 0.28,
-  /** Awning centre line; it projects over the pavement, so it stays shallow. */
-  awning: 0.36,
+  /** Inner edge of the awning, right where it meets the wall. */
+  awning: 0.03,
 } as const;
 
 export interface ShopStyle {
@@ -92,6 +96,8 @@ export interface StoreBox {
   depth: number;
   material: ShopMaterial;
   role: string;
+  /** Roll about the avenue axis, radians, already signed for the street side. */
+  pitch?: number;
 }
 
 export interface StorePanel {
@@ -114,11 +120,15 @@ export interface Storefront {
   wallX: number;
   direction: -1 | 1;
   width: number;
+  /** Centre of the lot along the avenue; the frontage runs width/2 either side. */
+  centerZ: number;
   doorZ: number;
   /** Fascia name variant used by this frontage. */
   signIndex: number;
   boxes: StoreBox[];
   panels: StorePanel[];
+  /** Goods the shop puts out on the pavement. */
+  forecourt: ForecourtPart[];
 }
 
 /** Only buildings adjacent to an avenue get shopfronts; back lots remain intact. */
@@ -142,9 +152,20 @@ export function storefrontSeed(building: BuildingInput): number {
   return (Math.imul(Math.round(building.x * 100), 234749) ^ Math.imul(Math.round(building.z * 100), 92821) ^ 0x4f827) >>> 0;
 }
 
-function addBox(boxes: StoreBox[], material: ShopMaterial, role: string, x: number, y: number, z: number, width: number, height: number, depth: number) {
+function addBox(
+  boxes: StoreBox[],
+  material: ShopMaterial,
+  role: string,
+  x: number,
+  y: number,
+  z: number,
+  width: number,
+  height: number,
+  depth: number,
+  pitch = 0,
+) {
   if (width <= 0 || height <= 0 || depth <= 0) return;
-  boxes.push({ material, role, x, y, z, width, height, depth });
+  boxes.push({ material, role, x, y, z, width, height, depth, pitch });
 }
 
 /** Create a complete frontage; the apparent interior is a painted display, not a room. */
@@ -225,12 +246,26 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   addBox(boxes, "brass", "door-handle", xAt(FRONTAGE_DEPTH.proud + 0.02), 1.27, doorZ + doorWidth * 0.3, 0.09, 0.31, 0.045);
   addBox(boxes, "stone", "threshold", xAt(FRONTAGE_DEPTH.proud), 0.17, doorZ, 0.30, 0.08, doorWidth + 0.12);
 
-  // A shallow awning projects only toward the sidewalk. The palette is chosen
-  // with the store, and the fascia is separate from the sign above it.
-  addBox(boxes, style.awning, "awning", xAt(FRONTAGE_DEPTH.awning), 2.93, building.z, 0.72, 0.12, width - 0.3);
-  addBox(boxes, style.awning, "awning-valance", xAt(FRONTAGE_DEPTH.awning + 0.33), 2.82, building.z, 0.07, 0.22, width - 0.3);
+  // The awning is canvas on a frame, so it falls away from the wall instead of
+  // sticking out level: 92 cm of projection dropped by 17 cm, with the valance
+  // hanging plumb off the front bar. The palette is chosen with the store, and
+  // the fascia is separate from the sign above it.
+  const awningDrop = 0.17;
+  const awningPitch = Math.atan2(awningDrop, AWNING_PROJECTION);
+  addBox(boxes, style.awning, "awning", xAt(FRONTAGE_DEPTH.awning), 3.02 - awningDrop / 2, building.z, AWNING_PROJECTION, 0.06, width - 0.3, -direction * awningPitch);
+  addBox(
+    boxes,
+    style.awning,
+    "awning-valance",
+    xAt(FRONTAGE_DEPTH.awning + AWNING_PROJECTION - 0.05),
+    3.02 - awningDrop - 0.13,
+    building.z,
+    0.05,
+    0.26,
+    width - 0.3,
+  );
   for (const bz of [left + 0.26, right - 0.26]) {
-    addBox(boxes, "frame", "awning-bracket", xAt(FRONTAGE_DEPTH.proud), 2.84, bz, 0.44, 0.05, 0.05);
+    addBox(boxes, "frame", "awning-bracket", xAt(FRONTAGE_DEPTH.proud), 2.86, bz, 0.44, 0.05, 0.05);
   }
   // A blade sign projecting into the sidewalk air, mounted clear of the
   // openings so the frontage has depth when read along the avenue rather than
@@ -245,7 +280,12 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   addBox(boxes, "stone", "sign-top", xAt(0.11), 3.68, building.z, 0.19, 0.12, width);
   addBox(boxes, "stone", "sign-bottom", xAt(0.11), 2.97, building.z, 0.19, 0.10, width);
 
-  return { style, styleIndex, signIndex, wallX: wall, direction, width, doorZ, boxes, panels };
+  const forecourt = planForecourt(
+    { style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels, forecourt: [] },
+    storefrontSeed(building),
+  );
+
+  return { style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels, forecourt };
 }
 
 export interface StoreBoxBatch {
@@ -253,6 +293,12 @@ export interface StoreBoxBatch {
   section: number;
   material: ShopMaterial;
   boxes: StoreBox[];
+}
+
+export interface ForecourtBatch {
+  key: string;
+  section: number;
+  parts: ForecourtPart[];
 }
 
 export interface StorePanelBatch {
@@ -267,6 +313,7 @@ export interface StorePanelBatch {
 export interface StoreBatches {
   boxes: StoreBoxBatch[];
   panels: StorePanelBatch[];
+  props: ForecourtBatch[];
   count: number;
 }
 
@@ -337,9 +384,22 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
       batch.panels.push(item);
     }
   }
+  const props = new Map<string, ForecourtBatch>();
+  for (const { building, shop } of built) {
+    if (!shop.forecourt.length) continue;
+    const section = Math.floor(building.z / sectionSize);
+    const key = `${section}:forecourt`;
+    let batch = props.get(key);
+    if (!batch) {
+      batch = { key, section, parts: [] };
+      props.set(key, batch);
+    }
+    batch.parts.push(...shop.forecourt);
+  }
   return {
     boxes: [...boxes.values()].sort((a, b) => a.key.localeCompare(b.key)),
     panels: [...panels.values()].sort((a, b) => a.key.localeCompare(b.key)),
+    props: [...props.values()].sort((a, b) => a.key.localeCompare(b.key)),
     count,
   };
 }

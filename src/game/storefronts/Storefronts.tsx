@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { BuildingInput } from "../architecture/design";
-import { batchStorefronts, type ShopMaterial, type StoreBoxBatch, type StorePanelBatch } from "./layout";
+import { batchStorefronts, type ForecourtBatch, type ShopMaterial, type StoreBoxBatch, type StorePanelBatch } from "./layout";
 import { createStoreTextures } from "./textures";
 import { stoneStuccoTexture } from "../textures";
 import { surfaceLighting } from "../graphics/surfaceLighting";
@@ -46,6 +46,9 @@ function BoxBatch({
     const transform = new THREE.Object3D();
     batch.boxes.forEach((item, index) => {
       transform.position.set(item.x, item.y, item.z);
+      // Awnings are canvas on a frame and fall away from the wall; everything
+      // else sits square on the frontage.
+      transform.rotation.set(0, 0, item.pitch ?? 0);
       transform.scale.set(item.width, item.height, item.depth);
       transform.updateMatrix();
       mesh.current!.setMatrixAt(index, transform.matrix);
@@ -173,6 +176,57 @@ function ShopLamps({ windows }: { windows: readonly StorePanelBatch[] }) {
   </>;
 }
 
+/**
+ * The goods on the pavement: buckets and blooms, produce crates, a book trestle,
+ * A-boards. Three instanced primitives carry every shop's stand, coloured per
+ * instance from the plan.
+ */
+function Forecourt({ batches }: { batches: readonly ForecourtBatch[] }) {
+  const parts = useMemo(() => batches.flatMap((batch) => batch.parts), [batches]);
+  const boxes = useMemo(() => parts.filter((part) => part.shape === "box"), [parts]);
+  const cylinders = useMemo(() => parts.filter((part) => part.shape === "cylinder"), [parts]);
+  const spheres = useMemo(() => parts.filter((part) => part.shape === "sphere"), [parts]);
+  const boxRef = useRef<THREE.InstancedMesh>(null);
+  const cylinderRef = useRef<THREE.InstancedMesh>(null);
+  const sphereRef = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const shade = new THREE.Color();
+    const place = (mesh: THREE.InstancedMesh | null, list: typeof parts) => {
+      if (!mesh) return;
+      list.forEach((part, index) => {
+        dummy.position.set(part.x, part.y, part.z);
+        dummy.rotation.set(0, 0, part.roll);
+        dummy.scale.set(part.width, part.height, part.depth);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(index, dummy.matrix);
+        shade.set(part.tint);
+        mesh.setColorAt(index, shade);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.count = list.length;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    };
+    place(boxRef.current, boxes);
+    place(cylinderRef.current, cylinders);
+    place(sphereRef.current, spheres);
+  }, [boxes, cylinders, spheres]);
+  return <>
+    <instancedMesh ref={boxRef} args={[undefined, undefined, Math.max(1, boxes.length)]} castShadow receiveShadow>
+      <boxGeometry />
+      <meshStandardMaterial color="#ffffff" roughness={0.82} />
+    </instancedMesh>
+    <instancedMesh ref={cylinderRef} args={[undefined, undefined, Math.max(1, cylinders.length)]} castShadow receiveShadow>
+      <cylinderGeometry args={[0.5, 0.42, 1, 9]} />
+      <meshStandardMaterial color="#ffffff" roughness={0.6} metalness={0.32} />
+    </instancedMesh>
+    <instancedMesh ref={sphereRef} args={[undefined, undefined, Math.max(1, spheres.length)]} castShadow>
+      <icosahedronGeometry args={[0.5, 1]} />
+      <meshStandardMaterial color="#ffffff" roughness={0.78} flatShading />
+    </instancedMesh>
+  </>;
+}
+
 /** Designed facades replace the original dark monolithic storefront blocks. */
 export function Storefronts({ buildings }: { buildings: readonly BuildingInput[] }) {
   const quality = useQuality();
@@ -212,5 +266,10 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       </SectionGroup>
     ))}
     <ShopLamps windows={windows} />
+    {batches.props.map((batch) => (
+      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)}>
+        <Forecourt batches={[batch]} />
+      </SectionGroup>
+    ))}
   </>;
 }

@@ -209,6 +209,33 @@ test("all parts remain finite, within the frontage and away from driving lanes",
   }
 });
 
+test("shops put their goods on the brick band, clear of the door", () => {
+  const inputs = Array.from({ length: 24 }, (_, i) => building(i % 2 ? 1 : -1, -10 - i * 19, 8 + (i % 15)));
+  const shops = inputs.map((input) => createStorefront(input)!);
+  const seen = new Set<string>();
+  for (const [index, shop] of shops.entries()) {
+    assert.deepEqual(shop.forecourt, createStorefront(inputs[index])!.forecourt);
+    assert.ok(shop.forecourt.length > 0, `${shop.style.kind} puts nothing outside`);
+    seen.add(shop.style.kind);
+    for (const part of shop.forecourt) {
+      assert.ok([part.x, part.y, part.z, part.width, part.height, part.depth, part.roll].every(Number.isFinite));
+      assert.ok(part.width > 0 && part.height > 0 && part.depth > 0);
+      // Standing on the paving, not floating and not in the roadway.
+      assert.ok(part.y - part.height / 2 >= 0.1, `${part.kind} sinks into the paving`);
+      const offset = Math.abs(part.x - shop.wallX);
+      assert.ok(offset + part.width / 2 < 1.5, `${part.kind} reaches past the brick band`);
+      assert.ok(offset - part.width / 2 > 0.5, `${part.kind} is inside the shopfront`);
+      // The entrance has to stay walkable.
+      assert.ok(Math.abs(part.z - shop.doorZ) > 0.6, `${part.kind} blocks the door`);
+      assert.ok(Math.abs(part.z - shop.centerZ) + part.depth / 2 <= shop.width / 2 + 1e-9, `${part.kind} hangs off the frontage`);
+      assert.match(part.tint, /^#[0-9a-f]{6}$/);
+    }
+  }
+  for (const kind of ["cafe", "market", "books", "florist", "diner", "tailor"]) {
+    assert.ok(seen.has(kind), `no ${kind} frontage was generated`);
+  }
+});
+
 test("batches retain every part grouped by material and section", () => {
   const inputs = [building(1, -20), building(-1, -30), building(1, -220)];
   const shops = inputs.map((input) => createStorefront(input)!);
@@ -248,7 +275,7 @@ test("batching filters ineligible buildings and rejects invalid section sizes", 
   const good = building(1);
   const bad = { ...good, x: 50 };
   assert.equal(batchStorefronts([bad, good]).count, 1);
-  assert.deepEqual(batchStorefronts([]), { boxes: [], panels: [], count: 0 });
+  assert.deepEqual(batchStorefronts([]), { boxes: [], panels: [], props: [], count: 0 });
   assert.throws(() => batchStorefronts([good], 0));
   assert.throws(() => batchStorefronts([good], NaN));
   assert.throws(() => batchStorefronts([good], Infinity));
