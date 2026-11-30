@@ -35,6 +35,8 @@ export interface Pigeon {
   drift: number;
   /** Pecking or bobbing rate. */
   rate: number;
+  /** The paving this bird is allowed to retreat across when it is startled. */
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
 
 export interface PigeonPose {
@@ -70,8 +72,16 @@ export function createPigeons(seed = 5107, scope: WorldScope = "full"): Pigeon[]
     maxZ: number;
   }
 
-  const addFlock = (cx: number, cz: number, radius: number, size: number, bounds: FlockBounds) => {
+  const addFlock = (cx: number, cz: number, radius: number, size: number, area: FlockBounds) => {
     const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+    // The flock owns a patch of paving, not the whole block: a bird that is put
+    // up retreats a step or two and stops, the way a real one does.
+    const bounds: FlockBounds = {
+      minX: Math.max(area.minX, cx - radius * 1.5),
+      maxX: Math.min(area.maxX, cx + radius * 1.5),
+      minZ: Math.max(area.minZ, cz - radius * 1.5),
+      maxZ: Math.min(area.maxZ, cz + radius * 1.5),
+    };
     for (let i = 0; i < size; i++) {
       const angle = random.range(0, Math.PI * 2);
       const distance = Math.sqrt(random.next()) * radius;
@@ -98,6 +108,7 @@ export function createPigeons(seed = 5107, scope: WorldScope = "full"): Pigeon[]
         hopHeight: random.range(0.28, 0.7),
         drift: style === "walk" ? random.range(0.25, 0.6) : random.range(0.04, 0.14),
         rate: random.range(0.7, 1.5),
+        bounds,
       });
     }
   };

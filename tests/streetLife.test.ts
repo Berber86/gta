@@ -147,6 +147,10 @@ test("pigeons settle on paving, never in the roadway or inside a shop", () => {
       } else {
         assert.ok(PLAZA_SITES.some((plaza) => Math.abs(bird.x - plaza.x) < plaza.width / 2 && Math.abs(bird.z - plaza.z) < plaza.length / 2));
       }
+      // A startled bird may hop away, but only across its own paving.
+      assert.ok(bird.x >= bird.bounds.minX && bird.x <= bird.bounds.maxX);
+      assert.ok(bird.z >= bird.bounds.minZ && bird.z <= bird.bounds.maxZ);
+      assert.ok(bird.bounds.maxX - bird.bounds.minX < 8, "a flock needs a tight patch of paving");
       if (scope === "district") {
         assert.ok(Math.abs(bird.x) <= DISTRICT_HALF_WIDTH);
         assert.ok(bird.z <= DISTRICT_ROAD_START && bird.z >= DISTRICT_ROAD_END);
