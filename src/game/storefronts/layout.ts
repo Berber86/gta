@@ -1,6 +1,7 @@
 import { SIDE_STREETS } from "../world.ts";
 import { Random } from "../graphics/random.ts";
 import { planForecourt, type ForecourtPart } from "./forecourt.ts";
+import { planInterior, SHOP_ROOM, type InteriorRoom } from "./interior.ts";
 import type { BuildingInput } from "../architecture/design.ts";
 
 export type ShopKind = "cafe" | "market" | "books" | "florist" | "diner" | "tailor";
@@ -144,6 +145,10 @@ export interface Storefront {
   panels: StorePanel[];
   /** Goods the shop puts out on the pavement. */
   forecourt: ForecourtPart[];
+  /** A room behind the frontage the player can walk into. */
+  interior: InteriorRoom;
+  /** Shuttered shops are locked, so their rooms are never seen. */
+  walkIn: boolean;
   /** Light spilling from the windows, laid on the paving. */
   pools: LightPool[];
 }
@@ -211,6 +216,9 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   const signIndex = signIndexFor(storefrontSeed(building), styleIndex);
   const pierWidth = 0.23;
   const glassInset = pierWidth / 2 + 0.02;
+  // A painted interior is only needed where nobody can go in: a shop with a
+  // real room behind the glass shows the room instead.
+  let shuttered = false;
   panels.push({ x: xAt(FRONTAGE_DEPTH.display), y: 1.67, z: building.z, width, height: 2.52, direction, style: styleIndex, kind: "window" });
   // The pane is split around the door so the entrance is an opening in it
   // rather than a door seen through a sheet of glass.
@@ -236,7 +244,9 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   // One shop in seven is shut behind a roller shutter, pulled part or all of
   // the way down over a single bay: a row where every unit is open and lit reads
   // as a film set rather than a street.
-  if (runs.length && random.chance(0.15)) {
+  const closed = Boolean(runs.length) && random.chance(0.15);
+  if (closed) {
+    shuttered = true;
     const run = runs[random.integer(0, runs.length)];
     const drop = random.range(0.45, 1);
     const height = glassHeight * drop;
@@ -254,6 +264,12 @@ export function createStorefront(building: BuildingInput): Storefront | null {
     });
     addBox(boxes, "frame", "shutter-hood", xAt(FRONTAGE_DEPTH.proud + 0.02), glassY + glassHeight / 2 + 0.06, (run[0] + run[1]) / 2, 0.12, 0.16, run[1] - run[0] + 0.06);
   }
+  // Open shops show their room through the glass; only shut ones keep the
+  // painted interior that used to stand in for it.
+  const displayIndex = panels.findIndex((panel) => panel.kind === "window");
+  if (!shuttered && displayIndex >= 0) panels.splice(displayIndex, 1);
+  const walkIn = !shuttered;
+
   panels.push({ x: xAt(FRONTAGE_DEPTH.sign), y: 3.34, z: building.z, width: Math.min(width - 0.6, 7.4), height: 0.56, direction, style: styleIndex, kind: "sign", sign: signIndex });
 
   // Frame and plinth stop the glass image looking like a flat black slab.
@@ -274,16 +290,39 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   }
   // A glazed-door insert sits in front of the display with slim metal stiles,
   // kickplate, transom and brass pull handle, letting the interior read through.
-  addBox(boxes, "door", "entrance", xAt(FRONTAGE_DEPTH.door), 1.42, doorZ, 0.03, 2.28, doorWidth);
+  if (walkIn) {
+    // The door stands propped open against the jamb, so the doorway is a hole
+    // you can walk through rather than a pane of glass you cannot.
+    // Swung right back against the inside of the window, so the leaf lies flat
+    // beside the opening instead of standing in it, and the way in stays clear.
+    addBox(
+      boxes,
+      "door",
+      "door-open",
+      xAt(-0.34),
+      1.42,
+      doorZ + doorWidth / 2 + doorWidth * 0.48,
+      0.05,
+      2.26,
+      doorWidth * 0.94,
+    );
+    addBox(boxes, "brass", "door-open-handle", xAt(-0.4), 1.27, doorZ + doorWidth * 0.92, 0.05, 0.28, 0.07);
+  } else {
+    addBox(boxes, "door", "entrance", xAt(FRONTAGE_DEPTH.door), 1.42, doorZ, 0.03, 2.28, doorWidth);
+  }
   for (const sign of [-1, 1]) {
     addBox(boxes, "frame", "door-jamb", xAt(FRONTAGE_DEPTH.surround), 1.43, doorZ + sign * doorWidth / 2, 0.18, 2.35, 0.08);
-    addBox(boxes, "frame", "door-stile", xAt(FRONTAGE_DEPTH.frame - 0.01), 1.42, doorZ + sign * (doorWidth * 0.45), 0.06, 2.26, 0.09);
+    // Stiles, rails and a handle belong to a leaf. An open shop has carried its
+    // leaf back against the window, so only the frame is left in the opening.
+    if (!walkIn) addBox(boxes, "frame", "door-stile", xAt(FRONTAGE_DEPTH.frame - 0.01), 1.42, doorZ + sign * (doorWidth * 0.45), 0.06, 2.26, 0.09);
   }
-  addBox(boxes, "frame", "door-rail-top", xAt(FRONTAGE_DEPTH.frame - 0.01), 2.51, doorZ, 0.06, 0.10, doorWidth);
-  addBox(boxes, "frame", "door-kickplate", xAt(FRONTAGE_DEPTH.frame - 0.01), 0.38, doorZ, 0.06, 0.24, doorWidth);
+  if (!walkIn) {
+    addBox(boxes, "frame", "door-rail-top", xAt(FRONTAGE_DEPTH.frame - 0.01), 2.51, doorZ, 0.06, 0.10, doorWidth);
+    addBox(boxes, "frame", "door-kickplate", xAt(FRONTAGE_DEPTH.frame - 0.01), 0.38, doorZ, 0.06, 0.24, doorWidth);
+  }
   addBox(boxes, "frame", "door-transom", xAt(FRONTAGE_DEPTH.surround), 2.57, doorZ, 0.18, 0.08, doorWidth);
   addBox(boxes, "frame", "door-crossbar", xAt(FRONTAGE_DEPTH.surround), 1.05, doorZ, 0.18, 0.07, doorWidth);
-  addBox(boxes, "brass", "door-handle", xAt(FRONTAGE_DEPTH.proud + 0.02), 1.27, doorZ + doorWidth * 0.3, 0.09, 0.31, 0.045);
+  if (!walkIn) addBox(boxes, "brass", "door-handle", xAt(FRONTAGE_DEPTH.proud + 0.02), 1.27, doorZ + doorWidth * 0.3, 0.09, 0.31, 0.045);
   addBox(boxes, "stone", "threshold", xAt(FRONTAGE_DEPTH.proud), 0.17, doorZ, 0.30, 0.08, doorWidth + 0.12);
 
   // The awning is canvas on a frame, so it falls away from the wall instead of
@@ -341,7 +380,7 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   addBox(boxes, "stone", "sign-bottom", xAt(0.11), 2.97, building.z, 0.19, 0.10, width);
 
   const forecourt = planForecourt(
-    { style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels, forecourt: [], pools: [] },
+    { style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels, forecourt: [], pools: [], walkIn: true, interior: null as unknown as InteriorRoom },
     storefrontSeed(building),
   );
 
@@ -362,7 +401,18 @@ export function createStorefront(building: BuildingInput): Storefront | null {
     },
   ];
 
-  return { style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels, forecourt, pools };
+  // The room cannot be deeper than the building it is cut into.
+  const roomDepth = Math.max(2.8, Math.min(SHOP_ROOM.depth, building.d - 0.9));
+  const interior = planInterior(
+    {
+      style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels,
+      forecourt, pools, walkIn, interior: null as unknown as InteriorRoom,
+    },
+    storefrontSeed(building),
+    roomDepth,
+  );
+
+  return { style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels, forecourt, pools, interior, walkIn };
 }
 
 export interface StoreBoxBatch {
@@ -370,6 +420,12 @@ export interface StoreBoxBatch {
   section: number;
   material: ShopMaterial;
   boxes: StoreBox[];
+}
+
+export interface InteriorBatch {
+  key: string;
+  section: number;
+  rooms: InteriorRoom[];
 }
 
 export interface LightPoolBatch {
@@ -398,6 +454,7 @@ export interface StoreBatches {
   panels: StorePanelBatch[];
   props: ForecourtBatch[];
   pools: LightPoolBatch[];
+  interiors: InteriorBatch[];
   count: number;
 }
 
@@ -442,6 +499,7 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
       };
       // The goods belong to the trade, so a shop that changes trade restocks.
       recoloured.forecourt = planForecourt(recoloured, storefrontSeed(curr.building));
+      recoloured.interior = planInterior(recoloured, storefrontSeed(curr.building));
       curr.shop = recoloured;
     }
   }
@@ -495,11 +553,24 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
     }
     batch.pools.push(...shop.pools);
   }
+  const interiors = new Map<string, InteriorBatch>();
+  for (const { building, shop } of built) {
+    if (!shop.walkIn) continue;
+    const section = Math.floor(building.z / sectionSize);
+    const key = `${section}:interiors`;
+    let batch = interiors.get(key);
+    if (!batch) {
+      batch = { key, section, rooms: [] };
+      interiors.set(key, batch);
+    }
+    batch.rooms.push(shop.interior);
+  }
   return {
     boxes: [...boxes.values()].sort((a, b) => a.key.localeCompare(b.key)),
     panels: [...panels.values()].sort((a, b) => a.key.localeCompare(b.key)),
     props: [...props.values()].sort((a, b) => a.key.localeCompare(b.key)),
     pools: [...poolBatches.values()].sort((a, b) => a.key.localeCompare(b.key)),
+    interiors: [...interiors.values()].sort((a, b) => a.key.localeCompare(b.key)),
     count,
   };
 }

@@ -26,6 +26,7 @@ import { BUS_STOPS, streetPlanters, streetTrees } from "../composition/streetTre
 import { createStreetLights } from "../graphics/streetLights.ts";
 import { createUtilityPoles, createWarningSigns } from "../composition/utilityLines.ts";
 import { createSpeedSigns } from "../graphics/streetDetails.ts";
+import { createStorefront, type Storefront } from "../storefronts/layout.ts";
 
 export const PLAYER_RADIUS = 0.34;
 export const PLAYER_CAR_HALF_WIDTH = 1.08;
@@ -58,12 +59,85 @@ function box(cx: number, cz: number, halfX: number, halfZ: number, onlyScope?: W
   return { minX: cx - halfX, maxX: cx + halfX, minZ: cz - halfZ, maxZ: cz + halfZ, onlyScope };
 }
 
+/** Clear width of a shop doorway: the gap the player has to fit through. */
+const SHOP_DOOR_WIDTH = 1.25;
+
+/** Footprints of the shops the player can walk into, for ground height. */
+const SHOP_ROOMS: BoxObstacle[] = [];
+
+/**
+ * A shop you can enter is not a solid block any more: its front room is cut out
+ * of the footprint, leaving the body of the building behind, the walls either
+ * side of the room, and the shopfront wall broken only at the doorway.
+ */
+function carveShopRoom(boxes: BoxObstacle[], b: ReturnType<typeof createBuildingLots>[number], shop: Storefront): void {
+  const { direction: dir, wallX: wall } = shop;
+  const room = shop.interior;
+  const roomMinZ = shop.centerZ - room.width / 2;
+  const roomMaxZ = shop.centerZ + room.width / 2;
+  const back = wall - dir * room.depth;
+  const roomNearX = Math.min(wall, back);
+  const roomFarX = Math.max(wall, back);
+  const bodyMinX = b.x - b.d / 2;
+  const bodyMaxX = b.x + b.d / 2;
+  const bodyMinZ = b.z - b.w / 2;
+  const bodyMaxZ = b.z + b.w / 2;
+
+  // The rest of the building, behind the room.
+  boxes.push({
+    minX: dir === -1 ? roomFarX : bodyMinX,
+    maxX: dir === -1 ? bodyMaxX : roomNearX,
+    minZ: bodyMinZ,
+    maxZ: bodyMaxZ,
+  });
+  // Wall piers either side of the room, as deep as the room itself.
+  for (const [minZ, maxZ] of [[bodyMinZ, roomMinZ], [roomMaxZ, bodyMaxZ]] as const) {
+    if (maxZ - minZ <= 0.01) continue;
+    boxes.push({ minX: roomNearX, maxX: roomFarX, minZ, maxZ });
+  }
+  // The shopfront itself: glass to either side of the open door.
+  const frontInner = wall - dir * 0.34;
+  const frontMinX = Math.min(wall, frontInner);
+  const frontMaxX = Math.max(wall, frontInner);
+  const doorMinZ = shop.doorZ - SHOP_DOOR_WIDTH / 2;
+  const doorMaxZ = shop.doorZ + SHOP_DOOR_WIDTH / 2;
+  for (const [minZ, maxZ] of [[roomMinZ, doorMinZ], [doorMaxZ, roomMaxZ]] as const) {
+    if (maxZ - minZ <= 0.01) continue;
+    boxes.push({ minX: frontMinX, maxX: frontMaxX, minZ, maxZ });
+  }
+  // Counters, shelves and tables are solid too.
+  for (const piece of room.fixtures) {
+    if (!piece.solid) continue;
+    boxes.push({
+      minX: piece.x - piece.width / 2,
+      maxX: piece.x + piece.width / 2,
+      minZ: piece.z - piece.depth / 2,
+      maxZ: piece.z + piece.depth / 2,
+    });
+  }
+
+  // The floor is level with the pavement, so the threshold zone counts as shop
+  // floor too; otherwise the player's feet drop at the doorway.
+  const thresholdX = wall + dir * 0.45;
+  SHOP_ROOMS.push({
+    minX: Math.min(roomNearX, thresholdX),
+    maxX: Math.max(roomFarX, thresholdX),
+    minZ: roomMinZ,
+    maxZ: roomMaxZ,
+  });
+}
+
 function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: readonly CircleObstacle[] } {
   const boxes: BoxObstacle[] = [];
   const circles: CircleObstacle[] = [];
 
   for (const b of createBuildingLots()) {
     const isReplacedServiceTower = Math.abs(b.x - 38.4) < 2 && Math.abs(b.z + 148.4) < 2;
+    const shop = isReplacedServiceTower ? null : createStorefront(b);
+    if (shop?.walkIn) {
+      carveShopRoom(boxes, b, shop);
+      continue;
+    }
     boxes.push(box(b.x, b.z, b.d / 2, b.w / 2, isReplacedServiceTower ? "full" : undefined));
   }
 
@@ -369,6 +443,12 @@ export function resolveWalkMove(
 /** Surface elevation at (x, z) so feet stay grounded on sidewalks, plazas and asphalt. */
 export function groundHeightAt(x: number, z: number): number {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+
+  // A shop floor is laid level with the pavement, so the player walks in without
+  // a step and stands on boards rather than on the void under the building.
+  for (const room of SHOP_ROOMS) {
+    if (x >= room.minX && x <= room.maxX && z >= room.minZ && z <= room.maxZ) return PAVEMENT_TOP;
+  }
 
   // Raised sidewalk strips along the three avenues
   const onPavementBand = SIDE_STREETS.some((avenue) => {

@@ -517,6 +517,66 @@ function paintShutter(base: string, tag: string, seed: number): THREE.CanvasText
 }
 
 /**
+ * Shop floor: boards running across the frontage, joints and a little wear.
+ * Kept light and neutral so each room's own tint colours it.
+ */
+function paintShopFloor(): THREE.CanvasTexture {
+  const s = surface(256, 256);
+  const { ctx, width, height } = s;
+  rect(ctx, "#bcb3a4", 0, 0, width, height);
+  const r = new Random(4409);
+  const plank = 32;
+  for (let y = 0; y < height; y += plank) {
+    // Each board is a touch lighter or darker than its neighbour.
+    rect(ctx, `rgba(${r.chance(0.5) ? 255 : 40},${r.chance(0.5) ? 250 : 36},${r.chance(0.5) ? 240 : 30},${0.02 + r.next() * 0.05})`, 0, y, width, plank - 1);
+    rect(ctx, "rgba(48,38,28,0.42)", 0, y + plank - 2, width, 2);
+    // Grain.
+    for (let i = 0; i < 5; i++) {
+      const gy = y + 3 + r.next() * (plank - 8);
+      ctx.strokeStyle = `rgba(70,54,38,${0.05 + r.next() * 0.06})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.bezierCurveTo(width * 0.3, gy + (r.next() - 0.5) * 4, width * 0.7, gy + (r.next() - 0.5) * 4, width, gy);
+      ctx.stroke();
+    }
+    // Board ends, staggered down the room.
+    const seam = (y / plank) % 2 ? width * 0.28 : width * 0.72;
+    rect(ctx, "rgba(48,38,28,0.35)", seam, y, 2, plank);
+  }
+  const tex = asTexture(s.canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Interior plaster: mottled trowel work, light enough to take any tint. */
+function paintShopPlaster(): THREE.CanvasTexture {
+  const s = surface(128, 128);
+  const { ctx, width, height } = s;
+  rect(ctx, "#c8c0b0", 0, 0, width, height);
+  const r = new Random(7717);
+  for (let i = 0; i < 260; i++) {
+    const x = r.next() * width;
+    const y = r.next() * height;
+    const radius = 3 + r.next() * 16;
+    const light = r.chance(0.5);
+    ctx.fillStyle = light ? `rgba(255,252,244,${0.02 + r.next() * 0.05})` : `rgba(84,74,60,${0.02 + r.next() * 0.05})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, radius, radius * (0.5 + r.next()), r.next() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Damp creeping up from the skirting.
+  const damp = ctx.createLinearGradient(0, height, 0, height * 0.55);
+  damp.addColorStop(0, "rgba(96,88,74,0.22)");
+  damp.addColorStop(1, "rgba(96,88,74,0)");
+  ctx.fillStyle = damp;
+  ctx.fillRect(0, 0, width, height);
+  const tex = asTexture(s.canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/**
  * Light from a shop window falling across the paving: warm at the wall, gone
  * within a couple of metres. Drawn once and repeated for every frontage.
  */
@@ -607,6 +667,9 @@ export function createStoreTextures(): {
   shutters: THREE.CanvasTexture[];
   /** Warm spill from the windows, laid on the paving. */
   spill: THREE.CanvasTexture;
+  /** Shop interiors: boards underfoot and plaster on the walls. */
+  floor: THREE.CanvasTexture;
+  plaster: THREE.CanvasTexture;
 } {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[][] = [];
@@ -642,5 +705,14 @@ export function createStoreTextures(): {
     paintShutter("#5f6660", "#2f7fa8", 1307),
     paintShutter("#6a5c52", "#d8a13a", 1409),
   ];
-  return { windows, signs, awnings, valances, shutters, spill: paintShopSpill() };
+  return {
+    windows,
+    signs,
+    awnings,
+    valances,
+    shutters,
+    spill: paintShopSpill(),
+    floor: paintShopFloor(),
+    plaster: paintShopPlaster(),
+  };
 }

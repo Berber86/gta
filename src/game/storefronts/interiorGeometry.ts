@@ -1,0 +1,135 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { InteriorRoom } from "./interior";
+
+/**
+ * Turns the planned rooms into geometry: one merged mesh for the floors, one for
+ * the walls and ceilings, one for everything standing in the rooms, and one for
+ * the lamp bulbs. Kept out of the component so it can be tested without a
+ * renderer.
+ */
+
+const FLOOR_TILE = 1.3;
+const WALL_TILE = 1.6;
+
+interface Marked {
+  geometry: THREE.BufferGeometry;
+  colour: [number, number, number];
+}
+
+function plane(width: number, height: number, uRepeat: number, vRepeat: number): THREE.BufferGeometry {
+  const geometry = new THREE.PlaneGeometry(width, height);
+  const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uRepeat, uv.getY(i) * vRepeat);
+  return geometry;
+}
+
+function tinted(geometry: THREE.BufferGeometry, colour: [number, number, number]): Marked {
+  const count = geometry.getAttribute("position").count;
+  const array = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    array[i * 3] = colour[0];
+    array[i * 3 + 1] = colour[1];
+    array[i * 3 + 2] = colour[2];
+  }
+  geometry.setAttribute("color", new THREE.BufferAttribute(array, 3));
+  return { geometry, colour };
+}
+
+const cache = new Map<string, [number, number, number]>();
+function rgb(hex: string): [number, number, number] {
+  const cached = cache.get(hex);
+  if (cached) return cached;
+  const colour = new THREE.Color(hex);
+  // Vertex colours are linear; Color(hex) already decoded sRGB.
+  const value: [number, number, number] = [colour.r, colour.g, colour.b];
+  cache.set(hex, value);
+  return value;
+}
+
+export function buildSection(rooms: readonly InteriorRoom[]): {
+  floors: THREE.BufferGeometry | null;
+  walls: THREE.BufferGeometry | null;
+  fixtures: THREE.BufferGeometry | null;
+  lamps: THREE.BufferGeometry | null;
+} {
+  const floors: THREE.BufferGeometry[] = [];
+  const walls: THREE.BufferGeometry[] = [];
+  const fixtures: THREE.BufferGeometry[] = [];
+  const lamps: THREE.BufferGeometry[] = [];
+
+  for (const room of rooms) {
+    const { centerX, centerZ, width, depth, height, floorY } = room;
+    const tint = rgb(room.floorTint);
+
+    // Floor and ceiling.
+    const floor = plane(depth, width, depth / FLOOR_TILE, width / FLOOR_TILE);
+    floor.rotateX(-Math.PI / 2);
+    floor.translate(centerX, floorY, centerZ);
+    floors.push(tinted(floor, tint).geometry);
+
+    const ceiling = plane(depth, width, depth / WALL_TILE, width / WALL_TILE);
+    ceiling.rotateX(Math.PI / 2);
+    ceiling.translate(centerX, floorY + height, centerZ);
+    walls.push(tinted(ceiling, rgb(room.wallTint)).geometry);
+
+    // Back wall, then the two side walls.
+    const back = plane(width, height, width / WALL_TILE, height / WALL_TILE);
+    back.rotateY(Math.PI / 2);
+    back.translate(centerX + room.direction * (depth / 2), floorY + height / 2, centerZ);
+    walls.push(tinted(back, rgb(room.wallTint)).geometry);
+
+    for (const side of [-1, 1]) {
+      const wall = plane(depth, height, depth / WALL_TILE, height / WALL_TILE);
+      wall.translate(centerX, floorY + height / 2, centerZ + side * width / 2);
+      walls.push(tinted(wall, rgb(room.wallTint)).geometry);
+    }
+
+    // Skirting, so the wall meets the floor on a line instead of a seam.
+    for (const [size, translate] of [
+      [new THREE.Vector3(0.04, 0.12, width), new THREE.Vector3(centerX + room.direction * (depth / 2 - 0.02), floorY + 0.06, centerZ)],
+      [new THREE.Vector3(depth, 0.12, 0.04), new THREE.Vector3(centerX, floorY + 0.06, centerZ - width / 2 + 0.02)],
+      [new THREE.Vector3(depth, 0.12, 0.04), new THREE.Vector3(centerX, floorY + 0.06, centerZ + width / 2 - 0.02)],
+    ] as const) {
+      const board = new THREE.BoxGeometry(size.x, size.y, size.z);
+      board.translate(translate.x, translate.y, translate.z);
+      fixtures.push(tinted(board, [0.09, 0.075, 0.06]).geometry);
+    }
+
+    for (const piece of room.fixtures) {
+      let geometry: THREE.BufferGeometry;
+      if (piece.shape === "sphere") {
+        geometry = new THREE.SphereGeometry(0.5, 10, 7);
+      } else if (piece.shape === "cylinder") {
+        geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
+      } else {
+        geometry = new THREE.BoxGeometry(1, 1, 1);
+      }
+      const matrix = new THREE.Matrix4().makeRotationY(piece.yaw);
+      matrix.scale(new THREE.Vector3(piece.width, piece.height, piece.depth));
+      matrix.setPosition(piece.x, piece.y, piece.z);
+      geometry.applyMatrix4(matrix);
+      fixtures.push(tinted(geometry, rgb(piece.tint)).geometry);
+    }
+
+    // Pendant lamps: a cord and a warm bulb.
+    for (const lamp of room.lamps) {
+      const cord = new THREE.CylinderGeometry(0.012, 0.012, 0.55, 4);
+      cord.translate(lamp.x, lamp.y + 0.27, lamp.z);
+      fixtures.push(tinted(cord, [0.06, 0.05, 0.045]).geometry);
+
+      const shade = new THREE.ConeGeometry(0.19, 0.14, 12, 1, true);
+      shade.translate(lamp.x, lamp.y + 0.06, lamp.z);
+      fixtures.push(tinted(shade, rgb("#3a3128")).geometry);
+
+      const bulb = new THREE.SphereGeometry(0.075, 8, 6);
+      bulb.translate(lamp.x, lamp.y, lamp.z);
+      lamps.push(tinted(bulb, [1, 1, 1]).geometry);
+    }
+  }
+
+  const merge = (list: THREE.BufferGeometry[]) => (list.length ? mergeGeometries(list, false) : null);
+  const result = { floors: merge(floors), walls: merge(walls), fixtures: merge(fixtures), lamps: merge(lamps) };
+  for (const list of [floors, walls, fixtures, lamps]) for (const geometry of list) geometry.dispose();
+  return result;
+}

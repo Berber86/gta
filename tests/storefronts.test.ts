@@ -98,11 +98,14 @@ test("storefront glass stands clear of the display, the panel and the door", () 
       const shop = createStorefront(building(side, -40, width))!;
       const display = shop.panels.filter((panel) => panel.kind === "window");
       const glass = shop.panels.filter((panel) => panel.kind === "glass");
-      assert.equal(display.length, 1);
+      // An open shop shows the room behind the pane; only a closed one keeps the
+      // painted interior that used to stand in for it.
+      if (shop.walkIn) assert.equal(display.length, 0, "an open shop is not a painting");
+      else assert.equal(display.length, 1);
       assert.ok(glass.length >= 1 && glass.length <= 2, "the pane is split around the door");
-      const back = display[0];
-      const door = shop.boxes.find((box) => box.role === "entrance")!;
-      const doorHalf = door.depth / 2;
+      const back = display[0] ?? { x: shop.wallX + shop.direction * FRONTAGE_DEPTH.display };
+      const door = shop.boxes.find((box) => box.role === "entrance");
+      const doorHalf = (door?.depth ?? doorWidthOf(shop)) / 2;
       for (const pane of glass) {
         const depth = (pane.x - back.x) * shop.direction;
         assert.ok(depth >= 0.09 && depth <= 0.16, `glass sits ${depth.toFixed(3)} m proud of the display`);
@@ -111,7 +114,8 @@ test("storefront glass stands clear of the display, the panel and the door", () 
         const overPanel = FRONTAGE_DEPTH.glass - PANEL_PROUD;
         assert.ok(overPanel > 0.05, "pane clears the facade panel by more than a depth-buffer step");
         // Glass never covers the entrance.
-        assert.ok(pane.z + pane.width / 2 <= door.z - doorHalf + 1e-9 || pane.z - pane.width / 2 >= door.z + doorHalf - 1e-9, "door is an opening in the pane");
+        const doorZ = door?.z ?? shop.doorZ;
+        assert.ok(pane.z + pane.width / 2 <= doorZ - doorHalf + 1e-9 || pane.z - pane.width / 2 >= doorZ + doorHalf - 1e-9, "door is an opening in the pane");
         assert.ok(pane.width > 0.2);
         // The pane is held inside the stone surround, not through it.
         assert.ok(pane.y + pane.height / 2 < 2.95 && pane.y - pane.height / 2 > 0.4);
@@ -157,29 +161,42 @@ test("storefront generation is deterministic and varies across the street", () =
 test("frontages provide readable parts rather than a single blank block", () => {
   const shop = createStorefront(building(1))!;
   const roles = new Set(shop.boxes.map((box) => box.role));
-  for (const role of ["entrance", "door-jamb", "door-stile", "door-rail-top", "door-kickplate", "door-transom", "door-handle", "threshold", "awning", "awning-bar", "awning-bracket", "window-mullion", "window-sill", "end-pier"]) {
+  for (const role of ["door-jamb", "door-transom", "door-crossbar", "threshold", "awning", "awning-bar", "awning-bracket", "window-mullion", "window-sill", "end-pier"]) {
     assert.ok(roles.has(role), `missing ${role}`);
   }
+  // A glazed leaf brings its own stiles and handle; an open shop has carried the
+  // leaf back against the window.
+  for (const role of ["door-stile", "door-rail-top", "door-kickplate", "door-handle"]) {
+    assert.equal(roles.has(role), !shop.walkIn, `${role} belongs to a closed leaf`);
+  }
+  // A shop you can walk into has an open leaf; a shut one has glass in the door.
+  assert.ok(roles.has(shop.walkIn ? "door-open" : "entrance"), "the doorway is either open or glazed");
   // The scalloped hem is cut canvas, so it is a textured panel rather than a box.
   const valance = shop.panels.filter((panel) => panel.kind === "valance");
   assert.equal(valance.length, 1);
   assert.equal(valance[0].direction, shop.direction);
   assert.ok(valance[0].width > 5 && valance[0].height > 0.2);
-  assert.equal(shop.panels.filter((panel) => panel.kind === "window").length, 1);
+  assert.equal(shop.panels.filter((panel) => panel.kind === "window").length, shop.walkIn ? 0 : 1);
   assert.equal(shop.panels.filter((panel) => panel.kind === "sign").length, 1);
   assert.equal(shop.boxes.filter((box) => box.role === "door-jamb").length, 2);
   assert.equal(shop.boxes.filter((box) => box.role === "end-pier").length, 2);
 });
 
+/** Clear width of the doorway, which is fixed for every shopfront. */
+const DOOR_WIDTH = 1.25;
+const doorWidthOf = (_shop: unknown) => DOOR_WIDTH;
+
 test("doors have clear jambs and are not intersected by window mullions", () => {
   for (let i = 0; i < 40; i++) {
     const shop = createStorefront(building(i % 2 ? 1 : -1, -i * 17, 8 + i % 16))!;
-    const door = shop.boxes.find((item) => item.role === "entrance")!;
-    assert.equal(door.z, shop.doorZ);
+    const door = shop.boxes.find((item) => item.role === "entrance" || item.role === "door-open")!;
+    assert.ok(door, "a shopfront needs a doorway");
+    const doorZ = shop.doorZ;
+    const half = doorWidthOf(shop) / 2;
     const jambs = shop.boxes.filter((item) => item.role === "door-jamb");
-    assert.ok(jambs[0].z < door.z && jambs[1].z > door.z);
+    assert.ok(jambs[0].z < doorZ && jambs[1].z > doorZ);
     for (const mullion of shop.boxes.filter((item) => item.role === "window-mullion")) {
-      assert.ok(Math.abs(mullion.z - door.z) > door.depth / 2);
+      assert.ok(Math.abs(mullion.z - doorZ) > half);
     }
   }
 });
@@ -358,7 +375,7 @@ test("batching filters ineligible buildings and rejects invalid section sizes", 
   const good = building(1);
   const bad = { ...good, x: 50 };
   assert.equal(batchStorefronts([bad, good]).count, 1);
-  assert.deepEqual(batchStorefronts([]), { boxes: [], panels: [], props: [], pools: [], count: 0 });
+  assert.deepEqual(batchStorefronts([]), { boxes: [], panels: [], props: [], pools: [], interiors: [], count: 0 });
   assert.throws(() => batchStorefronts([good], 0));
   assert.throws(() => batchStorefronts([good], NaN));
   assert.throws(() => batchStorefronts([good], Infinity));
