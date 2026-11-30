@@ -68,8 +68,11 @@ function InteriorSection({
             vertexColors
             roughness={0.82}
             metalness={0}
-            emissive="#3a2f24"
-            emissiveIntensity={0.12 + emission * 0.35}
+            emissive="#4a3c2c"
+            // A shop is brighter than the street it faces, and from the
+            // pavement the glass is the only light the room gets: at the old
+            // 0.12 the room behind a window was a black rectangle.
+            emissiveIntensity={0.2 + emission * 0.35}
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -81,8 +84,8 @@ function InteriorSection({
             vertexColors
             roughness={0.94}
             metalness={0}
-            emissive="#3a3226"
-            emissiveIntensity={0.1 + emission * 0.3}
+            emissive="#4a4030"
+            emissiveIntensity={0.18 + emission * 0.3}
             side={THREE.DoubleSide}
           />
         </mesh>

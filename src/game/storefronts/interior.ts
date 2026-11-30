@@ -70,6 +70,21 @@ const FLOWERS = ["#c94f5a", "#e08a3c", "#d9c249", "#b45c9a", "#e6e0d2"];
 const CLOTH = ["#7a4a5a", "#41586b", "#6b6a4a", "#8a6a4a", "#5a5a6b"];
 const RUGS = ["#5c4436", "#40484f", "#5d4a4a", "#3f4a42"];
 
+/**
+ * The painted band on the back wall of each trade. Seen from the pavement this
+ * is most of what a shop window shows: from eye height the sill and the depth
+ * of the room hide the floor and everything standing on it, so without
+ * something at 1.5 m the window is a beige panel.
+ */
+const FEATURE_WALL: Record<string, string> = {
+  cafe: "#3d5347",
+  market: "#7a5a3a",
+  books: "#3b4a5c",
+  florist: "#4c6a48",
+  diner: "#8d3a34",
+  tailor: "#4d4257",
+};
+
 /** Do two pieces of furniture overlap when seen from above? */
 function overlaps(a: InteriorFixture, b: InteriorFixture, slack = 0.02): boolean {
   // `width` runs along the frontage-to-back axis of the room, `depth` along it.
@@ -325,14 +340,35 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     place("sphere", 1.5, 1.86, halfW - 1.7, 0.22, 0.24, 0.22, "#c9bda6");
   }
 
+  // What the window actually shows. From the pavement you look through the
+  // glass at eye height: the sill hides the floor, the depth of the room hides
+  // anything under a metre, so the wall between 1.2 and 2.3 m is the shop.
+  const band = FEATURE_WALL[kind] ?? "#5a5346";
+  const bandWidth = Math.max(3.2, Math.min(width - 1.2, 11));
+  place("box", depth - 0.03, floorY + 1.72, 0, 0.06, 1.16, bandWidth, band);
+  // Two shelves of stock on it, lit by the lamps below.
+  for (let shelf = 0; shelf < 2; shelf++) {
+    const y = floorY + 1.32 + shelf * 0.62;
+    place("box", depth - 0.12, y, 0, 0.18, 0.05, bandWidth - 0.2, "#7a6248");
+    const count = Math.max(3, Math.floor((bandWidth - 0.4) / 0.42));
+    for (let i = 0; i < count; i++) {
+      const v = -bandWidth / 2 + 0.22 + i * ((bandWidth - 0.44) / Math.max(1, count - 1));
+      const tall = 0.16 + random.next() * 0.14;
+      place("box", depth - 0.12, y + 0.025 + tall / 2, v, 0.18, tall, 0.2, GOODS[random.integer(0, GOODS.length)]);
+    }
+  }
+
   // Goods in the window bay: what you see from the pavement, standing just
   // behind the glass on their own plinths, clear of the way in.
   const doorV = shop.doorZ - shop.centerZ;
   for (const side of [-1, 1] as const) {
     const v = side * (halfW - 1.0);
     if (Math.abs(v - doorV) < 1.5) continue;
-    stand("box", 0.6, v, 0.46, 0.44, 1.05, "#6a5741", { solid: true });
-    const top = floorY + 0.44;
+    // A 0.62 m plinth clears the 0.44 m sill from a standing eye on the
+    // pavement: on the old low plinth the display sat below the sightline and
+    // the window showed nothing but the back wall.
+    stand("box", 0.6, v, 0.46, 0.62, 1.05, "#6a5741", { solid: true });
+    const top = floorY + 0.62;
     if (kind === "cafe") {
       for (let i = 0; i < 3; i++) place("sphere", 0.6, top + 0.13, v - 0.32 + i * 0.32, 0.24, 0.26, 0.24, "#d8b070");
     } else if (kind === "market") {

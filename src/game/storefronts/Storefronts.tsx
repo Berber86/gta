@@ -109,14 +109,17 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
     <planeGeometry />
     <meshStandardMaterial
       map={texture ?? null}
-      color={glass ? "#9fb4c2" : "#ffffff"}
-      roughness={glass ? 0.045 : fabric ? 0.92 : steel ? 0.52 : batch.kind === "window" ? 0.11 : 0.85}
-      metalness={glass ? 0.62 : steel ? 0.55 : batch.kind === "window" ? 0.22 : 0}
-      envMapIntensity={glass ? 2.1 : batch.kind === "window" ? 1.65 : steel ? 1.1 : 0.9}
+      color={glass ? "#c3d6de" : "#ffffff"}
+      roughness={glass ? 0.07 : fabric ? 0.92 : steel ? 0.52 : batch.kind === "window" ? 0.11 : 0.85}
+      // A pane is a hint of a reflection, not a milky sheet: at 0.62 metalness
+      // and 2.1 env intensity the glass mirrored the sky hard enough that the
+      // room behind it read as a blank beige panel.
+      metalness={glass ? 0.28 : steel ? 0.55 : batch.kind === "window" ? 0.22 : 0}
+      envMapIntensity={glass ? 0.85 : batch.kind === "window" ? 1.65 : steel ? 1.1 : 0.9}
       transparent={glass || fabric}
       alphaTest={fabric ? 0.45 : 0}
       side={fabric ? THREE.DoubleSide : THREE.FrontSide}
-      opacity={glass ? 0.26 : 1}
+      opacity={glass ? 0.14 : 1}
       depthWrite={!glass}
       emissive={batch.kind === "window" ? "#ffdcb0" : sign ? "#fff0d2" : "#000000"}
       emissiveMap={batch.kind === "window" || sign ? texture ?? null : null}

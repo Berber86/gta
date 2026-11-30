@@ -308,3 +308,19 @@ test("goods are laid out, not three of them stacked on the same point", () => {
     }
   }
 });
+
+test("every shop window shows something at the height of a standing eye", () => {
+  // Seen from the pavement at 1.6 m, the sill hides the floor and the depth of
+  // the room hides everything below a metre: a shop whose goods all sit on low
+  // tables is a blank beige panel through the glass.
+  for (const { shop } of walkIn) {
+    const room = shop!.interior;
+    const eyeLevel = room.fixtures.filter((piece) => piece.y > 1.15 && piece.y < 2.35);
+    assert.ok(eyeLevel.length >= 18, `${shop!.style.kind}: only ${eyeLevel.length} pieces at eye height`);
+    const span = Math.max(...eyeLevel.map((piece) => piece.z)) - Math.min(...eyeLevel.map((piece) => piece.z));
+    assert.ok(
+      span >= room.width * 0.45,
+      `${shop!.style.kind}: eye-level goods cover only ${(span / room.width).toFixed(2)} of the frontage`,
+    );
+  }
+});
