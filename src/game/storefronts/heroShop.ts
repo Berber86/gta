@@ -438,6 +438,13 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("cylinder", 3.6, floorY + 2.92, v, 0.12, 0.02, 0.12, "#ffe6bd");
   }
 
+  // The pool each pendant throws on the stone: a flat disc of light rather than
+  // a real light, which costs nothing and shows the counter is lit from above.
+  for (const v of [-3.55, -2.40, -1.25]) {
+    place("cylinder", counterU + 0.02, barTop + 0.004, v, 0.62, 0.004, 0.62, "#f0c184", { lit: true });
+    place("cylinder", counterU + 0.02, barTop + 0.003, v, 0.94, 0.003, 0.94, "#8a6a44", { lit: true });
+  }
+
   // Every table in the room is set for someone: a saucer and a cup on one side,
   // a stem in a bottle on the other. Empty tables read as a shop that is shut.
   // The tables are found rather than assumed, because the generator puts one on
