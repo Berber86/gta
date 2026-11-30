@@ -3,6 +3,7 @@ import { Random } from "../graphics/random.ts";
 import { planForecourt, type ForecourtPart } from "./forecourt.ts";
 import { planInterior, SHOP_ROOM, type InteriorRoom } from "./interior.ts";
 import type { BuildingInput } from "../architecture/design.ts";
+import { dressHeroShop, heroShopIndex } from "./heroShop.ts";
 
 export type ShopKind = "cafe" | "market" | "books" | "florist" | "diner" | "tailor";
 export type ShopMaterial = "frame" | "stone" | "brass" | "door" | "awning-red" | "awning-green" | "awning-blue" | "awning-cream";
@@ -625,6 +626,10 @@ export function batchStorefronts(
       curr.shop = recoloured;
     }
   }
+
+  // One frontage on the boulevard is dressed by hand; the rest are generated.
+  const hero = heroShopIndex(built.map((entry) => entry.shop));
+  if (hero >= 0) built[hero].shop = dressHeroShop(built[hero].shop);
 
   const boxes = new Map<string, StoreBoxBatch>();
   const panels = new Map<string, StorePanelBatch>();

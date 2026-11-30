@@ -11,6 +11,7 @@ import {
   streetFacingWall,
 } from "../src/game/storefronts/layout.ts";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
+import { dressHeroShop, heroShopIndex } from "../src/game/storefronts/heroShop.ts";
 import type { BuildingInput } from "../src/game/architecture/design.ts";
 import { PANEL_PROUD } from "../src/game/architecture/facadeGeometry.ts";
 import { FRONTAGE_DEPTH } from "../src/game/storefronts/layout.ts";
@@ -332,7 +333,10 @@ test("shops put their goods on the brick band, clear of the door", () => {
 
 test("batches retain every part grouped by material and section", () => {
   const inputs = [building(1, -20), building(-1, -30), building(1, -220)];
-  const shops = inputs.map((input) => createStorefront(input)!);
+  const generated = inputs.map((input) => createStorefront(input)!);
+  // The batcher dresses one frontage by hand, exactly as the street does.
+  const hero = heroShopIndex(generated);
+  const shops = generated.map((shop, i) => (i === hero ? dressHeroShop(shop) : shop));
   const result = batchStorefronts(inputs);
   assert.equal(result.count, inputs.length);
   assert.equal(result.boxes.flatMap((batch) => batch.boxes).length, shops.flatMap((shop) => shop.boxes).length);
