@@ -120,6 +120,18 @@ function InteriorSection({
           />
         </mesh>
       ) : null}
+      {geometry.glow ? (
+        <mesh geometry={geometry.glow} renderOrder={2}>
+          <meshBasicMaterial
+            vertexColors
+            transparent
+            opacity={0.55 + emission * 0.3}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            toneMapped={false}
+          />
+        </mesh>
+      ) : null}
       {geometry.lamps ? (
         <mesh geometry={geometry.lamps}>
           <meshStandardMaterial

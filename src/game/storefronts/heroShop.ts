@@ -455,6 +455,16 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("sphere", u + 0.02, top + 0.33, v + 0.14, 0.07, 0.06, 0.07, "#d9a45c");
   }
 
+  // Three brass pendants over the bar. The shop's own lamps sit up in the
+  // ceiling plane, so the stone top read as a flat grey band; light hanging
+  // within arm's reach of the counter is what makes a bar look lit.
+  for (const v of [-3.55, -2.40, -1.25]) {
+    place("cylinder", counterU + 0.02, 2.84, v, 0.024, 1.12, 0.024, "#2f3234");
+    place("cylinder", counterU + 0.02, 2.20, v, 0.30, 0.16, 0.30, "#b08c50");
+    place("cylinder", counterU + 0.02, 2.115, v, 0.26, 0.02, 0.26, "#e8d3a6");
+    place("sphere", counterU + 0.02, 2.13, v, 0.14, 0.14, 0.14, "#ffe6bd", { lit: true });
+  }
+
   // The barista. A bar with a machine on it and nobody behind it is a display
   // case; one figure in a shop apron, turned to the door, is what makes the
   // room read as working from across the street.

@@ -62,6 +62,8 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
   lamps: THREE.BufferGeometry | null;
   /** Panes, drawn after the solids as one transparent piece. */
   glazing: THREE.BufferGeometry | null;
+  /** Pieces that emit: bulbs, neon, lit fridges. Blended additively. */
+  glow: THREE.BufferGeometry | null;
   /** Soft dark patches under everything that stands on the floor. */
   shadows: THREE.BufferGeometry | null;
 } {
@@ -70,6 +72,7 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
   const fixtures: THREE.BufferGeometry[] = [];
   const lamps: THREE.BufferGeometry[] = [];
   const glazing: THREE.BufferGeometry[] = [];
+  const glow: THREE.BufferGeometry[] = [];
   const shadows: THREE.BufferGeometry[] = [];
 
   for (const room of rooms) {
@@ -166,7 +169,10 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       matrix.scale(new THREE.Vector3(piece.width, piece.height, piece.depth));
       matrix.setPosition(piece.x, piece.y, piece.z);
       geometry.applyMatrix4(matrix);
-      (piece.glass ? glazing : fixtures).push(tinted(geometry, rgb(piece.tint)).geometry);
+      // A piece marked lit is light, not paint: it goes to its own additive
+      // mesh so a neon sign or a bulb actually glows in a dark room.
+      const list = piece.glass ? glazing : piece.lit ? glow : fixtures;
+      list.push(tinted(geometry, rgb(piece.tint)).geometry);
     }
 
     // Pendant lamps: a cord and a warm bulb.
@@ -192,8 +198,9 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     fixtures: merge(fixtures),
     lamps: merge(lamps),
     glazing: merge(glazing),
+    glow: merge(glow),
     shadows: merge(shadows),
   };
-  for (const list of [floors, walls, fixtures, lamps, glazing, shadows]) for (const geometry of list) geometry.dispose();
+  for (const list of [floors, walls, fixtures, lamps, glazing, glow, shadows]) for (const geometry of list) geometry.dispose();
   return result;
 }
