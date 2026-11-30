@@ -308,11 +308,69 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("sphere", counterU - 0.03, barTop + 0.165, caseV - 0.40 + i * 0.20, 0.17, 0.09, 0.11, BAKES[i % BAKES.length]);
     place("sphere", counterU - 0.05, barTop + 0.325, caseV - 0.36 + i * 0.18, 0.15, 0.08, 0.10, BAKES[(i + 2) % BAKES.length]);
   }
-  // Chalk menu on the back wall, above the shelving and the painted band.
-  place("box", room.depth - 0.06, 2.55, -2.4, 0.06, 0.78, 1.66, "#23262b");
-  place("box", room.depth - 0.10, 2.55, -2.4, 0.08, 0.66, 1.50, "#2c3036");
-  for (let line = 0; line < 6; line++) {
-    place("box", room.depth - 0.12, 2.78 - line * 0.09, -2.4, 0.10, 0.028, 1.1 - (line % 3) * 0.18, "#cfc6ae");
+  // Chalk menu on the back wall, in the band above the top shelf: hung lower it
+  // disappeared behind the bags, which made the best sign in the room invisible.
+  // Written as short bars of different lengths with a tall letter at the start
+  // and a price at the right, because that is what a menu looks like from two
+  // metres away — six identical stripes look like a barcode.
+  const board = room.depth;
+  place("box", board - 0.06, 2.74, -2.4, 0.06, 0.42, 1.92, "#23262b");
+  place("box", board - 0.10, 2.74, -2.4, 0.09, 0.34, 1.78, "#2c3036");
+  place("box", board - 0.13, 2.868, -2.62, 0.02, 0.034, 0.46, "#e9e2ce");
+  for (let line = 0; line < 3; line++) {
+    const y = 2.788 - line * 0.058;
+    place("box", board - 0.13, y, -2.66 + line * 0.03, 0.02, 0.024, 0.40 - line * 0.05, "#cfc6ae");
+    place("box", board - 0.13, y, -1.92, 0.02, 0.024, 0.10, "#cfc6ae");
+    place("box", board - 0.13, y + 0.014, -2.98, 0.02, 0.012, 0.16, "#b9b09a");
+  }
+  // The gantry behind the bar: one narrow shelf of cups, saucers and glasses
+  // where the barista reaches for them, which is the clutter that makes a bar
+  // look used rather than staged.
+  // It hangs in the band between the two rows of bags, high enough to be seen
+  // over the pastry case from the shop floor rather than only from the bar.
+  const gantryU = 4.46;
+  const gantryTop = 1.96;
+  place("box", gantryU, gantryTop - 0.025, -3.3, 0.30, 0.05, 2.1, "#8a6f52");
+  for (let i = 0; i < 3; i++) {
+    place("cylinder", gantryU, gantryTop + 0.009 + i * 0.018, -4.18, 0.15, 0.016, 0.15, "#efe9db");
+    place("cylinder", gantryU, gantryTop + 0.026 + i * 0.048, -3.94, 0.11, 0.046, 0.11, "#f2ece0");
+  }
+  for (let i = 0; i < 4; i++) {
+    place("cylinder", gantryU + 0.02, gantryTop + 0.062, -3.58 + i * 0.13, 0.084, 0.124, 0.084, "#dce9ea", { glass: true });
+  }
+  // A jar of beans and a pair of bowls at the far end.
+  place("cylinder", gantryU, gantryTop + 0.11, -2.86, 0.17, 0.22, 0.17, "#dce9ea", { glass: true });
+  place("box", gantryU, gantryTop + 0.003, -2.86, 0.15, 0.10, 0.15, "#4a3527");
+  place("cylinder", gantryU, gantryTop + 0.235, -2.86, 0.16, 0.03, 0.16, "#3a3f43");
+  for (const v of [-2.52, -2.30]) {
+    place("cylinder", gantryU, gantryTop + 0.035, v, 0.19, 0.07, 0.19, "#e6dfcd");
+  }
+  // The window bays get a cake on a brass stand under a glass cloche in place of
+  // the three loose buns the generator leaves there: at eye height on the
+  // street, a cloche says "bakery" faster than any sign.
+  for (let i = fixtures.length - 1; i >= 0; i--) {
+    const piece = fixtures[i];
+    if (piece.shape === "sphere" && piece.tint === "#d8b070" && Math.abs(piece.z - centerZ) > 3.5) {
+      fixtures.splice(i, 1);
+    }
+  }
+  for (const side of [-1, 1]) {
+    const v = side * 4.0;
+    place("cylinder", 0.60, floorY + 0.79, v, 0.30, 0.03, 0.30, "#b08c50");
+    place("cylinder", 0.60, floorY + 0.85, v, 0.06, 0.09, 0.06, "#b08c50");
+    place("cylinder", 0.60, floorY + 0.905, v, 0.32, 0.02, 0.32, "#c9a05e");
+    place("cylinder", 0.60, floorY + 0.965, v, 0.26, 0.10, 0.26, "#e2c79a");
+    place("cylinder", 0.60, floorY + 1.03, v, 0.22, 0.03, 0.22, "#f4ede0");
+    place("cylinder", 0.60, floorY + 1.095, v, 0.30, 0.10, 0.30, "#8a5a3f");
+    place("cylinder", 0.60, floorY + 1.255, v, 0.34, 0.22, 0.34, "#dce9ea", { glass: true });
+    place("sphere", 0.60, floorY + 1.39, v, 0.05, 0.05, 0.05, "#b08c50");
+  }
+
+  // Two towers of takeaway cups on the end of the bar, where you are handed one.
+  for (const [v, height] of [[-3.58, 4], [-3.46, 3]] as const) {
+    for (let i = 0; i < height; i++) {
+      place("cylinder", counterU + 0.14, barTop + 0.028 + i * 0.055, v, 0.10, 0.055, 0.10, i === height - 1 ? "#e9e2ce" : "#f0ebe0");
+    }
   }
   // Cups hanging over the bar on their own hooks.
   for (let i = 0; i < 4; i++) {
