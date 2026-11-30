@@ -12,7 +12,8 @@ import { Plazas } from "./composition/Plazas";
 import { Monument } from "./architecture/Monument";
 import { LotSurfaces } from "./composition/LotSurfaces";
 import { ParkedCars } from "./composition/ParkedCars";
-import { createPavements, PALM_DEPTH, PAVEMENT_FAR, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
+import { PavementDetails } from "./composition/PavementDetails";
+import { createPavementsForScope, PALM_DEPTH, PAVEMENT_FAR, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
 import { createBuildingDropWirePoints, createCatenaryWirePoints, createCurbZones, createUtilityPoles } from "./composition/utilityLines";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
@@ -77,24 +78,10 @@ const cornerYaw = (sx: number, sz: number) => {
  * cleanly to cross-street sidewalk strips.
  */
 function Pavements({ scope }: { scope: WorldScope }) {
-  const zStart = roadStartForScope(scope);
-  const zEnd = roadEndForScope(scope);
   const halfW = halfWidthForScope(scope);
   const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
   const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
-  const strips = useMemo(() => {
-    const sideSet = new Set(sideStreets);
-    const out = [];
-    for (const strip of createPavements()) {
-      if (!sideSet.has(strip.avenue)) continue;
-      const top = Math.min(strip.z + strip.length / 2, zStart);
-      const bottom = Math.max(strip.z - strip.length / 2, zEnd);
-      const length = top - bottom;
-      if (length <= 0.5) continue;
-      out.push({ ...strip, z: (top + bottom) / 2, length });
-    }
-    return out;
-  }, [zStart, zEnd, sideStreets]);
+  const strips = useMemo(() => createPavementsForScope(scope), [scope]);
 
   const crossWalkways = useMemo(() => {
     const spans: Array<[number, number]> = scope === "district"
@@ -2309,6 +2296,7 @@ export function City({ tier, scope = "full" }: { tier: QualityTier; scope?: Worl
     <group>
       <Road scope={scope} />
       <Pavements scope={scope} />
+      <PavementDetails scope={scope} />
       <CurbZones scope={scope} />
       <LotSurfaces scope={scope} />
       <ParkedCars scope={scope} />
