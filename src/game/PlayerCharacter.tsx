@@ -75,6 +75,7 @@ export function PlayerCharacter() {
   const rain = useSettings((state) => state.preferences.weather) === "rain";
 
   const hudTimer = useRef(0);
+  const lastShop = useRef<string | null>(null);
   const navTimer = useRef(0);
   const shake = useRef(0);
   const turnHint = useRef(0);
@@ -106,7 +107,10 @@ export function PlayerCharacter() {
     const walkingMode = st.phase === "playing" && st.playerMode === "walking";
 
     if (root.current) root.current.visible = walkingMode;
-    if (!walkingMode) st.setShopVisit(null);
+    if (!walkingMode) {
+      st.setShopVisit(null);
+      lastShop.current = null;
+    }
     if (carRing.current) {
       carRing.current.visible = walkingMode;
       if (walkingMode) {
@@ -222,6 +226,11 @@ export function PlayerCharacter() {
         st.updateWalking(Math.round(actualSpeed * 3.6), player.x, player.z, player.heading, canEnter);
         // Which shop is the player standing in, for the plaque over the HUD.
         const room = shopRoomAt(player.x, player.z);
+        const shopKey = room ? `${room.name}|${room.kind}` : null;
+        if (shopKey !== lastShop.current) {
+          lastShop.current = shopKey;
+          if (room) soundEngine.playShopBell();
+        }
         st.setShopVisit(room ? { name: room.name, subtitle: room.subtitle, kind: room.kind } : null);
       }
 

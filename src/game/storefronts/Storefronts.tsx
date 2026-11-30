@@ -85,6 +85,9 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
   const glass = batch.kind === "glass";
   const fabric = batch.kind === "valance";
   const steel = batch.kind === "shutter";
+  // The fascia name is lit from within at night: the sign's own canvas supplies
+  // the letters, so only the paint glows and the board stays dark.
+  const sign = batch.kind === "sign";
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
@@ -115,9 +118,9 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
       side={fabric ? THREE.DoubleSide : THREE.FrontSide}
       opacity={glass ? 0.26 : 1}
       depthWrite={!glass}
-      emissive={batch.kind === "window" ? "#ffdcb0" : "#000000"}
-      emissiveMap={batch.kind === "window" ? texture ?? null : null}
-      emissiveIntensity={batch.kind === "window" ? emission * 0.34 : 0}
+      emissive={batch.kind === "window" ? "#ffdcb0" : sign ? "#fff0d2" : "#000000"}
+      emissiveMap={batch.kind === "window" || sign ? texture ?? null : null}
+      emissiveIntensity={batch.kind === "window" ? emission * 0.34 : sign ? emission * 0.55 : 0}
     />
   </instancedMesh>;
 }
