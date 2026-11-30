@@ -201,65 +201,68 @@ function createTankTextures(): TextureTriplet {
   const [roughC, rCtx] = makeCanvas(512, 512);
   const rng = makePrng(5510);
 
-  // Relaxed stone-oatmeal cotton jersey matching Jason reference (#d8d1c4)
+  // Relaxed stone-oatmeal cotton jersey. The old sheet painted a 4 px stripe
+  // grid plus five horizontal crease bands, which moired into a plaid blanket
+  // at gameplay distance. A jersey knit has no grid: only soft vertical wales,
+  // heather grain and slow, irregular shade drift.
   const grad = aCtx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, "#dcd5c8");
-  grad.addColorStop(0.48, "#d4ccbe");
-  grad.addColorStop(1.0, "#c9c0b0");
+  grad.addColorStop(0.0, "#d8d1c4");
+  grad.addColorStop(0.5, "#d2caba");
+  grad.addColorStop(1.0, "#c8bfae");
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, 512, 512);
 
-  // Subtle fine 1x1 cotton knit rib texture (soft organic jersey, never harsh stripes)
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 512, 512);
-  rCtx.fillStyle = "#e6e6e6"; // ~0.90 matte cotton roughness
+  rCtx.fillStyle = "#e8e8e8";
   rCtx.fillRect(0, 0, 512, 512);
 
-  for (let x = 0; x < 512; x += 4) {
-    const shade = x % 8 === 0 ? "rgba(255,255,255,0.022)" : "rgba(95,88,75,0.024)";
-    aCtx.fillStyle = shade;
-    aCtx.fillRect(x, 0, 2, 512);
-
-    bCtx.fillStyle = x % 8 === 0 ? "#8c8c8c" : "#757575";
-    bCtx.fillRect(x, 0, 2, 512);
-
-    rCtx.fillStyle = x % 8 === 0 ? "#dcdcdc" : "#ececec";
-    rCtx.fillRect(x, 0, 2, 512);
+  // Vertical wales: one source column of knit, drawn with hand-wobble so the
+  // frequency never lines up into a checkerboard with the geometry.
+  let x = 0;
+  while (x < 512) {
+    const w = 1 + (rng() > 0.72 ? 1 : 0);
+    const darkness = 0.010 + rng() * 0.014;
+    aCtx.fillStyle = `rgba(96,88,76,${darkness.toFixed(3)})`;
+    aCtx.fillRect(x, 0, w, 512);
+    bCtx.fillStyle = rng() > 0.5 ? "#848484" : "#7a7a7a";
+    bCtx.fillRect(x, 0, w, 512);
+    x += w + 1 + Math.floor(rng() * 2);
   }
 
-  // Subtle cotton heather grain + soft horizontal crease texture
-  for (let crease = 0; crease < 5; crease++) {
-    const cy = 120 + crease * 78;
-    const foldG = aCtx.createLinearGradient(0, cy - 16, 0, cy + 16);
-    foldG.addColorStop(0, "rgba(105,96,82,0)");
-    foldG.addColorStop(0.5, "rgba(105,96,82,0.08)");
-    foldG.addColorStop(1, "rgba(105,96,82,0)");
-    aCtx.fillStyle = foldG;
-    aCtx.fillRect(0, cy - 16, 512, 32);
-  }
-  for (let i = 0; i < 9000; i++) {
-    const x = rng() * 512;
-    const y = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,252,244,0.055)" : "rgba(108,98,84,0.055)";
-    aCtx.fillRect(x, y, 2, 2);
+  // Slow irregular shade drift: the fabric looking different in the folds.
+  for (let i = 0; i < 26; i++) {
+    const cx = rng() * 512;
+    const cy = rng() * 512;
+    const r = 30 + rng() * 90;
+    const g = aCtx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    const dark = rng() > 0.5;
+    g.addColorStop(0, dark ? "rgba(108,98,84,0.085)" : "rgba(255,252,244,0.07)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    aCtx.fillStyle = g;
+    aCtx.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
 
-  // Double-needle stitched bottom hem line
-  aCtx.strokeStyle = "rgba(116,106,90,0.40)";
-  aCtx.lineWidth = 2;
-  aCtx.setLineDash([5, 3]);
-  aCtx.beginPath();
-  aCtx.moveTo(0, 488);
-  aCtx.lineTo(512, 488);
-  aCtx.stroke();
+  // Heather grain.
+  for (let i = 0; i < 14000; i++) {
+    const px = rng() * 512;
+    const py = rng() * 512;
+    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,252,244,0.05)" : "rgba(106,97,83,0.05)";
+    aCtx.fillRect(px, py, 1, 1);
+    const tone = rng() > 0.5 ? 126 : 134;
+    bCtx.fillStyle = `rgb(${tone},${tone},${tone})`;
+    bCtx.fillRect(px, py, 1, 1);
+    rCtx.fillStyle = rng() > 0.5 ? "#e2e2e2" : "#efefef";
+    rCtx.fillRect(px, py, 1, 1);
+  }
 
-  bCtx.strokeStyle = "#b0b0b0";
-  bCtx.lineWidth = 2;
-  bCtx.setLineDash([5, 3]);
-  bCtx.beginPath();
-  bCtx.moveTo(0, 488);
-  bCtx.lineTo(512, 488);
-  bCtx.stroke();
+  // Faint slubs (thicker yarn) — enough to break the surface up close.
+  for (let i = 0; i < 90; i++) {
+    const px = rng() * 512;
+    const py = rng() * 512;
+    aCtx.fillStyle = "rgba(255,251,242,0.10)";
+    aCtx.fillRect(px, py, 1 + rng() * 2, 3 + rng() * 9);
+  }
 
   return {
     map: toTexture(albedoC, true),

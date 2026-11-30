@@ -374,9 +374,9 @@ export function shrinkWrapToSkull(p: THREE.Vector3, clearance: number): void {
  * High-precision warped-grid SDF male head (~4.2mm resolution across facial landmarks, ~7.8k tris total within mobile budget).
  */
 export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
-  const xs = buildWarpedAxis(-0.094, 0.094, -0.041, 0.041, 0.0042, 0.0150);
-  const ys = buildWarpedAxis(-0.146, 0.120, -0.068, 0.025, 0.0042, 0.0155);
-  const zs = buildWarpedAxis(-0.118, 0.120, 0.066, 0.114, 0.0043, 0.0155);
+  const xs = buildWarpedAxis(-0.094, 0.094, -0.041, 0.041, 0.0052, 0.0160);
+  const ys = buildWarpedAxis(-0.146, 0.120, -0.068, 0.025, 0.0052, 0.0165);
+  const zs = buildWarpedAxis(-0.118, 0.120, 0.066, 0.114, 0.0053, 0.0165);
   const geo = surfaceNetsWarped(evalHeroHeadSdf, xs, ys, zs);
 
   const toLin = (srgb: number) => Math.pow(Math.max(0.02, Math.min(1.0, srgb)), 2.2);

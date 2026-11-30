@@ -1475,8 +1475,8 @@ export function createNpcArmParts(
       const y = THREE.MathUtils.lerp(-uLen - 0.014, 0.016, t);
       const topCap = t > 0.80 ? Math.sqrt(Math.max(0.54, 1 - Math.pow((t - 0.80) / 0.20, 2) * 0.44)) : 1;
       const botCap = t < 0.14 ? Math.sqrt(Math.max(0.68, 1 - Math.pow((0.14 - t) / 0.14, 2) * 0.30)) : 1;
-      const delt = gaussian(t, 0.68, 0.16) * 0.008 * m;
-      const rx = (THREE.MathUtils.lerp(0.032, 0.037, Math.min(1, t * 2)) * m + delt) * topCap * botCap;
+      const delt = gaussian(t, 0.72, 0.15) * 0.014 * m;
+      const rx = (THREE.MathUtils.lerp(0.031, 0.037, Math.min(1, t * 2)) * m + delt) * topCap * botCap;
       const rz = (THREE.MathUtils.lerp(0.033, 0.040, Math.min(1, t * 2)) * m + delt) * topCap * botCap;
       uRings.push({
         y,
@@ -1513,8 +1513,9 @@ export function createNpcArmParts(
     const topCap = t > 0.80 ? Math.sqrt(Math.max(0.54, 1 - Math.pow((t - 0.80) / 0.20, 2) * 0.44)) : 1;
     const botCap = t < 0.12 ? Math.sqrt(Math.max(0.70, 1 - Math.pow((0.12 - t) / 0.12, 2) * 0.28)) : 1;
     const puff = archetype === "bomber" ? 0.009 : archetype === "hoodie" ? 0.006 : 0.002;
-    const rx = (0.044 * m + puff) * topCap * botCap;
-    const rz = (0.047 * m + puff) * topCap * botCap;
+    const delt = gaussian(t, 0.74, 0.16) * 0.011 * m;
+    const rx = (0.044 * m + puff + delt) * topCap * botCap;
+    const rz = (0.047 * m + puff + delt * 0.9) * topCap * botCap;
     uRings.push({
       y,
       cx: side * -(t > 0.50 ? (t - 0.50) * 0.092 : 0),
@@ -1571,8 +1572,8 @@ export function createNpcHandParts(side: -1 | 1, feminine: boolean): {
   fingers: THREE.BufferGeometry;
   knuckleY: number;
 } {
-  const s = feminine ? 0.90 : 1.0;
-  const knuckleY = -0.072 * s;
+  const s = feminine ? 0.94 : 1.06;
+  const knuckleY = -0.074 * s;
 
   // Anatomical palm with wrist neck & metacarpal taper
   const palmRings: NpcLoftRing[] = [
@@ -1610,8 +1611,8 @@ export function createNpcHandParts(side: -1 | 1, feminine: boolean): {
     const f = loftStrapAlongCurve(
       [
         new THREE.Vector3(0, 0.004, spec.zOff),
-        new THREE.Vector3(-side * 0.004, -spec.len * 0.55, spec.zOff),
-        new THREE.Vector3(-side * 0.012, -spec.len, spec.zOff * 0.96),
+        new THREE.Vector3(-side * 0.010, -spec.len * 0.52, spec.zOff),
+        new THREE.Vector3(-side * 0.026, -spec.len * 0.86, spec.zOff * 0.94),
       ],
       spec.r,
       spec.r * 0.92,
@@ -1790,8 +1791,33 @@ export function createNpcBagParts(
   if (bagKind === "shoulder") {
     // Crossbody messenger bag resting against left hip + diagonal strap across torso
     const pouch = new THREE.BoxGeometry(0.075, 0.20, 0.24, 3, 5, 5);
+    const pouchPos = pouch.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pouchPos.count; i++) {
+      const x = pouchPos.getX(i);
+      const y = pouchPos.getY(i);
+      const z = pouchPos.getZ(i);
+      // Bevel the slab so it reads as a soft leather messenger bag, not a crate.
+      const u = Math.abs(x) / 0.0375;
+      const v = Math.abs(y) / 0.10;
+      const w = Math.abs(z) / 0.12;
+      const corner = Math.max(0, u + v + w - 1.62);
+      const k = 1 - Math.min(0.34, corner * 0.42);
+      pouchPos.setXYZ(i, x * k, y * k, z * k);
+    }
+    pouch.computeVertexNormals();
     pouch.translate(0.195, NPC_BASE.hipY - 0.02 - dy, -0.02);
-    const flap = new THREE.BoxGeometry(0.082, 0.12, 0.246);
+    const flap = new THREE.BoxGeometry(0.082, 0.12, 0.246, 2, 3, 4);
+    const flapPos = flap.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < flapPos.count; i++) {
+      const x = flapPos.getX(i);
+      const y = flapPos.getY(i);
+      const z = flapPos.getZ(i);
+      const u = Math.abs(x) / 0.041;
+      const w = Math.abs(z) / 0.123;
+      const k = 1 - Math.min(0.26, Math.max(0, u * 0.35 + w - 0.98) * 0.5);
+      flapPos.setXYZ(i, x * k, y, z * k);
+    }
+    flap.computeVertexNormals();
     flap.translate(0.198, NPC_BASE.hipY + 0.025 - dy, -0.02);
     const bagBody = mergeNpcGeometries([pouch, flap]);
     pouch.dispose();

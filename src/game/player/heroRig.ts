@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { HERO_PROPORTIONS } from "./heroProportions.ts";
 import {
   createBackwardsCapParts,
+  createEyebrowGeometry,
   createCargoShortsLegGeometry,
   createCargoShortsPelvisGeometry,
   createHeroForearmGeometry,
@@ -29,6 +30,7 @@ export interface HeroRig {
   torso: THREE.Group;
   chest: THREE.Group;
   necklace: THREE.Mesh;
+  neck: THREE.Group;
   head: THREE.Group;
   eyelidL: THREE.Mesh;
   eyelidR: THREE.Mesh;
@@ -84,6 +86,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     materials.push(m);
     return m;
   };
+  const jointGeo = trackGeo(new THREE.SphereGeometry(1, 12, 9));
   const makePbr = (params: THREE.MeshPhysicalMaterialParameters): THREE.Material => {
     if (!lightweight) return trackMat(new THREE.MeshPhysicalMaterial(params));
     const {
@@ -361,10 +364,19 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   const necklace = markMicro(new THREE.Mesh(trackGeo(createHeroNecklaceGeometry()), chainMat));
   chest.add(necklace);
 
+  // Neck pivots at the base of the throat so head turns are distributed
+  // between collar and skull instead of swivelling the whole head on a stick.
+  const neck = new THREE.Group();
+  neck.position.set(0, p.neckBaseY - 0.020 - p.chestY, 0);
+  chest.add(neck);
+
   // Head + facial landmarks + backwards snapback cap (ears & brow ridge sculpted directly in SDF head)
   const head = new THREE.Group();
-  head.position.set(0, p.headCenterY - p.chestY, 0);
-  chest.add(head);
+  head.position.set(0, p.headCenterY - p.neckBaseY + 0.020, 0);
+  // ~8 heads tall: the sculpted head is authored small, and an unscaled head
+  // read as a nine-head fashion figure on a long neck.
+  head.scale.setScalar(1.12);
+  neck.add(head);
 
   head.add(new THREE.Mesh(trackGeo(createHeroHeadGeometry()), headSkinMat));
   head.add(new THREE.Mesh(trackGeo(createHeroHairGeometry()), hairMat));
@@ -372,12 +384,16 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   // Convergent forward-facing eyeballs (+Z pole) recessed smoothly under relaxed upper eyelids
   const eyeGeo = trackGeo(buildHeroEyeGeometry());
   const eyeballL = markMicro(new THREE.Mesh(eyeGeo, eyeMat));
-  eyeballL.position.set(HERO_EYE_CENTER.x, HERO_EYE_CENTER.y, HERO_EYE_CENTER.z + 0.0008);
+  // Flattened in Z so the eye reads as an almond behind the lid, not a bead
+  // bulging out of the socket.
+  eyeballL.scale.set(1, 0.94, 0.62);
+  eyeballL.position.set(HERO_EYE_CENTER.x, HERO_EYE_CENTER.y, HERO_EYE_CENTER.z + 0.0012);
   eyeballL.rotation.set(-0.04, -0.042, 0);
   head.add(eyeballL);
 
   const eyeballR = markMicro(new THREE.Mesh(eyeGeo, eyeMat));
-  eyeballR.position.set(-HERO_EYE_CENTER.x, HERO_EYE_CENTER.y, HERO_EYE_CENTER.z + 0.0008);
+  eyeballR.scale.set(1, 0.94, 0.62);
+  eyeballR.position.set(-HERO_EYE_CENTER.x, HERO_EYE_CENTER.y, HERO_EYE_CENTER.z + 0.0012);
   eyeballR.rotation.set(-0.04, 0.042, 0);
   head.add(eyeballR);
 
@@ -393,6 +409,13 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   eyelidR.rotation.x = 0.22;
   head.add(eyelidR);
 
+  const browL = markMicro(new THREE.Mesh(trackGeo(createEyebrowGeometry(1)), hairMat));
+  browL.position.set(0, 0.0205, 0.0865);
+  head.add(browL);
+  const browR = markMicro(new THREE.Mesh(trackGeo(createEyebrowGeometry(-1)), hairMat));
+  browR.position.set(0, 0.0205, 0.0865);
+  head.add(browR);
+
   const cap = createBackwardsCapParts();
   head.add(new THREE.Mesh(trackGeo(cap.crown), capMat));
   head.add(new THREE.Mesh(trackGeo(cap.visor), capMat));
@@ -402,7 +425,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   // Arms
   const buildArm = (side: -1 | 1) => {
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * (p.shoulderHalfSpan - 0.016), p.shoulderY - p.chestY - 0.006, 0);
+    shoulder.position.set(side * (p.shoulderHalfSpan - 0.004), p.shoulderY - p.chestY, 0);
     chest.add(shoulder);
 
     shoulder.add(new THREE.Mesh(trackGeo(createHeroUpperArmGeometry(side)), bodySkinMat));
@@ -411,24 +434,33 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     elbow.position.set(0, -p.upperArmLength, 0);
     shoulder.add(elbow);
 
+    // Filler joint so the sleeve never opens a hole when the arm bends.
+    const elbowBall = new THREE.Mesh(markMicro(new THREE.Mesh(jointGeo, bodySkinMat)).geometry, bodySkinMat);
+    elbowBall.scale.set(0.0295, 0.0315, 0.0305);
+    elbow.add(elbowBall);
+
     elbow.add(new THREE.Mesh(trackGeo(createHeroForearmGeometry(side)), bodySkinMat));
 
     const wrist = new THREE.Group();
     wrist.position.set(0, -p.forearmLength, 0);
     elbow.add(wrist);
 
+    const wristBall = new THREE.Mesh(markMicro(new THREE.Mesh(jointGeo, bodySkinMat)).geometry, bodySkinMat);
+    wristBall.scale.set(0.0185, 0.0205, 0.0170);
+    wrist.add(wristBall);
+
     const acc = createWristAccessoryParts(side);
     const strap = markMicro(new THREE.Mesh(trackGeo(acc.strap), side === 1 ? watchStrapMat : cordBraceletMat));
-    strap.position.y = 0.022;
+    strap.position.y = 0.014;
     wrist.add(strap);
     if (acc.caseMetal) {
       const bezel = markMicro(new THREE.Mesh(trackGeo(acc.caseMetal), steelMat));
-      bezel.position.y = 0.022;
+      bezel.position.y = 0.014;
       wrist.add(bezel);
     }
     if (acc.dial) {
       const dial = markMicro(new THREE.Mesh(trackGeo(acc.dial), watchDialMat));
-      dial.position.y = 0.022;
+      dial.position.y = 0.014;
       wrist.add(dial);
     }
 
@@ -469,6 +501,10 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     knee.position.set(0, -p.thighLength, 0);
     hip.add(knee);
 
+    const kneeBall = new THREE.Mesh(markMicro(new THREE.Mesh(jointGeo, bodySkinMat)).geometry, bodySkinMat);
+    kneeBall.scale.set(0.047, 0.050, 0.048);
+    knee.add(kneeBall);
+
     knee.add(new THREE.Mesh(sharedShinParts.skin, bodySkinMat));
     knee.add(markMicro(new THREE.Mesh(sharedShinParts.sock, sockMat)));
 
@@ -497,6 +533,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     torso,
     chest,
     necklace,
+    neck,
     head,
     eyelidL,
     eyelidR,
@@ -544,11 +581,13 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     },
     applyPose: (pose: HeroJointPose) => {
       pelvis.position.y = pose.pelvisY;
+      pelvis.position.x = pose.pelvisX;
       pelvis.rotation.set(0, pose.pelvisYaw, pose.pelvisRoll);
 
       torso.rotation.set(pose.torsoPitch, pose.torsoYaw, pose.torsoRoll);
       chest.scale.set(pose.breathScale, 1, pose.breathScale);
 
+      neck.rotation.set(pose.neckPitch, pose.neckYaw, 0);
       head.rotation.set(pose.headPitch, pose.headYaw, 0);
       const lidAngle = THREE.MathUtils.lerp(0.24, 1.18, pose.blink);
       eyelidL.rotation.x = lidAngle;
@@ -556,21 +595,21 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
 
       necklace.rotation.x = pose.chainSwing;
 
-      armL.shoulder.rotation.set(pose.leftArm.upperX, 0, pose.leftArm.upperZ);
+      armL.shoulder.rotation.set(pose.leftArm.upperX, pose.leftArm.upperY, pose.leftArm.upperZ);
       armL.elbow.rotation.x = pose.leftArm.lowerX;
-      armL.wrist.rotation.set(pose.leftArm.endX, 0, pose.leftArm.endZ);
+      armL.wrist.rotation.set(pose.leftArm.endX, pose.leftArm.endY, pose.leftArm.endZ);
       armL.fingers.rotation.z = -pose.leftArm.fingerCurl;
 
-      armR.shoulder.rotation.set(pose.rightArm.upperX, 0, pose.rightArm.upperZ);
+      armR.shoulder.rotation.set(pose.rightArm.upperX, pose.rightArm.upperY, pose.rightArm.upperZ);
       armR.elbow.rotation.x = pose.rightArm.lowerX;
-      armR.wrist.rotation.set(pose.rightArm.endX, 0, pose.rightArm.endZ);
+      armR.wrist.rotation.set(pose.rightArm.endX, pose.rightArm.endY, pose.rightArm.endZ);
       armR.fingers.rotation.z = pose.rightArm.fingerCurl;
 
-      legL.hip.rotation.set(pose.leftLeg.hipX, 0, pose.leftLeg.hipZ);
+      legL.hip.rotation.set(pose.leftLeg.hipX, pose.leftLeg.hipY, pose.leftLeg.hipZ);
       legL.knee.rotation.x = pose.leftLeg.kneeX;
       legL.ankle.rotation.x = pose.leftLeg.ankleX;
 
-      legR.hip.rotation.set(pose.rightLeg.hipX, 0, pose.rightLeg.hipZ);
+      legR.hip.rotation.set(pose.rightLeg.hipX, pose.rightLeg.hipY, pose.rightLeg.hipZ);
       legR.knee.rotation.x = pose.rightLeg.kneeX;
       legR.ankle.rotation.x = pose.rightLeg.ankleX;
     },
