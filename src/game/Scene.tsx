@@ -110,8 +110,12 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
       <ShadowController target={sun} tier={tier} />
       <ShadowFollow target={sun} profile={profile} tier={tier} />
       <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[shadowDirection(profile.sunDirection).x * 70, shadowDirection(profile.sunDirection).y * 70, shadowDirection(profile.sunDirection).z * 70]} castShadow />
-      <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
-      <SkyFill profile={profile} />
+      <hemisphereLight
+        color={profile.skyColor}
+        groundColor={profile.groundColor}
+        intensity={tier === "high" ? profile.hemisphereIntensity : profile.hemisphereIntensity * 1.24}
+      />
+      {tier === "high" ? <SkyFill profile={profile} /> : null}
       <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
       <PlayerCar headlights={quality.pointLights.headlights} />
       <PlayerCharacter />
@@ -235,13 +239,14 @@ export function Scene() {
   const enableLampPointLights =
     tierQuality.pointLights.streetLamps > 0 &&
     (profile.streetLights >= 0.5 || (tier === "high" && profile.streetLights > 0));
+  const isTouchDevice = typeof navigator !== "undefined" && navigator.maxTouchPoints > 0;
   return (
     <Canvas
-      shadows="soft"
+      shadows={tier === "high" ? "soft" : tier === "medium" ? "percentage" : "basic"}
       dpr={ratio}
       camera={{ fov: 60, near: 0.3, far: 1600, position: [0, 3, 8] }}
       gl={{
-        antialias: true,
+        antialias: !isTouchDevice,
         powerPreference: "high-performance",
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 0.95,

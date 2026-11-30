@@ -197,6 +197,8 @@ function NpcCar({
   detail,
   castShadow,
   farDistance,
+  visibilityNear,
+  visibilityFar,
 }: {
   npc: NPC;
   scope: WorldScope;
@@ -209,6 +211,8 @@ function NpcCar({
   detail: boolean;
   castShadow: boolean;
   farDistance: number;
+  visibilityNear: number;
+  visibilityFar: number;
 }) {
   const g = useRef<THREE.Group>(null);
   const m = useRef<CarModelHandle>(null);
@@ -381,7 +385,7 @@ function NpcCar({
           ? (npc.dir === -1 ? Math.PI : 0)
           : npc.dir * Math.PI / 2;
       const distanceSquared = (npc.x - focus.x) ** 2 + (npc.z - focus.z) ** 2;
-      grp.visible = visibleAtDistance(grp.visible, distanceSquared, 190, 210);
+      grp.visible = visibleAtDistance(grp.visible, distanceSquared, visibilityNear, visibilityFar);
       const isFar = distanceSquared > farThresholdSq;
       if (isFar !== far.current) {
         far.current = isFar;
@@ -428,6 +432,8 @@ export function Traffic({ scope = "full" }: { scope?: WorldScope }) {
     configureTrafficForScope(scope);
   }, [scope]);
 
+  const visibilityNear = quality.tier === "high" ? 190 : quality.tier === "medium" ? 135 : 105;
+  const visibilityFar = quality.tier === "high" ? 210 : quality.tier === "medium" ? 155 : 120;
   return (
     <>
       <SignalClock />
@@ -444,7 +450,9 @@ export function Traffic({ scope = "full" }: { scope?: WorldScope }) {
           crossList={crossList}
           detail={quality.trafficDetails}
           castShadow={quality.trafficShadows}
-          farDistance={quality.tier === "high" ? 78 : 52}
+          farDistance={quality.tier === "high" ? 78 : quality.tier === "medium" ? 30 : 20}
+          visibilityNear={visibilityNear}
+          visibilityFar={visibilityFar}
         />
       ))}
     </>

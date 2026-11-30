@@ -87,17 +87,17 @@ function createBodySkinTextures(): TextureTriplet {
   const rng = makePrng(9021);
 
   const grad = aCtx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, "#cf9573");
+  grad.addColorStop(0.0, "#d9a280");
   grad.addColorStop(0.5, "#d89f7d");
-  grad.addColorStop(1.0, "#cb906e");
+  grad.addColorStop(1.0, "#d29876");
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, 512, 512);
 
   // Subtle tonal warmth, collarbone/pectoral occlusion & muscle definition
   const clavShade = aCtx.createRadialGradient(256, 220, 12, 256, 220, 180);
-  clavShade.addColorStop(0, "rgba(255,222,194,0.12)");
-  clavShade.addColorStop(0.65, "rgba(180,115,82,0.06)");
-  clavShade.addColorStop(1, "rgba(110,62,42,0.14)");
+  clavShade.addColorStop(0, "rgba(255,222,194,0.08)");
+  clavShade.addColorStop(0.65, "rgba(180,115,82,0.04)");
+  clavShade.addColorStop(1, "rgba(110,62,42,0.06)");
   aCtx.fillStyle = clavShade;
   aCtx.fillRect(0, 0, 512, 512);
 
@@ -201,67 +201,57 @@ function createTankTextures(): TextureTriplet {
   const [roughC, rCtx] = makeCanvas(512, 512);
   const rng = makePrng(5510);
 
-  // Relaxed stone-oatmeal cotton jersey. The old sheet painted a 4 px stripe
-  // grid plus five horizontal crease bands, which moired into a plaid blanket
-  // at gameplay distance. A jersey knit has no grid: only soft vertical wales,
-  // heather grain and slow, irregular shade drift.
+  // Tailored heathered charcoal-slate cotton rib tank top: sharp silhouette
+  // contrast against warm skin and interior plaster, with subtle vertical
+  // knit wales and soft natural heathering.
   const grad = aCtx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, "#d8d1c4");
-  grad.addColorStop(0.5, "#d2caba");
-  grad.addColorStop(1.0, "#c8bfae");
+  grad.addColorStop(0.0, "#3b4048");
+  grad.addColorStop(0.5, "#343940");
+  grad.addColorStop(1.0, "#2d3238");
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, 512, 512);
 
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 512, 512);
-  rCtx.fillStyle = "#e8e8e8";
+  rCtx.fillStyle = "#e6e6e6";
   rCtx.fillRect(0, 0, 512, 512);
 
-  // Vertical wales: one source column of knit, drawn with hand-wobble so the
-  // frequency never lines up into a checkerboard with the geometry.
+  // Vertical ribbed knit wales with subtle hand-wobble.
   let x = 0;
   while (x < 512) {
     const w = 1 + (rng() > 0.72 ? 1 : 0);
-    const darkness = 0.010 + rng() * 0.014;
-    aCtx.fillStyle = `rgba(96,88,76,${darkness.toFixed(3)})`;
+    const tone = rng() > 0.45 ? "rgba(255,255,255,0.032)" : "rgba(12,14,18,0.065)";
+    aCtx.fillStyle = tone;
     aCtx.fillRect(x, 0, w, 512);
-    bCtx.fillStyle = rng() > 0.5 ? "#848484" : "#7a7a7a";
+    bCtx.fillStyle = rng() > 0.5 ? "#878787" : "#787878";
     bCtx.fillRect(x, 0, w, 512);
     x += w + 1 + Math.floor(rng() * 2);
   }
 
-  // Slow irregular shade drift: the fabric looking different in the folds.
-  for (let i = 0; i < 26; i++) {
+  // Slow irregular shade drift in folds.
+  for (let i = 0; i < 24; i++) {
     const cx = rng() * 512;
     const cy = rng() * 512;
     const r = 30 + rng() * 90;
     const g = aCtx.createRadialGradient(cx, cy, 0, cx, cy, r);
     const dark = rng() > 0.5;
-    g.addColorStop(0, dark ? "rgba(108,98,84,0.085)" : "rgba(255,252,244,0.07)");
+    g.addColorStop(0, dark ? "rgba(14,16,20,0.09)" : "rgba(180,190,205,0.05)");
     g.addColorStop(1, "rgba(0,0,0,0)");
     aCtx.fillStyle = g;
     aCtx.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
 
-  // Heather grain.
-  for (let i = 0; i < 14000; i++) {
+  // Heather cotton grain.
+  for (let i = 0; i < 12000; i++) {
     const px = rng() * 512;
     const py = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,252,244,0.05)" : "rgba(106,97,83,0.05)";
+    aCtx.fillStyle = rng() > 0.5 ? "rgba(210,218,228,0.045)" : "rgba(12,14,18,0.055)";
     aCtx.fillRect(px, py, 1, 1);
-    const tone = rng() > 0.5 ? 126 : 134;
+    const tone = rng() > 0.5 ? 125 : 135;
     bCtx.fillStyle = `rgb(${tone},${tone},${tone})`;
     bCtx.fillRect(px, py, 1, 1);
-    rCtx.fillStyle = rng() > 0.5 ? "#e2e2e2" : "#efefef";
+    rCtx.fillStyle = rng() > 0.5 ? "#e0e0e0" : "#ededed";
     rCtx.fillRect(px, py, 1, 1);
-  }
-
-  // Faint slubs (thicker yarn) — enough to break the surface up close.
-  for (let i = 0; i < 90; i++) {
-    const px = rng() * 512;
-    const py = rng() * 512;
-    aCtx.fillStyle = "rgba(255,251,242,0.10)";
-    aCtx.fillRect(px, py, 1 + rng() * 2, 3 + rng() * 9);
   }
 
   return {

@@ -15,6 +15,7 @@ import { outskirtsHeight, isOutskirtsBuildingSite, houseWindowBands, HOUSE_WINDO
 import { rng, asphaltTexture, billboardTexture, foliageTexture, stoneStuccoTexture } from "./textures";
 import { createCanopyMassGeometry } from "./vegetation/palmGeometry";
 import { groupByGrid } from "./performance/sections";
+import { SectionGroup } from "./performance/Culling";
 import { isSkylineReserved } from "./composition/skyline";
 import { Skyline } from "./composition/Skyline";
 import { useQuality } from "./performance/QualityContext";
@@ -96,7 +97,18 @@ function DistantNeighborhoods({ scope }: { scope: WorldScope }) {
     return out;
   }, [scope]);
   const cells = useMemo(() => groupByGrid(houses), [houses]);
-  return <>{cells.map((cell) => <HouseCell key={cell.key} houses={cell.items} />)}</>;
+  return <>
+    {cells.map((cell) => {
+      const zs = cell.items.map((h) => h.z);
+      const from = Math.min(...zs) - 20;
+      const to = Math.max(...zs) + 20;
+      return (
+        <SectionGroup key={cell.key} z={(from + to) / 2} range={420} from={from} to={to}>
+          <HouseCell houses={cell.items} />
+        </SectionGroup>
+      );
+    })}
+  </>;
 }
 
 function HouseCell({ houses }: { houses: House[] }) {
@@ -163,7 +175,18 @@ function OutskirtsTrees({ scope }: { scope: WorldScope }) {
     return result;
   }, [scope, halfW, zStart, zEnd, cross]);
   const cells = useMemo(() => groupByGrid(trees), [trees]);
-  return <>{cells.map((cell) => <OutskirtsTreeCell key={cell.key} trees={cell.items} />)}</>;
+  return <>
+    {cells.map((cell) => {
+      const zs = cell.items.map((t) => t.z);
+      const from = Math.min(...zs) - 10;
+      const to = Math.max(...zs) + 10;
+      return (
+        <SectionGroup key={cell.key} z={(from + to) / 2} range={420} from={from} to={to}>
+          <OutskirtsTreeCell trees={cell.items} />
+        </SectionGroup>
+      );
+    })}
+  </>;
 }
 
 function OutskirtsTreeCell({ trees }: { trees: OutskirtsTree[] }) {

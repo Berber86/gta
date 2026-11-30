@@ -328,25 +328,32 @@ export function loftBone(
   return geometry;
 }
 
-/** Joins geometries that share position/uv/normal attributes. */
+/** Joins geometries that share position/uv/normal (and optional color) attributes. */
 export function mergeGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
   let vertOffset = 0;
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
+  const colors: number[] = [];
   const indices: number[] = [];
+  const hasAnyColor = geos.some((g) => Boolean(g.attributes.color));
 
   for (const g of geos) {
     if (!g.attributes.normal) g.computeVertexNormals();
     const pos = g.attributes.position as THREE.BufferAttribute;
     const norm = g.attributes.normal as THREE.BufferAttribute;
     const uv = g.attributes.uv as THREE.BufferAttribute | undefined;
+    const col = g.attributes.color as THREE.BufferAttribute | undefined;
 
     for (let i = 0; i < pos.count; i++) {
       positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
       normals.push(norm.getX(i), norm.getY(i), norm.getZ(i));
       if (uv) uvs.push(uv.getX(i), uv.getY(i));
       else uvs.push(0, 0);
+      if (hasAnyColor) {
+        if (col) colors.push(col.getX(i), col.getY(i), col.getZ(i));
+        else colors.push(1, 1, 1);
+      }
     }
 
     if (g.index) {
@@ -364,6 +371,7 @@ export function mergeGeometries(geos: THREE.BufferGeometry[]): THREE.BufferGeome
   out.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   out.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   out.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  if (hasAnyColor) out.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   out.setIndex(indices);
   return out;
 }

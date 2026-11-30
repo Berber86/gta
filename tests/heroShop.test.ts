@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
 import { batchStorefronts, createStorefront } from "../src/game/storefronts/layout.ts";
 import { isSupported } from "../src/game/storefronts/interior.ts";
+import { buildSection } from "../src/game/storefronts/interiorGeometry.ts";
 import { dressHeroShop, heroShopIndex } from "../src/game/storefronts/heroShop.ts";
+import { createBaristaRig } from "../src/game/storefronts/heroBaristaRig.ts";
+import * as THREE from "three";
 
 /** Every frontage in the city, in the order the batcher sees them. */
 function allShops() {
@@ -178,4 +181,37 @@ test("the batched street puts the café's own cloth on the café and nobody else
   assert.equal(clothBatches.length, 1, "the striped canvas is hung on more than one frontage");
   const hemBatches = batches.panels.filter((batch) => batch.kind === "hero-valance");
   assert.equal(hemBatches.length, 1, "the scalloped hem is on more than one frontage");
+});
+
+test("hero barista renders as sculpted articulated rig and metal hardware separates cleanly", () => {
+  const { shops, hero } = allShops();
+  const dressed = dressHeroShop(shops[hero]);
+  const room = dressed.interior;
+  assert.ok(room.barista, "dressed café exports sculpted barista placement");
+  assert.equal(room.barista.y, room.floorY, "barista stands directly on shop floor");
+
+  const built = buildSection([room]);
+  assert.ok(built.metals && built.metals.getAttribute("position").count > 0, "brushed metal fixtures batch into metals geometry");
+  for (const part of Object.values(built)) part?.dispose();
+
+  const rig = createBaristaRig(null, true);
+  rig.update(1.2, new THREE.Vector3(room.barista.x + 1, room.floorY, room.barista.z));
+  rig.root.updateMatrixWorld(true);
+  let meshCount = 0;
+  rig.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) meshCount += 1;
+  });
+  assert.ok(meshCount <= 35, `expected merged barista draw calls <= 35, got ${meshCount}`);
+  const box = new THREE.Box3().setFromObject(rig.root);
+  assert.ok(box.min.y >= -0.03 && box.min.y <= 0.03, `barista grounded (${box.min.y.toFixed(3)})`);
+  assert.ok(box.max.y > 1.65 && box.max.y < 1.9, `barista human height (${box.max.y.toFixed(3)})`);
+  rig.dispose();
+
+  // Coast Coffee replaces generic stump stools & rug with sculpted bistro chairs, wainscot & picture light
+  assert.equal(room.fixtures.filter((f) => f.shape === "cylinder" && f.tint === "#4a3a2c").length, 0, "no generic stump stools");
+  assert.equal(room.fixtures.filter((f) => f.tint === "#5d4a4a").length, 0, "no overlapping generic floor rug");
+  assert.ok(room.fixtures.some((f) => f.tint === "#4a3f38"), "woven runner and doorway mat present");
+  assert.ok(room.fixtures.some((f) => f.tint === "#8c4e2e"), "cognac leather cushions present");
+  assert.ok(room.fixtures.some((f) => f.tint === "#4a3220"), "walnut wainscot & ceiling joists present");
+  assert.ok(room.fixtures.some((f) => f.tint === "#ffe0a3" && f.lit), "brass picture-rail light bar present");
 });

@@ -4,6 +4,7 @@ import { createDrainLayout, createRoadArrows, createSidewalkDebris, createSpeedS
 import { createWarningSigns } from "../composition/utilityLines";
 import { arrowTexture, debrisTexture, drainTexture, leftArrowTexture, speedSignTexture, turnArrowTexture, warningSignTexture } from "./streetTextures";
 import { PAVEMENT_TOP } from "../composition/lotSurfaces";
+import { useQuality } from "../performance/QualityContext";
 import { inWorldScopeXZ, type WorldScope } from "../world";
 
 const dummy = new THREE.Object3D();
@@ -162,6 +163,7 @@ function SidewalkDebris({ scope }: { scope: WorldScope }) {
 }
 
 function WarningSigns({ scope }: { scope: WorldScope }) {
+  const high = useQuality().tier === "high";
   const posts = useRef<THREE.InstancedMesh>(null);
   const signs = useRef<THREE.InstancedMesh>(null);
   const layout = useMemo(() => createWarningSigns().filter((w) => inWorldScopeXZ(w.x, w.z, scope, -2, -3)), [scope]);
@@ -185,7 +187,7 @@ function WarningSigns({ scope }: { scope: WorldScope }) {
     signs.current.instanceMatrix.needsUpdate = true;
   }, [layout]);
   return <>
-    <instancedMesh ref={posts} args={[undefined, undefined, Math.max(1, layout.length)]} castShadow>
+    <instancedMesh ref={posts} args={[undefined, undefined, Math.max(1, layout.length)]} castShadow={high}>
       <boxGeometry />
       <meshStandardMaterial color="#585f5d" roughness={0.55} metalness={0.55} />
     </instancedMesh>

@@ -63,7 +63,7 @@ function BoxBatch({
     mesh.current.computeBoundingSphere();
   }, [batch]);
   const material = MATERIALS[batch.material];
-  const castShadow = !material.transparent && (high || batch.material.startsWith("awning") || batch.material === "stone");
+  const castShadow = !material.transparent && (high || batch.material.startsWith("awning"));
   // Transparent leaves have no depth write, and an instanced batch cannot be
   // sorted per shop, so the blending order is pinned instead of guessed: the
   // glazed door draws before the shopfront pane in front of it.
@@ -197,7 +197,7 @@ function ShopLamps({ windows }: { windows: readonly StorePanelBatch[] }) {
  * A-boards. Three instanced primitives carry every shop's stand, coloured per
  * instance from the plan.
  */
-function Forecourt({ batches }: { batches: readonly ForecourtBatch[] }) {
+function Forecourt({ batches, high }: { batches: readonly ForecourtBatch[]; high: boolean }) {
   const parts = useMemo(() => batches.flatMap((batch) => batch.parts), [batches]);
   const boxes = useMemo(() => parts.filter((part) => part.shape === "box"), [parts]);
   const cylinders = useMemo(() => parts.filter((part) => part.shape === "cylinder"), [parts]);
@@ -228,15 +228,15 @@ function Forecourt({ batches }: { batches: readonly ForecourtBatch[] }) {
     place(sphereRef.current, spheres);
   }, [boxes, cylinders, spheres]);
   return <>
-    <instancedMesh ref={boxRef} args={[undefined, undefined, Math.max(1, boxes.length)]} castShadow receiveShadow>
+    <instancedMesh ref={boxRef} args={[undefined, undefined, Math.max(1, boxes.length)]} castShadow={high} receiveShadow={high}>
       <boxGeometry />
       <meshStandardMaterial color="#ffffff" roughness={0.82} />
     </instancedMesh>
-    <instancedMesh ref={cylinderRef} args={[undefined, undefined, Math.max(1, cylinders.length)]} castShadow receiveShadow>
+    <instancedMesh ref={cylinderRef} args={[undefined, undefined, Math.max(1, cylinders.length)]} castShadow={high} receiveShadow={high}>
       <cylinderGeometry args={[0.5, 0.42, 1, 9]} />
       <meshStandardMaterial color="#ffffff" roughness={0.6} metalness={0.32} />
     </instancedMesh>
-    <instancedMesh ref={sphereRef} args={[undefined, undefined, Math.max(1, spheres.length)]} castShadow>
+    <instancedMesh ref={sphereRef} args={[undefined, undefined, Math.max(1, spheres.length)]} castShadow={high}>
       <icosahedronGeometry args={[0.5, 1]} />
       <meshStandardMaterial color="#ffffff" roughness={0.78} flatShading />
     </instancedMesh>
@@ -270,7 +270,7 @@ function ShopPools({ batches, spill }: { batches: readonly LightPoolBatch[]; spi
     if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
     mesh.current.computeBoundingSphere();
   }, [pools]);
-  return <instancedMesh ref={mesh} args={[undefined, undefined, Math.max(1, pools.length)]} renderOrder={5} frustumCulled={false}>
+  return <instancedMesh ref={mesh} args={[undefined, undefined, Math.max(1, pools.length)]} renderOrder={5}>
     <planeGeometry />
     <meshBasicMaterial
       map={spill}
@@ -354,8 +354,16 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
         />
       </SectionGroup>
     ))}
-    <ShopLamps windows={windows} />
-    {batches.pools.length ? <ShopPools batches={batches.pools} spill={textures.spill} /> : null}
+    {windows.map((batch) => (
+      <SectionGroup key={`lamps-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={160} from={batch.from} to={batch.to}>
+        <ShopLamps windows={[batch]} />
+      </SectionGroup>
+    ))}
+    {batches.pools.map((batch) => (
+      <SectionGroup key={`pools-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={200} from={batch.from} to={batch.to}>
+        <ShopPools batches={[batch]} spill={textures.spill} />
+      </SectionGroup>
+    ))}
     {batches.interiors.length ? (
       <>
         <Interiors
@@ -370,7 +378,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
     ) : null}
     {batches.props.map((batch) => (
       <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} from={batch.from} to={batch.to}>
-        <Forecourt batches={[batch]} />
+        <Forecourt batches={[batch]} high={quality.tier === "high"} />
       </SectionGroup>
     ))}
   </>;

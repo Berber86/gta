@@ -302,29 +302,33 @@ export function createTankTopParts(): {
   const makeStrap = (side: -1 | 1): THREE.BufferGeometry => {
     // A strap is a patch of the shoulder shelf: it can only sit on the surface,
     // so its rails are the measured shelf height and its ends fold into the rim.
-    const inner = 0.099;
-    const outer = 0.135;
+    const inner = 0.095;
+    const outer = 0.141;
     const geo = buildSheet(
       6,
       18,
       (u, v, out) => {
         const x = inner + (outer - inner) * u;
-        const z = -0.088 + 0.176 * v;
+        const z = -0.092 + 0.184 * v;
         let y = shoulderTopY(x, z) + 0.0045;
         // Round the band across its width, then tuck both rails down so the free
         // edges follow the shoulder as it falls away instead of hovering.
         y += 0.0022 * Math.sin(u * Math.PI);
         y -= 0.013 * smoothstep(0.78, 1.0, u);
         y -= 0.008 * smoothstep(0.22, 0.0, u);
-        y -= 0.020 * smoothstep(0.052, 0.088, Math.abs(z));
+        y -= 0.020 * smoothstep(0.054, 0.092, Math.abs(z));
         out.set(side * x, y, z);
       },
       (u, v) => [u, v],
     );
-    if (side < 0) {
-      const pos = geo.getAttribute("position") as THREE.BufferAttribute;
-      for (let i = 0; i < pos.count; i += 1) pos.setX(i, pos.getX(i));
-      geo.setIndex([...(geo.getIndex()!.array as unknown as number[])]);
+    if (side < 0 && geo.index) {
+      const idx = geo.index.array;
+      const flipped: number[] = [];
+      for (let i = 0; i < idx.length; i += 3) {
+        flipped.push(idx[i], idx[i + 2], idx[i + 1]);
+      }
+      geo.setIndex(flipped);
+      geo.computeVertexNormals();
     }
     geo.translate(0, -P.chestY, 0);
     applyVertexShade(geo, () => 1.0);

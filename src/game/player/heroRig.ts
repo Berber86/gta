@@ -183,7 +183,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   );
 
   const tankMat = makePbr({
-    color: textures ? "#ffffff" : "#d4ccbe",
+    color: textures ? "#ffffff" : "#373c44",
     map: textures?.tank.map ?? null,
     bumpMap: textures?.tank.bumpMap ?? null,
     bumpScale: 0.0042,
@@ -192,15 +192,15 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     metalness: 0,
     vertexColors: true,
     side: THREE.DoubleSide,
-    sheen: 0.45,
-    sheenRoughness: 0.86,
-    sheenColor: new THREE.Color("#f0ebe2"),
-    envMapIntensity: 0.36,
+    sheen: 0.35,
+    sheenRoughness: 0.88,
+    sheenColor: new THREE.Color("#8a929e"),
+    envMapIntensity: 0.32,
   });
-  applyHeroFabricSheenShader(tankMat as THREE.MeshStandardMaterial, 0xf2ede4);
+  applyHeroFabricSheenShader(tankMat as THREE.MeshStandardMaterial, 0x8a929e);
 
   const tankTrimMat = makePbr({
-    color: textures ? "#ffffff" : "#cec6b7",
+    color: textures ? "#ffffff" : "#353a42",
     map: textures?.tank.map ?? null,
     bumpMap: textures?.tank.bumpMap ?? null,
     bumpScale: 0.0040,
@@ -208,12 +208,12 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     roughness: 0.94,
     metalness: 0,
     side: THREE.DoubleSide,
-    sheen: 0.45,
-    sheenRoughness: 0.86,
-    sheenColor: new THREE.Color("#f0ebe2"),
-    envMapIntensity: 0.36,
+    sheen: 0.35,
+    sheenRoughness: 0.88,
+    sheenColor: new THREE.Color("#8a929e"),
+    envMapIntensity: 0.32,
   });
-  applyHeroFabricSheenShader(tankTrimMat as THREE.MeshStandardMaterial, 0xf2ede4);
+  applyHeroFabricSheenShader(tankTrimMat as THREE.MeshStandardMaterial, 0x8a929e);
 
   const shortsMat = makePbr({
     color: textures ? "#ffffff" : "#485239",

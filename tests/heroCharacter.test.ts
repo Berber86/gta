@@ -159,6 +159,15 @@ test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain
     if (Math.abs(sPos.getY(i)) <= 0.05) chestSkinR = Math.max(chestSkinR, Math.hypot(sPos.getX(i), sPos.getZ(i)));
   }
   assert.ok(maxTankR > chestSkinR, `tank upper chest (${maxTankR.toFixed(3)}) clears chest skin (${chestSkinR.toFixed(3)})`);
+  // Tank body preserves vertex colors across mergeGeometries (prevents black-body / bright-strap mismatch)
+  const tankColors = tank.body.getAttribute("color");
+  assert.ok(tankColors && tankColors.count === tPos.count, "merged tank body retains vertex colors");
+  for (const [label, strap] of [["leftStrap", tank.leftStrap], ["rightStrap", tank.rightStrap]] as const) {
+    const nAttr = strap.getAttribute("normal");
+    let avgNy = 0;
+    for (let i = 0; i < nAttr.count; i++) avgNy += nAttr.getY(i);
+    assert.ok(avgNy / nAttr.count > 0.5, `${label} normals point upward (${(avgNy / nAttr.count).toFixed(2)})`);
+  }
   tank.body.dispose();
   tank.leftStrap.dispose();
   tank.rightStrap.dispose();

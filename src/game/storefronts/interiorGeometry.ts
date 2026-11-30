@@ -62,6 +62,7 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
   floors: THREE.BufferGeometry | null;
   walls: THREE.BufferGeometry | null;
   fixtures: THREE.BufferGeometry | null;
+  metals: THREE.BufferGeometry | null;
   lamps: THREE.BufferGeometry | null;
   /** Panes, drawn after the solids as one transparent piece. */
   glazing: THREE.BufferGeometry | null;
@@ -75,6 +76,7 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
   const floors: THREE.BufferGeometry[] = [];
   const walls: THREE.BufferGeometry[] = [];
   const fixtures: THREE.BufferGeometry[] = [];
+  const metals: THREE.BufferGeometry[] = [];
   const lamps: THREE.BufferGeometry[] = [];
   const glazing: THREE.BufferGeometry[] = [];
   const glow: THREE.BufferGeometry[] = [];
@@ -169,6 +171,7 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     }
 
     for (const piece of room.fixtures) {
+      if (piece.role === "barista") continue;
       let geometry: THREE.BufferGeometry;
       const prop = propGeometry(piece.shape);
       if (prop) {
@@ -186,10 +189,11 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       geometry.applyMatrix4(matrix);
       // A piece marked lit is light, not paint: it goes to its own additive
       // mesh so a neon sign or a bulb actually glows in a dark room.
-      const list = piece.glass ? glazing : piece.lit ? glow : fixtures;
+      const list = piece.glass ? glazing : piece.lit ? glow : piece.finish === "metal" ? metals : fixtures;
       // Glazing and anything lit are not shaded: one is transparent and the
       // other is the light source itself.
-      list.push(list === fixtures ? shaded(tinted(geometry, rgb(piece.tint))) : tinted(geometry, rgb(piece.tint)).geometry);
+      const isSolid = list === fixtures || list === metals;
+      list.push(isSolid ? shaded(tinted(geometry, rgb(piece.tint))) : tinted(geometry, rgb(piece.tint)).geometry);
       // The writing on a board is a quad in front of the slate, with its own
       // uvs into the board atlas; the slate itself is an ordinary fixture.
       if (piece.board) {
@@ -198,18 +202,28 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       }
     }
 
-    // Pendant lamps: a cord and a warm bulb.
+    // Pendant lamps: a brass ceiling rose, cord, stepped collar, flared dome shade, and warm bulb.
     for (const lamp of room.lamps) {
-      const cord = new THREE.CylinderGeometry(0.012, 0.012, 0.55, 4);
-      cord.translate(lamp.x, lamp.y + 0.27, lamp.z);
-      fixtures.push(tinted(cord, [0.06, 0.05, 0.045]).geometry);
+      const ceilingY = floorY + height;
+      const rose = new THREE.CylinderGeometry(0.055, 0.065, 0.024, 10);
+      rose.translate(lamp.x, ceilingY - 0.012, lamp.z);
+      metals.push(tinted(rose, rgb("#b89149")).geometry);
 
-      const shade = new THREE.ConeGeometry(0.22, 0.15, 12, 1, true);
-      shade.translate(lamp.x, lamp.y + 0.06, lamp.z);
-      fixtures.push(tinted(shade, rgb("#3a3128")).geometry);
+      const cordLen = Math.max(0.12, ceilingY - (lamp.y + 0.14));
+      const cord = new THREE.CylinderGeometry(0.011, 0.011, cordLen, 5);
+      cord.translate(lamp.x, lamp.y + 0.14 + cordLen / 2, lamp.z);
+      metals.push(tinted(cord, [0.06, 0.05, 0.045]).geometry);
 
-      const bulb = new THREE.SphereGeometry(0.095, 8, 6);
-      bulb.translate(lamp.x, lamp.y, lamp.z);
+      const collar = new THREE.CylinderGeometry(0.042, 0.052, 0.055, 10);
+      collar.translate(lamp.x, lamp.y + 0.12, lamp.z);
+      metals.push(tinted(collar, rgb("#c29a54")).geometry);
+
+      const shade = new THREE.ConeGeometry(0.22, 0.14, 14, 1, true);
+      shade.translate(lamp.x, lamp.y + 0.045, lamp.z);
+      metals.push(tinted(shade, rgb("#4b3e30")).geometry);
+
+      const bulb = new THREE.SphereGeometry(0.085, 8, 6);
+      bulb.translate(lamp.x, lamp.y - 0.01, lamp.z);
       lamps.push(tinted(bulb, [1, 1, 1]).geometry);
     }
   }
@@ -219,12 +233,13 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     floors: merge(floors),
     walls: merge(walls),
     fixtures: merge(fixtures),
+    metals: merge(metals),
     lamps: merge(lamps),
     glazing: merge(glazing),
     glow: merge(glow),
     shadows: merge(shadows),
     boards: merge(boards),
   };
-  for (const list of [floors, walls, fixtures, lamps, glazing, glow, shadows, boards]) for (const geometry of list) geometry.dispose();
+  for (const list of [floors, walls, fixtures, metals, lamps, glazing, glow, shadows, boards]) for (const geometry of list) geometry.dispose();
   return result;
 }

@@ -59,6 +59,10 @@ export interface InteriorFixture {
    * stands behind it still shows through.
    */
   glass?: boolean;
+  /** Surface finish hint for merged interior material batching. */
+  finish?: "metal";
+  /** Logical role marker (e.g. "barista" delegates rendering to HeroBarista). */
+  role?: "barista";
 }
 
 export interface InteriorRoom {
@@ -84,6 +88,8 @@ export interface InteriorRoom {
   fixtures: InteriorFixture[];
   /** Pendant lamps, hung from the ceiling. */
   lamps: Array<{ x: number; y: number; z: number }>;
+  /** Optional sculpted hero barista placement behind the counter. */
+  barista?: { x: number; y: number; z: number; yaw: number };
 }
 
 /** How far a shop reaches back into its building, and how tall the room is. */

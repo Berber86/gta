@@ -3,9 +3,11 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { SectionGroup, groupZ } from "../performance/Culling";
 import { INTERIOR_RANGE as interiorRange, INTERIOR_SHELL_RANGE as shellRange } from "../performance/cullingRules";
+import { useQuality } from "../performance/QualityContext";
 import { focusPosition } from "../store";
 import { useSettings } from "../settings/store";
 import { surfaceLighting } from "../graphics/surfaceLighting";
+import { HeroBarista } from "./HeroBarista";
 import type { InteriorRoom } from "./interior";
 import { buildSection } from "./interiorGeometry";
 import type { InteriorBatch } from "./layout";
@@ -40,6 +42,9 @@ function InteriorSection({
   boardTexture: THREE.Texture;
   emission: number;
 }) {
+  const tier = useQuality().tier;
+  const high = tier === "high";
+  const interiorCullRange = high ? INTERIOR_RANGE : tier === "medium" ? 90 : 60;
   const z = groupZ(batch.section, sectionSize);
   const span = useMemo(() => ({ from: batch.from, to: batch.to }), [batch.from, batch.to]);
   const [geometry, setGeometry] = useState<ReturnType<typeof buildSection> | null>(null);
@@ -47,6 +52,10 @@ function InteriorSection({
   // Modulo the section count, so a remount never inherits a long delay.
   const order = useRef(sectionOrder++ % 9);
   const frames = useRef(0);
+  const baristas = useMemo(
+    () => batch.rooms.map((room) => room.barista).filter((b): b is NonNullable<InteriorRoom["barista"]> => Boolean(b)),
+    [batch.rooms],
+  );
 
   // The shopfront wall is cut open, so a room that is not built yet is a hole
   // onto the void. Every section therefore gets built once, a couple of frames
@@ -72,41 +81,46 @@ function InteriorSection({
           <meshStandardMaterial
             map={floorTexture}
             vertexColors
-            roughness={0.82}
+            roughness={0.78}
             metalness={0}
             emissive="#4a3c2c"
-            // A shop is brighter than the street it faces, and from the
-            // pavement the glass is the only light the room gets: at the old
-            // 0.12 the room behind a window was a black rectangle.
-            emissiveIntensity={0.26 + emission * 0.35}
-            side={THREE.DoubleSide}
+            emissiveIntensity={0.14 + emission * 0.22}
           />
         </mesh>
       ) : null}
       {geometry.walls ? (
-        <mesh geometry={geometry.walls} receiveShadow>
+        <mesh geometry={geometry.walls} receiveShadow={high}>
           <meshStandardMaterial
             map={plasterTexture}
             vertexColors
             roughness={0.94}
             metalness={0}
             emissive="#4a4030"
-            emissiveIntensity={0.24 + emission * 0.3}
-            side={THREE.DoubleSide}
+            emissiveIntensity={0.13 + emission * 0.20}
           />
         </mesh>
       ) : null}
-      <SectionGroup z={z} range={INTERIOR_RANGE} from={span.from} to={span.to}>
+      <SectionGroup z={z} range={interiorCullRange} from={span.from} to={span.to}>
       {geometry.shadows ? (
         <mesh geometry={geometry.shadows} renderOrder={0}>
-          <meshBasicMaterial vertexColors transparent opacity={0.42} depthWrite={false} />
+          <meshBasicMaterial vertexColors transparent opacity={0.44} depthWrite={false} />
         </mesh>
       ) : null}
       {geometry.fixtures ? (
-        <mesh geometry={geometry.fixtures} receiveShadow>
-          <meshStandardMaterial vertexColors roughness={0.72} metalness={0.06} side={THREE.DoubleSide} />
+        <mesh geometry={geometry.fixtures} receiveShadow={high}>
+          <meshStandardMaterial vertexColors roughness={0.68} metalness={0.04} />
         </mesh>
       ) : null}
+      {geometry.metals ? (
+        <mesh geometry={geometry.metals} receiveShadow={high}>
+          <meshStandardMaterial vertexColors roughness={0.24} metalness={0.84} envMapIntensity={1.25} />
+        </mesh>
+      ) : null}
+      {baristas.map((b, idx) => (
+        <SectionGroup key={idx} z={b.z} range={high ? 80 : 45} from={b.z - 6} to={b.z + 6}>
+          <HeroBarista x={b.x} y={b.y} z={b.z} yaw={b.yaw} />
+        </SectionGroup>
+      ))}
       {geometry.boards ? (
         <mesh geometry={geometry.boards} renderOrder={1}>
           <meshStandardMaterial
@@ -115,8 +129,7 @@ function InteriorSection({
             metalness={0}
             emissive="#d8d6c8"
             emissiveMap={boardTexture}
-            emissiveIntensity={0.14 + emission * 0.2}
-            side={THREE.DoubleSide}
+            emissiveIntensity={0.16 + emission * 0.22}
           />
         </mesh>
       ) : null}
@@ -124,14 +137,14 @@ function InteriorSection({
         <mesh geometry={geometry.glazing} renderOrder={1}>
           <meshStandardMaterial
             vertexColors
-            color="#dbe9ea"
-            roughness={0.05}
-            metalness={0.2}
+            color="#e4f0f2"
+            roughness={0.04}
+            metalness={0.24}
             transparent
-            opacity={0.22}
+            opacity={0.11}
             depthWrite={false}
             side={THREE.DoubleSide}
-            envMapIntensity={1.4}
+            envMapIntensity={1.55}
           />
         </mesh>
       ) : null}
@@ -140,7 +153,7 @@ function InteriorSection({
           <meshBasicMaterial
             vertexColors
             transparent
-            opacity={0.55 + emission * 0.3}
+            opacity={0.58 + emission * 0.3}
             depthWrite={false}
             blending={THREE.AdditiveBlending}
             toneMapped={false}
@@ -152,7 +165,7 @@ function InteriorSection({
           <meshStandardMaterial
             color="#ffe3b4"
             emissive="#ffbe6e"
-            emissiveIntensity={0.6 + emission * 3.2}
+            emissiveIntensity={0.7 + emission * 3.4}
             toneMapped={false}
           />
         </mesh>

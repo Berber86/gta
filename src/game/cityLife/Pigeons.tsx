@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { createPigeons, pigeonPose } from "./pigeons";
 import { pigeonBodyGeometry, pigeonWingGeometry } from "./pigeonGeometry";
 import { car, player, useGame } from "../store";
+import { useQuality } from "../performance/QualityContext";
 import type { WorldScope } from "../world";
 
 const bodyMaterial = () => new THREE.MeshStandardMaterial({
@@ -18,6 +19,7 @@ const bodyMaterial = () => new THREE.MeshStandardMaterial({
  * and one clock: nothing here allocates per frame.
  */
 export function Pigeons({ scope = "full" }: { scope?: WorldScope }) {
+  const high = useQuality().tier === "high";
   const birds = useMemo(() => createPigeons(5107, scope), [scope]);
   const bodyRef = useRef<THREE.InstancedMesh>(null);
   const wingLeftRef = useRef<THREE.InstancedMesh>(null);
@@ -143,7 +145,7 @@ export function Pigeons({ scope = "full" }: { scope?: WorldScope }) {
   });
 
   return <group>
-    <instancedMesh ref={bodyRef} args={[body, materials.body, Math.max(1, birds.length)]} castShadow receiveShadow frustumCulled={false} />
+    <instancedMesh ref={bodyRef} args={[body, materials.body, Math.max(1, birds.length)]} castShadow={high} receiveShadow={high} frustumCulled={false} />
     <instancedMesh ref={wingLeftRef} args={[leftWing, materials.wing, Math.max(1, birds.length)]} frustumCulled={false} />
     <instancedMesh ref={wingRightRef} args={[rightWing, materials.wing, Math.max(1, birds.length)]} frustumCulled={false} />
   </group>;
