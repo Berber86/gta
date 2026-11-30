@@ -462,6 +462,13 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("sphere", u + 0.02, top + 0.33, v + 0.14, 0.07, 0.06, 0.07, "#d9a45c");
   }
 
+  // Ceiling joists across the room: four dark beams under the plaster, which is
+  // what a shop fitted into an old building has, and what stops the ceiling
+  // reading as a flat lid when you look up from the bar.
+  for (const u of [1.15, 2.15, 3.15, 4.15]) {
+    place("box", u, floorY + 3.34, centerZ, 0.12, 0.12, width - 0.9, "#5a4b3c");
+  }
+
   // Three brass pendants over the bar. The shop's own lamps sit up in the
   // ceiling plane, so the stone top read as a flat grey band; light hanging
   // within arm's reach of the counter is what makes a bar look lit.
