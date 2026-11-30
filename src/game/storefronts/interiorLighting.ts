@@ -178,7 +178,7 @@ const FIELD_MIN_HEIGHT = 0.16;
  */
 const FIELD_MAX_BOTTOM = 1.35;
 /** How dark the shade under something gets, and over what rise it fades in. */
-const FIELD_SHADE = 0.34;
+const FIELD_SHADE = 0.30;
 const FIELD_RISE = 0.42;
 
 const clamp01 = (value: number): number => (value < 0 ? 0 : value > 1 ? 1 : value);
@@ -196,7 +196,7 @@ export function falloff(distance: number, range: number): number {
 
 /** Monotone falloff for occlusion: no shade right under, full shade at a wall. */
 export function roomTerm(distance: number, reach = 1.15): number {
-  return 0.74 + 0.26 * smoothstep(0, reach, Math.max(0, distance));
+  return 0.78 + 0.22 * smoothstep(0, reach, Math.max(0, distance));
 }
 
 const hexCache = new Map<string, [number, number, number]>();

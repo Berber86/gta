@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bakeShading, lightingFor } from "./interiorLighting.ts";
+import { propGeometry } from "./props.ts";
 import type { InteriorRoom } from "./interior";
 
 /**
@@ -165,7 +166,10 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
 
     for (const piece of room.fixtures) {
       let geometry: THREE.BufferGeometry;
-      if (piece.shape === "sphere") {
+      const prop = propGeometry(piece.shape);
+      if (prop) {
+        geometry = prop;
+      } else if (piece.shape === "sphere") {
         geometry = new THREE.SphereGeometry(0.5, 10, 7);
       } else if (piece.shape === "cylinder") {
         geometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);

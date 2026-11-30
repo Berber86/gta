@@ -8,7 +8,29 @@ import type { ShopKind, Storefront } from "./layout.ts";
  * from the pavement and from behind the counter alike.
  */
 
-export type InteriorShape = "box" | "sphere" | "cylinder";
+/**
+ * What a piece is drawn as. The three solids cover everything structural; the
+ * named props are the small meshes in `props.ts`, so a croissant in a case is a
+ * croissant rather than an ellipsoid with the right colour.
+ */
+export type InteriorShape =
+  | "box"
+  | "sphere"
+  | "cylinder"
+  | "croissant"
+  | "baguette"
+  | "danish"
+  | "cake"
+  | "muffin"
+  | "mug"
+  | "tumbler"
+  | "bowl"
+  | "loaf"
+  | "apple"
+  | "cabbage"
+  | "plate"
+  | "jar"
+  | "bucket";
 
 export interface InteriorFixture {
   shape: InteriorShape;
@@ -294,7 +316,10 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
       // tints were fighting for the same pixels.
       for (let j = 0; j < 4; j++) {
         const angle = (j / 4) * Math.PI * 2;
-        place("sphere", 1.2 + Math.cos(angle) * 0.1, floorY + 0.56, v + Math.sin(angle) * 0.1, 0.15, 0.13, 0.15, PRODUCE[j % PRODUCE.length]);
+        // Apples and cabbages, so the heap reads as produce rather than as a
+        // cluster of balls in four colours.
+        const shape = j % 2 === 0 ? "apple" : "cabbage";
+        place(shape, 1.2 + Math.cos(angle) * 0.1, floorY + 0.55, v + Math.sin(angle) * 0.1, 0.15, 0.15, 0.15, PRODUCE[j % PRODUCE.length]);
       }
     }
   } else if (kind === "books") {
@@ -323,7 +348,7 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     for (let i = 0; i < 4; i++) {
       const u = 1.4 + (i % 2) * 0.7;
       const v = -halfW + 0.85 + Math.floor(i / 2) * 2.0;
-      stand("cylinder", u, v, 0.34, 0.34, 0.34, "#7d8a80", { solid: true });
+      stand("bucket", u, v, 0.34, 0.34, 0.34, "#7d8a80", { solid: true });
       bouquet(u, v, floorY + 0.34, i);
     }
     // Hanging baskets get a cord up to the ceiling: three green balls at eye

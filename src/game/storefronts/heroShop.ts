@@ -305,8 +305,12 @@ export function dressHeroShop(shop: Storefront): Storefront {
   // same size as its neighbour.
   const BAKES = ["#c08a4a", "#d9a45c", "#a9713c", "#8a5a34", "#e0b878"];
   for (let i = 0; i < 5; i++) {
-    place("sphere", counterU - 0.03, barTop + 0.165, caseV - 0.40 + i * 0.20, 0.17, 0.09, 0.11, BAKES[i % BAKES.length]);
-    place("sphere", counterU - 0.05, barTop + 0.325, caseV - 0.36 + i * 0.18, 0.15, 0.08, 0.10, BAKES[(i + 2) % BAKES.length]);
+    // Actual pastries in the case: a croissant is a swept tube, a danish a
+    // folded square, a muffin a tin with a dome over it. They were ellipsoids.
+    const lower = (["croissant", "danish", "muffin"] as const)[i % 3];
+    place(lower, counterU - 0.03, barTop + 0.17, caseV - 0.40 + i * 0.20, 0.19, 0.11, 0.17, BAKES[i % BAKES.length]);
+    const upper = (["danish", "muffin", "croissant"] as const)[i % 3];
+    place(upper, counterU - 0.05, barTop + 0.33, caseV - 0.36 + i * 0.18, 0.17, 0.10, 0.15, BAKES[(i + 2) % BAKES.length]);
   }
   // Chalk menu on the back wall, in the band above the top shelf: hung lower it
   // disappeared behind the bags, which made the best sign in the room invisible.
@@ -349,7 +353,7 @@ export function dressHeroShop(shop: Storefront): Storefront {
   place("box", gantryU, gantryTop + 0.003, -2.86, 0.15, 0.10, 0.15, "#4a3527");
   place("cylinder", gantryU, gantryTop + 0.235, -2.86, 0.16, 0.03, 0.16, "#3a3f43");
   for (const v of [-2.52, -2.30]) {
-    place("cylinder", gantryU, gantryTop + 0.035, v, 0.19, 0.07, 0.19, "#e6dfcd");
+    place("bowl", gantryU, gantryTop + 0.04, v, 0.19, 0.09, 0.19, "#e6dfcd");
   }
   // Brass brackets under the shelves: a plank screwed to a painted wall reads as
   // a shelf from three metres away, and a pair of brackets reads as joinery.
@@ -474,9 +478,10 @@ export function dressHeroShop(shop: Storefront): Storefront {
     const v = side * 4.34;
     place("cylinder", 0.60, floorY + 0.67, v, 0.26, 0.10, 0.26, "#a0773f");
     place("cylinder", 0.60, floorY + 0.725, v, 0.22, 0.02, 0.22, "#8a6234");
-    for (let i = 0; i < 3; i++) {
-      const angle = (i / 3) * Math.PI * 2;
-      place("sphere", 0.60 + Math.cos(angle) * 0.055, floorY + 0.79, v + Math.sin(angle) * 0.055, 0.11, 0.09, 0.11, i === 1 ? "#d9a45c" : "#c08a4a");
+    // A baguette lying across the basket with rolls either side of it.
+    place("baguette", 0.60, floorY + 0.775, v, 0.30, 0.075, 0.08, "#c49a58");
+    for (const dv of [-0.075, 0.075]) {
+      place("muffin", 0.60, floorY + 0.785, v + dv, 0.11, 0.10, 0.11, "#c08a4a");
     }
   }
 
@@ -574,7 +579,7 @@ export function dressHeroShop(shop: Storefront): Storefront {
   body("sphere", personU + 0.03, 1.59, personV, 0.245, 0.20, 0.245, HAIR);
   body("box", personU, 1.665, personV, 0.26, 0.05, 0.26, APRON);
   // A cup on the bar in front of him: he is making something.
-  body("cylinder", counterU, barTop - floorY + 0.05, -3.92, 0.09, 0.10, 0.09, "#efe9db");
+  body("mug", counterU, barTop - floorY + 0.05, -3.92, 0.10, 0.10, 0.10, "#efe9db");
 
   // An "open" board hung in the window on a cord, at eye height over the sill.
   place("cylinder", 0.62, 2.945, -0.55, 0.02, 0.91, 0.02, "#2f3234");
