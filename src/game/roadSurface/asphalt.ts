@@ -19,19 +19,19 @@ export interface AsphaltPixels {
 
 export const ARTERIAL_ASPHALT: AsphaltRecipe = {
   seed: 7281,
-  base: [58, 59, 61],
+  base: [46, 47, 50],
   aggregate: 28,
-  blotches: 18,
-  roughness: 204,
+  blotches: 22,
+  roughness: 192,
   normalStrength: 2.25,
 };
 
 export const CROSS_ASPHALT: AsphaltRecipe = {
   seed: 1179,
-  base: [64, 62, 60],
+  base: [52, 51, 50],
   aggregate: 30,
-  blotches: 19,
-  roughness: 214,
+  blotches: 20,
+  roughness: 204,
   normalStrength: 2.35,
 };
 

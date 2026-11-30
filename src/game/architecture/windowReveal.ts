@@ -199,14 +199,14 @@ export function paintRecessedWindow(targets: RevealTargets, options: RevealPaint
   sky.addColorStop(1, skyMix(glassTint, -0.32 + shift * 0.2));
   a.fillStyle = sky;
   a.fillRect(g.x, g.y, g.width, g.height);
-  // Subtle interior room depth & soft satin reflection (avoids harsh mirror whiteouts)
-  const roomTint = shift > 0.16 ? "#2a2824" : shift < -0.16 ? "#181d24" : "#22252a";
+  // Crisp glass reflection & subtle interior depth (catches warm sunset sky without dull flat black panes)
+  const roomTint = shift > 0.16 ? "#1a1816" : shift < -0.16 ? "#11151b" : "#15181d";
   ro.fillStyle = roomTint;
   ro.fillRect(g.x, g.y, g.width, g.height);
 
   if (options.blind) {
     const blindHeight = g.height * options.blind;
-    const blindShade = shift > 0 ? "rgba(198,188,168,0.62)" : "rgba(138,136,128,0.48)";
+    const blindShade = shift > 0 ? "rgba(210,196,174,0.68)" : "rgba(148,144,134,0.52)";
     a.fillStyle = blindShade;
     a.fillRect(g.x, g.y, g.width, blindHeight);
     a.fillStyle = "rgba(38,44,48,0.24)";
@@ -215,22 +215,22 @@ export function paintRecessedWindow(targets: RevealTargets, options: RevealPaint
     }
   } else if (shift > 0.08) {
     // Soft side-drawn interior curtain drape on open windows
-    a.fillStyle = "rgba(176,162,144,0.34)";
+    a.fillStyle = "rgba(184,168,148,0.38)";
     a.fillRect(g.x, g.y, g.width * 0.24, g.height);
   }
 
-  // Sky reflection: a diagonal sheet across the top corner, tilted per window.
+  // Sky reflection: a crisp diagonal sunset reflection ribbon across the upper glass corner
   a.save();
   a.beginPath();
   a.rect(g.x, g.y, g.width, g.height);
   a.clip();
-  a.fillStyle = `rgba(196,220,228,${0.12 + Math.max(0, shift) * 0.12})`;
+  a.fillStyle = `rgba(222,226,232,${0.22 + Math.max(0, shift) * 0.16})`;
   const lean = shift * g.width * 0.35;
   a.beginPath();
-  a.moveTo(g.x - 4, g.y + g.height * 0.24 + lean);
+  a.moveTo(g.x - 4, g.y + g.height * 0.28 + lean);
   a.lineTo(g.x + g.width + 4, g.y - 6 + lean);
   a.lineTo(g.x + g.width + 4, g.y + g.height * 0.14 + lean);
-  a.lineTo(g.x - 4, g.y + g.height * 0.44 + lean);
+  a.lineTo(g.x - 4, g.y + g.height * 0.48 + lean);
   a.fill();
   a.restore();
 

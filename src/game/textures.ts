@@ -633,7 +633,7 @@ export function barkTexture(palm = false) {
   const w = palm ? 256 : 512, h = 512;
   const c = mkCanvas(w, h), ctx = c.getContext("2d")!;
   const r = rng(palm ? 501 : 502);
-  ctx.fillStyle = palm ? "#6e5c45" : "#4b4135";
+  ctx.fillStyle = palm ? "#483728" : "#4b4135";
   ctx.fillRect(0, 0, w, h);
   if (!palm) {
     // Deep vertical bark plates, dark crevices, knots, and subtle warm sunlit ridges
@@ -670,27 +670,27 @@ export function barkTexture(palm = false) {
     ctx.fillRect(x, y, palm ? 2 + r() * 14 : 1.5 + r() * 3.5, palm ? 1 + r() * 3 : 6 + r() * 36);
   }
   if (palm) {
-    // Layered leaf-scar rings & diamond scale ridges characteristic of boulevard palms
-    for (let y = 0; y < h; y += 20) {
-      const wave = 5 + r() * 4;
-      ctx.strokeStyle = "rgba(30,22,16,0.52)";
-      ctx.lineWidth = 2.5 + r() * 2;
+    // Deep layered leaf-scar rings & rugged diamond husk ridges characteristic of sunset boulevard palms
+    for (let y = 0; y < h; y += 14) {
+      const wave = 5 + r() * 5;
+      ctx.strokeStyle = "rgba(16,11,7,0.74)";
+      ctx.lineWidth = 3.2 + r() * 2.2;
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.quadraticCurveTo(w / 2, y + wave, w, y);
       ctx.stroke();
-      ctx.strokeStyle = "rgba(222,196,154,0.28)";
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = "rgba(182,148,108,0.28)";
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(0, y + 3.5);
-      ctx.quadraticCurveTo(w / 2, y + wave + 3.5, w, y + 3.5);
+      ctx.moveTo(0, y + 4);
+      ctx.quadraticCurveTo(w / 2, y + wave + 4, w, y + 4);
       ctx.stroke();
     }
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 240; i++) {
       const sx = r() * w;
       const sy = r() * h;
-      ctx.fillStyle = r() > 0.45 ? "rgba(28,20,14,0.28)" : "rgba(186,160,120,0.18)";
-      ctx.fillRect(sx, sy, 6 + r() * 10, 3 + r() * 4);
+      ctx.fillStyle = r() > 0.4 ? "rgba(18,12,8,0.44)" : "rgba(148,118,84,0.22)";
+      ctx.fillRect(sx, sy, 5 + r() * 9, 3 + r() * 4);
     }
   }
   const t = new THREE.CanvasTexture(c);
@@ -760,8 +760,8 @@ export function frondTexture() {
       const baseHalf = 3.4 + 7.4 * envelope;
       const tipX = x + length * (0.34 + 0.3 * (1 - envelope)) * (dir > 0 ? 1 : -1) * 0.35;
       const tipY = midY + dir * length * (0.55 + droop * 0.5);
-      const shade = 0.72 + r() * 0.52;
-      const green = `rgb(${Math.round(58 * shade)},${Math.round(114 * shade)},${Math.round(46 * shade)})`;
+      const shade = 0.74 + r() * 0.56;
+      const green = `rgb(${Math.round(68 * shade)},${Math.round(122 * shade)},${Math.round(44 * shade)})`;
       ctx.fillStyle = green;
       ctx.beginPath();
       ctx.moveTo(x - baseHalf, midY);

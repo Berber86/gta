@@ -32,8 +32,8 @@ function WearSection({ batch, texture, wet }: { batch: WearBatch; texture: THREE
     <meshStandardMaterial
       map={texture}
       transparent
-      opacity={wet ? 0.58 : 0.82}
-      roughness={wet ? 0.65 : 0.96}
+      opacity={wet ? 0.62 : 0.88}
+      roughness={wet ? 0.56 : 0.94}
       metalness={wet ? 0.08 : 0}
       depthWrite={false}
       polygonOffset

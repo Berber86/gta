@@ -45,10 +45,10 @@ const sharedMats = {
   rubber: new THREE.MeshStandardMaterial({ color: "#111214", roughness: 0.94 }),
   rim: new THREE.MeshStandardMaterial({ color: "#c2c6ce", roughness: 0.22, metalness: 0.95, envMapIntensity: 1.3 }),
   headLamp: new THREE.MeshStandardMaterial({
-    color: "#f4f7fb",
-    emissive: "#e8f2ff",
-    emissiveIntensity: 1.55,
-    roughness: 0.08,
+    color: "#f8fbff",
+    emissive: "#e8f3ff",
+    emissiveIntensity: 2.15,
+    roughness: 0.06,
     metalness: 0.2,
   }),
   plate: new THREE.MeshStandardMaterial({ color: "#efeee8", roughness: 0.45 }),
@@ -129,17 +129,17 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
       lightweight
         ? new THREE.MeshStandardMaterial({
             color,
-            metalness: 0.34,
-            roughness: 0.24,
-            envMapIntensity: 1.2,
+            metalness: 0.36,
+            roughness: 0.19,
+            envMapIntensity: 1.55,
           })
         : new THREE.MeshPhysicalMaterial({
             color,
             metalness: 0.25,
-            roughness: 0.3,
+            roughness: 0.26,
             clearcoat: 1,
-            clearcoatRoughness: 0.045,
-            envMapIntensity: 1.35,
+            clearcoatRoughness: 0.04,
+            envMapIntensity: 1.48,
             sheen: 0.15,
             sheenRoughness: 0.58,
             sheenColor: new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.25),
@@ -178,7 +178,7 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
   }));
 
   const d = variant.dims;
-  const coronaOpacity = timeOfDay === "night" ? 0.56 : lowLight ? 0.28 : 0.12;
+  const coronaOpacity = timeOfDay === "night" ? 0.58 : lowLight ? 0.34 : 0.14;
 
   return (
     <group ref={group}>

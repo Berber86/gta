@@ -129,6 +129,31 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
           <primitive object={l.target} />
         </group>
       ))}
+      {/* Crisp LED DRL bars & corona sprites at sunset/night/rain */}
+      {[-0.68, 0.68].map((x) => (
+        <mesh key={`drl-${x}`} position={[x, 0.64, -1.96]} rotation-y={x < 0 ? 0.26 : -0.26}>
+          <boxGeometry args={[0.16, 0.04, 0.05]} />
+          <meshStandardMaterial
+            color="#eef5ff"
+            emissive="#dceaff"
+            emissiveIntensity={timeOfDay === "night" ? 2.6 : lowLight ? 1.8 : 0.75}
+            toneMapped={false}
+          />
+        </mesh>
+      ))}
+      {glowTex && lowLight && [-0.68, 0.68].map((x) => (
+        <sprite key={`hl-${x}`} position={[x, 0.64, -2.04]} scale={[0.68, 0.40, 1]}>
+          <spriteMaterial
+            map={glowTex}
+            color="#e9f3ff"
+            transparent
+            opacity={timeOfDay === "night" ? 0.55 : 0.28}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </sprite>
+      ))}
       {/* round tail lamps + crimson corona */}
       {[-0.58, 0.58].map((x) => (
         <mesh key={x} position={[x, 0.78, 2.22]} rotation-x={Math.PI / 2}>

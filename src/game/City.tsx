@@ -58,7 +58,6 @@ function inCrossFor(z: number, crossList: readonly number[], margin = 0) {
 const BLOCKS = createCityBlocks();
 
 /* -------------------------------------------------------------- pavement */
-const curbMaterial = new THREE.MeshStandardMaterial({ color: "#b9b4aa", roughness: 0.82 });
 const cornerYaw = (sx: number, sz: number) => {
   if (sx < 0 && sz < 0) return 0;
   if (sx > 0 && sz < 0) return -Math.PI / 2;
@@ -160,9 +159,15 @@ function Pavements({ scope }: { scope: WorldScope }) {
     return result;
   }, [sideStreets, cross]);
 
+  const curbMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: "#b7b0a5", map: stoneStuccoTexture(), roughness: 0.88 }),
+    [],
+  );
+
   useEffect(() => () => {
+    curbMat.dispose();
     for (const texture of new Set([...tiles, ...crossTiles])) texture.dispose();
-  }, [tiles, crossTiles]);
+  }, [curbMat, tiles, crossTiles]);
 
   return (
     <group>
@@ -174,7 +179,7 @@ function Pavements({ scope }: { scope: WorldScope }) {
           </mesh>
           <mesh position={[strip.x - strip.side * (strip.width / 2 - 0.05), 0.075, strip.z]} receiveShadow>
             <boxGeometry args={[0.1, 0.15, strip.length]} />
-            <primitive object={curbMaterial} attach="material" />
+            <primitive object={curbMat} attach="material" />
           </mesh>
           {/* Grounding contact shadow strip where storefront facades meet the sidewalk */}
           <mesh position={[strip.x + strip.side * (strip.width / 2 - 0.12), 0.1515, strip.z]} rotation-x={-Math.PI / 2}>
@@ -191,14 +196,14 @@ function Pavements({ scope }: { scope: WorldScope }) {
           </mesh>
           <mesh position={[item.x, 0.075, item.z - item.sz * 0.67]} receiveShadow>
             <boxGeometry args={[item.width, 0.15, 0.1]} />
-            <primitive object={curbMaterial} attach="material" />
+            <primitive object={curbMat} attach="material" />
           </mesh>
         </group>
       ))}
       {corners.map((corner) => (
         <mesh key={`${corner.x}-${corner.z}`} position={[corner.x, 0.075, corner.z]} rotation-y={corner.yaw} receiveShadow>
           <cylinderGeometry args={[2.4, 2.4, 0.15, 14, 1, false, 0, Math.PI / 2]} />
-          <primitive object={curbMaterial} attach="material" />
+          <primitive object={curbMat} attach="material" />
         </mesh>
       ))}
       {/* Paved urban apron under flanking north/south edge buildings in single-district mode */}
@@ -1347,17 +1352,17 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
   const shrubGeo = useMemo(() => createShrubMassGeometry(2.4), []);
   const shrubSprayGeo = useMemo(() => createLeafSprayGeometry(0.68), []);
   const shrubMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: "#8ba86e", map: foliageTex, roughness: 0.94 }),
+    () => new THREE.MeshStandardMaterial({ color: "#98b474", map: foliageTex, roughness: 0.92 }),
     [foliageTex],
   );
   const shrubSprayMat = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
-        color: "#9dbb7a",
+        color: "#b0c986",
         map: foliageAlpha,
-        alphaTest: 0.42,
+        alphaTest: 0.40,
         side: THREE.DoubleSide,
-        roughness: 0.9,
+        roughness: 0.88,
       }),
     [foliageAlpha],
   );
@@ -1379,16 +1384,16 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
       dummy.scale.setScalar(p.size);
       dummy.updateMatrix();
       pots.current!.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(p.x, 1.02, p.z);
+      dummy.position.set(p.x, 1.00, p.z);
       dummy.rotation.set((i % 3) * 0.14, i * 1.37, 0);
-      dummy.scale.set(p.size * 0.88, p.size * 0.78, p.size * 0.88);
+      dummy.scale.set(p.size * 0.72, p.size * 0.66, p.size * 0.72);
       dummy.updateMatrix();
       shrubs.current!.setMatrixAt(i, dummy.matrix);
       for (let k = 0; k < 3; k++) {
         const a = i * 1.7 + (k / 3) * Math.PI * 2;
-        dummy.position.set(p.x + Math.cos(a) * 0.24 * p.size, 1.06 + (k === 1 ? 0.18 : 0), p.z + Math.sin(a) * 0.24 * p.size);
-        dummy.rotation.set(0.18 * (k - 1), a, 0.14);
-        dummy.scale.setScalar(p.size * (0.95 + k * 0.12));
+        dummy.position.set(p.x + Math.cos(a) * 0.28 * p.size, 1.06 + (k === 1 ? 0.18 : 0), p.z + Math.sin(a) * 0.28 * p.size);
+        dummy.rotation.set(0.22 * (k - 1), a, 0.16);
+        dummy.scale.setScalar(p.size * (1.16 + k * 0.12));
         dummy.updateMatrix();
         shrubSprays.current!.setMatrixAt(i * 3 + k, dummy.matrix);
       }
