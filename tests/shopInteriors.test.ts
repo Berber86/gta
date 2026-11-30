@@ -260,3 +260,19 @@ test("standing in a shop knows which shop it is, the pavement does not", () => {
   assert.equal(shopRoomAt(Number.NaN, 0), null);
   assert.equal(shopRoomAt(0, 0), null, "the middle of the avenue is not a shop");
 });
+
+test("nothing stands in the opening of a shop you can walk into", () => {
+  const DOOR = 1.25;
+  for (const { shop } of walkIn.slice(0, 60)) {
+    const doorZ = shop!.doorZ;
+    for (const box of shop!.boxes) {
+      const spansHeight = box.y + box.height / 2 > 0.2 && box.y - box.height / 2 < 2.2;
+      const inTheWay = Math.abs(box.z - doorZ) < DOOR / 2 - 0.03 && box.depth / 2 + Math.abs(box.z - doorZ) < DOOR / 2;
+      assert.equal(
+        spansHeight && inTheWay,
+        false,
+        `${box.role} is standing in the doorway at ${box.y.toFixed(2)} m`,
+      );
+    }
+  }
+});

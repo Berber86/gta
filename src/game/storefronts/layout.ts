@@ -328,7 +328,9 @@ export function createStorefront(building: BuildingInput): Storefront | null {
     addBox(boxes, "frame", "door-kickplate", xAt(FRONTAGE_DEPTH.frame - 0.01), 0.38, doorZ, 0.06, 0.24, doorWidth);
   }
   addBox(boxes, "frame", "door-transom", xAt(FRONTAGE_DEPTH.surround), 2.57, doorZ, 0.18, 0.08, doorWidth);
-  addBox(boxes, "frame", "door-crossbar", xAt(FRONTAGE_DEPTH.surround), 1.05, doorZ, 0.18, 0.07, doorWidth);
+  // The mid-rail is part of a shut leaf. An open doorway with a bar across it at
+  // waist height looks like something to duck under.
+  if (!walkIn) addBox(boxes, "frame", "door-crossbar", xAt(FRONTAGE_DEPTH.surround), 1.05, doorZ, 0.18, 0.07, doorWidth);
   if (!walkIn) addBox(boxes, "brass", "door-handle", xAt(FRONTAGE_DEPTH.proud + 0.02), 1.27, doorZ + doorWidth * 0.3, 0.09, 0.31, 0.045);
   // The sill sits a centimetre over the pavement, so you cross it instead of
   // wading through a kerb-high block of stone.

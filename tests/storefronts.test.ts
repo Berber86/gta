@@ -161,12 +161,12 @@ test("storefront generation is deterministic and varies across the street", () =
 test("frontages provide readable parts rather than a single blank block", () => {
   const shop = createStorefront(building(1))!;
   const roles = new Set(shop.boxes.map((box) => box.role));
-  for (const role of ["door-jamb", "door-transom", "door-crossbar", "threshold", "awning", "awning-bar", "awning-bracket", "window-mullion", "window-sill", "end-pier"]) {
+  for (const role of ["door-jamb", "door-transom", "threshold", "awning", "awning-bar", "awning-bracket", "window-mullion", "window-sill", "end-pier"]) {
     assert.ok(roles.has(role), `missing ${role}`);
   }
   // A glazed leaf brings its own stiles and handle; an open shop has carried the
   // leaf back against the window.
-  for (const role of ["door-stile", "door-rail-top", "door-kickplate", "door-handle"]) {
+  for (const role of ["door-stile", "door-rail-top", "door-kickplate", "door-handle", "door-crossbar"]) {
     assert.equal(roles.has(role), !shop.walkIn, `${role} belongs to a closed leaf`);
   }
   // A shop you can walk into has an open leaf; a shut one has glass in the door.
