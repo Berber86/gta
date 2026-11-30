@@ -271,6 +271,32 @@ class ProceduralSoundEngine {
     }
   }
 
+  /** The little bell over a shop door, as you step in. */
+  playShopBell(): void {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    // Two struck partials a fifth apart: a brass bell, not a chime bar.
+    for (const [freq, gain, offset] of [
+      [1568, 0.075, 0],
+      [2349, 0.045, 0.012],
+      [3136, 0.022, 0.02],
+    ] as const) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.995, now + offset + 0.55);
+      g.gain.setValueAtTime(0.0001, now + offset);
+      g.gain.exponentialRampToValueAtTime(gain, now + offset + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.62);
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.65);
+    }
+  }
+
   playFootstep(sprinting = false): void {
     if (!this.enabled || !this.ctx || !this.master || !this.noiseBuffer) return;
     const ctx = this.ctx;

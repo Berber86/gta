@@ -709,7 +709,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     arm.upper.rotation.set(a.upperX, 0, a.upperZ);
     arm.lower.rotation.set(a.lowerX, 0, 0);
     arm.hand.rotation.set(a.endX, 0, a.endZ);
-    arm.fingers.rotation.z = -side * (0.14 + a.fingerCurl * 0.55);
+    arm.fingers.rotation.z = -side * (0.10 + a.fingerCurl * 0.90);
   };
 
   const applyLeg = (leg: LegRig, l: NpcPose["leftLeg"]) => {
@@ -720,6 +720,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
 
   const applyPose = (pose: NpcPose) => {
     pelvisGroup.position.y = pose.pelvisY;
+    pelvisGroup.position.x = pose.pelvisX;
     pelvisGroup.rotation.set(0, pose.pelvisYaw, pose.pelvisRoll);
 
     torsoGroup.rotation.set(pose.torsoPitch, pose.torsoYaw, pose.torsoRoll);

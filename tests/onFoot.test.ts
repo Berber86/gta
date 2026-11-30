@@ -238,3 +238,52 @@ test("useGame allows exiting and re-entering only our car at safe speeds and ran
   assert.equal(useGame.getState().playerMode, "driving");
   assert.equal(useGame.getState().canEnterCar, false);
 });
+
+test("a shop door is a hole you can walk through, and the glass is not", async () => {
+  const { createBuildingLots } = await import("../src/game/composition/districts.ts");
+  const { createStorefront } = await import("../src/game/storefronts/layout.ts");
+  const { halfWidthForScope, roadEndForScope, roadStartForScope } = await import("../src/game/world.ts");
+  // Only shops inside the walkable block: the lots beyond the map edge are
+  // scenery and are out of bounds on purpose.
+  const zTop = roadStartForScope("district") - 6;
+  const zBottom = roadEndForScope("district") + 6;
+  const halfWidth = halfWidthForScope("district") - 6;
+  const shops = createBuildingLots()
+    .filter((b) => b.z < zTop && b.z > zBottom && Math.abs(b.x) < halfWidth)
+    .map((b) => ({ b, shop: createStorefront(b) }))
+    .filter((entry) => entry.shop?.walkIn)
+    .slice(0, 24) as Array<{ b: ReturnType<typeof createBuildingLots>[number]; shop: NonNullable<ReturnType<typeof createStorefront>> }>;
+  assert.ok(shops.length > 6, `only ${shops.length} shops can be entered`);
+  let entered = 0;
+  for (const { shop } of shops) {
+    const dir = shop.direction;
+    const wall = shop.wallX;
+    const into = (u: number) => wall - dir * u;
+    // Standing on the pavement outside the door.
+    assert.ok(isWalkable(into(-1.2), shop.doorZ, PLAYER_RADIUS), "the pavement outside a shop door is blocked");
+    // Through the opening, one step at a time.
+    for (let u = -1.2; u <= 1.2; u += 0.05) {
+      assert.ok(isWalkable(into(u), shop.doorZ, PLAYER_RADIUS), `the doorway is blocked at ${u.toFixed(2)} m`);
+    }
+    // The pane either side of the door is solid: no walking through the glass.
+    const pane = shop.panels.find((panel) => panel.kind === "glass" && Math.abs(panel.z - shop.doorZ) > 1.4);
+    if (pane) {
+      assert.equal(isWalkable(into(0.3), pane.z, PLAYER_RADIUS), false, "a player walked through the shop window");
+    }
+    // The floor inside is level with the pavement, not the road.
+    assert.equal(groundHeightAt(into(1.0), shop.doorZ), 0.15);
+    // There is standing room deep in the room, even if the counter is in the way.
+    let deep = false;
+    for (let u = 1.2; u < shop.interior.depth - 0.2 && !deep; u += 0.2) {
+      for (let dv = -(shop.interior.width / 2 - 0.5); dv <= shop.interior.width / 2 - 0.5; dv += 0.25) {
+        if (isWalkable(into(u), shop.centerZ + dv, PLAYER_RADIUS)) {
+          deep = true;
+          break;
+        }
+      }
+    }
+    assert.ok(deep, "there is nowhere to stand inside the shop");
+    if (isWalkable(into(1.0), shop.doorZ, PLAYER_RADIUS)) entered += 1;
+  }
+  assert.ok(entered > shops.length * 0.6, `only ${entered} of ${shops.length} shops can be stepped into`);
+});

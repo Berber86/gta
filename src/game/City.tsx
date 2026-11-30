@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
-import { buildBuildingGeometry } from "./buildingGeometry";
+import { buildBuildingGeometry, buildingTint } from "./buildingGeometry";
 import { ArchitectureDetails } from "./architecture/ArchitectureDetails";
 import { Storefronts } from "./storefronts/Storefronts";
+import { walkInOpenings, type WallOpening } from "./storefronts/layout";
 import { RoadWear } from "./roadSurface/RoadWear";
 import { Manholes } from "./roadSurface/Manholes";
 import { groupBySection } from "./performance/sections";
@@ -12,11 +13,20 @@ import { Plazas } from "./composition/Plazas";
 import { Monument } from "./architecture/Monument";
 import { LotSurfaces } from "./composition/LotSurfaces";
 import { ParkedCars } from "./composition/ParkedCars";
-import { createPavements, PALM_DEPTH, PAVEMENT_FAR, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
+import { PavementDetails } from "./composition/PavementDetails";
+import { createPavementsForScope, PAVEMENT_FAR, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
+import { createPalms, type PalmItem } from "./composition/palms";
 import { createBuildingDropWirePoints, createCatenaryWirePoints, createCurbZones, createUtilityPoles } from "./composition/utilityLines";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
-import { usesOriginalRoof } from "./architecture/design";
+import { paintWearTexture } from "./graphics/streetTextures";
+import { getVehicleGlowTexture } from "./vehicles/vehicleGlow";
+import { buildingSeed, styleForBuilding, usesOriginalRoof } from "./architecture/design";
+import { layoutFacadeWindows, usesFacadeDetail } from "./architecture/facadeWindows";
+import { buildFacadePanel, buildWindowGlass, buildWindowTrim } from "./architecture/facadeGeometry";
+import { planFacadeDressing, type DressingItem } from "./architecture/facadeDressing";
+import { facadePattern } from "./architecture/facadePatterns";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useFrame, useThree } from "@react-three/fiber";
 import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, createPalmWellGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
@@ -28,7 +38,7 @@ import { createStreetLights } from "./graphics/streetLights";
 import { useSettings } from "./settings/store";
 import { getAtmosphere, weatherLighting } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
-import { sidewalkTexture, stoneStuccoTexture, facadeTexture, frondTexture, foliageTexture, foliageAlphaTexture, barkTexture, billboardTexture, rng } from "./textures";
+import { sidewalkTexture, stoneStuccoTexture, facadeTexture, facadePalette, wallTexture, frondTexture, foliageTexture, foliageAlphaTexture, barkTexture, billboardTexture, rng } from "./textures";
 import {
   ROAD_START,
   CROSS_HALF,
@@ -49,6 +59,7 @@ import { roadSectionZ } from "./performance/cullingRules";
 const Z_START = ROAD_START;
 
 const dummy = new THREE.Object3D();
+const paintTint = new THREE.Color();
 
 function inCrossFor(z: number, crossList: readonly number[], margin = 0) {
   return crossList.some((c) => Math.abs(z - c) < CROSS_HALF + margin);
@@ -72,24 +83,10 @@ const cornerYaw = (sx: number, sz: number) => {
  * cleanly to cross-street sidewalk strips.
  */
 function Pavements({ scope }: { scope: WorldScope }) {
-  const zStart = roadStartForScope(scope);
-  const zEnd = roadEndForScope(scope);
   const halfW = halfWidthForScope(scope);
   const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
   const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
-  const strips = useMemo(() => {
-    const sideSet = new Set(sideStreets);
-    const out = [];
-    for (const strip of createPavements()) {
-      if (!sideSet.has(strip.avenue)) continue;
-      const top = Math.min(strip.z + strip.length / 2, zStart);
-      const bottom = Math.max(strip.z - strip.length / 2, zEnd);
-      const length = top - bottom;
-      if (length <= 0.5) continue;
-      out.push({ ...strip, z: (top + bottom) / 2, length });
-    }
-    return out;
-  }, [zStart, zEnd, sideStreets]);
+  const strips = useMemo(() => createPavementsForScope(scope), [scope]);
 
   const crossWalkways = useMemo(() => {
     const spans: Array<[number, number]> = scope === "district"
@@ -182,7 +179,7 @@ function Pavements({ scope }: { scope: WorldScope }) {
             <primitive object={curbMat} attach="material" />
           </mesh>
           {/* Grounding contact shadow strip where storefront facades meet the sidewalk */}
-          <mesh position={[strip.x + strip.side * (strip.width / 2 - 0.12), 0.1515, strip.z]} rotation-x={-Math.PI / 2}>
+          <mesh position={[strip.x + strip.side * (strip.width / 2 - 0.12), 0.1519, strip.z]} rotation-x={-Math.PI / 2}>
             <planeGeometry args={[0.24, strip.length]} />
             <meshBasicMaterial color="#181614" transparent opacity={0.18} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
           </mesh>
@@ -247,7 +244,34 @@ function Road({ scope }: { scope: WorldScope }) {
     t.repeat.set(Math.max(4, halfW / 2.2), Math.max(4, roadLen / 4.4));
     return t;
   }, [halfW, roadLen]);
-  useEffect(() => () => { disposeAsphaltMaps(arterial); disposeAsphaltMaps(cross); groundTex.dispose(); }, [arterial, cross, groundTex]);
+  // Paint gets an erosion mask so lane markings are chipped and ragged instead
+  // of printed rectangles; tyres have been over all of them.
+  const paintWear = useMemo(() => paintWearTexture(), []);
+  // The long lane lines stretch the mask over tens of metres; tiling it keeps
+  // the chips the size of chips rather than of car doors.
+  const paintWearAlong = useMemo(() => {
+    const texture = paintWear.clone();
+    texture.repeat.set(1, 12);
+    texture.needsUpdate = true;
+    return texture;
+  }, [paintWear]);
+  const paintWearAcross = useMemo(() => {
+    const texture = paintWear.clone();
+    texture.repeat.set(12, 1);
+    texture.needsUpdate = true;
+    return texture;
+  }, [paintWear]);
+  useEffect(
+    () => () => {
+      disposeAsphaltMaps(arterial);
+      disposeAsphaltMaps(cross);
+      groundTex.dispose();
+      paintWear.dispose();
+      paintWearAlong.dispose();
+      paintWearAcross.dispose();
+    },
+    [arterial, cross, groundTex, paintWear, paintWearAlong, paintWearAcross],
+  );
   const dashRef = useRef<THREE.InstancedMesh>(null);
   const zebraRef = useRef<THREE.InstancedMesh>(null);
   const crossZebraRef = useRef<THREE.InstancedMesh>(null);
@@ -288,11 +312,16 @@ function Road({ scope }: { scope: WorldScope }) {
           dummy.rotation.set(-Math.PI / 2, 0, 0);
           dummy.scale.set(1, inCrossFor(z, crossStreets, 4) ? 0.0001 : 1, 1);
           dummy.updateMatrix();
+          // No two dashes in a row are quite the same colour: new paint, faded
+          // paint, the one the crew did not come back for.
+          paintTint.setRGB(1, 1, 1).multiplyScalar(0.82 + ((i * 37) % 17) / 100);
+          m.setColorAt(i, paintTint);
           m.setMatrixAt(i++, dummy.matrix);
         }
       }
       m.count = i;
       m.instanceMatrix.needsUpdate = true;
+      m.instanceColor && (m.instanceColor.needsUpdate = true);
     }
     const zb = zebraRef.current;
     if (zb) {
@@ -305,12 +334,15 @@ function Road({ scope }: { scope: WorldScope }) {
             dummy.rotation.set(-Math.PI / 2, 0, 0);
             dummy.scale.set(1, 1, 1);
             dummy.updateMatrix();
+            paintTint.setRGB(1, 1, 1).multiplyScalar(0.8 + ((i * 29) % 19) / 100);
+            zb.setColorAt(i, paintTint);
             zb.setMatrixAt(i++, dummy.matrix);
           }
         }
       }
       zb.count = i;
       zb.instanceMatrix.needsUpdate = true;
+      zb.instanceColor && (zb.instanceColor.needsUpdate = true);
     }
     const horizontal = crossZebraRef.current;
     if (horizontal) {
@@ -321,11 +353,14 @@ function Road({ scope }: { scope: WorldScope }) {
           dummy.rotation.set(-Math.PI / 2, 0, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
+          paintTint.setRGB(1, 1, 1).multiplyScalar(0.8 + ((i * 23) % 21) / 100);
+          horizontal.setColorAt(i, paintTint);
           horizontal.setMatrixAt(i++, dummy.matrix);
         }
       }
       horizontal.count = i;
       horizontal.instanceMatrix.needsUpdate = true;
+      horizontal.instanceColor && (horizontal.instanceColor.needsUpdate = true);
     }
     const sheen = tireSheenRef.current;
     if (sheen) {
@@ -379,7 +414,7 @@ function Road({ scope }: { scope: WorldScope }) {
         {blocks.map(([a, b], i) => <group key={i}>
           {[-0.18, 0.18].map((offset) => <mesh key={offset} rotation-x={-Math.PI / 2} position={[x + offset, 0.012, (a + b) / 2]}>
             <planeGeometry args={[0.12, Math.max(0.1, a - b - 1)]} />
-            <meshStandardMaterial color="#d9a93a" roughness={0.8} />
+            <meshStandardMaterial color="#d9a93a" map={paintWearAlong} roughness={0.8} />
           </mesh>)}
         </group>)}
       </group>)}
@@ -389,13 +424,13 @@ function Road({ scope }: { scope: WorldScope }) {
           {[-0.18, 0.18].map((offset) => (
             <mesh key={`y-${offset}`} rotation-x={-Math.PI / 2} position={[(a + b) / 2, 0.013, z + offset]}>
               <planeGeometry args={[b - a, 0.12]} />
-              <meshStandardMaterial color="#d9a93a" roughness={0.78} />
+              <meshStandardMaterial color="#d9a93a" map={paintWearAcross} roughness={0.78} />
             </mesh>
           ))}
           {[-7.2, 7.2].map((edge) => (
             <mesh key={`w-${edge}`} rotation-x={-Math.PI / 2} position={[(a + b) / 2, 0.013, z + edge]}>
               <planeGeometry args={[b - a, 0.12]} />
-              <meshStandardMaterial color="#d8d8d2" roughness={0.75} />
+              <meshStandardMaterial color="#d8d8d2" map={paintWearAcross} roughness={0.75} />
             </mesh>
           ))}
         </group>
@@ -404,7 +439,7 @@ function Road({ scope }: { scope: WorldScope }) {
       {crossStreets.flatMap((c) => sideStreets.flatMap((avenue) => [-1, 1].map((side) => (
         <mesh key={`cstop-${c}-${avenue}-${side}`} rotation-x={-Math.PI / 2} position={[avenue + side * 12.6, 0.015, c - side * 3.8]}>
           <planeGeometry args={[0.28, 6.2]} />
-          <meshStandardMaterial color="#d3d3ca" roughness={0.88} />
+          <meshStandardMaterial color="#d3d3ca" map={paintWear} roughness={0.88} />
         </mesh>
       ))))}
       {/* centre double yellow (broken at crossings) */}
@@ -412,34 +447,34 @@ function Road({ scope }: { scope: WorldScope }) {
         [-0.18, 0.18].map((x) => (
           <mesh key={`${i}${x}`} rotation-x={-Math.PI / 2} position={[x, 0.012, (a + b) / 2]}>
             <planeGeometry args={[0.12, Math.max(0.1, a - b - 6)]} />
-            <meshStandardMaterial color="#d9a93a" roughness={0.7} />
+            <meshStandardMaterial color="#d9a93a" map={paintWearAlong} roughness={0.7} />
           </mesh>
         ))
       )}
       {blocks.map(([a, b], i) => [-6.6, 6.6].map((x) => (
         <mesh key={`${i}-${x}`} rotation-x={-Math.PI / 2} position={[x, 0.012, (a + b) / 2]}>
           <planeGeometry args={[0.12, a - b]} />
-          <meshStandardMaterial color="#d8d8d2" roughness={0.7} />
+          <meshStandardMaterial color="#d8d8d2" map={paintWearAlong} roughness={0.7} />
         </mesh>
       )))}
       {/* Stop lines sit before each crosswalk, not across the intersection. */}
       {crossStreets.flatMap((c) => [-1, 1].map((side) => (
         <mesh key={`${c}-${side}`} rotation-x={-Math.PI / 2} position={[side * 3.45, 0.015, c + side * (CROSS_HALF + 5)]}>
           <planeGeometry args={[6.6, 0.3]} />
-          <meshStandardMaterial color="#d3d3ca" roughness={0.9} />
+          <meshStandardMaterial color="#d3d3ca" map={paintWear} roughness={0.9} />
         </mesh>
       )))}
       <instancedMesh ref={dashRef} args={[undefined, undefined, Math.max(1, dashCount)]}>
         <planeGeometry args={[0.14, 3]} />
-        <meshStandardMaterial color="#e6e6e0" roughness={0.7} />
+        <meshStandardMaterial color="#e6e6e0" map={paintWear} roughness={0.7} />
       </instancedMesh>
       <instancedMesh ref={zebraRef} args={[undefined, undefined, Math.max(1, zebraCount)]}>
         <planeGeometry args={[0.7, 3.2]} />
-        <meshStandardMaterial color="#e9e9e2" roughness={0.65} />
+        <meshStandardMaterial color="#e9e9e2" map={paintWear} roughness={0.65} />
       </instancedMesh>
       <instancedMesh ref={crossZebraRef} args={[undefined, undefined, Math.max(1, zebraCount)]}>
         <planeGeometry args={[3.2, 0.7]} />
-        <meshStandardMaterial color="#e4e4dc" roughness={0.78} />
+        <meshStandardMaterial color="#e4e4dc" map={paintWear} roughness={0.78} />
       </instancedMesh>
       <instancedMesh ref={tireSheenRef} args={[undefined, undefined, Math.max(1, tireTracks.length)]} receiveShadow>
         <planeGeometry />
@@ -539,6 +574,10 @@ function Buildings({ scope }: { scope: WorldScope }) {
     [scope, zStart, zEnd, halfW],
   );
 
+  // Shops you can walk into get their doorway cut through the masonry too, so
+  // stepping in is passing a real opening rather than a shopfront painted on.
+  const openings = useMemo(() => walkInOpenings(data), [data]);
+
   const groups = useMemo(() => {
     const byV: Record<number, B[]> = {};
     data.forEach((b) => (byV[b.v] ||= []).push(b));
@@ -551,7 +590,7 @@ function Buildings({ scope }: { scope: WorldScope }) {
       <ArchitectureDetails buildings={data} />
       <Storefronts buildings={data} />
       {Object.entries(groups).map(([v, list]) => (
-        <BuildingGroup key={v} variant={+v} list={list} />
+        <BuildingGroup key={v} variant={+v} list={list} openings={openings} />
       ))}
     </>
   );
@@ -562,65 +601,131 @@ const parapetMat = new THREE.MeshStandardMaterial({ color: "#6a645c", roughness:
 const acMat = new THREE.MeshStandardMaterial({ color: "#a0a39f", roughness: 0.5, metalness: 0.5 });
 const tankMat = new THREE.MeshStandardMaterial({ color: "#6b4b35", roughness: 0.9 });
 
-/** Batched rooftop details: real perimeter parapets leave the roof visible. */
+interface RoofItem { x: number; y: number; z: number; sx: number; sy: number; sz: number }
+
+/**
+ * Batched rooftop details: real perimeter parapets leave the roof visible.
+ *
+ * Every roof used to carry the same four walls, the same condenser in the same
+ * corner and the same tank, so a street of brick blocks had one skyline repeated.
+ * The clutter is now seeded per building: parapet height, a missing edge where a
+ * roof was extended, none or two condensers, and a tank of its own size.
+ */
 function RooftopDetails({ list }: { list: B[] }) {
+  const items = useMemo(() => {
+    const walls: RoofItem[] = [];
+    const units: RoofItem[] = [];
+    const tanks: RoofItem[] = [];
+    const caps: RoofItem[] = [];
+    const legs: RoofItem[] = [];
+    for (const b of list) {
+      const random = rng((buildingSeed(b) >>> 3) + 1);
+      const height = 0.45 + random() * 0.65;
+      const edges: RoofItem[] = [
+        { x: b.x, y: 0, z: b.z - b.w / 2, sx: b.d, sy: height, sz: 0.24 },
+        { x: b.x, y: 0, z: b.z + b.w / 2, sx: b.d, sy: height, sz: 0.24 },
+        { x: b.x - b.d / 2, y: 0, z: b.z, sx: 0.24, sy: height, sz: b.w },
+        { x: b.x + b.d / 2, y: 0, z: b.z, sx: 0.24, sy: height, sz: b.w },
+      ];
+      edges.forEach((edge, index) => {
+        if (index === 1 && random() < 0.22) return;
+        walls.push({ ...edge, y: b.h + height / 2 });
+      });
+      const roll = random();
+      const unitCount = roll < 0.16 ? 0 : roll < 0.62 ? 1 : 2;
+      for (let i = 0; i < unitCount; i++) {
+        units.push({
+          x: b.x + (random() - 0.5) * Math.max(0.6, b.d * 0.5 - 2),
+          y: b.h + 0.55,
+          z: b.z + (random() - 0.5) * Math.max(0.6, b.w * 0.5 - 2),
+          sx: 1.7 + random() * 0.8,
+          sy: 0.9 + random() * 0.7,
+          sz: 1.5 + random() * 0.9,
+        });
+      }
+      if (!b.tank) continue;
+      const radius = 0.85 + random() * 0.3;
+      const tankHeight = 2.3 + random() * 1.3;
+      const x = b.x + (random() - 0.5) * Math.max(0, b.d * 0.45);
+      const z = b.z + (random() - 0.5) * Math.max(0, b.w * 0.45);
+      tanks.push({ x, y: b.h + 1.2 + tankHeight / 2, z, sx: radius, sy: tankHeight, sz: radius });
+      caps.push({ x, y: b.h + 1.2 + tankHeight, z, sx: radius * 1.08, sy: 0.75 + random() * 0.35, sz: radius * 1.08 });
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        legs.push({ x: x + sx * radius * 0.72, y: b.h + 0.6, z: z + sz * radius * 0.72, sx: 0.15, sy: 1.2, sz: 0.15 });
+      }
+    }
+    return { walls, units, tanks, caps, legs };
+  }, [list]);
   const walls = useRef<THREE.InstancedMesh>(null);
   const units = useRef<THREE.InstancedMesh>(null);
   const tanks = useRef<THREE.InstancedMesh>(null);
   const caps = useRef<THREE.InstancedMesh>(null);
   const legs = useRef<THREE.InstancedMesh>(null);
-  const tankBuildings = useMemo(() => list.filter((b) => b.tank), [list]);
   useLayoutEffect(() => {
-    if (!walls.current || !units.current || !tanks.current || !caps.current || !legs.current) return;
-    list.forEach((b, i) => {
-      const edges = [
-        { x: b.x, z: b.z - b.w / 2, sx: b.d, sz: 0.24 },
-        { x: b.x, z: b.z + b.w / 2, sx: b.d, sz: 0.24 },
-        { x: b.x - b.d / 2, z: b.z, sx: 0.24, sz: b.w },
-        { x: b.x + b.d / 2, z: b.z, sx: 0.24, sz: b.w },
-      ];
-      edges.forEach((edge, k) => {
-        dummy.position.set(edge.x, b.h + 0.35, edge.z);
-        dummy.rotation.set(0, 0, 0); dummy.scale.set(edge.sx, 0.7, edge.sz); dummy.updateMatrix();
-        walls.current!.setMatrixAt(i * 4 + k, dummy.matrix);
-      });
-      dummy.position.set(b.x + b.d * 0.2, b.h + 0.7, b.z - b.w * 0.2);
-      dummy.scale.set(2.2, 1.4, 2.2); dummy.updateMatrix(); units.current!.setMatrixAt(i, dummy.matrix);
-    });
-    tankBuildings.forEach((b, i) => {
-      const x = b.x - b.d * 0.2, z = b.z + b.w * 0.2;
-      dummy.rotation.set(0, 0, 0); dummy.position.set(x, b.h + 2.8, z);
-      dummy.scale.set(1.5, 3.2, 1.5); dummy.updateMatrix(); tanks.current!.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(x, b.h + 4.8, z); dummy.scale.set(1.6, 0.9, 1.6); dummy.updateMatrix(); caps.current!.setMatrixAt(i, dummy.matrix);
-      let j = 0;
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        dummy.position.set(x + sx, b.h + 0.6, z + sz); dummy.scale.set(0.15, 1.2, 0.15);
-        dummy.updateMatrix(); legs.current!.setMatrixAt(i * 4 + j++, dummy.matrix);
+    const rows: Array<[THREE.InstancedMesh | null, RoofItem[]]> = [
+      [walls.current, items.walls],
+      [units.current, items.units],
+      [tanks.current, items.tanks],
+      [caps.current, items.caps],
+      [legs.current, items.legs],
+    ];
+    for (const [mesh, list] of rows) {
+      if (!mesh) continue;
+      for (let i = 0; i < mesh.count; i++) {
+        const item = list[i];
+        if (!item) {
+          dummy.position.set(0, -1000, 0); dummy.scale.set(0.0001, 0.0001, 0.0001);
+        } else {
+          dummy.position.set(item.x, item.y, item.z);
+          dummy.scale.set(item.sx, item.sy, item.sz);
+        }
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
       }
-    });
-    for (const mesh of [walls.current, units.current, tanks.current, caps.current, legs.current]) mesh.instanceMatrix.needsUpdate = true;
-  }, [list, tankBuildings]);
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }, [items]);
+  const capacity = (count: number) => Math.max(1, count);
   return <>
-    <instancedMesh ref={walls} args={[undefined, undefined, Math.max(1, list.length * 4)]} material={parapetMat} castShadow><boxGeometry /></instancedMesh>
-    <instancedMesh ref={units} args={[undefined, undefined, Math.max(1, list.length)]} material={acMat} castShadow><boxGeometry /></instancedMesh>
-    <instancedMesh ref={tanks} args={[undefined, undefined, Math.max(1, tankBuildings.length)]} material={tankMat} castShadow><cylinderGeometry args={[1, 1, 1, 12]} /></instancedMesh>
-    <instancedMesh ref={caps} args={[undefined, undefined, Math.max(1, tankBuildings.length)]} material={tankMat} castShadow><coneGeometry args={[1, 1, 12]} /></instancedMesh>
-    <instancedMesh ref={legs} args={[undefined, undefined, Math.max(1, tankBuildings.length * 4)]} material={acMat}><boxGeometry /></instancedMesh>
+    <instancedMesh ref={walls} args={[undefined, undefined, capacity(items.walls.length)]} material={parapetMat} castShadow><boxGeometry /></instancedMesh>
+    <instancedMesh ref={units} args={[undefined, undefined, capacity(items.units.length)]} material={acMat} castShadow><boxGeometry /></instancedMesh>
+    <instancedMesh ref={tanks} args={[undefined, undefined, capacity(items.tanks.length)]} material={tankMat} castShadow><cylinderGeometry args={[1, 1, 1, 12]} /></instancedMesh>
+    <instancedMesh ref={caps} args={[undefined, undefined, capacity(items.caps.length)]} material={tankMat} castShadow><coneGeometry args={[1, 1, 12]} /></instancedMesh>
+    <instancedMesh ref={legs} args={[undefined, undefined, capacity(items.legs.length)]} material={acMat}><boxGeometry /></instancedMesh>
   </>;
 }
 
 const balconySlab = new THREE.MeshStandardMaterial({ color: "#b4aa9b", roughness: 0.9 });
 const balconyRail = new THREE.MeshStandardMaterial({ color: "#45494a", metalness: 0.6, roughness: 0.55 });
+/**
+ * Fire-escape balconies, scattered per building.
+ *
+ * They used to sit on a perfect 6.4 m by 6 m grid on every eligible block, which
+ * is the most obviously procedural line in the whole street. Each building now
+ * decides for itself how many floors are served, which bays are used and whether
+ * it carries a stack at all, so the same style of block stops being identical.
+ */
 function BuildingDetails({ list, variant, high }: { list: B[]; variant: number; high: boolean }) {
   const items = useMemo(() => {
     if (variant % 3 === 1) return [];
     return list.flatMap((b) => {
       if (Math.abs(b.x) >= 26 || b.h < 9.6 || b.w < 10) return [];
+      const random = rng(buildingSeed(b) % 65536 + 7);
+      if (random() < 0.22) return [];
       const side = Math.sign(b.x);
       const x = b.x - side * (b.d / 2 + 0.5);
       const out: { x: number; y: number; z: number; side: number }[] = [];
-      for (let y = 6.4; y < Math.min(b.h - 1.5, 19); y += 6.4) {
-        for (let z = -b.w / 2 + 3; z < b.w / 2 - 2; z += 6) out.push({ x, y, z: b.z + z, side });
+      const bays = Math.max(1, Math.floor((b.w - 4) / 6) + 1);
+      const stop = Math.min(b.h - 1.5, 19 + random() * 3);
+      for (let y = 6.4; y < stop; y += 6.4) {
+        if (random() < 0.24) continue;
+        const skipBay = random() < 0.5 ? Math.floor(random() * bays) : -1;
+        for (let i = 0; i < bays; i++) {
+          if (i === skipBay) continue;
+          out.push({ x, y: y + (random() - 0.5) * 0.12, z: b.z - b.w / 2 + 3 + i * 6 + (random() - 0.5) * 0.5, side });
+        }
       }
       return out;
     });
@@ -653,21 +758,209 @@ function BuildingDetails({ list, variant, high }: { list: B[]; variant: number; 
   </>;
 }
 
-function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
+/**
+ * The storeys the player can walk up to, built as real openings.
+ *
+ * Each street-wall building gets a wall panel with its windows cut out, a reveal
+ * tube behind every opening, a projecting sill and a pane of glass -- so the sun
+ * throws a shadow under the casing and the jambs turn as the player passes. The
+ * blocks deeper in the plot keep their painted windows, which is both cheaper and
+ * invisible from the pavement.
+ */
+const trimMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02, envMapIntensity: 1.0 });
+/** Dressed-stone tones the surrounds are drawn from; the style mixes them its way. */
+const STONE_TONES = ["#e8dfcd", "#dccfb8", "#d0c1a6", "#c4ad91", "#b6a390", "#d9d2c6", "#aca79e", "#cd9a7f", "#9fa8a2", "#b9b0a0"];
+const glassMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.55, envMapIntensity: 1.35 });
+
+interface FacadeBatch {
+  key: number;
+  z: number;
+  panels: THREE.BufferGeometry | null;
+  trim: THREE.BufferGeometry | null;
+  dark: THREE.BufferGeometry | null;
+  lit: THREE.BufferGeometry | null;
+}
+
+function mergeOrNull(list: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
+  const usable = list.filter((g) => g.getAttribute("position").count > 0);
+  if (!usable.length) {
+    list.forEach((g) => g.dispose());
+    return null;
+  }
+  const merged = mergeGeometries(usable);
+  list.forEach((g) => g.dispose());
+  if (!merged) return null;
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: {
+  list: B[];
+  variant: number;
+  tileW: number;
+  tileH: number;
+  material: THREE.Material;
+  litMaterial: THREE.Material;
+}) {
+  const batches = useMemo<FacadeBatch[]>(() => {
+    const bySection = new Map<number, B[]>();
+    for (const building of list) {
+      if (!usesFacadeDetail(building)) continue;
+      const section = Math.floor((Z_START - building.z) / 100);
+      const group = bySection.get(section) ?? [];
+      group.push(building);
+      bySection.set(section, group);
+    }
+    const surround = new THREE.Color(facadePattern(variant).surround);
+    const joinery = new THREE.Color(facadePalette(variant).frame);
+    const out: FacadeBatch[] = [];
+    for (const [key, group] of bySection.entries()) {
+      const panels: THREE.BufferGeometry[] = [];
+      const trims: THREE.BufferGeometry[] = [];
+      const dark: THREE.BufferGeometry[] = [];
+      const lit: THREE.BufferGeometry[] = [];
+      for (const building of group) {
+        const windows = layoutFacadeWindows(building, styleForBuilding(building));
+        if (!windows) continue;
+        // Each building gets its own dressed-stone tone, blended towards the
+        // style surround so the block still belongs to its street.
+        const seed = buildingSeed(building);
+        const stone = new THREE.Color(STONE_TONES[seed % STONE_TONES.length])
+          .lerp(surround, 0.4)
+          .multiplyScalar(0.94 + ((seed >>> 11) % 13) / 100);
+        const tint = buildingTint(building);
+        panels.push(buildFacadePanel(windows, tileW, tileH, new THREE.Color(tint[0], tint[1], tint[2])));
+        trims.push(buildWindowTrim(windows, stone, joinery));
+        dark.push(buildWindowGlass(windows, buildingSeed(building), false));
+        lit.push(buildWindowGlass(windows, buildingSeed(building), true));
+      }
+      out.push({
+        key,
+        z: roadSectionZ(key, 100, Z_START),
+        panels: mergeOrNull(panels),
+        trim: mergeOrNull(trims),
+        dark: mergeOrNull(dark),
+        lit: mergeOrNull(lit),
+      });
+    }
+    return out;
+  }, [list, variant, tileW, tileH]);
+
+  useEffect(() => () => {
+    for (const batch of batches) {
+      batch.panels?.dispose();
+      batch.trim?.dispose();
+      batch.dark?.dispose();
+      batch.lit?.dispose();
+    }
+  }, [batches]);
+
+  return <>
+    {batches.map((batch) => (
+      <SectionGroup key={batch.key} z={batch.z} range={360} from={batch.z - 50} to={batch.z + 50}>
+        {batch.panels ? <mesh geometry={batch.panels} material={material} castShadow receiveShadow /> : null}
+        {batch.trim ? <mesh geometry={batch.trim} material={trimMaterial} castShadow receiveShadow /> : null}
+        {batch.dark ? <mesh geometry={batch.dark} material={glassMaterial} /> : null}
+        {batch.lit ? <mesh geometry={batch.lit} material={litMaterial} /> : null}
+      </SectionGroup>
+    ))}
+  </>;
+}
+
+const railMat = new THREE.MeshStandardMaterial({ color: "#3a3f42", metalness: 0.55, roughness: 0.5 });
+const planterMat = new THREE.MeshStandardMaterial({ color: "#8a6247", roughness: 0.92 });
+const plantingMat = new THREE.MeshStandardMaterial({ color: "#4e6b3d", roughness: 0.95 });
+const shutterMat = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.82, metalness: 0.02 });
+
+/** One instanced box batch, sized for its item count. */
+function BoxInstances({ items, material, castShadow }: { items: DressingItem[]; material: THREE.Material; castShadow: boolean }) {
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    if (!mesh.current) return;
+    const colour = new THREE.Color();
+    for (let i = 0; i < mesh.current.count; i++) {
+      const item = items[i];
+      if (!item) {
+        dummy.position.set(0, -1000, 0);
+        dummy.scale.set(0.0001, 0.0001, 0.0001);
+      } else {
+        dummy.position.set(item.x, item.y, item.z);
+        dummy.scale.set(item.width, item.height, item.depth);
+        const tint = item.tint ?? [1, 1, 1];
+        mesh.current.setColorAt(i, colour.setRGB(tint[0], tint[1], tint[2]));
+      }
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      mesh.current.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.current.instanceMatrix.needsUpdate = true;
+    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
+    mesh.current.computeBoundingSphere();
+  }, [items]);
+  return <instancedMesh ref={mesh} args={[undefined, undefined, Math.max(1, items.length)]} material={material} castShadow={castShadow}>
+    <boxGeometry />
+  </instancedMesh>;
+}
+
+/**
+ * Juliet rails and sill planters, one batch each. They are what makes two
+ * windows of the same size belong to different tenants.
+ */
+function FacadeDressing({ list, high }: { list: B[]; high: boolean }) {
+  const dressing = useMemo(() => planFacadeDressing(list), [list]);
+  if (!dressing.rails.length && !dressing.planters.length && !dressing.shutters.length && !dressing.balconies.length) return null;
+  return <>
+    <BoxInstances items={dressing.rails} material={railMat} castShadow={high} />
+    <BoxInstances items={dressing.posts} material={railMat} castShadow={false} />
+    <BoxInstances items={dressing.planters} material={planterMat} castShadow={high} />
+    <BoxInstances items={dressing.planting} material={plantingMat} castShadow={false} />
+    <BoxInstances items={dressing.shutters} material={shutterMat} castShadow={high} />
+    <BoxInstances items={dressing.balconies} material={balconySlab} castShadow={high} />
+    <BoxInstances items={dressing.balconyRails} material={railMat} castShadow={false} />
+  </>;
+}
+
+function BuildingGroup({
+  variant,
+  list,
+  openings,
+}: {
+  variant: number;
+  list: B[];
+  openings: Map<B, WallOpening>;
+}) {
   const quality = useQuality();
   const gl = useThree((state) => state.gl);
   const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
   const f = useMemo(() => facadeTexture(variant, anisotropy), [variant, anisotropy]);
+  // The punched storeys carry their own masonry, without the painted windows the
+  // rest of the block still needs.
+  const wall = useMemo(() => wallTexture(variant, anisotropy), [variant, anisotropy]);
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const facadeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
-    map: f.map, emissiveMap: f.emissive, normalMap: f.normal, roughnessMap: f.roughness,
+    map: f.map, emissiveMap: f.emissive, normalMap: f.normal, roughnessMap: f.roughness, vertexColors: true,
     normalScale: new THREE.Vector2(0.85, 0.85), emissive: new THREE.Color("#ffb67a"),
     emissiveIntensity: 0, roughness: 1, metalness: 0.08, envMapIntensity: 1.15,
   }), [f]);
+  const wallMaterial = useMemo(() => new THREE.MeshStandardMaterial({
+    map: wall.map, normalMap: wall.normal, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true,
+    roughness: 0.94, metalness: 0.04, envMapIntensity: 1.05,
+  }), [wall]);
+  // By day a lit window is just glass; the warm colour lives in the emissive so
+  // the same mesh only starts to glow when the sun goes down.
+  const litGlassMaterial = useMemo(() => new THREE.MeshStandardMaterial({
+    vertexColors: true, color: new THREE.Color("#39424b"), emissive: new THREE.Color("#ffb373"),
+    emissiveIntensity: 0, roughness: 0.18, metalness: 0.5, envMapIntensity: 1.2,
+  }), []);
   const emission = surfaceLighting(time, weather).windowEmission;
-  useLayoutEffect(() => { facadeMaterial.emissiveIntensity = emission; }, [facadeMaterial, emission]);
+  useLayoutEffect(() => {
+    facadeMaterial.emissiveIntensity = emission;
+    litGlassMaterial.emissiveIntensity = emission * 1.15;
+  }, [facadeMaterial, litGlassMaterial, emission]);
   useEffect(() => () => facadeMaterial.dispose(), [facadeMaterial]);
+  useEffect(() => () => wallMaterial.dispose(), [wallMaterial]);
+  useEffect(() => () => litGlassMaterial.dispose(), [litGlassMaterial]);
   const batches = useMemo(() => {
     const sections = new Map<number, B[]>();
     for (const b of list) {
@@ -678,78 +971,44 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
     return [...sections.entries()].map(([key, buildings]) => ({
       key,
       z: roadSectionZ(key, 100, Z_START),
-      ...buildBuildingGeometry(buildings, f.tileW, f.tileH),
+      ...buildBuildingGeometry(
+        buildings.map((b) => (openings.has(b) ? { ...b, opening: openings.get(b) } : b)),
+        f.tileW,
+        f.tileH,
+      ),
     }));
-  }, [f, list]);
+  }, [f, list, openings]);
   return (
     <>
       <BuildingDetails list={list} variant={variant} high={quality.tier === "high"} />
-      {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={360}>
+      {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={360} from={batch.z - 50} to={batch.z + 50}>
         <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow />
         <mesh geometry={batch.roofs} material={roofMat} receiveShadow />
       </SectionGroup>)}
+      <FacadeOpenings
+        list={list}
+        variant={variant}
+        tileW={wall.tileW}
+        tileH={wall.tileH}
+        material={wallMaterial}
+        litMaterial={litGlassMaterial}
+      />
+      <FacadeDressing list={list} high={quality.tier === "high"} />
     </>
   );
 }
 
 /* ----------------------------------------------------------------- palms */
-interface PalmItem { x: number; z: number; h: number; lean: number; rot: number; seed: number }
 
 const PALM_FRONDS = 19;
 const PALM_SECTION = 110;
 
 function Palms({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
   const quality = qualityProfile(tier);
-  const zStart = roadStartForScope(scope);
-  const zEnd = roadEndForScope(scope);
-  const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
-  const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
-  const items = useMemo(() => {
-    const r = rng(31);
-    const arr: PalmItem[] = [];
-    for (const avenue of sideStreets) for (const side of [-1, 1]) {
-      const spacing = avenue === 0 ? 24 : 44;
-      for (let z = zStart - 6 + (side > 0 ? 0 : spacing / 2); z > zEnd + 2; z -= spacing) {
-        if (inCrossFor(z, cross, 4)) continue;
-        if (avenue === 0 && BUS_STOPS.some((s) => s.side === side && Math.abs(s.z - z) < 3.8)) continue;
-        const height = r();
-        const leanRoll = r();
-        const spin = r();
-        const seed = r();
-        arr.push({
-          x: avenue + side * PALM_DEPTH,
-          z,
-          h: scope === "district" ? 11.4 + height * 7.2 : 9 + height * 4.5,
-          lean: (leanRoll - 0.5) * 0.16,
-          rot: spin * Math.PI * 2,
-          seed: seed * 100,
-        });
-      }
-    }
-    // Frame the two district cross streets with matching tall palms at mid-block alley mouths.
-    if (scope === "district") {
-      const crossSpots: Array<[number, number]> = [
-        [-28.8, 26.2], [28.8, 26.2], [-50.2, 26.2], [50.2, 26.2],
-        [-28.8, 43.8], [28.8, 43.8], [-50.2, 43.8], [50.2, 43.8],
-        [-28.8, -121.2], [28.8, -121.2], [-50.2, -121.2], [50.2, -121.2],
-        [-28.8, -138.8], [-50.2, -138.8], [50.2, -138.8],
-      ];
-      for (const [x, z] of crossSpots) {
-        arr.push({
-          x,
-          z,
-          h: 11.0 + r() * 4.5,
-          lean: (r() - 0.5) * 0.12,
-          rot: r() * Math.PI * 2,
-          seed: r() * 100,
-        });
-      }
-    }
-    return arr;
-  }, [zStart, zEnd, sideStreets, cross, scope]);
+  const items = useMemo(() => createPalms(scope), [scope]);
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   return <>{sections.map((section) => (
-    <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={quality.tier === "high" ? 300 : 210}>
+    <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={quality.tier === "high" ? 300 : 210} from={groupZ(section.section, PALM_SECTION) - PALM_SECTION / 2} to={groupZ(section.section, PALM_SECTION) + PALM_SECTION / 2}>
       <PalmBatch items={section.items} tier={tier} />
     </SectionGroup>
   ))}</>;
@@ -851,7 +1110,7 @@ function Trees({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
   const items = useMemo(() => streetTrees(77).filter((item) => inWorldScopeXZ(item.x, item.z, scope, -2, -2)), [scope]);
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   return <>{sections.map((section) => (
-    <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={qualityProfile(tier).tier === "high" ? 260 : 190}>
+    <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={qualityProfile(tier).tier === "high" ? 260 : 190} from={groupZ(section.section, PALM_SECTION) - PALM_SECTION / 2} to={groupZ(section.section, PALM_SECTION) + PALM_SECTION / 2}>
       <TreeBatch items={section.items} section={section.section} tier={tier} />
     </SectionGroup>
   ))}</>;
@@ -1067,6 +1326,10 @@ function Lamps({ scope }: { scope: WorldScope }) {
   const arms = useRef<THREE.InstancedMesh>(null);
   const heads = useRef<THREE.InstancedMesh>(null);
   const items = useMemo(() => createStreetLights().filter((l) => inWorldScopeXZ(l.x, l.z, scope, -2, -2)), [scope]);
+  const poolRef = useRef<THREE.InstancedMesh>(null);
+  // One soft radial sprite, reused by every lamp: the pool of light the sodium
+  // head actually throws on the asphalt after dark.
+  const pool = useMemo(() => getVehicleGlowTexture(), []);
   const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const lampIntensity = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
@@ -1090,6 +1353,17 @@ function Lamps({ scope }: { scope: WorldScope }) {
     poles.current.instanceMatrix.needsUpdate = true;
     arms.current.instanceMatrix.needsUpdate = true;
     heads.current.instanceMatrix.needsUpdate = true;
+    if (poolRef.current) {
+      items.forEach((l, i) => {
+        dummy.position.set(l.x - l.side * 3.1, 0.018, l.z);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
+        dummy.scale.set(9.4, 11.5, 1);
+        dummy.updateMatrix();
+        poolRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      poolRef.current.instanceMatrix.needsUpdate = true;
+      poolRef.current.computeBoundingSphere();
+    }
   }, [items]);
   return (
     <>
@@ -1103,6 +1377,20 @@ function Lamps({ scope }: { scope: WorldScope }) {
         <boxGeometry args={[1.0, 0.2, 0.45]} />
         <meshStandardMaterial color="#fff2d0" emissive="#ffd890" emissiveIntensity={0.2 + lampIntensity * 2.5} />
       </instancedMesh>
+      {pool && (
+        <instancedMesh ref={poolRef} args={[undefined, undefined, Math.max(1, items.length)]} renderOrder={1}>
+          <planeGeometry args={[1, 1]} />
+          <meshBasicMaterial
+            map={pool}
+            color="#ffcf92"
+            transparent
+            opacity={lampIntensity * 0.55}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </instancedMesh>
+      )}
     </>
   );
 }
@@ -2049,6 +2337,7 @@ export function City({ tier, scope = "full" }: { tier: QualityTier; scope?: Worl
     <group>
       <Road scope={scope} />
       <Pavements scope={scope} />
+      <PavementDetails scope={scope} />
       <CurbZones scope={scope} />
       <LotSurfaces scope={scope} />
       <ParkedCars scope={scope} />

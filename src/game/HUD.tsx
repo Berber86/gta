@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useRef } from "react";
+import { useEffect, useCallback, useRef, useState } from "react";
 import { useGame } from "./store";
 import { inputManager } from "./controls";
 import { walkInputManager, type WalkDigitalControl } from "./player/walkControls";
@@ -536,6 +536,32 @@ const WORLD_SCOPE_CHOICES: ReadonlyArray<{
   },
 ];
 
+/**
+ * The name over the door, once you are actually inside: the shopfronts are
+ * enterable, and a street of unlabelled rooms reads like a warehouse.
+ */
+function ShopPlaque() {
+  const visit = useGame((state) => state.shopVisit);
+  const [shown, setShown] = useState(true);
+  // A sign over the door, not a permanent overlay: it announces the shop and
+  // then gets out of the way. The store hands over a new object per shop, so a
+  // change of shop restarts the timer.
+  useEffect(() => {
+    if (!visit) return;
+    setShown(true);
+    const timer = window.setTimeout(() => setShown(false), 6000);
+    return () => window.clearTimeout(timer);
+  }, [visit]);
+  if (!visit || !shown) return null;
+  return (
+    <div className="shop-plaque" key={`${visit.name}|${visit.kind}`} aria-live="polite">
+      <span className="shop-plaque__eyebrow">ВЫ В МАГАЗИНЕ</span>
+      <span className="shop-plaque__name">{visit.name}</span>
+      <span className="shop-plaque__subtitle">{visit.subtitle}</span>
+    </div>
+  );
+}
+
 export function HUD() {
   useKeyboard();
   const soundOn = useSoundEnabled();
@@ -575,6 +601,7 @@ export function HUD() {
           <FpsCounter />
         </div>
         <NavigationBanner />
+        <ShopPlaque />
       </>}
 
       {/* touch controls: driving */}

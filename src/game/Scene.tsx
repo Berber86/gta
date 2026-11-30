@@ -9,6 +9,8 @@ import { PlayerCar } from "./PlayerCar";
 import { PlayerCharacter } from "./PlayerCharacter";
 import { Traffic } from "./Traffic";
 import { Pedestrians } from "./cityLife/Pedestrians";
+import { Pigeons } from "./cityLife/Pigeons";
+import { StreetLitter } from "./streetLife/StreetLitter";
 import { focusPosition, useGame } from "./store";
 import { FpsSampler } from "./fps";
 import { useSettings } from "./settings/store";
@@ -274,10 +276,12 @@ export function Scene() {
         <WeatherEffects key={worldScope} weather={weather} stars={starOpacity(profile)} low={tier === "low"} night={timeOfDay === "night"} scope={worldScope} />
         <City key={worldScope} tier={tier} scope={worldScope} />
         <StreetDetails key={`details-${worldScope}`} scope={worldScope} />
+        <StreetLitter key={`litter-${worldScope}`} scope={worldScope} />
         <Outskirts key={`outskirts-${worldScope}`} scope={worldScope} />
         <RouteOverlay />
         <Traffic key={`traffic-${worldScope}`} scope={worldScope} />
         <Pedestrians key={`pedestrians-${worldScope}`} scope={worldScope} />
+        <Pigeons key={`pigeons-${worldScope}`} scope={worldScope} />
       </Suspense>
       <Effects tier={tier} bloom={profile.bloom} />
       {new URLSearchParams(window.location.search).get("perf") === "1" && <Diagnostics tier={tier} />}

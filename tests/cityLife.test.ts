@@ -5,6 +5,8 @@ import {
   createSidewalkSegments,
   nearestPedestrians,
   pedestrianPosition,
+  shopBandsFor,
+  shopBehind,
   walkingSchedule,
 } from "../src/game/cityLife/pedestrians.ts";
 import { CROSS_HALF, CROSS_STREETS, ROAD_END, ROAD_START, SIDE_STREETS } from "../src/game/world.ts";
@@ -253,4 +255,43 @@ test("traffic is recycled into a band around the player, never in view", () => {
   assert.equal(recyclingTarget({ ...common, position: NaN, playerPosition: 0, dir: -1 }), null);
   assert.equal(recyclingTarget({ ...common, position: -100, playerPosition: -300, dir: -1, behind: 0 }), null);
   assert.equal(recyclingTarget({ ...common, position: -100, playerPosition: -300, dir: -1, head: tail, tail: head }), null);
+});
+
+test("a pause in front of a shop becomes window shopping", () => {
+  const people = createPedestrians(48301, "full");
+  const bands = shopBandsFor("full");
+  assert.ok(bands.length > 100, `only ${bands.length} shopfront bands`);
+
+  let walking = 0;
+  let paused = 0;
+  let browsing = 0;
+  for (const person of people) {
+    for (let time = 0; time < 90; time += 0.4) {
+      const point = pedestrianPosition(person, time);
+      assert.ok(Number.isFinite(point.facing));
+      if (!point.waiting) {
+        walking += 1;
+        // On the move the body points down the pavement, exactly as before.
+        assert.equal(point.facing, point.direction === 1 ? 0 : Math.PI);
+        assert.equal(point.browsing, false);
+        continue;
+      }
+      paused += 1;
+      if (!point.browsing) {
+        assert.equal(point.facing, point.direction === 1 ? 0 : Math.PI, "a plain rest keeps facing the walk");
+        continue;
+      }
+      browsing += 1;
+      // Browsing means square to the frontage: within a quarter radian of it,
+      // and turned towards the wall on this side of the pavement.
+      const square = person.segment.side * Math.PI / 2;
+      assert.ok(Math.abs(point.facing - square) <= 0.25, `facing ${point.facing.toFixed(2)} at a window`);
+      assert.ok(point.z >= person.segment.minZ && point.z <= person.segment.maxZ);
+      assert.equal(shopBehind(person.scope, person.segment.avenue, person.segment.side, point.z), true);
+      assert.ok(person.segment.side * (point.x - person.segment.x) > 0.3, "browsing happens on the shop side of the walk");
+    }
+  }
+  assert.ok(walking > paused, "people are mostly walking");
+  assert.ok(browsing > 40, `only ${browsing} window-shopping samples`);
+  assert.ok(browsing < paused * 0.6, "not every stop is a shop window");
 });

@@ -155,54 +155,67 @@ export function sidewalkTexture() {
   const size = 256;
   const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#aea79b";
+  ctx.fillStyle = "#b0a99d";
   ctx.fillRect(0, 0, size, size);
   const r = rng(11);
-  // Subtle slab tint variation across the four concrete pavers per 2 m × 2 m tile.
+  // Four cast slabs per 2 m tile. Each one weathered differently: a warm one, a
+  // cool one, one the street sweeper has polished, one under a downpipe.
+  const slabTones = [
+    [180, 172, 158], [176, 168, 156], [184, 177, 164], [172, 165, 154],
+  ];
   for (let row = 0; row < 2; row++) {
     for (let col = 0; col < 2; col++) {
-      const shade = Math.round((r() - 0.5) * 14);
-      ctx.fillStyle = `rgb(${174 + shade},${167 + shade},${155 + shade})`;
+      const [base, green, blue] = slabTones[(row * 2 + col) % slabTones.length];
+      const shade = Math.round((r() - 0.5) * 16);
+      ctx.fillStyle = `rgb(${base + shade},${green + shade},${blue + shade})`;
       ctx.fillRect(col * (size / 2), row * (size / 2), size / 2, size / 2);
     }
   }
   const img = ctx.getImageData(0, 0, size, size);
   for (let i = 0; i < img.data.length; i += 4) {
-    const n = (r() - 0.5) * 24;
+    const n = (r() - 0.5) * 26;
     img.data[i] += n;
     img.data[i + 1] += n;
     img.data[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
   // Fine brushed concrete aggregate, scuffs & scattered tiny leaves/grit
-  for (let i = 0; i < 480; i++) {
+  for (let i = 0; i < 520; i++) {
     ctx.fillStyle = r() > 0.48 ? "rgba(255,248,236,0.11)" : "rgba(48,43,36,0.14)";
     ctx.fillRect(r() * size, r() * size, 1 + r() * 2.5, 1 + r() * 2.5);
   }
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < 20; i++) {
     ctx.fillStyle = `rgba(${88 + Math.round(r() * 34)},${76 + Math.round(r() * 26)},${52 + Math.round(r() * 18)},0.34)`;
     ctx.beginPath();
     ctx.ellipse(r() * size, r() * size, 1.8 + r() * 2.2, 0.9 + r() * 1.2, r() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Crisp expansion joints with subtle highlight bevel
-  ctx.strokeStyle = "rgba(48,43,36,0.56)";
-  ctx.lineWidth = 3.2;
-  ctx.strokeRect(1.5, 1.5, size - 3, size - 3);
-  ctx.beginPath();
-  ctx.moveTo(size / 2, 0);
-  ctx.lineTo(size / 2, size);
-  ctx.moveTo(0, size / 2);
-  ctx.lineTo(size, size / 2);
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(246,240,228,0.24)";
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(size / 2 + 2.5, 0);
-  ctx.lineTo(size / 2 + 2.5, size);
-  ctx.moveTo(0, size / 2 + 2.5);
-  ctx.lineTo(size, size / 2 + 2.5);
-  ctx.stroke();
+  // Grime that has washed into the joints and dried on the slab edges: this is
+  // what makes a paving joint read from standing height rather than the line.
+  const joint = 5;
+  const grime = (x: number, y: number, w: number, h: number) => {
+    const gradient = ctx.createLinearGradient(x, y, x + w, y + h);
+    gradient.addColorStop(0, "rgba(58,52,44,0.28)");
+    gradient.addColorStop(0.45, "rgba(72,66,56,0.07)");
+    gradient.addColorStop(1, "rgba(90,84,72,0)");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x, y, w, h);
+  };
+  grime(0, joint, size, 10);
+  grime(0, size / 2 + joint, size, 10);
+  grime(joint, 0, 10, size);
+  grime(size / 2 + joint, 0, 10, size);
+  // The joints themselves: dark, slightly uneven, with a lit near edge.
+  ctx.fillStyle = "rgba(46,42,36,0.72)";
+  ctx.fillRect(0, 0, size, joint);
+  ctx.fillRect(0, size / 2 - joint / 2, size, joint);
+  ctx.fillRect(0, 0, joint, size);
+  ctx.fillRect(size / 2 - joint / 2, 0, joint, size);
+  ctx.fillStyle = "rgba(248,242,230,0.14)";
+  ctx.fillRect(0, joint, size, 1.2);
+  ctx.fillRect(0, size / 2 + joint / 2, size, 1.2);
+  ctx.fillRect(joint, 0, 1.2, size);
+  ctx.fillRect(size / 2 + joint / 2, 0, 1.2, size);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
@@ -266,6 +279,12 @@ const FACADE_STYLES = [
   { wall: "#5f6a74", frame: "#1f2428", glass: "#101a24", litChance: 0.4, brick: false },
   { wall: "#c99a6b", frame: "#4a3a2c", glass: "#222a34", litChance: 0.22, brick: true },
 ];
+
+/** The wall, joinery and glass colours a facade variant is built from. */
+export function facadePalette(variant: number): { wall: string; frame: string; glass: string } {
+  const st = FACADE_STYLES[Math.abs(Math.trunc(variant)) % FACADE_STYLES.length];
+  return { wall: st.wall, frame: st.frame, glass: st.glass };
+}
 
 /** Sobel-filter a height canvas into a tangent-space normal map */
 function heightToNormal(height: HTMLCanvasElement, strength = 2.5) {
@@ -448,6 +467,114 @@ export function facadeTexture(variant: number, anisotropy = 4): Facade {
   cache[key] = f;
   return f;
 }
+/** The wall behind a punched opening: masonry, joints and grime, no windows. */
+export interface PlainWall {
+  map: THREE.CanvasTexture;
+  normal: THREE.CanvasTexture;
+  tileW: number;
+  tileH: number;
+}
+
+/**
+ * Wall-only facade for the storeys that are built as real punched openings.
+ *
+ * The facade texture paints every window it can, which is exactly right for the
+ * blocks the player only sees across the street -- but a wall that also carries
+ * real openings cannot have painted ones underneath, or every window reads twice
+ * and the casing of the painted copy shows inside the reveal. So the detailed
+ * storeys get this: the same stone, the same courses, the same grime as their
+ * neighbours, with the openings left to the geometry. It is deliberately smaller
+ * than the facade atlas because there is no joinery left to resolve, only grain.
+ */
+export function wallTexture(variant: number, anisotropy = 4): PlainWall {
+  const key = `wall${variant}`;
+  const cached = cache[key] as PlainWall | undefined;
+  if (cached) {
+    if (anisotropy > cached.map.anisotropy) {
+      for (const texture of [cached.map, cached.normal]) {
+        texture.anisotropy = anisotropy;
+        texture.needsUpdate = true;
+      }
+    }
+    return cached;
+  }
+  const st = FACADE_STYLES[variant % FACADE_STYLES.length];
+  const tileW = 7.2;
+  const tileH = 12.8;
+  const floors = 4;
+  const w = 256;
+  const h = 456;
+  const c = mkCanvas(w, h);
+  const hm = mkCanvas(w, h);
+  const ctx = c.getContext("2d")!;
+  const hctx = hm.getContext("2d")!;
+  const r = rng(400 + variant);
+
+  ctx.fillStyle = st.wall;
+  ctx.fillRect(0, 0, w, h);
+  hctx.fillStyle = "#808080";
+  hctx.fillRect(0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (r() - 0.5) * 20;
+    img.data[i] += n;
+    img.data[i + 1] += n;
+    img.data[i + 2] += n;
+  }
+  ctx.putImageData(img, 0, 0);
+  if (st.brick) {
+    ctx.strokeStyle = "rgba(0,0,0,0.16)";
+    ctx.lineWidth = 1.5;
+    for (let y = 0; y < h; y += 7) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+      for (let x = (y / 7) % 2 ? 0 : 9; x < w; x += 18) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + 7);
+        ctx.stroke();
+      }
+    }
+  }
+  paintFacadePattern(ctx, variant, w, h);
+  // The same rainwater streaks the windowed facade carries, so a detailed wall
+  // and its painted neighbour age the same way.
+  for (let i = 0; i < 14; i++) {
+    const x = r() * w;
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "rgba(40,30,20,0.0)");
+    g.addColorStop(1, `rgba(40,30,20,${0.08 + r() * 0.12})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, 3 + r() * 10, h);
+  }
+  const floorH = h / floors;
+  for (let f = 0; f < floors; f++) {
+    const top = h - (f + 1) * floorH;
+    ctx.fillStyle = "rgba(0,0,0,0.20)";
+    ctx.fillRect(0, top, w, 2);
+    hctx.fillStyle = "#a8a8a8";
+    hctx.fillRect(0, top, w, 3);
+  }
+
+  const mk = (canvas: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = anisotropy;
+    return t;
+  };
+  const plain: PlainWall = {
+    map: mk(c, true),
+    normal: mk(heightToNormal(hm, 2.0), false),
+    tileW,
+    tileH,
+  };
+  cache[key] = plain;
+  return plain;
+}
+
 
 /**
  * Leaf colour for a street-tree crown: opaque, tiled, and mid-toned.

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { BODY_PARTS, bodyPartColor, pedestrianDetail } from "../src/game/cityLife/appearance.ts";
 import { bodyMetrics, solveKnee, stridePhase, walkPose } from "../src/game/cityLife/anatomy.ts";
-import { createPedestrians } from "../src/game/cityLife/pedestrians.ts";
+import { createPedestrians, pedestrianPosition } from "../src/game/cityLife/pedestrians.ts";
+import { createPalms, PALM_WELL_RADIUS } from "../src/game/composition/palms.ts";
+import { createPalmField, walkableLine, PALM_CLEARANCE, WALK_HALF, type PalmField } from "../src/game/cityLife/palmAvoidance.ts";
 import {
   createCanopyMassGeometry,
   createLeafSprayGeometry,
@@ -122,6 +124,11 @@ test("trunk is centred, rooted and tapered, and the crown carries its own colour
     assert.ok(Math.abs(norm.getX(i0) - norm.getX(i1)) < 1e-4, `seam normal X matches on row ${r}`);
     assert.ok(Math.abs(norm.getZ(i0) - norm.getZ(i1)) < 1e-4, `seam normal Z matches on row ${r}`);
   }
+
+  // The trunk has to leave soil visible inside the pit: a root flare wider than
+  // the bed is a trunk growing out of a stone washer.
+  const bedRadius = 0.46;
+  assert.ok(rootRadius < bedRadius - 0.12, `root ${rootRadius.toFixed(2)} m must sit inside the ${bedRadius} m bed`);
 
   const well = createPalmWellGeometry();
   const wellPos = well.getAttribute("position");
@@ -329,6 +336,50 @@ test("the crowd is dressed differently and walks at its own pace", () => {
   assert.ok(counts[0] < counts[1] && counts[1] < counts[2], `detail must grow with the tier: ${counts}`);
 });
 
+test("the swerve around a palm well eases in and out and stays on the paving", () => {
+  const palm = { x: 9.15, z: 0, h: 12, lean: 0, rot: 0, seed: 0 };
+  const center = 9.1;
+  // Someone on a collision line is pushed clear at the trunk and let go far away.
+  assert.ok(Math.abs(walkableLine(9.15, 0, center, [palm]) - 9.15) >= PALM_CLEARANCE - 1e-9);
+  assert.equal(walkableLine(9.15, 9, center, [palm]), 9.15, "far from a well nobody is nudged");
+  // The step is continuous: no frame-to-frame teleport along the walk.
+  let previous = walkableLine(9.15, -6, center, [palm]);
+  for (let z = -6; z <= 6; z += 0.05) {
+    const x = walkableLine(9.15, z, center, [palm]);
+    assert.ok(Math.abs(x - previous) < 0.05, `the line jumps at z=${z.toFixed(2)}`);
+    assert.ok(x >= center - WALK_HALF - 1e-9 && x <= center + WALK_HALF + 1e-9, "stepped off the paving");
+    previous = x;
+  }
+  // Never inside the well, measured as a real distance rather than a lateral gap.
+  for (let z = -3; z <= 3; z += 0.05) {
+    const x = walkableLine(9.15, z, center, [palm]);
+    const distance = Math.hypot(x - palm.x, z - palm.z);
+    assert.ok(distance > PALM_WELL_RADIUS, `walked through the well at z=${z.toFixed(2)}`);
+  }
+});
+
+test("the crowd keeps to the paving and steps around every palm well", () => {
+  for (const scope of ["district", "full"] as const) {
+    const people = createPedestrians(48301, scope);
+    const palms = createPalms(scope);
+    assert.ok(palms.length > 4, `only ${palms.length} palms in ${scope}`);
+    const field: PalmField = createPalmField(palms);
+    for (const person of people) {
+      for (let t = 0; t < 120; t += 2.5) {
+        const position = pedestrianPosition(person, t);
+        assert.ok(Math.abs(position.x - person.segment.x) <= WALK_HALF + 1e-9, "a pedestrian left the pavement");
+        for (const palm of field.near(position.z)) {
+          const distance = Math.hypot(position.x - palm.x, position.z - palm.z);
+          if (distance > 6) continue;
+          // A body is about half a metre wide; the well has to be cleared by more
+          // than its own radius, or the trunk goes through a shoulder.
+          assert.ok(distance > PALM_WELL_RADIUS + 0.15, `a body passes ${distance.toFixed(2)} m from a trunk at z=${position.z.toFixed(1)}`);
+        }
+      }
+    }
+  }
+});
+
 test("frond and trunk tessellation drop with the quality tier", () => {
   const detail = (tier: "low" | "medium" | "high") => {
     const d = frondDetail(tier);
@@ -348,8 +399,14 @@ test("frond and trunk tessellation drop with the quality tier", () => {
   // A whole crown must get cheaper too, not just a single blade.
   const crown = (tier: "low" | "medium" | "high", fronds: number) => fronds * detail(tier).frond + detail(tier).trunk;
   assert.ok(crown("medium", 11) < crown("high", 19) / 3);
-  // 192 against 360 triangles per palm: roughly half, on top of fewer fronds.
-  assert.ok(crown("low", 9) < crown("medium", 11) / 1.8);
+  // Every tier keeps a round trunk now (ten sides even on low), because a
+  // six-sided trunk reads as a faceted pole from the pavement; the saving
+  // therefore has to come from the blades, which it does.
+  assert.ok(crown("low", 9) < crown("medium", 11), "a low palm is still cheaper than a medium one");
+  const bladeShare = (tier: "low" | "medium" | "high", fronds: number) =>
+    (fronds * detail(tier).frond) / crown(tier, fronds);
+  assert.ok(bladeShare("low", 9) < bladeShare("high", 19));
+  assert.ok(frondDetail("low").trunk.radial >= 10, "even the cheap trunk stays round");
   // Even the cheapest blade keeps a midrib column, so it still folds.
   assert.equal(frondDetail("low").columns.length, 3);
   assert.equal(frondDetail("medium").columns.length, 3);

@@ -1,4 +1,13 @@
-import { CITY_HALF_WIDTH, ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
+import {
+  CITY_HALF_WIDTH,
+  ROAD_END,
+  ROAD_START,
+  SIDE_STREETS,
+  roadEndForScope,
+  roadStartForScope,
+  sideStreetsForScope,
+  type WorldScope,
+} from "../world.ts";
 import { Random } from "../graphics/random.ts";
 import { createBuildingLots, createCityBlocks, overlapsPlaza, PLAZA_SITES } from "./districts.ts";
 
@@ -84,6 +93,17 @@ export const PAVEMENT_TOP = 0.15;
  */
 export const PALM_DEPTH = (PAVEMENT_NEAR + PAVEMENT_FAR) / 2;
 
+/**
+ * A point across a pavement strip, clamped so that something `size` metres wide
+ * centred there still fits on the paving. `fraction` runs 0 at the kerb to 1 at
+ * the shopfronts.
+ */
+export function pavementPoint(strip: PavementStrip, fraction: number, size = 0): number {
+  const limit = Math.max(0, strip.width / 2 - size / 2 - 0.02);
+  const offset = Math.max(-limit, Math.min(limit, (fraction - 0.5) * strip.width));
+  return strip.x + strip.side * offset;
+}
+
 export function createPavements(): PavementStrip[] {
   const strips: PavementStrip[] = [];
   const width = PAVEMENT_FAR - PAVEMENT_NEAR;
@@ -107,6 +127,26 @@ export function createPavements(): PavementStrip[] {
     }
   });
   return strips.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * Pavement clipped to one scope: the compact district keeps the central avenue
+ * and the two blocks around the start of the map, so nothing is drawn seventy
+ * metres past the end of the drivable road.
+ */
+export function createPavementsForScope(scope: WorldScope = "full"): PavementStrip[] {
+  const avenues = new Set<number>(sideStreetsForScope(scope));
+  const zStart = roadStartForScope(scope);
+  const zEnd = roadEndForScope(scope);
+  const strips: PavementStrip[] = [];
+  for (const strip of createPavements()) {
+    if (!avenues.has(strip.avenue)) continue;
+    const top = Math.min(strip.z + strip.length / 2, zStart);
+    const bottom = Math.max(strip.z - strip.length / 2, zEnd);
+    if (top - bottom <= 0.5) continue;
+    strips.push({ ...strip, z: (top + bottom) / 2, length: top - bottom });
+  }
+  return strips;
 }
 
 /** Buildings are needed to place fences in the gaps between them. */

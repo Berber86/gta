@@ -84,10 +84,20 @@ test("details face the street on either side of an avenue", () => {
 });
 
 test("floor detailing scales sensibly with height", () => {
-  const low = fixture(2, { h: 9.6 });
-  const tall = fixture(2, { h: 32 });
+  // Rear-row masonry: no modelled openings, so the painted sills carry the floors.
+  const low = fixture(2, { h: 9.6, x: 46 });
+  const tall = fixture(2, { h: 32, x: 46 });
   assert.ok(roleCount(tall, "window-sill") > roleCount(low, "window-sill"));
   assert.ok(roleCount(tall, "masonry-band") > roleCount(low, "masonry-band"));
+});
+
+test("street-wall masonry hands its sills to the modelled openings", () => {
+  // The pavement buildings are punched through in geometry; a painted sill would
+  // sit a few centimetres off the stone one under every window.
+  for (const x of [-20, 20]) {
+    assert.equal(roleCount(fixture(2, { x }), "window-sill"), 0);
+  }
+  assert.ok(roleCount(fixture(2, { x: 46 }), "window-sill") > 0);
 });
 
 test("facade piers scale with building width", () => {
@@ -180,4 +190,69 @@ test("masonry and residential facades include wall relief such as downspouts and
       assert.ok(roles.has("downspout"));
     }
   }
+});
+
+test("blocks of the same style are not copies of each other", () => {
+  const signatures = new Set<string>();
+  for (let k = 0; k < 10; k++) {
+    const input = fixture(2, { z: -40 - k * 23, w: 18, h: 19.2 });
+    const design = designBuilding(input);
+    // Compare shapes only: the position of the block must not be what differs.
+    const shape = design.boxes
+      .map((box) => `${box.role}:${box.height.toFixed(1)}:${box.depth.toFixed(1)}`)
+      .sort()
+      .join("|");
+    signatures.add(shape);
+  }
+  assert.ok(signatures.size >= 8, `only ${signatures.size} of 10 masonry blocks look different`);
+
+  // The roof line of a residential block is individual too: cornice, coping and
+  // penthouse are all bent by the building's own seed.
+  const cornices = new Set<number>();
+  for (let k = 0; k < 8; k++) {
+    const input = fixture(3, { z: -40 - k * 27, w: 18, h: 19.2 });
+    const cornice = designBuilding(input).boxes.find((box) => box.role === "residential-cornice");
+    assert.ok(cornice);
+    cornices.add(Number(cornice.height.toFixed(2)));
+  }
+  assert.ok(cornices.size >= 5, `only ${cornices.size} different cornice depths in 8 blocks`);
+});
+
+test("ornaments of one building share its stone tone, neighbours do not", () => {
+  const tints = new Set<string>();
+  for (let k = 0; k < 6; k++) {
+    const design = designBuilding(fixture(2, { z: -40 - k * 26 }));
+    const shared = new Set(design.boxes.map((box) => (box.tint ?? [0, 0, 0]).map((c) => c.toFixed(4)).join("/")));
+    assert.equal(shared.size, 1, "one tint per building");
+    const [r, g, b] = design.boxes[0].tint!;
+    for (const channel of [r, g, b]) assert.ok(channel > 0.78 && channel < 1.22, `tint ${channel}`);
+    tints.add([r, g, b].map((c) => c.toFixed(3)).join("/"));
+  }
+  assert.ok(tints.size >= 4, `only ${tints.size} of 6 neighbouring blocks share a tone`);
+});
+
+test("blocks off the shopfront line get a real front door and ground windows", () => {
+  for (const variant of [0, 1, 2, 3, 4, 5]) {
+    const input = fixture(variant, { x: 40, z: -64, w: 20, h: 19.2 });
+    const design = designBuilding(input);
+    const role = (name: string) => design.boxes.filter((box) => box.role === name);
+    const doors = role("entrance-door");
+    assert.equal(doors.length, 1, `${design.style} needs one front door`);
+    assert.equal(role("entrance-step").length, 1);
+    assert.equal(role("entrance-head").length, 1);
+    const [door] = doors;
+    assert.ok(door.y - door.height / 2 >= 0, "door stands on the pavement");
+    assert.ok(Math.abs(door.z - input.z) + door.depth / 2 <= input.w / 2, "door fits the frontage");
+    assert.ok(door.height > 2 && door.height < 2.6, "a door is person height");
+    // The ground floor is glazed, not blank: at least one window to each side
+    // unless the frontage is too narrow for it.
+    for (const window of role("ground-window")) {
+      assert.ok(window.y + window.height / 2 < 4.2, "ground glazing stays under the first sill");
+      assert.ok(Math.abs(window.z - door.z) > door.depth / 2 + window.depth / 2, "glazing clears the door");
+    }
+    assert.ok(role("ground-sill").length === role("ground-window").length);
+  }
+  // A building on the shopfront line keeps its storefront and gets no second door.
+  const shopfront = designBuilding(fixture(2, { x: 20 }));
+  assert.equal(shopfront.boxes.filter((box) => box.role === "entrance-door").length, 0);
 });

@@ -8,6 +8,33 @@
  */
 const BEHIND_MARGIN = 45;
 
+/**
+ * A batch of shopfronts or cornices is not a point: a 220 m section can hold a
+ * shop right beside the camera while its section centre is a hundred metres
+ * away. Testing that centre threw the whole batch out as "behind the camera"
+ * whenever the player turned round, which is why the windows vanished when
+ * walking back up the street.
+ */
+export interface SectionSpan {
+  from: number;
+  to: number;
+}
+
+export function spanVisible(span: SectionSpan, cameraZ: number, forward: number, range: number, behind: boolean): boolean {
+  const { from, to } = span;
+  if (![from, to, cameraZ, range].every(Number.isFinite) || range <= 0) return false;
+  const near = Math.min(from, to);
+  const far = Math.max(from, to);
+  // Wholly past the far plane, on either side.
+  if (near - cameraZ >= range || cameraZ - far >= range) return false;
+  if (!behind) return true;
+  const heading = !Number.isFinite(forward) || forward === 0 ? -1 : Math.sign(forward);
+  // The furthest edge in the direction the camera is *not* looking decides
+  // whether anything in the batch can still be on screen behind the player.
+  const trailing = heading > 0 ? far : near;
+  return (trailing - cameraZ) * heading > -BEHIND_MARGIN;
+}
+
 export function sectionVisible(z: number, cameraZ: number, forward: number, range: number, behind: boolean): boolean {
   if (![z, cameraZ, range].every(Number.isFinite) || range <= 0) return false;
   const dz = z - cameraZ;
@@ -18,6 +45,7 @@ export function sectionVisible(z: number, cameraZ: number, forward: number, rang
   // into view (a proportional margin would keep half of a long range alive).
   return dz * heading > -BEHIND_MARGIN;
 }
+
 
 /** Batch sections are measured from the world origin; convert to a world centre. */
 export function groupZ(section: number, sectionSize: number): number {
@@ -36,6 +64,22 @@ export function roadSectionZ(key: number, sectionSize: number, roadStart: number
   if (!Number.isFinite(roadStart)) return 0;
   return roadStart - (key + 0.5) * sectionSize;
 }
+
+/**
+ * How far a shop's furnishings are kept alive. A window is a couple of metres
+ * wide, so past a hundred and sixty metres the shelves behind it are a few
+ * pixels; drawing the whole avenue of shelving cost a phone a third of a
+ * million triangles nobody could see.
+ */
+export const INTERIOR_RANGE = 160;
+
+/**
+ * How far the room itself is kept: floor, walls and the painted band. That is
+ * a handful of triangles per shop, and it has to reach further than the
+ * furniture because a room that is culled leaves the wall opening behind the
+ * glass showing masonry -- which reads as a shop with a bricked-up window.
+ */
+export const INTERIOR_SHELL_RANGE = 460;
 
 /** How many instanced meshes a city is allowed to create for details. */
 export function detailBatchBudget(tier: "low" | "medium" | "high"): number {

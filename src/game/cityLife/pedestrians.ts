@@ -7,6 +7,10 @@ import {
   type WorldScope,
 } from "../world.ts";
 import { Random } from "../graphics/random.ts";
+import { createPalms } from "../composition/palms.ts";
+import { createBuildingLots } from "../composition/districts.ts";
+import { shopDoorline } from "../storefronts/layout.ts";
+import { createPalmField, walkableLine, type PalmField } from "./palmAvoidance.ts";
 import { stridePhase } from "./anatomy.ts";
 
 export interface SidewalkSegment {
@@ -40,6 +44,8 @@ export interface Outfit {
 export interface Pedestrian {
   id: number;
   segment: SidewalkSegment;
+  /** Which world the person was planned for; palmeries differ per scope. */
+  scope: WorldScope;
   initialDistance: number;
   direction: -1 | 1;
   speed: number;
@@ -75,6 +81,13 @@ export interface PedestrianPosition {
   x: number;
   z: number;
   direction: -1 | 1;
+  /**
+   * Where the body points, as a yaw. Walking down the pavement this is 0 or PI;
+   * a person who has stopped in front of a shop turns to the glass instead.
+   */
+  facing: number;
+  /** True when the pause is a shop window rather than a rest. */
+  browsing: boolean;
   /** Leg phase in radians from `stridePhase`, not a sine of it. */
   gait: number;
   /** Seconds of walking accumulated, the clock the rig animates against. */
@@ -165,6 +178,7 @@ export function createPedestrians(seed = 48301, scope: WorldScope = "full"): Ped
       people.push({
         id: people.length,
         segment,
+        scope,
         initialDistance,
         direction: random.chance(0.5) ? 1 : -1,
         speed,
@@ -196,6 +210,65 @@ export function createPedestrians(seed = 48301, scope: WorldScope = "full"): Ped
   return people;
 }
 
+/** A stretch of pavement with a shopfront behind it. */
+export interface ShopBand {
+  avenue: number;
+  side: -1 | 1;
+  minZ: number;
+  maxZ: number;
+}
+
+const shopBands = new Map<WorldScope, ShopBand[]>();
+
+/**
+ * Where the shops actually are. A person who stops mid-block on a blank wall
+ * keeps facing down the street; only a stop with a window behind it turns them.
+ */
+export function shopBandsFor(scope: WorldScope): ShopBand[] {
+  const cached = shopBands.get(scope);
+  if (cached) return cached;
+  const avenues = [...sideStreetsForScope(scope)];
+  const bands: ShopBand[] = [];
+  for (const building of createBuildingLots()) {
+    const line = shopDoorline(building);
+    if (!line) continue;
+    // The pavement band runs seven to eleven metres off an avenue and the wall
+    // stands just past eleven and a half, on the far side from the roadway, so
+    // stepping that far back from the wall along `direction` finds the avenue.
+    let avenue = avenues[0];
+    let best = Infinity;
+    for (const candidate of avenues) {
+      const gap = Math.abs(line.wallX + line.direction * 11.5 - candidate);
+      if (gap < best) {
+        best = gap;
+        avenue = candidate;
+      }
+    }
+    if (best > 3) continue;
+    bands.push({ avenue, side: line.direction, minZ: building.z - building.w / 2, maxZ: building.z + building.w / 2 });
+  }
+  shopBands.set(scope, bands);
+  return bands;
+}
+
+/** Is there a shopfront behind this stretch of pavement? */
+export function shopBehind(scope: WorldScope, avenue: number, side: -1 | 1, z: number): boolean {
+  return shopBandsFor(scope).some((band) =>
+    band.avenue === avenue && band.side === side && z >= band.minZ - 0.4 && z <= band.maxZ + 0.4);
+}
+
+const palmFields = new Map<WorldScope, PalmField>();
+
+/** One obstacle index per scope, built on first use and shared by the crowd. */
+function palmField(scope: WorldScope): PalmField {
+  let field = palmFields.get(scope);
+  if (!field) {
+    field = createPalmField(createPalms(scope));
+    palmFields.set(scope, field);
+  }
+  return field;
+}
+
 export interface WalkingSchedule {
   walkingTime: number;
   waiting: boolean;
@@ -224,7 +297,7 @@ export function walkingSchedule(elapsed: number, walkSeconds: number, pauseSecon
 export function pedestrianPosition(person: Pedestrian, elapsed: number): PedestrianPosition {
   const length = person.segment.maxZ - person.segment.minZ;
   if (!Number.isFinite(length) || length <= 0 || !Number.isFinite(elapsed)) {
-    return { x: person.segment.x, z: person.segment.minZ, direction: person.direction, gait: 0, walkingTime: 0, waiting: false };
+    return { x: person.segment.x, z: person.segment.minZ, direction: person.direction, facing: person.direction === 1 ? 0 : Math.PI, browsing: false, gait: 0, walkingTime: 0, waiting: false };
   }
   const schedule = walkingSchedule(Math.max(0, elapsed), person.walkSeconds, person.pauseSeconds, person.scheduleOffset);
   const initial = person.direction === 1 ? person.initialDistance : 2 * length - person.initialDistance;
@@ -237,10 +310,23 @@ export function pedestrianPosition(person: Pedestrian, elapsed: number): Pedestr
   // queue, and it never takes anyone off the kerb because the amplitude is
   // smaller than the pavement is wide.
   const weave = Math.sin(schedule.walkingTime * person.weaveRate + person.gaitOffset) * person.weaveAmplitude;
+  const rawX = person.segment.x + person.kerbOffset + weave;
+  const z = person.segment.minZ + distance;
+  // A stop with a shop window behind it is window shopping: the body turns to
+  // the glass, at a slight angle so a crowd at the frontage is not a row of
+  // soldiers. Anywhere else a pause is just standing still.
+  const towardWall = person.segment.side * (rawX - person.segment.x) > 0.3;
+  const browsing = schedule.waiting && towardWall
+    && shopBehind(person.scope, person.segment.avenue, person.segment.side, z);
+  const facing = browsing
+    ? person.segment.side * (Math.PI / 2 + Math.sin(person.idlePhase * 1.7) * 0.24)
+    : forward ? 0 : Math.PI;
   return {
-    x: person.segment.x + person.kerbOffset + weave,
-    z: person.segment.minZ + distance,
+    x: walkableLine(rawX, z, person.segment.x, palmField(person.scope)),
+    z,
     direction: forward ? 1 : -1,
+    facing,
+    browsing,
     gait: stridePhase(schedule.walkingTime, person.strideSpeed, person.gaitOffset),
     walkingTime: schedule.walkingTime,
     waiting: schedule.waiting,

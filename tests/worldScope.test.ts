@@ -74,7 +74,10 @@ test("on-foot walkability clamps movement inside the district perimeter and resp
   assert.equal(isWalkable(-20.1, -120.8, PLAYER_RADIUS, undefined, "district"), false);
   assert.equal(isWalkable(-10.75, -22, PLAYER_RADIUS, undefined, "district"), false);
   assert.equal(isWalkable(10.75, -80, PLAYER_RADIUS, undefined, "district"), false);
-  assert.equal(isWalkable(39.45, 44.1, PLAYER_RADIUS, undefined, "full"), true);
+  // The same barrier line is only built in district mode; pick a stretch the
+  // full-city blocks leave as a service gap.
+  assert.equal(isWalkable(-29.15, -139, PLAYER_RADIUS, undefined, "full"), true);
+  assert.equal(isWalkable(-29.15, -139, PLAYER_RADIUS, undefined, "district"), false);
 
   const clamped = resolveWalkMove(8, DISTRICT_ROAD_END + 3, 0, -20, PLAYER_RADIUS, undefined, "district");
   assert.ok(clamped.z >= DISTRICT_ROAD_END + 1.2 + PLAYER_RADIUS - 1e-6);

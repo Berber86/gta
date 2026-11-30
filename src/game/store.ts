@@ -49,6 +49,8 @@ interface GameState {
   carMapHeading: number;
   canEnterCar: boolean;
   canExitCar: boolean;
+  /** The shop the player is standing in, for the plaque; null in the street. */
+  shopVisit: { name: string; subtitle: string; kind: string } | null;
   fps: number | null;
   paused: boolean;
   mapOpen: boolean;
@@ -66,6 +68,7 @@ interface GameState {
   setPaused: (paused: boolean) => void;
   setMapOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
+  setShopVisit: (visit: { name: string; subtitle: string; kind: string } | null) => void;
   repair: () => void;
 }
 
@@ -83,6 +86,7 @@ export const useGame = create<GameState>((set, get) => ({
   carMapHeading: 0,
   canEnterCar: false,
   canExitCar: true,
+  shopVisit: null,
   fps: null,
   paused: false,
   mapOpen: false,
@@ -229,6 +233,10 @@ export const useGame = create<GameState>((set, get) => ({
       walkInputManager.clearAll();
     }
     set({ settingsOpen, paused: settingsOpen, mapOpen: false });
+  },
+  setShopVisit: (shopVisit) => {
+    if (get().shopVisit === shopVisit) return;
+    set({ shopVisit });
   },
   repair: () => set({ damage: 0 }),
 }));
