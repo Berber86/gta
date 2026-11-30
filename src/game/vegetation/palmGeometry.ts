@@ -45,9 +45,11 @@ export interface FrondDetail {
 export const FROND_DETAIL: Record<"low" | "medium" | "high", FrondDetail> = {
   // Long and relatively narrow blades read as a spreading palm crown; shorter,
   // wider ones close into a dense clump.
-  high: { segments: 9, columns: COLUMNS, length: 5.9, width: 0.78, trunk: { radial: 12, rings: 10 } },
-  medium: { segments: 6, columns: SIMPLE_COLUMNS, length: 5.8, width: 0.8, trunk: { radial: 8, rings: 6 } },
-  low: { segments: 4, columns: SIMPLE_COLUMNS, length: 5.6, width: 0.76, trunk: { radial: 6, rings: 4 } },
+  // The trunk is instanced and cheap, so even the low tier gets enough sides to
+  // keep its silhouette round; the fronds are where the budget goes.
+  high: { segments: 9, columns: COLUMNS, length: 5.9, width: 0.78, trunk: { radial: 16, rings: 10 } },
+  medium: { segments: 6, columns: SIMPLE_COLUMNS, length: 5.8, width: 0.8, trunk: { radial: 12, rings: 8 } },
+  low: { segments: 4, columns: SIMPLE_COLUMNS, length: 5.6, width: 0.76, trunk: { radial: 10, rings: 6 } },
 };
 
 export function frondDetail(tier: "low" | "medium" | "high"): FrondDetail {
@@ -145,12 +147,15 @@ export function createPalmFrondGeometry(segments = 9, options: PalmFrondOptions 
  * `p.h` put the root on the ground and the tip at the crown.
  */
 export function createPalmTrunkGeometry(radialSegments = 12, rings = 10): THREE.BufferGeometry {
-  const radial = Math.max(6, Math.min(24, Math.floor(finite(radialSegments, 12))));
+  const radial = Math.max(8, Math.min(24, Math.floor(finite(radialSegments, 14))));
   const heights = Math.max(3, Math.min(24, Math.floor(finite(rings, 10))));
-  // Root flare, then a slow taper towards the crown.
+  // A palm trunk is close to a column: a slow taper from root to crown and a
+  // flare only at the very bottom. The old profile swelled to 0.42 m of radius
+  // at the base - a 0.85 m trunk that swallowed the whole tree pit and read as
+  // a cone rather than a palm.
   const radiusAt = (t: number) => {
-    const flare = Math.pow(1 - t, 3.2) * 0.2;
-    return 0.155 + 0.06 * (1 - t) + flare;
+    const flare = Math.pow(1 - t, 4) * 0.125;
+    return 0.115 + 0.02 * (1 - t) + flare;
   };
   const positions: number[] = [];
   const normals: number[] = [];
@@ -279,27 +284,33 @@ export function createPalmCrownGeometry(): THREE.BufferGeometry {
  * gap against flat concrete.
  */
 export function createPalmWellGeometry(): THREE.BufferGeometry {
-  const parts = [
-    new THREE.CylinderGeometry(0.60, 0.65, 0.055, 8, 1),
-    new THREE.CylinderGeometry(0.41, 0.55, 0.07, 10, 1),
-  ];
-  parts[0].translate(0, 0.022, 0);
-  parts[1].translate(0, 0.032, 0);
-  const colors = [
-    new THREE.Color("#8d8578"), // weathered concrete tree-well curb
-    new THREE.Color("#3b2e21"), // dark mulch/soil bed
-  ];
+  // A tree pit, not a washer lying on the paving: a stone ring round a bed of
+  // soil that sits a few centimetres below the kerb, with just enough of an
+  // outer face to meet the slabs. Sixteen sides, because an octagonal collar
+  // around a round trunk reads as a mistake at arm's length.
+  const SIDES = 16;
+  const curbs: Array<[THREE.BufferGeometry, THREE.Color]> = [];
+  const ring = new THREE.RingGeometry(0.46, 0.62, SIDES, 1);
+  ring.rotateX(-Math.PI / 2);
+  ring.translate(0, 0.062, 0);
+  curbs.push([ring, new THREE.Color("#8d8578")]);
+  const rim = new THREE.CylinderGeometry(0.62, 0.63, 0.07, SIDES, 1, true);
+  rim.translate(0, 0.028, 0);
+  curbs.push([rim, new THREE.Color("#847c70")]);
+  const bed = new THREE.CircleGeometry(0.46, SIDES);
+  bed.rotateX(-Math.PI / 2);
+  bed.translate(0, 0.03, 0);
+  curbs.push([bed, new THREE.Color("#3b2e21")]);
 
   const merged: number[] = [];
   const mergedNormals: number[] = [];
   const mergedColors: number[] = [];
   const mergedIndices: number[] = [];
   let offset = 0;
-  parts.forEach((part, index) => {
+  for (const [part, c] of curbs) {
     const nonIndexed = part.index ? part.toNonIndexed() : part;
     const position = nonIndexed.getAttribute("position");
     const normal = nonIndexed.getAttribute("normal");
-    const c = colors[index];
     for (let i = 0; i < position.count; i++) {
       merged.push(position.getX(i), position.getY(i), position.getZ(i));
       mergedNormals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
@@ -309,7 +320,7 @@ export function createPalmWellGeometry(): THREE.BufferGeometry {
     offset += position.count;
     if (nonIndexed !== part) nonIndexed.dispose();
     part.dispose();
-  });
+  }
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(merged, 3));

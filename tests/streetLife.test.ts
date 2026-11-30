@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPavementsForScope, PAVEMENT_TOP } from "../src/game/composition/lotSurfaces.ts";
 import { planPavementWear } from "../src/game/composition/pavementWear.ts";
-import { planStreetLitter } from "../src/game/streetLife/litter.ts";
+import { planStreetLitter, shopFrontages } from "../src/game/streetLife/litter.ts";
 import { createPigeons, pigeonPose } from "../src/game/cityLife/pigeons.ts";
 import { PLAZA_SITES } from "../src/game/composition/districts.ts";
 import { BUS_STOPS } from "../src/game/composition/streetTrees.ts";
@@ -193,4 +193,55 @@ test("a pigeon pose stays on its surface and takes off now and then", () => {
   }
   const share = flying / samples;
   assert.ok(share > 0.01 && share < 0.2, `flights are ${(share * 100).toFixed(1)}% of the flock's time`);
+});
+
+test("litter keeps off the covers, out of the bins, and clear of every shop door", () => {
+  const strips = createPavementsForScope("full");
+  const plan = planStreetLitter(strips, "full");
+  const covers = planPavementWear(strips, "full").covers;
+  const fronts = shopFrontages();
+  assert.ok(fronts.length > 100, `only ${fronts.length} frontages`);
+  // Everything is measured from the strip's own avenue: the city has frontages
+  // at eleven, thirty-three and seventy metres off the origin.
+  const stripAt = (x: number, z: number) =>
+    strips.find((strip) => Math.abs(x - strip.x) <= strip.width / 2 + 0.8 && Math.abs(z - strip.z) <= strip.length / 2 + 0.8);
+  const outFrom = (strip: { avenue: number }, x: number) => Math.abs(x - strip.avenue);
+
+  // A doorstep has to stay walkable: the shops are open, and a drum in the
+  // opening is a shop you cannot enter.
+  for (const item of [...plan.bins, ...plan.piles]) {
+    const strip = stripAt(item.x, item.z);
+    if (!strip) continue;
+    for (const front of fronts) {
+      if (Math.sign(front.wallX - strip.avenue) !== strip.side) continue;
+      if (Math.abs(Math.abs(front.wallX - strip.avenue) - outFrom(strip, item.x)) > 2.4) continue;
+      assert.ok(Math.abs(item.z - front.doorZ) > 1.35, `${item.id} stands in a doorway`);
+    }
+  }
+
+  // Nothing printed across a steel cover, and nothing drawn through a bin.
+  for (const piece of plan.pieces) {
+    for (const cover of covers) {
+      const gap = Math.hypot(cover.x - piece.x, cover.z - piece.z);
+      assert.ok(gap > cover.size / 2 - 0.01, `${piece.id} sits on a ${cover.kind} cover`);
+    }
+    for (const bin of plan.bins) {
+      assert.ok(Math.hypot(bin.x - piece.x, bin.z - piece.z) > 0.42, `${piece.id} is inside ${bin.id}`);
+    }
+  }
+
+  // A pile may lean on a wall, but its stack cannot come out through the glass.
+  for (const pile of plan.piles) {
+    const strip = stripAt(pile.x, pile.z);
+    if (!strip) continue;
+    const reach = 0.45 * pile.scale + 0.2;
+    for (const front of fronts) {
+      if (Math.sign(front.wallX - strip.avenue) !== strip.side) continue;
+      if (Math.abs(front.centerZ - pile.z) > front.width / 2) continue;
+      assert.ok(
+        outFrom(strip, pile.x) + reach < Math.abs(front.wallX - strip.avenue),
+        `${pile.id} leans through a shopfront`,
+      );
+    }
+  }
 });

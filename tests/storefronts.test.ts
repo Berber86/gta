@@ -5,10 +5,12 @@ import {
   SHOP_STYLES,
   batchStorefronts,
   createStorefront,
+  shopDoorline,
   signIndexFor,
   storefrontSeed,
   streetFacingWall,
 } from "../src/game/storefronts/layout.ts";
+import { createBuildingLots } from "../src/game/composition/districts.ts";
 import type { BuildingInput } from "../src/game/architecture/design.ts";
 import { PANEL_PROUD } from "../src/game/architecture/facadeGeometry.ts";
 import { FRONTAGE_DEPTH } from "../src/game/storefronts/layout.ts";
@@ -396,7 +398,35 @@ test("a blade sign projects into the sidewalk above the awning", () => {
       assert.ok(sign.y + sign.height / 2 <= h, "blade stays under the roofline");
       assert.ok(sign.z - sign.depth / 2 >= -40 - shop.width / 2, "blade hangs inside the frontage");
       assert.ok(sign.z + sign.depth / 2 <= -40 + shop.width / 2);
-      assert.ok(shop.boxes.some((box) => box.role === "blade-bracket"), "it is bracketed to the wall");
+      // Two arms, both reaching the masonry: one stub of bracket and a gap to
+      // the wall is what made the blade read as a post standing in the air.
+      const arms = shop.boxes.filter((box) => box.role === "blade-arm");
+      assert.equal(arms.length, 2, "the sign hangs off two arms");
+      for (const arm of arms) {
+        const inner = (arm.x - (arm.width / 2) * shop.direction - shop.wallX) * shop.direction;
+        assert.ok(inner <= 0.02, `arm stops ${inner.toFixed(2)} m short of the wall`);
+      }
+      const face = shop.boxes.find((box) => box.role === "blade-face");
+      assert.ok(face && face.role !== "frame", "the blade carries a painted face, not bare frame");
     }
   }
+});
+
+test("the cheap door line the litter uses agrees with the shop it comes from", () => {
+  const lots = createBuildingLots();
+  let checked = 0;
+  for (const building of lots) {
+    const line = shopDoorline(building);
+    const shop = createStorefront(building);
+    if (!line || !shop) {
+      assert.equal(line, null, "a frontage without a facing wall has no door line");
+      assert.equal(shop, null);
+      continue;
+    }
+    checked += 1;
+    assert.equal(line.doorZ, shop.doorZ);
+    assert.equal(line.wallX, shop.wallX);
+    assert.equal(line.direction, shop.direction);
+  }
+  assert.ok(checked > 100, `only ${checked} frontages matched`);
 });

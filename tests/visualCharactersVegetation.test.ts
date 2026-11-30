@@ -125,6 +125,11 @@ test("trunk is centred, rooted and tapered, and the crown carries its own colour
     assert.ok(Math.abs(norm.getZ(i0) - norm.getZ(i1)) < 1e-4, `seam normal Z matches on row ${r}`);
   }
 
+  // The trunk has to leave soil visible inside the pit: a root flare wider than
+  // the bed is a trunk growing out of a stone washer.
+  const bedRadius = 0.46;
+  assert.ok(rootRadius < bedRadius - 0.12, `root ${rootRadius.toFixed(2)} m must sit inside the ${bedRadius} m bed`);
+
   const well = createPalmWellGeometry();
   const wellPos = well.getAttribute("position");
   const wellColor = well.getAttribute("color");
@@ -394,8 +399,14 @@ test("frond and trunk tessellation drop with the quality tier", () => {
   // A whole crown must get cheaper too, not just a single blade.
   const crown = (tier: "low" | "medium" | "high", fronds: number) => fronds * detail(tier).frond + detail(tier).trunk;
   assert.ok(crown("medium", 11) < crown("high", 19) / 3);
-  // 192 against 360 triangles per palm: roughly half, on top of fewer fronds.
-  assert.ok(crown("low", 9) < crown("medium", 11) / 1.8);
+  // Every tier keeps a round trunk now (ten sides even on low), because a
+  // six-sided trunk reads as a faceted pole from the pavement; the saving
+  // therefore has to come from the blades, which it does.
+  assert.ok(crown("low", 9) < crown("medium", 11), "a low palm is still cheaper than a medium one");
+  const bladeShare = (tier: "low" | "medium" | "high", fronds: number) =>
+    (fronds * detail(tier).frond) / crown(tier, fronds);
+  assert.ok(bladeShare("low", 9) < bladeShare("high", 19));
+  assert.ok(frondDetail("low").trunk.radial >= 10, "even the cheap trunk stays round");
   // Even the cheapest blade keeps a midrib column, so it still folds.
   assert.equal(frondDetail("low").columns.length, 3);
   assert.equal(frondDetail("medium").columns.length, 3);

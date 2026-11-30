@@ -197,6 +197,29 @@ function addBox(
   boxes.push({ material, role, x, y, z, width, height, depth, pitch });
 }
 
+/**
+ * Where a shop's door lands, without planning the shop. This replays exactly
+ * the two draws `createStorefront` makes before it lays out the frontage, so
+ * the litter, the crowd and the paving can keep a threshold clear without
+ * tessellating 142 interiors first. `tests/storefronts.test.ts` holds the two
+ * in step.
+ */
+export function shopDoorline(building: BuildingInput): {
+  wallX: number;
+  direction: -1 | 1;
+  doorZ: number;
+  doorWidth: number;
+  width: number;
+} | null {
+  const facing = streetFacingWall(building);
+  if (!facing) return null;
+  const random = new Random(storefrontSeed(building));
+  random.integer(0, SHOP_STYLES.length);
+  const doorOffset = random.chance(0.5) ? -0.22 : 0.22;
+  const width = building.w - 0.65;
+  return { wallX: facing.wallX, direction: facing.direction, doorZ: building.z + width * doorOffset, doorWidth: 1.25, width };
+}
+
 /** Create a complete frontage; the apparent interior is a painted display, not a room. */
 export function createStorefront(building: BuildingInput): Storefront | null {
   const facing = streetFacingWall(building);
@@ -380,12 +403,32 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   // A blade sign projecting into the sidewalk air, mounted clear of the
   // openings so the frontage has depth when read along the avenue rather than
   // only face-on.
+  // Hung off a pair of arms, not off nothing: with a single stub of bracket and
+  // a gap to the wall the old blade read as a dark post standing in the air.
   const bladeZ = doorOffset > 0 ? left + 0.42 : right - 0.42;
-  const bladeY = Math.min(4.24, Math.max(3.9, building.h - 1.3));
-  addBox(boxes, "frame", "blade-sign", xAt(0.34), bladeY, bladeZ, 0.52, 1.02, 0.09);
-  addBox(boxes, style.awning, "blade-face", xAt(0.60), bladeY, bladeZ, 0.03, 0.86, 0.10);
-  addBox(boxes, "brass", "blade-cap", xAt(0.34), bladeY + 0.55, bladeZ, 0.54, 0.07, 0.11);
-  addBox(boxes, "brass", "blade-bracket", xAt(0.16), bladeY + 0.50, bladeZ, 0.30, 0.06, 0.05);
+  const bladeY = Math.min(4.16, Math.max(3.9, building.h - 1.3));
+  // A dark board with a painted face: the face is thicker than the board, so it
+  // shows on both sides with a 3 cm border of frame around it - the difference
+  // between a sign and a black rectangle hanging off the wall.
+  addBox(boxes, "frame", "blade-sign", xAt(0.36), bladeY, bladeZ, 0.50, 1.04, 0.06);
+  addBox(boxes, style.awning, "blade-face", xAt(0.36), bladeY, bladeZ, 0.44, 0.96, 0.09);
+  addBox(boxes, "brass", "blade-cap", xAt(0.36), bladeY + 0.56, bladeZ, 0.52, 0.06, 0.11);
+  for (const dy of [0.5, -0.5]) {
+    addBox(boxes, "frame", "blade-arm", xAt(0.31), bladeY + dy, bladeZ, 0.62, 0.045, 0.045);
+  }
+  // A strut back to the masonry catches the eye and explains the cantilever.
+  addBox(
+    boxes,
+    "frame",
+    "blade-strut",
+    xAt(0.24),
+    bladeY + 0.325,
+    bladeZ,
+    0.56,
+    0.04,
+    0.04,
+    direction > 0 ? 0.63 : Math.PI - 0.63,
+  );
 
   addBox(boxes, "stone", "sign-top", xAt(0.11), 3.68, building.z, 0.19, 0.12, width);
   addBox(boxes, "stone", "sign-bottom", xAt(0.11), 2.97, building.z, 0.19, 0.10, width);
