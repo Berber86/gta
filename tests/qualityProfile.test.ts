@@ -11,7 +11,7 @@ import {
 import { PIXEL_BUDGETS, pixelRatioFor } from "../src/game/performance/dynamicResolution.ts";
 import { DEFAULT_PREFERENCES, defaultGraphicsMode, graphicsMode, sanitizePreferences } from "../src/game/settings/preferences.ts";
 import { requestedPixelRatio, fitPixelRatio } from "../src/game/performance/quality.ts";
-import { groupZ, roadSectionZ, sectionVisible, spanVisible, INTERIOR_RANGE } from "../src/game/performance/cullingRules.ts";
+import { groupZ, roadSectionZ, sectionVisible, spanVisible, INTERIOR_RANGE, INTERIOR_SHELL_RANGE } from "../src/game/performance/cullingRules.ts";
 import { batchStorefronts } from "../src/game/storefronts/layout.ts";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
 
@@ -236,5 +236,19 @@ test("rooms are kept only as far as a shop window is actually readable", () => {
       assert.equal(spanVisible({ from: batch.from, to: batch.to }, room.centerZ, 1, INTERIOR_RANGE, true), true,
         "the room you are standing in front of has to be drawn");
     }
+  }
+});
+
+test("the room shell outlives its furnishings, so a shop never shows masonry", () => {
+  assert.ok(INTERIOR_SHELL_RANGE > INTERIOR_RANGE * 2, "the shell has to reach much further than the furniture");
+  const batches = batchStorefronts(createBuildingLots(), 220, 60);
+  for (const batch of batches.interiors) {
+    const room = batch.rooms[0];
+    // Two hundred metres down the street: the shelves may be gone, the room
+    // and its painted band may not.
+    const cameraZ = room.centerZ + 200;
+    assert.equal(spanVisible({ from: batch.from, to: batch.to }, cameraZ, -1, INTERIOR_RANGE, true), false);
+    assert.equal(spanVisible({ from: batch.from, to: batch.to }, cameraZ, -1, INTERIOR_SHELL_RANGE, true), true,
+      `${batch.key}: the wall opening would show bare masonry from 200 m`);
   }
 });

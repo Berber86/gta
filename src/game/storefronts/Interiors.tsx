@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { SectionGroup, groupZ } from "../performance/Culling";
-import { INTERIOR_RANGE as interiorRange } from "../performance/cullingRules";
+import { INTERIOR_RANGE as interiorRange, INTERIOR_SHELL_RANGE as shellRange } from "../performance/cullingRules";
 import { focusPosition } from "../store";
 import { useSettings } from "../settings/store";
 import { surfaceLighting } from "../graphics/surfaceLighting";
@@ -18,6 +18,8 @@ import type { InteriorBatch } from "./layout";
 
 /** A room is only visible through its own glass, and only from close by. */
 const INTERIOR_RANGE = interiorRange;
+/** The room itself — floor, walls, band — is cheap and reaches much further. */
+const SHELL_RANGE = shellRange;
 
 /** Build order, so nine sections do not tessellate on the same frame. */
 let sectionOrder = 0;
@@ -60,9 +62,9 @@ function InteriorSection({
     for (const part of Object.values(geometry)) part?.dispose();
   }, [geometry]);
 
-  if (!geometry) return <SectionGroup z={z} range={INTERIOR_RANGE} from={span.from} to={span.to}>{null}</SectionGroup>;
+  if (!geometry) return <SectionGroup z={z} range={SHELL_RANGE} from={span.from} to={span.to}>{null}</SectionGroup>;
   return (
-    <SectionGroup z={z} range={INTERIOR_RANGE} from={span.from} to={span.to}>
+    <SectionGroup z={z} range={SHELL_RANGE} from={span.from} to={span.to}>
       {geometry.floors ? (
         <mesh geometry={geometry.floors} receiveShadow>
           <meshStandardMaterial
@@ -92,6 +94,7 @@ function InteriorSection({
           />
         </mesh>
       ) : null}
+      <SectionGroup z={z} range={INTERIOR_RANGE} from={span.from} to={span.to}>
       {geometry.fixtures ? (
         <mesh geometry={geometry.fixtures} receiveShadow>
           <meshStandardMaterial vertexColors roughness={0.72} metalness={0.06} side={THREE.DoubleSide} />
@@ -107,6 +110,7 @@ function InteriorSection({
           />
         </mesh>
       ) : null}
+      </SectionGroup>
     </SectionGroup>
   );
 }

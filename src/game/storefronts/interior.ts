@@ -40,6 +40,12 @@ export interface InteriorRoom {
   direction: -1 | 1;
   floorTint: string;
   wallTint: string;
+  /**
+   * The painted band on the back wall, in the trade's own colour. It belongs to
+   * the shell rather than to the furnishings: seen down the street through a
+   * window, the band is the shop.
+   */
+  band: { tint: string; y: number; height: number; width: number };
   fixtures: InteriorFixture[];
   /** Pendant lamps, hung from the ceiling. */
   lamps: Array<{ x: number; y: number; z: number }>;
@@ -343,9 +349,9 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
   // What the window actually shows. From the pavement you look through the
   // glass at eye height: the sill hides the floor, the depth of the room hides
   // anything under a metre, so the wall between 1.2 and 2.3 m is the shop.
-  const band = FEATURE_WALL[kind] ?? "#5a5346";
   const bandWidth = Math.max(3.2, Math.min(width - 1.2, 11));
-  place("box", depth - 0.03, floorY + 1.72, 0, 0.06, 1.16, bandWidth, band);
+  // The band is drawn as part of the room's walls (see buildSection), so it is
+  // still there when the furnishings are culled at long range.
   // Two shelves of stock on it, lit by the lamps below.
   for (let shelf = 0; shelf < 2; shelf++) {
     const y = floorY + 1.32 + shelf * 0.62;
@@ -451,6 +457,15 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     direction,
     floorTint: FLOORS[kind][random.integer(0, FLOORS[kind].length)],
     wallTint: PLASTER[random.integer(0, PLASTER.length)],
+    band: {
+      tint: FEATURE_WALL[kind] ?? "#5a5346",
+      // Floor to frieze, not a stripe at eye height: from the pavement the back
+      // wall is what fills the window, and a wall of bare plaster reads as the
+      // house behind the glass rather than as a shop.
+      y: floorY + 1.80,
+      height: 1.90,
+      width: bandWidth,
+    },
     fixtures: walkableFixtures,
     lamps,
   };

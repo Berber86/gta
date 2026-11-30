@@ -246,7 +246,11 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   // front of it, so the vitrine has parallax behind its reflection.
   const signIndex = signIndexFor(storefrontSeed(building), styleIndex);
   const pierWidth = 0.23;
-  const glassInset = pierWidth / 2 + 0.02;
+  // The pane stops at the room's own edge. It used to run a hand's width past
+  // it on each side, so every shop on the street had a strip of masonry showing
+  // through the glass at both ends -- the wall of the house, right behind the
+  // vitrine.
+  const glassInset = SHOP_ROOM.inset + 0.02;
   // A painted interior is only needed where nobody can go in: a shop with a
   // real room behind the glass shows the room instead.
   let shuttered = false;

@@ -66,12 +66,20 @@ export function roadSectionZ(key: number, sectionSize: number, roadStart: number
 }
 
 /**
- * How far rooms are kept alive. A shop window is a couple of metres wide, so
- * past ninety metres the room behind it covers a couple of pixels; drawing the
- * whole avenue of shelving cost a phone a third of a million triangles nobody
- * could see.
+ * How far a shop's furnishings are kept alive. A window is a couple of metres
+ * wide, so past a hundred and sixty metres the shelves behind it are a few
+ * pixels; drawing the whole avenue of shelving cost a phone a third of a
+ * million triangles nobody could see.
  */
-export const INTERIOR_RANGE = 90;
+export const INTERIOR_RANGE = 160;
+
+/**
+ * How far the room itself is kept: floor, walls and the painted band. That is
+ * a handful of triangles per shop, and it has to reach further than the
+ * furniture because a room that is culled leaves the wall opening behind the
+ * glass showing masonry -- which reads as a shop with a bricked-up window.
+ */
+export const INTERIOR_SHELL_RANGE = 460;
 
 /** How many instanced meshes a city is allowed to create for details. */
 export function detailBatchBudget(tier: "low" | "medium" | "high"): number {

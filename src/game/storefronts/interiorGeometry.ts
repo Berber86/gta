@@ -108,6 +108,21 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     );
     walls.push(tinted(head, rgb(room.wallTint)).geometry);
 
+    // The painted band on the back wall. It is part of the shell, not of the
+    // furnishings, so it survives at every distance: down the street a shop is
+    // its band, and a room whose colour is culled reads as a hole in the wall.
+    const band = room.band;
+    if (band && band.width > 0.5) {
+      const painted = plane(band.width, band.height, band.width / WALL_TILE, band.height / WALL_TILE);
+      painted.rotateY(room.direction * Math.PI / 2);
+      painted.translate(
+        centerX - room.direction * (depth / 2 - 0.012),
+        band.y,
+        centerZ,
+      );
+      walls.push(tinted(painted, rgb(band.tint)).geometry);
+    }
+
     // Skirting, so the wall meets the floor on a line instead of a seam.
     for (const [size, translate] of [
       [new THREE.Vector3(0.04, 0.12, width), new THREE.Vector3(centerX + room.direction * (depth / 2 - 0.02), floorY + 0.06, centerZ)],

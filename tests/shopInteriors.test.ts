@@ -324,3 +324,16 @@ test("every shop window shows something at the height of a standing eye", () => 
     );
   }
 });
+
+test("no pane looks onto masonry: the glass stops at the room's edge", () => {
+  const openings = walkInOpenings(entries.map((entry) => entry.building));
+  for (const { building, shop } of walkIn) {
+    const opening = openings.get(building)!;
+    for (const pane of shop!.panels.filter((panel) => panel.kind === "glass")) {
+      assert.ok(
+        pane.z - pane.width / 2 >= opening.zMin - 0.02 && pane.z + pane.width / 2 <= opening.zMax + 0.02,
+        `${shop!.style.kind}: a pane reaches ${(pane.z - pane.width / 2 - opening.zMin).toFixed(2)} m past the opening, onto the wall`,
+      );
+    }
+  }
+});
