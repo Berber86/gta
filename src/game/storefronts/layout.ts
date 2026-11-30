@@ -4,12 +4,14 @@ import type { BuildingInput } from "../architecture/design.ts";
 
 export type ShopKind = "cafe" | "market" | "books" | "florist" | "diner" | "tailor";
 export type ShopMaterial = "frame" | "stone" | "brass" | "door" | "awning-red" | "awning-green" | "awning-blue" | "awning-cream";
-export type PanelKind = "window" | "sign";
+export type PanelKind = "window" | "sign" | "glass";
 
 export interface ShopStyle {
   kind: ShopKind;
   name: string;
   subtitle: string;
+  /** Other shopfronts of the same trade; six names for a whole city repeats. */
+  alternates?: readonly { name: string; subtitle: string }[];
   awning: ShopMaterial;
   background: string;
   foreground: string;
@@ -24,6 +26,30 @@ export const SHOP_STYLES: readonly ShopStyle[] = [
   { kind: "diner", name: "SUNSET DINER", subtitle: "BREAKFAST ALL DAY", awning: "awning-red", background: "#63443a", foreground: "#fbebd5", accent: "#e8ba75" },
   { kind: "tailor", name: "THE ATELIER", subtitle: "TAILOR & CLOTHIER", awning: "awning-cream", background: "#424148", foreground: "#f5e9d4", accent: "#cfb894" },
 ];
+
+/** Three fascia names per trade: enough that no name repeats within a block. */
+export const SHOP_SIGNS: readonly { name: string; subtitle: string }[][] = [
+  [{ name: "COAST COFFEE", subtitle: "COFFEE & BAKES" }, { name: "SUNSET ESPRESSO", subtitle: "ROASTERY & BAR" }, { name: "PIER 9 CAFE", subtitle: "COLD BREW & TOAST" }],
+  [{ name: "PACIFIC MARKET", subtitle: "GROCERIES & MORE" }, { name: "GOLDEN GROCER", subtitle: "FRUIT & PRODUCE" }, { name: "CANYON DELI", subtitle: "DELI & LARDER" }],
+  [{ name: "CORNER BOOKS", subtitle: "BOOKS & JOURNALS" }, { name: "PAGE & INK", subtitle: "NEW & SECONDHAND" }, { name: "THE READING ROOM", subtitle: "BOOKS & PRINTS" }],
+  [{ name: "PALM & PETAL", subtitle: "FLOWERS DAILY" }, { name: "CACTUS & CO", subtitle: "PLANTS & POTS" }, { name: "BLOOM AVENUE", subtitle: "FLORIST & GIFTS" }],
+  [{ name: "SUNSET DINER", subtitle: "BREAKFAST ALL DAY" }, { name: "THE BLVD GRILL", subtitle: "BURGERS & SHAKES" }, { name: "MEL'S COUNTER", subtitle: "PIE & COFFEE" }],
+  [{ name: "THE ATELIER", subtitle: "TAILOR & CLOTHIER" }, { name: "VELVET & THREAD", subtitle: "BESPOKE SUITING" }, { name: "GOLDEN NEEDLE", subtitle: "ALTERATIONS" }],
+];
+
+/** Which of the (up to three) fascia names a shop uses. */
+export function signIndexFor(seed: number, styleIndex: number): number {
+  const variants = SHOP_SIGNS[styleIndex]?.length ?? 1;
+  if (variants < 2) return 0;
+  // A full 32-bit mix, so the name does not move in step with the trade: the
+  // shop seed is a plain imul hash of the lot coordinate and its low bits are
+  // correlated along a street.
+  let h = (seed ^ Math.imul(styleIndex + 1, 0x9e3779b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return h % variants;
+}
 
 export interface StoreBox {
   x: number;
@@ -46,6 +72,8 @@ export interface StorePanel {
   direction: -1 | 1;
   style: number;
   kind: PanelKind;
+  /** Fascia name variant, for the sign panels. */
+  sign?: number;
 }
 
 export interface Storefront {
@@ -55,6 +83,8 @@ export interface Storefront {
   direction: -1 | 1;
   width: number;
   doorZ: number;
+  /** Fascia name variant used by this frontage. */
+  signIndex: number;
   boxes: StoreBox[];
   panels: StorePanel[];
 }
@@ -106,8 +136,13 @@ export function createStorefront(building: BuildingInput): Storefront | null {
 
   // The display is a shallow opaque plane in front of the existing wall. The
   // window illustration gives depth without pretending there is a 3D interior.
-  panels.push({ x: xAt(0.025), y: 1.67, z: building.z, width, height: 2.52, direction, style: styleIndex, kind: "window" });
-  panels.push({ x: xAt(0.045), y: 3.31, z: building.z, width: Math.min(width - 0.6, 7.4), height: 0.64, direction, style: styleIndex, kind: "sign" });
+  // The display sits almost on the wall and the glass stands 15 cm in front of
+  // it, so the panes have parallax behind the reflection instead of being a
+  // painted slab glued to the masonry.
+  const signIndex = signIndexFor(storefrontSeed(building), styleIndex);
+  panels.push({ x: xAt(0.012), y: 1.67, z: building.z, width, height: 2.52, direction, style: styleIndex, kind: "window" });
+  panels.push({ x: xAt(0.155), y: 1.67, z: building.z, width, height: 2.52, direction, style: styleIndex, kind: "glass" });
+  panels.push({ x: xAt(0.045), y: 3.31, z: building.z, width: Math.min(width - 0.6, 7.4), height: 0.64, direction, style: styleIndex, kind: "sign", sign: signIndex });
 
   // Frame and plinth stop the glass image looking like a flat black slab.
   addBox(boxes, "stone", "plinth", xAt(0.10), 0.28, building.z, 0.20, 0.28, width);
@@ -149,7 +184,7 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   addBox(boxes, "stone", "sign-top", xAt(0.11), 3.68, building.z, 0.19, 0.12, width);
   addBox(boxes, "stone", "sign-bottom", xAt(0.11), 2.97, building.z, 0.19, 0.10, width);
 
-  return { style, styleIndex, wallX: wall, direction, width, doorZ, boxes, panels };
+  return { style, styleIndex, signIndex, wallX: wall, direction, width, doorZ, boxes, panels };
 }
 
 export interface StoreBoxBatch {
@@ -164,6 +199,7 @@ export interface StorePanelBatch {
   section: number;
   style: number;
   kind: PanelKind;
+  sign?: number;
   panels: StorePanel[];
 }
 
@@ -231,10 +267,10 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
       batch.boxes.push(item);
     }
     for (const item of shop.panels) {
-      const key = `${section}:${item.style}:${item.kind}`;
+      const key = `${section}:${item.style}:${item.kind}:${item.sign ?? 0}`;
       let batch = panels.get(key);
       if (!batch) {
-        batch = { key, section, style: item.style, kind: item.kind, panels: [] };
+        batch = { key, section, style: item.style, kind: item.kind, sign: item.sign ?? 0, panels: [] };
         panels.set(key, batch);
       }
       batch.panels.push(item);

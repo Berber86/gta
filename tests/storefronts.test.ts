@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  SHOP_SIGNS,
   SHOP_STYLES,
   batchStorefronts,
   createStorefront,
+  signIndexFor,
   storefrontSeed,
   streetFacingWall,
 } from "../src/game/storefronts/layout.ts";
@@ -41,6 +43,68 @@ test("store types have distinct names, palettes and visual subjects", () => {
     assert.ok(style.subtitle.length > 3);
     assert.match(style.background, /^#[0-9a-f]{6}$/i);
     assert.match(style.foreground, /^#[0-9a-f]{6}$/i);
+  }
+});
+
+test("each trade carries three fascia names and the city never repeats one", () => {
+  assert.equal(SHOP_SIGNS.length, SHOP_STYLES.length);
+  for (const [index, variants] of SHOP_SIGNS.entries()) {
+    assert.equal(variants.length, 3);
+    assert.equal(new Set(variants.map((variant) => variant.name)).size, 3);
+    assert.equal(variants[0].name, SHOP_STYLES[index].name, "the first variant keeps the trade's own name");
+    for (const variant of variants) {
+      assert.ok(variant.name.length > 3 && variant.name.length <= 18, "fascia copy stays readable");
+      assert.ok(variant.subtitle.length > 3);
+    }
+  }
+  const all = SHOP_SIGNS.flat();
+  assert.equal(new Set(all.map((variant) => variant.name)).size, 18);
+});
+
+test("sign variants are picked per building and spread along a block", () => {
+  for (const styleIndex of [0, 1, 2, 3, 4, 5]) {
+    const picks = new Set(Array.from({ length: 24 }, (_, i) => signIndexFor(1000 + i * 97, styleIndex)));
+    assert.deepEqual([...picks].sort(), [0, 1, 2], "every name of a trade appears");
+  }
+  for (const seed of [-5, 0, 3.7, 1e9]) {
+    for (const styleIndex of [0, 5]) {
+      const index = signIndexFor(Number(seed), styleIndex);
+      assert.ok(Number.isInteger(index) && index >= 0 && index < SHOP_SIGNS[styleIndex].length);
+    }
+  }
+  // Shops on one block: the fascia copy differs between neighbours, not just
+  // the trade, so a walk down the avenue does not repeat a name.
+  const shops = Array.from({ length: 8 }, (_, i) => createStorefront(building(1, -10 - i * 20))!);
+  const names = shops.map((shop) => SHOP_SIGNS[shop.styleIndex][shop.signIndex].name);
+  assert.ok(new Set(names).size >= 6, `eight neighbouring shopfronts read ${new Set(names).size} names`);
+  const longBlock = Array.from({ length: 120 }, (_, i) => createStorefront(building(i % 2 ? 1 : -1, -10 - i * 20))!)
+    .map((shop) => SHOP_SIGNS[shop.styleIndex][shop.signIndex].name);
+  assert.equal(new Set(longBlock).size, 18, "the avenue eventually shows every fascia name");
+  let differing = 0;
+  for (let i = 1; i < longBlock.length; i++) if (longBlock[i] !== longBlock[i - 1]) differing += 1;
+  assert.ok(differing >= longBlock.length * 0.85, "neighbouring shopfronts rarely share a name");
+  for (const shop of shops) {
+    const signs = shop.panels.filter((panel) => panel.kind === "sign");
+    assert.equal(signs.length, 1);
+    assert.equal(signs[0].sign, shop.signIndex);
+  }
+});
+
+test("storefront glass stands clear of the display it covers", () => {
+  for (const side of [-1, 1] as const) {
+    const shop = createStorefront(building(side))!;
+    const display = shop.panels.filter((panel) => panel.kind === "window");
+    const glass = shop.panels.filter((panel) => panel.kind === "glass");
+    assert.equal(display.length, 1);
+    assert.equal(glass.length, 1);
+    const [back, pane] = [display[0], glass[0]];
+    const depth = (pane.x - back.x) * shop.direction;
+    assert.ok(depth >= 0.12 && depth <= 0.25, `glass sits ${depth} m proud of the display`);
+    assert.ok(Math.abs(pane.width - back.width) < 1e-9 && Math.abs(pane.height - back.height) < 1e-9);
+    assert.equal(pane.y, back.y);
+    assert.equal(pane.z, back.z);
+    // The glass must not swallow the fascia band above it.
+    assert.ok(pane.y + pane.height / 2 < 2.97, "glass stops under the sign rail");
   }
 });
 
@@ -117,6 +181,14 @@ test("batches retain every part grouped by material and section", () => {
   assert.equal(result.panels.flatMap((batch) => batch.panels).length, shops.flatMap((shop) => shop.panels).length);
   for (const batch of result.boxes) assert.ok(batch.boxes.every((item) => item.material === batch.material));
   for (const batch of result.panels) assert.ok(batch.panels.every((item) => item.kind === batch.kind && item.style === batch.style));
+  for (const batch of result.panels) {
+    if (batch.kind !== "sign") continue;
+    for (const panel of batch.panels) {
+      assert.equal(panel.sign, batch.sign, "a sign batch holds one name variant");
+      assert.ok((panel.sign ?? 0) < SHOP_SIGNS[batch.style].length);
+    }
+  }
+  assert.ok(result.panels.some((batch) => batch.kind === "glass"));
   assert.ok(new Set(result.boxes.map((batch) => batch.section)).size > 1);
 });
 

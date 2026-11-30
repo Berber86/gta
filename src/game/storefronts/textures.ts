@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { SHOP_STYLES, type ShopKind, type ShopStyle } from "./layout";
+import { SHOP_SIGNS, SHOP_STYLES, type ShopKind, type ShopStyle } from "./layout";
 import { Random } from "../graphics/random";
 
 interface Surface {
@@ -218,31 +218,153 @@ function drawDiner(ctx: CanvasRenderingContext2D, w: number) {
   }
 }
 
-function drawTailor(ctx: CanvasRenderingContext2D, style: ShopStyle, w: number) {
-  // Twin garment racks + tailored suit jackets
-  rect(ctx, "#4d3e34", w * 0.13, 105, 12, 248);
-  rect(ctx, "#4d3e34", w * 0.87, 105, 12, 248);
-  rect(ctx, "#6c5947", w * 0.13, 106, w * 0.74, 10);
-  for (let i = 0; i < 14; i++) {
-    const x = w * 0.17 + i * (w * 0.049);
-    ctx.strokeStyle = "#b09e7e";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x, 118);
-    ctx.lineTo(x - 16, 142);
-    ctx.lineTo(x + 16, 142);
-    ctx.closePath();
-    ctx.stroke();
-    ctx.fillStyle = ["#4a5b68", "#7d7061", "#3e4844", style.accent][i % 4];
-    ctx.beginPath();
-    ctx.moveTo(x - 20, 146);
-    ctx.lineTo(x + 20, 146);
-    ctx.lineTo(x + 26, 262);
-    ctx.lineTo(x - 26, 262);
-    ctx.closePath();
-    ctx.fill();
+function torsoPath(ctx: CanvasRenderingContext2D, x: number, shoulder: number, s: number) {
+  const halfTop = s * 0.185;
+  const waist = shoulder + s * 0.33;
+  const halfWaist = s * 0.155;
+  const hem = shoulder + s * 0.78;
+  const halfHem = s * 0.17;
+  ctx.beginPath();
+  ctx.moveTo(x - halfTop * 0.5, shoulder - s * 0.035);
+  ctx.quadraticCurveTo(x - halfTop, shoulder + s * 0.01, x - halfTop, shoulder + s * 0.055);
+  ctx.lineTo(x - halfWaist * 1.04, waist);
+  ctx.lineTo(x - halfHem, hem);
+  ctx.quadraticCurveTo(x, hem + s * 0.03, x + halfHem, hem);
+  ctx.lineTo(x + halfWaist * 1.04, waist);
+  ctx.lineTo(x + halfTop, shoulder + s * 0.055);
+  ctx.quadraticCurveTo(x + halfTop, shoulder + s * 0.01, x + halfTop * 0.5, shoulder - s * 0.035);
+  ctx.quadraticCurveTo(x, shoulder - s * 0.075, x - halfTop * 0.5, shoulder - s * 0.035);
+  ctx.closePath();
+}
+
+/**
+ * A headless tailoring dummy: gradient-shaded volume, lapels, placket and a
+ * weighted stand. Flat hanger glyphs read as stickers on glass.
+ */
+function mannequin(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  base: number,
+  s: number,
+  coat: string,
+  trim: string,
+  accent: string,
+) {
+  const shoulder = base - s;
+  const hem = shoulder + s * 0.78;
+  // Soft contact shadow so the dummy stands on the plinth.
+  ellipse(ctx, "rgba(12,11,10,.40)", x, base + s * 0.012, s * 0.23, s * 0.042);
+  // Weighted base and spindle, thinner than the torso so it reads as a stand.
+  ellipse(ctx, "#4a423a", x, base - s * 0.012, s * 0.105, s * 0.024);
+  rect(ctx, "#8a8071", x - s * 0.013, hem - s * 0.02, s * 0.026, Math.max(base - hem, s * 0.06) + s * 0.01);
+  // Neck stub, then the torso.
+  rect(ctx, trim, x - s * 0.032, shoulder - s * 0.085, s * 0.064, s * 0.10);
+  ellipse(ctx, accent, x, shoulder - s * 0.085, s * 0.036, s * 0.012);
+  torsoPath(ctx, x, shoulder, s);
+  ctx.fillStyle = coat;
+  ctx.fill();
+  const shade = ctx.createLinearGradient(x - s * 0.19, 0, x + s * 0.19, 0);
+  shade.addColorStop(0, "rgba(8,10,12,.46)");
+  shade.addColorStop(0.40, "rgba(8,10,12,0)");
+  shade.addColorStop(0.74, "rgba(255,246,232,.15)");
+  shade.addColorStop(1, "rgba(6,8,10,.34)");
+  ctx.fillStyle = shade;
+  ctx.fill();
+  // Lapels, placket and buttons: small facets instead of one flat silhouette.
+  ctx.fillStyle = "rgba(16,18,20,.34)";
+  ctx.beginPath();
+  ctx.moveTo(x - s * 0.13, shoulder + s * 0.05);
+  ctx.lineTo(x - s * 0.03, shoulder + s * 0.20);
+  ctx.lineTo(x - s * 0.115, shoulder + s * 0.23);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.13, shoulder + s * 0.05);
+  ctx.lineTo(x + s * 0.03, shoulder + s * 0.20);
+  ctx.lineTo(x + s * 0.115, shoulder + s * 0.23);
+  ctx.closePath();
+  ctx.fill();
+  rect(ctx, "rgba(255,246,232,.10)", x - s * 0.008, shoulder + s * 0.22, s * 0.016, s * 0.34);
+  for (let i = 0; i < 3; i++) {
+    ellipse(ctx, accent, x + s * 0.022, shoulder + s * (0.28 + i * 0.085), s * 0.013, s * 0.013);
   }
-  rect(ctx, "#8c7864", w * 0.28, 338, w * 0.44, 24);
+  rect(ctx, "rgba(6,8,10,.28)", x - s * 0.14, shoulder + s * 0.30, s * 0.10, s * 0.012);
+}
+
+function drawTailor(ctx: CanvasRenderingContext2D, style: ShopStyle, random: Random, w: number) {
+  // Recessed bolt shelving on the left of the vitrine.
+  rect(ctx, "#332f2a", w * 0.085, 104, w * 0.20, 132);
+  for (const shelfY of [152, 214]) {
+    rect(ctx, "#584c3f", w * 0.09, shelfY, w * 0.19, 7);
+    for (let i = 0; i < 5; i++) {
+      const x = w * 0.098 + i * (w * 0.0375);
+      const bolt = ["#54606b", "#8a7157", "#3f4a44", style.accent, "#6b5b6e"][(i + (shelfY === 214 ? 2 : 0)) % 5];
+      rect(ctx, bolt, x, shelfY - 52, w * 0.030, 52);
+      ellipse(ctx, bolt, x + w * 0.015, shelfY - 52, w * 0.015, 6);
+      rect(ctx, "rgba(255,240,214,.16)", x + 3, shelfY - 46, 4, 40);
+    }
+  }
+  // Brass-framed fitting mirror on the right wall.
+  rect(ctx, "#7c6438", w * 0.735, 112, w * 0.135, 190);
+  const glass = ctx.createLinearGradient(w * 0.735, 112, w * 0.87, 302);
+  glass.addColorStop(0, "#5c6a6b");
+  glass.addColorStop(0.55, "#44504f");
+  glass.addColorStop(1, "#6d7b78");
+  ctx.fillStyle = glass;
+  ctx.fillRect(w * 0.743, 120, w * 0.119, 174);
+  ctx.fillStyle = "rgba(226,240,236,.12)";
+  ctx.beginPath();
+  ctx.moveTo(w * 0.75, 120);
+  ctx.lineTo(w * 0.78, 120);
+  ctx.lineTo(w * 0.762, 294);
+  ctx.lineTo(w * 0.75, 294);
+  ctx.closePath();
+  ctx.fill();
+
+  // Stone plinth the dummies stand on, with a lit front edge and shadow gap.
+  rect(ctx, "#463f36", w * 0.085, 380, w * 0.53, 36);
+  rect(ctx, "rgba(238,226,205,.16)", w * 0.085, 380, w * 0.53, 5);
+  rect(ctx, "rgba(10,10,10,.32)", w * 0.085, 412, w * 0.53, 5);
+
+  // Warm pool behind each dummy separates it from the back wall.
+  const coats = ["#3f4a5c", "#6d5a48", "#2f3a36", style.accent];
+  [0.155, 0.265, 0.375, 0.485].forEach((fraction, index) => {
+    const x = w * fraction + random.signed(5);
+    const pool = ctx.createRadialGradient(x, 250, 10, x, 258, 118);
+    pool.addColorStop(0, "rgba(255,226,176,.22)");
+    pool.addColorStop(0.55, "rgba(255,216,158,.07)");
+    pool.addColorStop(1, "rgba(255,206,140,0)");
+    ctx.fillStyle = pool;
+    ctx.fillRect(x - 120, 120, 240, 268);
+    mannequin(ctx, x, 380, 250 + (index % 2) * 14, coats[index], "#cdbfa6", style.accent);
+  });
+
+  // Tailor's bench beyond the plinth: folded cloth, tape measure, shears.
+  rect(ctx, "#5c4b39", w * 0.845, 300, w * 0.115, 11);
+  for (const bx of [w * 0.855, w * 0.945]) rect(ctx, "#3d322a", bx, 311, 8, 62);
+  for (let i = 0; i < 4; i++) {
+    rect(ctx, ["#4a5663", "#7d6a55", "#3d4842", "#6d5a6b"][i], w * 0.852, 284 - i * 6, w * 0.10, 6);
+  }
+  rect(ctx, "rgba(255,246,232,.14)", w * 0.852, 284, w * 0.10, 1.5);
+  ctx.strokeStyle = "#c9b489";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.855, 296);
+  ctx.quadraticCurveTo(w * 0.885, 288, w * 0.915, 296);
+  ctx.stroke();
+  ctx.strokeStyle = "#c9c2b4";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.925, 300);
+  ctx.lineTo(w * 0.952, 278);
+  ctx.moveTo(w * 0.929, 300);
+  ctx.lineTo(w * 0.958, 282);
+  ctx.stroke();
+  ellipse(ctx, "#9d968a", w * 0.9385, 299, 4.5, 4.5);
+
+  // Low tailoring riser in front, so the plinth edge is not a bare band.
+  rect(ctx, "#3a352f", w * 0.60, 372, w * 0.10, 30);
+  rect(ctx, "rgba(238,226,205,.10)", w * 0.60, 372, w * 0.10, 4);
 }
 
 function paintDisplay(kind: ShopKind, target: Surface, style: ShopStyle, seed: number) {
@@ -255,7 +377,7 @@ function paintDisplay(kind: ShopKind, target: Surface, style: ShopStyle, seed: n
     case "books": drawBooks(ctx, style, random, w); break;
     case "florist": drawFlorist(ctx, random, w); break;
     case "diner": drawDiner(ctx, w); break;
-    case "tailor": drawTailor(ctx, style, w); break;
+    case "tailor": drawTailor(ctx, style, random, w); break;
   }
   // Restrained architectural window tint and diagonal daylight reflection streaks.
   rect(ctx, "rgba(38,64,72,.22)", 0, 0, w, h);
@@ -276,7 +398,7 @@ function paintDisplay(kind: ShopKind, target: Surface, style: ShopStyle, seed: n
   ctx.fill();
 }
 
-function paintSign(target: Surface, style: ShopStyle) {
+function paintSign(target: Surface, style: ShopStyle, text?: { name: string; subtitle: string }) {
   const { ctx, width, height } = target;
   rect(ctx, style.background, 0, 0, width, height);
   // Subtle fascia top bevel highlight & bottom recess shadow
@@ -287,15 +409,15 @@ function paintSign(target: Surface, style: ShopStyle) {
   ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, width, height);
   ctx.strokeStyle = style.accent;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(7, 7, width - 14, height - 14);
+  ctx.lineWidth = 3;
+  ctx.strokeRect(6, 6, width - 12, height - 12);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = style.foreground;
-  ctx.font = "bold 68px sans-serif";
-  ctx.fillText(style.name, width / 2, height * 0.43, width - 50);
-  ctx.font = "24px sans-serif";
-  ctx.fillText(style.subtitle, width / 2, height * 0.75, width - 60);
+  ctx.font = "bold 46px sans-serif";
+  ctx.fillText(text?.name ?? style.name, width / 2, height * 0.40, width - 70);
+  ctx.font = "19px sans-serif";
+  ctx.fillText(text?.subtitle ?? style.subtitle, width / 2, height * 0.79, width - 80);
 }
 
 function paintAwning(base: string): THREE.CanvasTexture {
@@ -322,18 +444,26 @@ function paintAwning(base: string): THREE.CanvasTexture {
 /** One reusable pair per store type, shared across all city blocks. */
 export function createStoreTextures(): {
   windows: THREE.CanvasTexture[];
-  signs: THREE.CanvasTexture[];
+  /** One fascia texture per trade and per name variant. */
+  signs: THREE.CanvasTexture[][];
   awnings: Record<"awning-red" | "awning-green" | "awning-blue" | "awning-cream", THREE.CanvasTexture>;
 } {
   const windows: THREE.CanvasTexture[] = [];
-  const signs: THREE.CanvasTexture[] = [];
+  const signs: THREE.CanvasTexture[][] = [];
   SHOP_STYLES.forEach((style, index) => {
     const display = surface(2048, 512);
     paintDisplay(style.kind, display, style, 849 + index * 11);
     windows.push(asTexture(display.canvas));
-    const sign = surface(768, 160);
-    paintSign(sign, style);
-    signs.push(asTexture(sign.canvas));
+    const variants = SHOP_SIGNS[index] ?? [{ name: style.name, subtitle: style.subtitle }];
+    const perStyle: THREE.CanvasTexture[] = [];
+    for (const text of variants) {
+      // Fascia panels are about 7.4 m wide by 0.64 m high; matching that
+      // aspect keeps the lettering from stretching across the shopfront.
+      const sign = surface(1024, 96);
+      paintSign(sign, style, text);
+      perStyle.push(asTexture(sign.canvas));
+    }
+    signs.push(perStyle);
   });
   const awnings = {
     "awning-red": paintAwning("#8b5149"),

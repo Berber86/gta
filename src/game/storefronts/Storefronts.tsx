@@ -67,7 +67,8 @@ function BoxBatch({
   </instancedMesh>;
 }
 
-function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture: THREE.Texture }) {
+function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THREE.Texture }) {
+  const glass = batch.kind === "glass";
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
@@ -88,12 +89,16 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture: THREE
   return <instancedMesh ref={mesh} args={[undefined, undefined, batch.panels.length]}>
     <planeGeometry />
     <meshStandardMaterial
-      map={texture}
-      roughness={batch.kind === "window" ? 0.11 : 0.85}
-      metalness={batch.kind === "window" ? 0.22 : 0}
-      envMapIntensity={batch.kind === "window" ? 1.65 : 0.9}
+      map={texture ?? null}
+      color={glass ? "#9fb4c2" : "#ffffff"}
+      roughness={glass ? 0.045 : batch.kind === "window" ? 0.11 : 0.85}
+      metalness={glass ? 0.62 : batch.kind === "window" ? 0.22 : 0}
+      envMapIntensity={glass ? 2.1 : batch.kind === "window" ? 1.65 : 0.9}
+      transparent={glass}
+      opacity={glass ? 0.26 : 1}
+      depthWrite={!glass}
       emissive={batch.kind === "window" ? "#ffdcb0" : "#000000"}
-      emissiveMap={batch.kind === "window" ? texture : null}
+      emissiveMap={batch.kind === "window" ? texture ?? null : null}
       emissiveIntensity={batch.kind === "window" ? emission * 0.34 : 0}
     />
   </instancedMesh>;
@@ -108,7 +113,8 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
   const textures = useMemo(createStoreTextures, []);
   const stoneTex = useMemo(() => stoneStuccoTexture(), []);
   useEffect(() => () => {
-    for (const texture of [...textures.windows, ...textures.signs, ...Object.values(textures.awnings)]) texture.dispose();
+    const all = [...textures.windows, ...textures.signs.flat(), ...Object.values(textures.awnings)];
+    for (const texture of all) texture.dispose();
   }, [textures]);
   const materialMap = (material: ShopMaterial): THREE.Texture | undefined => {
     if (material === "stone") return stoneTex;
@@ -125,7 +131,13 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={260}>
         <PanelBatch
           batch={batch}
-          texture={batch.kind === "window" ? textures.windows[batch.style] : textures.signs[batch.style]}
+          texture={
+            batch.kind === "glass"
+              ? undefined
+              : batch.kind === "window"
+                ? textures.windows[batch.style]
+                : textures.signs[batch.style]?.[batch.sign ?? 0] ?? textures.signs[batch.style]?.[0]
+          }
         />
       </SectionGroup>
     ))}
