@@ -267,6 +267,12 @@ const FACADE_STYLES = [
   { wall: "#c99a6b", frame: "#4a3a2c", glass: "#222a34", litChance: 0.22, brick: true },
 ];
 
+/** The wall, joinery and glass colours a facade variant is built from. */
+export function facadePalette(variant: number): { wall: string; frame: string; glass: string } {
+  const st = FACADE_STYLES[Math.abs(Math.trunc(variant)) % FACADE_STYLES.length];
+  return { wall: st.wall, frame: st.frame, glass: st.glass };
+}
+
 /** Sobel-filter a height canvas into a tangent-space normal map */
 function heightToNormal(height: HTMLCanvasElement, strength = 2.5) {
   const w = height.width,
@@ -448,6 +454,114 @@ export function facadeTexture(variant: number, anisotropy = 4): Facade {
   cache[key] = f;
   return f;
 }
+/** The wall behind a punched opening: masonry, joints and grime, no windows. */
+export interface PlainWall {
+  map: THREE.CanvasTexture;
+  normal: THREE.CanvasTexture;
+  tileW: number;
+  tileH: number;
+}
+
+/**
+ * Wall-only facade for the storeys that are built as real punched openings.
+ *
+ * The facade texture paints every window it can, which is exactly right for the
+ * blocks the player only sees across the street -- but a wall that also carries
+ * real openings cannot have painted ones underneath, or every window reads twice
+ * and the casing of the painted copy shows inside the reveal. So the detailed
+ * storeys get this: the same stone, the same courses, the same grime as their
+ * neighbours, with the openings left to the geometry. It is deliberately smaller
+ * than the facade atlas because there is no joinery left to resolve, only grain.
+ */
+export function wallTexture(variant: number, anisotropy = 4): PlainWall {
+  const key = `wall${variant}`;
+  const cached = cache[key] as PlainWall | undefined;
+  if (cached) {
+    if (anisotropy > cached.map.anisotropy) {
+      for (const texture of [cached.map, cached.normal]) {
+        texture.anisotropy = anisotropy;
+        texture.needsUpdate = true;
+      }
+    }
+    return cached;
+  }
+  const st = FACADE_STYLES[variant % FACADE_STYLES.length];
+  const tileW = 7.2;
+  const tileH = 12.8;
+  const floors = 4;
+  const w = 256;
+  const h = 456;
+  const c = mkCanvas(w, h);
+  const hm = mkCanvas(w, h);
+  const ctx = c.getContext("2d")!;
+  const hctx = hm.getContext("2d")!;
+  const r = rng(400 + variant);
+
+  ctx.fillStyle = st.wall;
+  ctx.fillRect(0, 0, w, h);
+  hctx.fillStyle = "#808080";
+  hctx.fillRect(0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (r() - 0.5) * 20;
+    img.data[i] += n;
+    img.data[i + 1] += n;
+    img.data[i + 2] += n;
+  }
+  ctx.putImageData(img, 0, 0);
+  if (st.brick) {
+    ctx.strokeStyle = "rgba(0,0,0,0.16)";
+    ctx.lineWidth = 1.5;
+    for (let y = 0; y < h; y += 7) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+      for (let x = (y / 7) % 2 ? 0 : 9; x < w; x += 18) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + 7);
+        ctx.stroke();
+      }
+    }
+  }
+  paintFacadePattern(ctx, variant, w, h);
+  // The same rainwater streaks the windowed facade carries, so a detailed wall
+  // and its painted neighbour age the same way.
+  for (let i = 0; i < 14; i++) {
+    const x = r() * w;
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "rgba(40,30,20,0.0)");
+    g.addColorStop(1, `rgba(40,30,20,${0.08 + r() * 0.12})`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x, 0, 3 + r() * 10, h);
+  }
+  const floorH = h / floors;
+  for (let f = 0; f < floors; f++) {
+    const top = h - (f + 1) * floorH;
+    ctx.fillStyle = "rgba(0,0,0,0.20)";
+    ctx.fillRect(0, top, w, 2);
+    hctx.fillStyle = "#a8a8a8";
+    hctx.fillRect(0, top, w, 3);
+  }
+
+  const mk = (canvas: HTMLCanvasElement, srgb: boolean) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = anisotropy;
+    return t;
+  };
+  const plain: PlainWall = {
+    map: mk(c, true),
+    normal: mk(heightToNormal(hm, 2.0), false),
+    tileW,
+    tileH,
+  };
+  cache[key] = plain;
+  return plain;
+}
+
 
 /**
  * Leaf colour for a street-tree crown: opaque, tiled, and mid-toned.

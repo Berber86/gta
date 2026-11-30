@@ -16,7 +16,11 @@ import { createPavements, PALM_DEPTH, PAVEMENT_FAR, PAVEMENT_NEAR, PAVEMENT_TOP 
 import { createBuildingDropWirePoints, createCatenaryWirePoints, createCurbZones, createUtilityPoles } from "./composition/utilityLines";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
-import { usesOriginalRoof } from "./architecture/design";
+import { buildingSeed, styleForBuilding, usesOriginalRoof } from "./architecture/design";
+import { layoutFacadeWindows, usesFacadeDetail } from "./architecture/facadeWindows";
+import { buildFacadePanel, buildWindowGlass, buildWindowTrim } from "./architecture/facadeGeometry";
+import { facadePattern } from "./architecture/facadePatterns";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useFrame, useThree } from "@react-three/fiber";
 import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, createPalmWellGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
@@ -28,7 +32,7 @@ import { createStreetLights } from "./graphics/streetLights";
 import { useSettings } from "./settings/store";
 import { getAtmosphere, weatherLighting } from "./graphics/atmosphere";
 import { surfaceLighting } from "./graphics/surfaceLighting";
-import { sidewalkTexture, stoneStuccoTexture, facadeTexture, frondTexture, foliageTexture, foliageAlphaTexture, barkTexture, billboardTexture, rng } from "./textures";
+import { sidewalkTexture, stoneStuccoTexture, facadeTexture, facadePalette, wallTexture, frondTexture, foliageTexture, foliageAlphaTexture, barkTexture, billboardTexture, rng } from "./textures";
 import {
   ROAD_START,
   CROSS_HALF,
@@ -653,11 +657,114 @@ function BuildingDetails({ list, variant, high }: { list: B[]; variant: number; 
   </>;
 }
 
+/**
+ * The storeys the player can walk up to, built as real openings.
+ *
+ * Each street-wall building gets a wall panel with its windows cut out, a reveal
+ * tube behind every opening, a projecting sill and a pane of glass -- so the sun
+ * throws a shadow under the casing and the jambs turn as the player passes. The
+ * blocks deeper in the plot keep their painted windows, which is both cheaper and
+ * invisible from the pavement.
+ */
+const trimMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02, envMapIntensity: 1.0 });
+const glassMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.55, envMapIntensity: 1.35 });
+
+interface FacadeBatch {
+  key: number;
+  z: number;
+  panels: THREE.BufferGeometry | null;
+  trim: THREE.BufferGeometry | null;
+  dark: THREE.BufferGeometry | null;
+  lit: THREE.BufferGeometry | null;
+}
+
+function mergeOrNull(list: THREE.BufferGeometry[]): THREE.BufferGeometry | null {
+  const usable = list.filter((g) => g.getAttribute("position").count > 0);
+  if (!usable.length) {
+    list.forEach((g) => g.dispose());
+    return null;
+  }
+  const merged = mergeGeometries(usable);
+  list.forEach((g) => g.dispose());
+  if (!merged) return null;
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: {
+  list: B[];
+  variant: number;
+  tileW: number;
+  tileH: number;
+  material: THREE.Material;
+  litMaterial: THREE.Material;
+}) {
+  const batches = useMemo<FacadeBatch[]>(() => {
+    const bySection = new Map<number, B[]>();
+    for (const building of list) {
+      if (!usesFacadeDetail(building)) continue;
+      const section = Math.floor((Z_START - building.z) / 100);
+      const group = bySection.get(section) ?? [];
+      group.push(building);
+      bySection.set(section, group);
+    }
+    const trim = new THREE.Color(facadePattern(variant).surround);
+    const joinery = new THREE.Color(facadePalette(variant).frame);
+    const out: FacadeBatch[] = [];
+    for (const [key, group] of bySection.entries()) {
+      const panels: THREE.BufferGeometry[] = [];
+      const trims: THREE.BufferGeometry[] = [];
+      const dark: THREE.BufferGeometry[] = [];
+      const lit: THREE.BufferGeometry[] = [];
+      for (const building of group) {
+        const windows = layoutFacadeWindows(building, styleForBuilding(building));
+        if (!windows) continue;
+        panels.push(buildFacadePanel(windows, tileW, tileH));
+        trims.push(buildWindowTrim(windows, trim, joinery));
+        dark.push(buildWindowGlass(windows, buildingSeed(building), false));
+        lit.push(buildWindowGlass(windows, buildingSeed(building), true));
+      }
+      out.push({
+        key,
+        z: roadSectionZ(key, 100, Z_START),
+        panels: mergeOrNull(panels),
+        trim: mergeOrNull(trims),
+        dark: mergeOrNull(dark),
+        lit: mergeOrNull(lit),
+      });
+    }
+    return out;
+  }, [list, variant, tileW, tileH]);
+
+  useEffect(() => () => {
+    for (const batch of batches) {
+      batch.panels?.dispose();
+      batch.trim?.dispose();
+      batch.dark?.dispose();
+      batch.lit?.dispose();
+    }
+  }, [batches]);
+
+  return <>
+    {batches.map((batch) => (
+      <SectionGroup key={batch.key} z={batch.z} range={360}>
+        {batch.panels ? <mesh geometry={batch.panels} material={material} castShadow receiveShadow /> : null}
+        {batch.trim ? <mesh geometry={batch.trim} material={trimMaterial} castShadow receiveShadow /> : null}
+        {batch.dark ? <mesh geometry={batch.dark} material={glassMaterial} /> : null}
+        {batch.lit ? <mesh geometry={batch.lit} material={litMaterial} /> : null}
+      </SectionGroup>
+    ))}
+  </>;
+}
+
 function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
   const quality = useQuality();
   const gl = useThree((state) => state.gl);
   const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
   const f = useMemo(() => facadeTexture(variant, anisotropy), [variant, anisotropy]);
+  // The punched storeys carry their own masonry, without the painted windows the
+  // rest of the block still needs.
+  const wall = useMemo(() => wallTexture(variant, anisotropy), [variant, anisotropy]);
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const facadeMaterial = useMemo(() => new THREE.MeshStandardMaterial({
@@ -665,9 +772,24 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
     normalScale: new THREE.Vector2(0.85, 0.85), emissive: new THREE.Color("#ffb67a"),
     emissiveIntensity: 0, roughness: 1, metalness: 0.08, envMapIntensity: 1.15,
   }), [f]);
+  const wallMaterial = useMemo(() => new THREE.MeshStandardMaterial({
+    map: wall.map, normalMap: wall.normal, normalScale: new THREE.Vector2(0.9, 0.9),
+    roughness: 0.94, metalness: 0.04, envMapIntensity: 1.05,
+  }), [wall]);
+  // By day a lit window is just glass; the warm colour lives in the emissive so
+  // the same mesh only starts to glow when the sun goes down.
+  const litGlassMaterial = useMemo(() => new THREE.MeshStandardMaterial({
+    vertexColors: true, color: new THREE.Color("#39424b"), emissive: new THREE.Color("#ffb373"),
+    emissiveIntensity: 0, roughness: 0.18, metalness: 0.5, envMapIntensity: 1.2,
+  }), []);
   const emission = surfaceLighting(time, weather).windowEmission;
-  useLayoutEffect(() => { facadeMaterial.emissiveIntensity = emission; }, [facadeMaterial, emission]);
+  useLayoutEffect(() => {
+    facadeMaterial.emissiveIntensity = emission;
+    litGlassMaterial.emissiveIntensity = emission * 1.15;
+  }, [facadeMaterial, litGlassMaterial, emission]);
   useEffect(() => () => facadeMaterial.dispose(), [facadeMaterial]);
+  useEffect(() => () => wallMaterial.dispose(), [wallMaterial]);
+  useEffect(() => () => litGlassMaterial.dispose(), [litGlassMaterial]);
   const batches = useMemo(() => {
     const sections = new Map<number, B[]>();
     for (const b of list) {
@@ -688,6 +810,14 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
         <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow />
         <mesh geometry={batch.roofs} material={roofMat} receiveShadow />
       </SectionGroup>)}
+      <FacadeOpenings
+        list={list}
+        variant={variant}
+        tileW={wall.tileW}
+        tileH={wall.tileH}
+        material={wallMaterial}
+        litMaterial={litGlassMaterial}
+      />
     </>
   );
 }

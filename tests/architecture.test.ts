@@ -84,10 +84,20 @@ test("details face the street on either side of an avenue", () => {
 });
 
 test("floor detailing scales sensibly with height", () => {
-  const low = fixture(2, { h: 9.6 });
-  const tall = fixture(2, { h: 32 });
+  // Rear-row masonry: no modelled openings, so the painted sills carry the floors.
+  const low = fixture(2, { h: 9.6, x: 46 });
+  const tall = fixture(2, { h: 32, x: 46 });
   assert.ok(roleCount(tall, "window-sill") > roleCount(low, "window-sill"));
   assert.ok(roleCount(tall, "masonry-band") > roleCount(low, "masonry-band"));
+});
+
+test("street-wall masonry hands its sills to the modelled openings", () => {
+  // The pavement buildings are punched through in geometry; a painted sill would
+  // sit a few centimetres off the stone one under every window.
+  for (const x of [-20, 20]) {
+    assert.equal(roleCount(fixture(2, { x }), "window-sill"), 0);
+  }
+  assert.ok(roleCount(fixture(2, { x: 46 }), "window-sill") > 0);
 });
 
 test("facade piers scale with building width", () => {

@@ -1,5 +1,6 @@
 import { Random } from "../graphics/random.ts";
 import type { BuildingDimensions } from "../buildingGeometry.ts";
+import { usesFacadeDetail } from "./facadeWindows.ts";
 
 /** Architectural vocabulary is chosen per building, independently of its facade texture. */
 export type BuildingStyle = "modern" | "art-deco" | "masonry" | "residential" | "industrial" | "civic";
@@ -139,10 +140,15 @@ function masonry(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
     frontElement(boxes, b, b.z, y, b.w - 0.3, 0.18, material, "masonry-band");
   }
   const count = Math.max(2, Math.floor(b.w / 4));
+  // A street-wall building gets its sills modelled with its openings, so the
+  // painted box would only ever be a second, misaligned sill under the first.
+  const modelledSills = usesFacadeDetail(b);
   for (let i = 0; i < count; i++) {
     const z = b.z - b.w / 2 + (i + 0.5) * b.w / count;
     for (let y = 6.4; y < b.h - 1; y += 3.2) {
-      frontElement(boxes, b, z, y - 0.5, Math.min(1.7, b.w / count * 0.65), 0.12, "light-stone", "window-sill");
+      if (!modelledSills) {
+        frontElement(boxes, b, z, y - 0.5, Math.min(1.7, b.w / count * 0.65), 0.12, "light-stone", "window-sill");
+      }
       if (r.chance(0.18)) {
         frontElement(boxes, b, z + 0.35, y - 0.16, 0.72, 0.48, "dark-metal", "ac-unit", 0.2);
       }
