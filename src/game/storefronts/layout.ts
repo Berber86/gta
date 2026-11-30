@@ -323,7 +323,9 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   addBox(boxes, "frame", "door-transom", xAt(FRONTAGE_DEPTH.surround), 2.57, doorZ, 0.18, 0.08, doorWidth);
   addBox(boxes, "frame", "door-crossbar", xAt(FRONTAGE_DEPTH.surround), 1.05, doorZ, 0.18, 0.07, doorWidth);
   if (!walkIn) addBox(boxes, "brass", "door-handle", xAt(FRONTAGE_DEPTH.proud + 0.02), 1.27, doorZ + doorWidth * 0.3, 0.09, 0.31, 0.045);
-  addBox(boxes, "stone", "threshold", xAt(FRONTAGE_DEPTH.proud), 0.17, doorZ, 0.30, 0.08, doorWidth + 0.12);
+  // The sill sits a centimetre over the pavement, so you cross it instead of
+  // wading through a kerb-high block of stone.
+  addBox(boxes, "stone", "threshold", xAt(FRONTAGE_DEPTH.proud), 0.12, doorZ, 0.30, 0.06, doorWidth + 0.12);
 
   // The awning is canvas on a frame, so it falls away from the wall instead of
   // sticking out level, with the valance hanging plumb off the front bar. The
