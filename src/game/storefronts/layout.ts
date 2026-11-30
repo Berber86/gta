@@ -6,6 +6,38 @@ export type ShopKind = "cafe" | "market" | "books" | "florist" | "diner" | "tail
 export type ShopMaterial = "frame" | "stone" | "brass" | "door" | "awning-red" | "awning-green" | "awning-blue" | "awning-cream";
 export type PanelKind = "window" | "sign" | "glass";
 
+/**
+ * How far each layer of a frontage stands off the wall plane, in metres.
+ *
+ * The old layout had the painted display at 12 mm and the facade panel -- the
+ * one the punched storeys are cut into -- at 12 mm as well, so the two surfaces
+ * were coplanar and the vitrines shimmered from across the street. Every layer
+ * here is at least 25 mm clear of its neighbours, which is well outside a
+ * 24-bit depth buffer's step at the distance the avenue is viewed from, and the
+ * order is the order you would build it in: wall, panel, painted room, mullions,
+ * glass, stone surround.
+ */
+export const FRONTAGE_DEPTH = {
+  /** Painted interior behind the glass. */
+  display: 0.075,
+  /** Fascia board with the shop name. */
+  sign: 0.1,
+  /** Glazed door leaf. */
+  door: 0.17,
+  /** Big shopfront pane, split around the door. */
+  glass: 0.195,
+  /** Mullions and the window head/sill, in the plane of the glass. */
+  frame: 0.22,
+  /** Jambs and transoms that hold the leaf. */
+  surround: 0.25,
+  /** Back of the stone surround, clear of the facade panel it is cut into. */
+  surroundBack: 0.06,
+  /** Brassware, thresholds and brackets that stand proud of the frame. */
+  proud: 0.28,
+  /** Awning centre line; it projects over the pavement, so it stays shallow. */
+  awning: 0.36,
+} as const;
+
 export interface ShopStyle {
   kind: ShopKind;
   name: string;
@@ -136,50 +168,69 @@ export function createStorefront(building: BuildingInput): Storefront | null {
 
   // The display is a shallow opaque plane in front of the existing wall. The
   // window illustration gives depth without pretending there is a 3D interior.
-  // The display sits almost on the wall and the glass stands 15 cm in front of
-  // it, so the panes have parallax behind the reflection instead of being a
-  // painted slab glued to the masonry.
+  // It sits behind the whole shopfront assembly now, with the pane 11 cm in
+  // front of it, so the vitrine has parallax behind its reflection.
   const signIndex = signIndexFor(storefrontSeed(building), styleIndex);
-  panels.push({ x: xAt(0.012), y: 1.67, z: building.z, width, height: 2.52, direction, style: styleIndex, kind: "window" });
-  panels.push({ x: xAt(0.155), y: 1.67, z: building.z, width, height: 2.52, direction, style: styleIndex, kind: "glass" });
-  panels.push({ x: xAt(0.045), y: 3.31, z: building.z, width: Math.min(width - 0.6, 7.4), height: 0.64, direction, style: styleIndex, kind: "sign", sign: signIndex });
+  const pierWidth = 0.23;
+  const glassInset = pierWidth / 2 + 0.02;
+  panels.push({ x: xAt(FRONTAGE_DEPTH.display), y: 1.67, z: building.z, width, height: 2.52, direction, style: styleIndex, kind: "window" });
+  // The pane is split around the door so the entrance is an opening in it
+  // rather than a door seen through a sheet of glass.
+  const glassHeight = 2.44;
+  const glassY = 1.67;
+  const doorGapLeft = doorZ - doorWidth / 2 - 0.06;
+  const doorGapRight = doorZ + doorWidth / 2 + 0.06;
+  for (const [from, to] of [[left + glassInset, doorGapLeft], [doorGapRight, right - glassInset]] as const) {
+    if (to - from < 0.25) continue;
+    panels.push({
+      x: xAt(FRONTAGE_DEPTH.glass),
+      y: glassY,
+      z: (from + to) / 2,
+      width: to - from,
+      height: glassHeight,
+      direction,
+      style: styleIndex,
+      kind: "glass",
+    });
+  }
+  panels.push({ x: xAt(FRONTAGE_DEPTH.sign), y: 3.34, z: building.z, width: Math.min(width - 0.6, 7.4), height: 0.56, direction, style: styleIndex, kind: "sign", sign: signIndex });
 
   // Frame and plinth stop the glass image looking like a flat black slab.
-  addBox(boxes, "stone", "plinth", xAt(0.10), 0.28, building.z, 0.20, 0.28, width);
-  addBox(boxes, "stone", "header", xAt(0.12), 2.99, building.z, 0.24, 0.16, width);
+  addBox(boxes, "stone", "plinth", xAt(FRONTAGE_DEPTH.surroundBack + 0.11), 0.28, building.z, 0.22, 0.28, width);
+  addBox(boxes, "stone", "header", xAt(FRONTAGE_DEPTH.surroundBack + 0.13), 2.99, building.z, 0.26, 0.16, width);
   for (const z of [left, right]) {
-    addBox(boxes, "stone", "end-pier", xAt(0.12), 1.70, z, 0.24, 2.75, 0.23);
+    addBox(boxes, "stone", "end-pier", xAt(FRONTAGE_DEPTH.surroundBack + 0.13), 1.70, z, 0.26, 2.75, pierWidth);
   }
-  addBox(boxes, "frame", "window-top", xAt(0.08), 2.91, building.z, 0.12, 0.08, width - 0.2);
-  addBox(boxes, "frame", "window-sill", xAt(0.10), 0.44, building.z, 0.17, 0.10, width - 0.2);
+  addBox(boxes, "frame", "window-top", xAt(FRONTAGE_DEPTH.frame), 2.91, building.z, 0.12, 0.08, width - 0.2);
+  addBox(boxes, "frame", "window-sill", xAt(FRONTAGE_DEPTH.frame), 0.44, building.z, 0.17, 0.10, width - 0.2);
 
   // Divide the frontage at intervals while avoiding an awkward bar in the door.
   const bayCount = Math.max(2, Math.floor(width / 2.7));
   for (let i = 1; i < bayCount; i++) {
     const z = left + width * i / bayCount;
     if (Math.abs(z - doorZ) < doorWidth * 0.65) continue;
-    addBox(boxes, "frame", "window-mullion", xAt(0.085), 1.69, z, 0.13, 2.43, 0.07);
+    addBox(boxes, "frame", "window-mullion", xAt(FRONTAGE_DEPTH.frame), 1.69, z, 0.13, 2.43, 0.07);
   }
   // A glazed-door insert sits in front of the display with slim metal stiles,
   // kickplate, transom and brass pull handle, letting the interior read through.
-  addBox(boxes, "door", "entrance", xAt(0.07), 1.42, doorZ, 0.03, 2.28, doorWidth);
+  addBox(boxes, "door", "entrance", xAt(FRONTAGE_DEPTH.door), 1.42, doorZ, 0.03, 2.28, doorWidth);
   for (const sign of [-1, 1]) {
-    addBox(boxes, "frame", "door-jamb", xAt(0.13), 1.43, doorZ + sign * doorWidth / 2, 0.18, 2.35, 0.08);
-    addBox(boxes, "frame", "door-stile", xAt(0.075), 1.42, doorZ + sign * (doorWidth * 0.45), 0.06, 2.26, 0.09);
+    addBox(boxes, "frame", "door-jamb", xAt(FRONTAGE_DEPTH.surround), 1.43, doorZ + sign * doorWidth / 2, 0.18, 2.35, 0.08);
+    addBox(boxes, "frame", "door-stile", xAt(FRONTAGE_DEPTH.frame - 0.01), 1.42, doorZ + sign * (doorWidth * 0.45), 0.06, 2.26, 0.09);
   }
-  addBox(boxes, "frame", "door-rail-top", xAt(0.075), 2.51, doorZ, 0.06, 0.10, doorWidth);
-  addBox(boxes, "frame", "door-kickplate", xAt(0.075), 0.38, doorZ, 0.06, 0.24, doorWidth);
-  addBox(boxes, "frame", "door-transom", xAt(0.13), 2.57, doorZ, 0.18, 0.08, doorWidth);
-  addBox(boxes, "frame", "door-crossbar", xAt(0.13), 1.05, doorZ, 0.18, 0.07, doorWidth);
-  addBox(boxes, "brass", "door-handle", xAt(0.17), 1.27, doorZ + doorWidth * 0.3, 0.09, 0.31, 0.045);
-  addBox(boxes, "stone", "threshold", xAt(0.17), 0.17, doorZ, 0.30, 0.08, doorWidth + 0.12);
+  addBox(boxes, "frame", "door-rail-top", xAt(FRONTAGE_DEPTH.frame - 0.01), 2.51, doorZ, 0.06, 0.10, doorWidth);
+  addBox(boxes, "frame", "door-kickplate", xAt(FRONTAGE_DEPTH.frame - 0.01), 0.38, doorZ, 0.06, 0.24, doorWidth);
+  addBox(boxes, "frame", "door-transom", xAt(FRONTAGE_DEPTH.surround), 2.57, doorZ, 0.18, 0.08, doorWidth);
+  addBox(boxes, "frame", "door-crossbar", xAt(FRONTAGE_DEPTH.surround), 1.05, doorZ, 0.18, 0.07, doorWidth);
+  addBox(boxes, "brass", "door-handle", xAt(FRONTAGE_DEPTH.proud + 0.02), 1.27, doorZ + doorWidth * 0.3, 0.09, 0.31, 0.045);
+  addBox(boxes, "stone", "threshold", xAt(FRONTAGE_DEPTH.proud), 0.17, doorZ, 0.30, 0.08, doorWidth + 0.12);
 
   // A shallow awning projects only toward the sidewalk. The palette is chosen
   // with the store, and the fascia is separate from the sign above it.
-  addBox(boxes, style.awning, "awning", xAt(0.36), 2.93, building.z, 0.72, 0.12, width - 0.3);
-  addBox(boxes, style.awning, "awning-valance", xAt(0.69), 2.82, building.z, 0.07, 0.22, width - 0.3);
+  addBox(boxes, style.awning, "awning", xAt(FRONTAGE_DEPTH.awning), 2.93, building.z, 0.72, 0.12, width - 0.3);
+  addBox(boxes, style.awning, "awning-valance", xAt(FRONTAGE_DEPTH.awning + 0.33), 2.82, building.z, 0.07, 0.22, width - 0.3);
   for (const bz of [left + 0.26, right - 0.26]) {
-    addBox(boxes, "frame", "awning-bracket", xAt(0.24), 2.84, bz, 0.44, 0.05, 0.05);
+    addBox(boxes, "frame", "awning-bracket", xAt(FRONTAGE_DEPTH.proud), 2.84, bz, 0.44, 0.05, 0.05);
   }
   // A blade sign projecting into the sidewalk air, mounted clear of the
   // openings so the frontage has depth when read along the avenue rather than

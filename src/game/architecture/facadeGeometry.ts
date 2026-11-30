@@ -56,11 +56,13 @@ class MeshBuilder {
 }
 
 /**
- * How far the panel stands proud of the wall it covers. It has to clear the wall
- * by more than a depth-buffer step yet stay behind the shopfront display plane at
- * 25 mm, which is the tightest thing it shares a wall with.
+ * How far the panel stands proud of the wall it covers.
+ *
+ * It has to clear the wall by more than a depth-buffer step at the distance the
+ * avenue is viewed from -- 12 mm shimmered on the far side of the street -- and
+ * stay behind the shopfront's painted display, which now starts at 75 mm.
  */
-export const PANEL_PROUD = 0.012;
+export const PANEL_PROUD = 0.03;
 /** Sill slab thickness and overhang past the opening. */
 const SILL_THICKNESS = 0.09;
 const SILL_OVERHANG = 0.08;

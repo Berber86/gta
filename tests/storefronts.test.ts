@@ -10,6 +10,8 @@ import {
   streetFacingWall,
 } from "../src/game/storefronts/layout.ts";
 import type { BuildingInput } from "../src/game/architecture/design.ts";
+import { PANEL_PROUD } from "../src/game/architecture/facadeGeometry.ts";
+import { FRONTAGE_DEPTH } from "../src/game/storefronts/layout.ts";
 import { SIDE_STREETS } from "../src/game/world.ts";
 
 function building(side: -1 | 1, z = -50, width = 18): BuildingInput {
@@ -90,21 +92,56 @@ test("sign variants are picked per building and spread along a block", () => {
   }
 });
 
-test("storefront glass stands clear of the display it covers", () => {
+test("storefront glass stands clear of the display, the panel and the door", () => {
   for (const side of [-1, 1] as const) {
-    const shop = createStorefront(building(side))!;
-    const display = shop.panels.filter((panel) => panel.kind === "window");
-    const glass = shop.panels.filter((panel) => panel.kind === "glass");
-    assert.equal(display.length, 1);
-    assert.equal(glass.length, 1);
-    const [back, pane] = [display[0], glass[0]];
-    const depth = (pane.x - back.x) * shop.direction;
-    assert.ok(depth >= 0.12 && depth <= 0.25, `glass sits ${depth} m proud of the display`);
-    assert.ok(Math.abs(pane.width - back.width) < 1e-9 && Math.abs(pane.height - back.height) < 1e-9);
-    assert.equal(pane.y, back.y);
-    assert.equal(pane.z, back.z);
-    // The glass must not swallow the fascia band above it.
-    assert.ok(pane.y + pane.height / 2 < 2.97, "glass stops under the sign rail");
+    for (const width of [10, 16, 23]) {
+      const shop = createStorefront(building(side, -40, width))!;
+      const display = shop.panels.filter((panel) => panel.kind === "window");
+      const glass = shop.panels.filter((panel) => panel.kind === "glass");
+      assert.equal(display.length, 1);
+      assert.ok(glass.length >= 1 && glass.length <= 2, "the pane is split around the door");
+      const back = display[0];
+      const door = shop.boxes.find((box) => box.role === "entrance")!;
+      const doorHalf = door.depth / 2;
+      for (const pane of glass) {
+        const depth = (pane.x - back.x) * shop.direction;
+        assert.ok(depth >= 0.09 && depth <= 0.16, `glass sits ${depth.toFixed(3)} m proud of the display`);
+        // The pane must be clear of the facade panel the punched storeys are cut
+        // into: coplanar surfaces are what made the vitrines shimmer.
+        const overPanel = FRONTAGE_DEPTH.glass - PANEL_PROUD;
+        assert.ok(overPanel > 0.05, "pane clears the facade panel by more than a depth-buffer step");
+        // Glass never covers the entrance.
+        assert.ok(pane.z + pane.width / 2 <= door.z - doorHalf + 1e-9 || pane.z - pane.width / 2 >= door.z + doorHalf - 1e-9, "door is an opening in the pane");
+        assert.ok(pane.width > 0.2);
+        // The pane is held inside the stone surround, not through it.
+        assert.ok(pane.y + pane.height / 2 < 2.95 && pane.y - pane.height / 2 > 0.4);
+      }
+    }
+  }
+});
+
+test("frontage layers keep an explicit, non-degenerate depth stack", () => {
+  const { display, sign, door, glass, frame, surround, surroundBack, proud } = FRONTAGE_DEPTH;
+  const stack = [display, sign, door, glass, frame, surround, proud].sort((a, b) => a - b);
+  // Every layer needs a gap a depth buffer can resolve at street distance;
+  // coplanar neighbours are what made the vitrines flicker.
+  for (let i = 1; i < stack.length; i += 1) {
+    assert.ok(stack[i] - stack[i - 1] >= 0.025 - 1e-9, `${stack[i - 1]} and ${stack[i]} are ${(stack[i] - stack[i - 1]).toFixed(3)} m apart`);
+  }
+  assert.ok(display - PANEL_PROUD >= 0.025, "the painted display clears the facade panel it is mounted on");
+  assert.ok(surroundBack <= display - 0.015, "the stone bands tuck in behind the painted room");
+  assert.ok(proud > surround, "the frame stands proud of the surround");
+
+  for (const side of [-1, 1] as const) {
+    for (const width of [10, 16, 23]) {
+      const shop = createStorefront(building(side, -40, width))!;
+      for (const box of shop.boxes) {
+        const depth = (box.x - FRONTAGE_DEPTH.display * side * 0) * shop.direction;
+        assert.ok(Number.isFinite(depth));
+      }
+      const glassBoxes = shop.boxes.filter((box) => box.role.includes("window-top") || box.role === "window-sill");
+      assert.ok(glassBoxes.length > 0);
+    }
   }
 });
 

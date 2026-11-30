@@ -53,7 +53,11 @@ function BoxBatch({
   }, [batch]);
   const material = MATERIALS[batch.material];
   const castShadow = !material.transparent && (high || batch.material.startsWith("awning") || batch.material === "stone");
-  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow={castShadow} receiveShadow={!material.transparent}>
+  // Transparent leaves have no depth write, and an instanced batch cannot be
+  // sorted per shop, so the blending order is pinned instead of guessed: the
+  // glazed door draws before the shopfront pane in front of it.
+  const order = material.transparent ? 1 : 0;
+  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow={castShadow} receiveShadow={!material.transparent} renderOrder={order}>
     <boxGeometry />
     <meshStandardMaterial
       color={material.color}
@@ -86,7 +90,7 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
     mesh.current.instanceMatrix.needsUpdate = true;
     mesh.current.computeBoundingSphere();
   }, [batch]);
-  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.panels.length]}>
+  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.panels.length]} renderOrder={glass ? 2 : 0}>
     <planeGeometry />
     <meshStandardMaterial
       map={texture ?? null}
