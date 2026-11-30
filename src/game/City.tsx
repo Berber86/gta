@@ -19,6 +19,7 @@ import { createPalms, type PalmItem } from "./composition/palms";
 import { createBuildingDropWirePoints, createCatenaryWirePoints, createCurbZones, createUtilityPoles } from "./composition/utilityLines";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
+import { paintWearTexture } from "./graphics/streetTextures";
 import { buildingSeed, styleForBuilding, usesOriginalRoof } from "./architecture/design";
 import { layoutFacadeWindows, usesFacadeDetail } from "./architecture/facadeWindows";
 import { buildFacadePanel, buildWindowGlass, buildWindowTrim } from "./architecture/facadeGeometry";
@@ -57,6 +58,7 @@ import { roadSectionZ } from "./performance/cullingRules";
 const Z_START = ROAD_START;
 
 const dummy = new THREE.Object3D();
+const paintTint = new THREE.Color();
 
 function inCrossFor(z: number, crossList: readonly number[], margin = 0) {
   return crossList.some((c) => Math.abs(z - c) < CROSS_HALF + margin);
@@ -241,7 +243,34 @@ function Road({ scope }: { scope: WorldScope }) {
     t.repeat.set(Math.max(4, halfW / 2.2), Math.max(4, roadLen / 4.4));
     return t;
   }, [halfW, roadLen]);
-  useEffect(() => () => { disposeAsphaltMaps(arterial); disposeAsphaltMaps(cross); groundTex.dispose(); }, [arterial, cross, groundTex]);
+  // Paint gets an erosion mask so lane markings are chipped and ragged instead
+  // of printed rectangles; tyres have been over all of them.
+  const paintWear = useMemo(() => paintWearTexture(), []);
+  // The long lane lines stretch the mask over tens of metres; tiling it keeps
+  // the chips the size of chips rather than of car doors.
+  const paintWearAlong = useMemo(() => {
+    const texture = paintWear.clone();
+    texture.repeat.set(1, 12);
+    texture.needsUpdate = true;
+    return texture;
+  }, [paintWear]);
+  const paintWearAcross = useMemo(() => {
+    const texture = paintWear.clone();
+    texture.repeat.set(12, 1);
+    texture.needsUpdate = true;
+    return texture;
+  }, [paintWear]);
+  useEffect(
+    () => () => {
+      disposeAsphaltMaps(arterial);
+      disposeAsphaltMaps(cross);
+      groundTex.dispose();
+      paintWear.dispose();
+      paintWearAlong.dispose();
+      paintWearAcross.dispose();
+    },
+    [arterial, cross, groundTex, paintWear, paintWearAlong, paintWearAcross],
+  );
   const dashRef = useRef<THREE.InstancedMesh>(null);
   const zebraRef = useRef<THREE.InstancedMesh>(null);
   const crossZebraRef = useRef<THREE.InstancedMesh>(null);
@@ -282,11 +311,16 @@ function Road({ scope }: { scope: WorldScope }) {
           dummy.rotation.set(-Math.PI / 2, 0, 0);
           dummy.scale.set(1, inCrossFor(z, crossStreets, 4) ? 0.0001 : 1, 1);
           dummy.updateMatrix();
+          // No two dashes in a row are quite the same colour: new paint, faded
+          // paint, the one the crew did not come back for.
+          paintTint.setRGB(1, 1, 1).multiplyScalar(0.82 + ((i * 37) % 17) / 100);
+          m.setColorAt(i, paintTint);
           m.setMatrixAt(i++, dummy.matrix);
         }
       }
       m.count = i;
       m.instanceMatrix.needsUpdate = true;
+      m.instanceColor && (m.instanceColor.needsUpdate = true);
     }
     const zb = zebraRef.current;
     if (zb) {
@@ -299,12 +333,15 @@ function Road({ scope }: { scope: WorldScope }) {
             dummy.rotation.set(-Math.PI / 2, 0, 0);
             dummy.scale.set(1, 1, 1);
             dummy.updateMatrix();
+            paintTint.setRGB(1, 1, 1).multiplyScalar(0.8 + ((i * 29) % 19) / 100);
+            zb.setColorAt(i, paintTint);
             zb.setMatrixAt(i++, dummy.matrix);
           }
         }
       }
       zb.count = i;
       zb.instanceMatrix.needsUpdate = true;
+      zb.instanceColor && (zb.instanceColor.needsUpdate = true);
     }
     const horizontal = crossZebraRef.current;
     if (horizontal) {
@@ -315,11 +352,14 @@ function Road({ scope }: { scope: WorldScope }) {
           dummy.rotation.set(-Math.PI / 2, 0, 0);
           dummy.scale.set(1, 1, 1);
           dummy.updateMatrix();
+          paintTint.setRGB(1, 1, 1).multiplyScalar(0.8 + ((i * 23) % 21) / 100);
+          horizontal.setColorAt(i, paintTint);
           horizontal.setMatrixAt(i++, dummy.matrix);
         }
       }
       horizontal.count = i;
       horizontal.instanceMatrix.needsUpdate = true;
+      horizontal.instanceColor && (horizontal.instanceColor.needsUpdate = true);
     }
     const sheen = tireSheenRef.current;
     if (sheen) {
@@ -373,7 +413,7 @@ function Road({ scope }: { scope: WorldScope }) {
         {blocks.map(([a, b], i) => <group key={i}>
           {[-0.18, 0.18].map((offset) => <mesh key={offset} rotation-x={-Math.PI / 2} position={[x + offset, 0.012, (a + b) / 2]}>
             <planeGeometry args={[0.12, Math.max(0.1, a - b - 1)]} />
-            <meshStandardMaterial color="#d9a93a" roughness={0.8} />
+            <meshStandardMaterial color="#d9a93a" map={paintWearAlong} roughness={0.8} />
           </mesh>)}
         </group>)}
       </group>)}
@@ -383,13 +423,13 @@ function Road({ scope }: { scope: WorldScope }) {
           {[-0.18, 0.18].map((offset) => (
             <mesh key={`y-${offset}`} rotation-x={-Math.PI / 2} position={[(a + b) / 2, 0.013, z + offset]}>
               <planeGeometry args={[b - a, 0.12]} />
-              <meshStandardMaterial color="#d9a93a" roughness={0.78} />
+              <meshStandardMaterial color="#d9a93a" map={paintWearAcross} roughness={0.78} />
             </mesh>
           ))}
           {[-7.2, 7.2].map((edge) => (
             <mesh key={`w-${edge}`} rotation-x={-Math.PI / 2} position={[(a + b) / 2, 0.013, z + edge]}>
               <planeGeometry args={[b - a, 0.12]} />
-              <meshStandardMaterial color="#d8d8d2" roughness={0.75} />
+              <meshStandardMaterial color="#d8d8d2" map={paintWearAcross} roughness={0.75} />
             </mesh>
           ))}
         </group>
@@ -398,7 +438,7 @@ function Road({ scope }: { scope: WorldScope }) {
       {crossStreets.flatMap((c) => sideStreets.flatMap((avenue) => [-1, 1].map((side) => (
         <mesh key={`cstop-${c}-${avenue}-${side}`} rotation-x={-Math.PI / 2} position={[avenue + side * 12.6, 0.015, c - side * 3.8]}>
           <planeGeometry args={[0.28, 6.2]} />
-          <meshStandardMaterial color="#d3d3ca" roughness={0.88} />
+          <meshStandardMaterial color="#d3d3ca" map={paintWear} roughness={0.88} />
         </mesh>
       ))))}
       {/* centre double yellow (broken at crossings) */}
@@ -406,34 +446,34 @@ function Road({ scope }: { scope: WorldScope }) {
         [-0.18, 0.18].map((x) => (
           <mesh key={`${i}${x}`} rotation-x={-Math.PI / 2} position={[x, 0.012, (a + b) / 2]}>
             <planeGeometry args={[0.12, Math.max(0.1, a - b - 6)]} />
-            <meshStandardMaterial color="#d9a93a" roughness={0.7} />
+            <meshStandardMaterial color="#d9a93a" map={paintWearAlong} roughness={0.7} />
           </mesh>
         ))
       )}
       {blocks.map(([a, b], i) => [-6.6, 6.6].map((x) => (
         <mesh key={`${i}-${x}`} rotation-x={-Math.PI / 2} position={[x, 0.012, (a + b) / 2]}>
           <planeGeometry args={[0.12, a - b]} />
-          <meshStandardMaterial color="#d8d8d2" roughness={0.7} />
+          <meshStandardMaterial color="#d8d8d2" map={paintWearAlong} roughness={0.7} />
         </mesh>
       )))}
       {/* Stop lines sit before each crosswalk, not across the intersection. */}
       {crossStreets.flatMap((c) => [-1, 1].map((side) => (
         <mesh key={`${c}-${side}`} rotation-x={-Math.PI / 2} position={[side * 3.45, 0.015, c + side * (CROSS_HALF + 5)]}>
           <planeGeometry args={[6.6, 0.3]} />
-          <meshStandardMaterial color="#d3d3ca" roughness={0.9} />
+          <meshStandardMaterial color="#d3d3ca" map={paintWear} roughness={0.9} />
         </mesh>
       )))}
       <instancedMesh ref={dashRef} args={[undefined, undefined, Math.max(1, dashCount)]}>
         <planeGeometry args={[0.14, 3]} />
-        <meshStandardMaterial color="#e6e6e0" roughness={0.7} />
+        <meshStandardMaterial color="#e6e6e0" map={paintWear} roughness={0.7} />
       </instancedMesh>
       <instancedMesh ref={zebraRef} args={[undefined, undefined, Math.max(1, zebraCount)]}>
         <planeGeometry args={[0.7, 3.2]} />
-        <meshStandardMaterial color="#e9e9e2" roughness={0.65} />
+        <meshStandardMaterial color="#e9e9e2" map={paintWear} roughness={0.65} />
       </instancedMesh>
       <instancedMesh ref={crossZebraRef} args={[undefined, undefined, Math.max(1, zebraCount)]}>
         <planeGeometry args={[3.2, 0.7]} />
-        <meshStandardMaterial color="#e4e4dc" roughness={0.78} />
+        <meshStandardMaterial color="#e4e4dc" map={paintWear} roughness={0.78} />
       </instancedMesh>
       <instancedMesh ref={tireSheenRef} args={[undefined, undefined, Math.max(1, tireTracks.length)]} receiveShadow>
         <planeGeometry />

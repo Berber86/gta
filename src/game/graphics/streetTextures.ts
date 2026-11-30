@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { paintWearPixels } from "../roadSurface/paintWear.ts";
 import { Random } from "./random";
 
 function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -195,4 +196,21 @@ export function debrisTexture(seed = 711): THREE.CanvasTexture {
     ctx.restore();
   }
   return texture(element);
+}
+
+/**
+ * The mask that erodes road paint. Not an sRGB image: `alphaMap` reads the green
+ * channel as coverage, so it stays linear.
+ */
+export function paintWearTexture(seed = 2211): THREE.CanvasTexture {
+  const size = 64;
+  const [element, ctx] = canvas(size, size);
+  const image = ctx.createImageData(size, size);
+  image.data.set(paintWearPixels(size, seed));
+  ctx.putImageData(image, 0, 0);
+  const result = new THREE.CanvasTexture(element);
+  result.wrapS = result.wrapT = THREE.RepeatWrapping;
+  result.colorSpace = THREE.NoColorSpace;
+  result.anisotropy = 4;
+  return result;
 }
