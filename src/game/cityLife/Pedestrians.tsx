@@ -216,9 +216,11 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
         const rig = pool[rigSlot];
         rig.root.visible = true;
         rig.root.position.set(position.x, PAVEMENT_TOP, position.z);
-        rig.root.rotation.set(0, position.direction === 1 ? 0 : Math.PI, 0);
+        // The body faces where it is looking: straight down the pavement on the
+        // move, square to the glass when the walk has become a window shop.
+        rig.root.rotation.set(0, position.facing, 0);
 
-        const lookAtYaw = Math.atan2(dx * position.direction, dz * position.direction);
+        const lookAtYaw = Math.atan2(dx, dz) - position.facing;
         rig.update(
           person,
           position.gait,
@@ -234,7 +236,7 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
       // Mid / far field: Sculpted instanced LOD crowd
       const metrics = metricsFor(person);
       walker.position.set(position.x, PAVEMENT_TOP - (rain ? 0.02 : 0), position.z);
-      walker.rotation.set(0, position.direction === 1 ? 0 : Math.PI, 0);
+      walker.rotation.set(0, position.facing, 0);
       walker.scale.set(1, rain ? 0.985 : 1, 1);
       walker.updateMatrix();
       rigOptions.armSwing = person.armSwing;
