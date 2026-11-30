@@ -479,6 +479,12 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("box", 2.30, floorY + 0.60, v, 0.40, 0.16, 0.26, tint);
   }
 
+  // A runner along the bar: a strip of dark floor under the stools, where a
+  // thousand feet have stood, which also stops the oak running dead straight
+  // into the counter.
+  place("box", 2.62, floorY + 0.008, -2.35, 0.98, 0.016, 3.15, "#4a3f38");
+  place("box", 2.62, floorY + 0.013, -3.86, 0.98, 0.006, 0.05, "#8a6a4a");
+
   // Every table in the room is set for someone: a saucer and a cup on one side,
   // a stem in a bottle on the other. Empty tables read as a shop that is shut.
   // The tables are found rather than assumed, because the generator puts one on
