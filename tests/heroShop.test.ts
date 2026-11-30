@@ -138,3 +138,37 @@ test("the fascias the player meets are painted by hand, not by the generator", (
   assert.ok(sign.width <= 8.2 + 1e-6, "the fascia is wider than the texture was drawn for");
   assert.ok(sign.height > 0.4 && sign.height < 1, "the fascia is not a fascia");
 });
+
+test("the awning over the café is cut from the paint on its fascia, not the shared canvas", () => {
+  const { shops, hero } = allShops();
+  const shop = shops[hero];
+  const dressed = dressHeroShop(shop);
+  const cloth = (boxes: typeof shop.boxes) => boxes.filter((box) => box.role === "awning" || box.role === "awning-bar");
+  const before = cloth(shop.boxes);
+  const after = cloth(dressed.boxes);
+  assert.ok(before.length >= 2, "the café had no awning to re-cover");
+  assert.equal(after.length, before.length, "the awning lost a piece");
+  for (const box of after) assert.equal(box.material, "awning-hero", `${box.role} still hangs the shared canvas`);
+  // Nothing else on the frontage was re-covered with it: the timber stays timber.
+  assert.equal(dressed.boxes.filter((box) => box.material === "awning-hero").length, after.length);
+  // Same frame, new cloth: the awning still stands where the generator hung it.
+  after.forEach((box, i) => {
+    assert.equal(box.x, before[i].x);
+    assert.equal(box.y, before[i].y);
+    assert.deepEqual([box.width, box.height, box.depth], [before[i].width, before[i].height, before[i].depth]);
+  });
+  // The hem under it is cut from the same cloth, and still spans the frontage.
+  const hem = dressed.panels.find((panel) => panel.kind === "hero-valance");
+  assert.ok(hem, "the café kept the shared valance");
+  const original = shop.panels.find((panel) => panel.kind === "valance")!;
+  assert.equal(hem.width, original.width);
+  assert.equal(hem.height, original.height);
+});
+
+test("the batched street puts the café's own cloth on the café and nobody else", () => {
+  const batches = batchStorefronts(createBuildingLots(), 220, 60);
+  const clothBatches = batches.boxes.filter((batch) => batch.material === "awning-hero");
+  assert.equal(clothBatches.length, 1, "the striped canvas is hung on more than one frontage");
+  const hemBatches = batches.panels.filter((batch) => batch.kind === "hero-valance");
+  assert.equal(hemBatches.length, 1, "the scalloped hem is on more than one frontage");
+});

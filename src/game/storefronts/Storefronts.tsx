@@ -34,6 +34,7 @@ const MATERIALS: Record<ShopMaterial, MaterialDefinition> = {
   "awning-green": { color: "#ffffff", roughness: 0.93, metalness: 0 },
   "awning-blue": { color: "#ffffff", roughness: 0.93, metalness: 0 },
   "awning-cream": { color: "#ffffff", roughness: 0.93, metalness: 0 },
+  "awning-hero": { color: "#ffffff", roughness: 0.93, metalness: 0 },
 };
 
 function BoxBatch({
@@ -83,7 +84,7 @@ function BoxBatch({
 
 function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THREE.Texture }) {
   const glass = batch.kind === "glass";
-  const fabric = batch.kind === "valance";
+  const fabric = batch.kind === "valance" || batch.kind === "hero-valance";
   const steel = batch.kind === "shutter";
   // The fascia name is lit from within at night: the sign's own canvas supplies
   // the letters, so only the paint glows and the board stays dark.
@@ -285,6 +286,29 @@ function ShopPools({ batches, spill }: { batches: readonly LightPoolBatch[]; spi
 }
 
 /** Designed facades replace the original dark monolithic storefront blocks. */
+/** Which canvas a panel is painted with; one place, so no branch is forgotten. */
+function panelTexture(
+  batch: StorePanelBatch,
+  textures: ReturnType<typeof createStoreTextures>,
+): THREE.Texture | undefined {
+  switch (batch.kind) {
+    case "glass":
+      return undefined;
+    case "hero-sign":
+      return textures.heroSign;
+    case "hero-valance":
+      return textures.heroValance;
+    case "window":
+      return textures.windows[batch.style];
+    case "valance":
+      return textures.valances[batchStyleAwning(batch.style)];
+    case "shutter":
+      return textures.shutters[batch.sign ?? 0] ?? textures.shutters[0];
+    default:
+      return textures.signs[batch.style]?.[batch.sign ?? 0] ?? textures.signs[batch.style]?.[0];
+  }
+}
+
 export function Storefronts({ buildings }: { buildings: readonly BuildingInput[] }) {
   const quality = useQuality();
   // Wider sections mean fewer instanced meshes on the tiers that need it.
@@ -312,6 +336,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
 
   const materialMap = (material: ShopMaterial): THREE.Texture | undefined => {
     if (material === "stone") return stoneTex;
+    if (material === "awning-hero") return textures.heroAwning;
     if (material in textures.awnings) return textures.awnings[material as keyof typeof textures.awnings];
     return undefined;
   };
@@ -325,19 +350,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={260} from={batch.from} to={batch.to}>
         <PanelBatch
           batch={batch}
-          texture={
-            batch.kind === "glass"
-              ? undefined
-              : batch.kind === "hero-sign"
-                ? textures.heroSign
-                : batch.kind === "window"
-                ? textures.windows[batch.style]
-                : batch.kind === "valance"
-                  ? textures.valances[batchStyleAwning(batch.style)]
-                  : batch.kind === "shutter"
-                    ? textures.shutters[batch.sign ?? 0] ?? textures.shutters[0]
-                    : textures.signs[batch.style]?.[batch.sign ?? 0] ?? textures.signs[batch.style]?.[0]
-          }
+          texture={panelTexture(batch, textures)}
         />
       </SectionGroup>
     ))}

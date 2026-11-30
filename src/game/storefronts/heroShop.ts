@@ -89,23 +89,31 @@ export function dressHeroShop(shop: Storefront): Storefront {
       kind, shape, x, y, z, width, height, depth, roll: 0, tint,
     });
   };
-  const boxes: StoreBox[] = [...shop.boxes];
-  // The generic fascia becomes the hand-drawn one, a touch wider and standing a
-  // centimetre proud of the board it replaces.
-  const signWidth = Math.min(shop.width - 0.5, 8.2);
-  const panels: StorePanel[] = shop.panels.map((panel) =>
-    panel.kind === "sign"
-      ? {
-          ...panel,
-          kind: "hero-sign" as const,
-          width: signWidth,
-          // The canvas is drawn at 2048 x 160, so the board is cut to the same
-          // 12.8 : 1 rather than stretching the lettering across a wider one.
-          height: Math.min(0.66, signWidth / 12.8),
-          x: panel.x + shop.direction * 0.012,
-        }
-      : panel,
+  // The awning is re-covered in the café's own cloth: green and cream panels cut
+  // to match the paint on the fascia, instead of the plain woven canvas the
+  // generator hangs on every other shop.
+  const boxes: StoreBox[] = shop.boxes.map((box) =>
+    box.role === "awning" || box.role === "awning-bar" ? { ...box, material: "awning-hero" as const } : box,
   );
+  const signWidth = Math.min(shop.width - 0.5, 8.2);
+  const panels: StorePanel[] = shop.panels.map((panel) => {
+    // The generic fascia becomes the hand-drawn one, a touch wider and standing
+    // a centimetre proud of the board it replaces.
+    if (panel.kind === "sign") {
+      return {
+        ...panel,
+        kind: "hero-sign" as const,
+        width: signWidth,
+        // The canvas is drawn at 2048 x 160, so the board is cut to the same
+        // 12.8 : 1 rather than stretching the lettering across a wider one.
+        height: Math.min(0.66, signWidth / 12.8),
+        x: panel.x + shop.direction * 0.012,
+      };
+    }
+    // The hem under that awning is cut from the same two cloths.
+    if (panel.kind === "valance") return { ...panel, kind: "hero-valance" as const };
+    return panel;
+  });
   const forecourt: ForecourtPart[] = [...shop.forecourt];
   const fixtures: InteriorFixture[] = [...shop.interior.fixtures];
   const { centerZ, width, doorZ, wallX, direction } = shop;

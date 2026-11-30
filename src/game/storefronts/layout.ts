@@ -6,8 +6,18 @@ import type { BuildingInput } from "../architecture/design.ts";
 import { dressHeroShop, heroShopIndex } from "./heroShop.ts";
 
 export type ShopKind = "cafe" | "market" | "books" | "florist" | "diner" | "tailor";
-export type ShopMaterial = "frame" | "stone" | "brass" | "door" | "awning-red" | "awning-green" | "awning-blue" | "awning-cream";
-export type PanelKind = "window" | "sign" | "glass" | "valance" | "shutter" | "hero-sign";
+export type ShopMaterial =
+  | "frame"
+  | "stone"
+  | "brass"
+  | "door"
+  | "awning-red"
+  | "awning-green"
+  | "awning-blue"
+  | "awning-cream"
+  /** The striped cloth of the one frontage dressed by hand. */
+  | "awning-hero";
+export type PanelKind = "window" | "sign" | "glass" | "valance" | "shutter" | "hero-sign" | "hero-valance";
 
 /**
  * How far each layer of a frontage stands off the wall plane, in metres.

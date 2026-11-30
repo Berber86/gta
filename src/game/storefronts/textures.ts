@@ -708,6 +708,101 @@ function paintValance(base: string): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * The cloth over the dressed café: broad green and cream panels, not the plain
+ * weave every other shop hangs.
+ *
+ * A canvas awning is cut from cloths sewn together, so the stripes run down the
+ * slope and repeat along the frontage. The box the awning is built from maps its
+ * top face with u across the slope and v along the street, so the stripes are
+ * drawn as horizontal bands and repeated on v: fourteen of them across a
+ * ten-metre frontage, which is one panel every seventy centimetres.
+ */
+export function paintHeroAwning(): THREE.CanvasTexture {
+  const s = surface(256, 256);
+  const { ctx, width, height } = s;
+  const GREEN = "#315645";
+  const CREAM = "#e4d8bd";
+  const half = height / 2;
+  rect(ctx, CREAM, 0, 0, width, half);
+  rect(ctx, GREEN, 0, half, width, half);
+  // Where the two cloths are sewn together.
+  rect(ctx, "rgba(22,18,15,0.34)", 0, half - 2, width, 5);
+  rect(ctx, "rgba(250,244,230,0.22)", 0, half + 3, width, 2);
+  // Weave: threads running down the slope, so the cloth reads at arm's length.
+  for (let x = 0; x < width; x += 5) {
+    rect(ctx, "rgba(18,16,14,0.06)", x, 0, 1, height);
+    rect(ctx, "rgba(255,252,242,0.05)", x + 2, 0, 1, height);
+  }
+  // Light falls off towards the wall and the canvas sags a little between its
+  // bars: a shallow band of shade across the slope, darkest at the wall.
+  const slope = ctx.createLinearGradient(0, 0, width, 0);
+  slope.addColorStop(0, "rgba(16,14,12,0.30)");
+  slope.addColorStop(0.28, "rgba(16,14,12,0.05)");
+  slope.addColorStop(0.82, "rgba(255,250,238,0.07)");
+  slope.addColorStop(1, "rgba(16,14,12,0.18)");
+  ctx.fillStyle = slope;
+  ctx.fillRect(0, 0, width, height);
+  const tex = asTexture(s.canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  // Eight panels of two cloths across a ten-metre frontage: a stripe every sixty
+  // centimetres, which is what reads as an awning from across the road instead
+  // of as a moiré band.
+  tex.repeat.set(1, 8);
+  return tex;
+}
+
+/**
+ * The scalloped hem under that awning: the same two cloths, so the stripes of
+ * the valance land on the stripes of the canvas above it.
+ */
+export function paintHeroValance(): THREE.CanvasTexture {
+  const s = surface(256, 96);
+  const { ctx, width, height } = s;
+  const GREEN = "#315645";
+  const CREAM = "#e4d8bd";
+  const half = width / 2;
+  // Green first: the awning above is mapped bottom-row-first, so this is the
+  // order that puts a green stripe under a green stripe along the whole hem.
+  rect(ctx, GREEN, 0, 0, half, height);
+  rect(ctx, CREAM, half, 0, half, height);
+  // The seam between the panels, and the weave.
+  rect(ctx, "rgba(22,18,15,0.30)", half - 2, 0, 4, height);
+  for (let x = 0; x < width; x += 5) rect(ctx, "rgba(18,16,14,0.06)", x, 0, 1, height);
+  // Shade under the awning edge, light on the hem.
+  const fold = ctx.createLinearGradient(0, 0, 0, height);
+  fold.addColorStop(0, "rgba(18,14,12,0.40)");
+  fold.addColorStop(0.45, "rgba(0,0,0,0)");
+  fold.addColorStop(1, "rgba(255,250,240,0.16)");
+  ctx.fillStyle = fold;
+  ctx.fillRect(0, 0, width, height);
+  // Tension rod at the top.
+  rect(ctx, "rgba(24,20,18,0.55)", 0, 0, width, 3);
+  // Two scallops per canvas, repeated across the frontage: the hem follows the
+  // panels, one arc per stripe.
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 2; i++) {
+    ctx.beginPath();
+    ctx.arc(half / 2 + i * half, height, half / 2, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+  ctx.strokeStyle = "rgba(250,244,230,0.32)";
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 2; i++) {
+    ctx.beginPath();
+    ctx.arc(half / 2 + i * half, height - 5, half / 2 - 4, Math.PI, 0);
+    ctx.stroke();
+  }
+  const tex = asTexture(s.canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  // The hem spans the same frontage as the canvas it hangs from, so it takes the
+  // same number of repeats and every scallop sits under a stripe.
+  tex.repeat.set(8, 1);
+  return tex;
+}
+
 /** One reusable pair per store type, shared across all city blocks. */
 export function createStoreTextures(): {
   windows: THREE.CanvasTexture[];
@@ -725,6 +820,9 @@ export function createStoreTextures(): {
   plaster: THREE.CanvasTexture;
   /** The hand-drawn fascia of the dressed café. */
   heroSign: THREE.CanvasTexture;
+  /** The striped cloth and its scalloped hem, cut to match that fascia. */
+  heroAwning: THREE.CanvasTexture;
+  heroValance: THREE.CanvasTexture;
 } {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[][] = [];
@@ -770,6 +868,8 @@ export function createStoreTextures(): {
     floor: paintShopFloor(),
     plaster: paintShopPlaster(),
     heroSign: paintHeroSign(),
+    heroAwning: paintHeroAwning(),
+    heroValance: paintHeroValance(),
   };
 }
 
