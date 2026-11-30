@@ -337,3 +337,38 @@ test("no pane looks onto masonry: the glass stops at the room's edge", () => {
     }
   }
 });
+
+test("furniture casts a contact shadow and glass is drawn as its own piece", () => {
+  const rooms = walkIn.slice(0, 12).map((entry) => entry.shop!.interior);
+  const built = buildSection(rooms);
+
+  // Every solid piece standing on the boards leaves a patch under it: the room
+  // has one lamp and no occlusion, so this is what holds the furniture down.
+  const standing = rooms.reduce(
+    (count, room) =>
+      count +
+      room.fixtures.filter(
+        (piece) =>
+          piece.y - piece.height / 2 <= room.floorY + 0.06 &&
+          (piece.solid || piece.width * piece.depth >= 0.12),
+      ).length,
+    0,
+  );
+  assert.ok(built.shadows, "the section has no contact shadows at all");
+  const index = built.shadows!.getIndex();
+  const trianglesIn = (geometry: typeof built.shadows) =>
+    (index ? index.count : geometry!.getAttribute("position").count) / 3;
+  const patches = trianglesIn(built.shadows) / 2;
+  assert.ok(patches >= standing, `${patches} shadow patches for ${standing} pieces on the floor`);
+  built.shadows!.computeBoundingBox();
+  assert.ok(built.shadows!.boundingBox!.max.y <= Math.max(...rooms.map((room) => room.floorY)) + 0.02, "a shadow floats");
+
+  // Glazing is separate, so it can be blended over the room behind it.
+  const glazed = rooms.reduce((count, room) => count + room.fixtures.filter((piece) => piece.glass).length, 0);
+  if (glazed === 0) {
+    assert.equal(built.glazing, null, "a section with no glass still built a glass mesh");
+  } else {
+    assert.ok(built.glazing, "the pastry case has no pane mesh");
+    assert.equal(built.glazing!.getAttribute("position").count / 36, glazed, "a pane went missing or was drawn solid");
+  }
+});

@@ -95,6 +95,11 @@ function InteriorSection({
         </mesh>
       ) : null}
       <SectionGroup z={z} range={INTERIOR_RANGE} from={span.from} to={span.to}>
+      {geometry.shadows ? (
+        <mesh geometry={geometry.shadows} renderOrder={0}>
+          <meshBasicMaterial vertexColors transparent opacity={0.42} depthWrite={false} />
+        </mesh>
+      ) : null}
       {geometry.fixtures ? (
         <mesh geometry={geometry.fixtures} receiveShadow>
           <meshStandardMaterial vertexColors roughness={0.72} metalness={0.06} side={THREE.DoubleSide} />

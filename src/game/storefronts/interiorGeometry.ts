@@ -62,12 +62,15 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
   lamps: THREE.BufferGeometry | null;
   /** Panes, drawn after the solids as one transparent piece. */
   glazing: THREE.BufferGeometry | null;
+  /** Soft dark patches under everything that stands on the floor. */
+  shadows: THREE.BufferGeometry | null;
 } {
   const floors: THREE.BufferGeometry[] = [];
   const walls: THREE.BufferGeometry[] = [];
   const fixtures: THREE.BufferGeometry[] = [];
   const lamps: THREE.BufferGeometry[] = [];
   const glazing: THREE.BufferGeometry[] = [];
+  const shadows: THREE.BufferGeometry[] = [];
 
   for (const room of rooms) {
     const { centerX, centerZ, width, depth, height, floorY } = room;
@@ -137,6 +140,19 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       fixtures.push(tinted(board, [0.09, 0.075, 0.06]).geometry);
     }
 
+    // Contact shadow: a dark patch on the boards under anything standing on
+    // them. The room has one lamp and no occlusion, so without this the stock
+    // and the furniture look pasted onto the floor rather than resting on it.
+    for (const piece of room.fixtures) {
+      const bottom = piece.y - piece.height / 2;
+      if (bottom > floorY + 0.06) continue;
+      if (!piece.solid && piece.width * piece.depth < 0.12) continue;
+      const patch = new THREE.PlaneGeometry(piece.width + 0.18, piece.depth + 0.18);
+      patch.rotateX(-Math.PI / 2);
+      patch.translate(piece.x, floorY + 0.004, piece.z);
+      shadows.push(tinted(patch, [0.02, 0.018, 0.015]).geometry);
+    }
+
     for (const piece of room.fixtures) {
       let geometry: THREE.BufferGeometry;
       if (piece.shape === "sphere") {
@@ -176,7 +192,8 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     fixtures: merge(fixtures),
     lamps: merge(lamps),
     glazing: merge(glazing),
+    shadows: merge(shadows),
   };
-  for (const list of [floors, walls, fixtures, lamps, glazing]) for (const geometry of list) geometry.dispose();
+  for (const list of [floors, walls, fixtures, lamps, glazing, shadows]) for (const geometry of list) geometry.dispose();
   return result;
 }

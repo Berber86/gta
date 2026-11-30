@@ -347,6 +347,19 @@ export function dressHeroShop(shop: Storefront): Storefront {
   barprop("box", counterU + 0.10, -3.92, 0.14, 0.12, 0.13, "#efe9db");
   barprop("box", counterU - 0.16, -2.30, 0.10, 0.09, 0.14, "#2c3033");
 
+  // A pair of pots just inside the window, either side of the way in.
+  for (const side of [-1, 1]) {
+    const v = doorV + side * 1.45;
+    stand("cylinder", 0.80, v, 0.27, 0.34, 0.27, "#8a5a3f", { solid: true });
+    place("sphere", 0.80, floorY + 0.52, v, 0.34, 0.34, 0.34, "#4f7a3f");
+    place("sphere", 0.80, floorY + 0.70, v, 0.22, 0.20, 0.22, "#5b8a4a");
+  }
+  // A jug of milk and a stack of saucers where the barista works.
+  place("cylinder", counterU + 0.18, barTop + 0.10, -2.36, 0.11, 0.20, 0.11, "#eef1ee");
+  for (let i = 0; i < 4; i++) {
+    place("cylinder", counterU + 0.22, barTop + 0.015 + i * 0.022, -3.80, 0.15, 0.02, 0.15, "#efe9db");
+  }
+
   // A bulkhead over the bar with three downlights in it: the shop has a ceiling
   // plane above the counter instead of one flat lid, and the lights are what
   // throws the counter into relief when the room light is low.
