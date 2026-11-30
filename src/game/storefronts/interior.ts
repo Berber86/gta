@@ -272,17 +272,22 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
   };
 
   /**
-   * A bunch in a vase: a mound of foliage with blooms set into it, one tone per
-   * bunch and a few neighbours for variety. Three spheres stacked on the same
-   * point was what a "bouquet" used to be.
+   * A bunch in a vase: layered botanical foliage with delicate blooms set
+   * cleanly over a dark soil disc rather than oversized balls on a sphere.
    */
   const bouquet = (u: number, v: number, base: number, seedOffset: number) => {
     const tone = FLOWERS[random.integer(0, FLOWERS.length)];
-    place("sphere", u, base + 0.13, v, 0.3, 0.24, 0.3, "#4f7a3f");
+    place("cylinder", u, base + 0.012, v, 0.28, 0.024, 0.28, "#3a2c22");
+    place("sphere", u, base + 0.11, v, 0.26, 0.19, 0.26, "#466e38");
+    for (let l = 0; l < 3; l++) {
+      const a = (l / 3) * Math.PI * 2 + seedOffset * 0.7;
+      place("sphere", u + Math.cos(a) * 0.075, base + 0.13, v + Math.sin(a) * 0.075, 0.17, 0.13, 0.17, l % 2 === 0 ? "#537d42" : "#3b622f");
+    }
     for (let b = 0; b < 5; b++) {
       const angle = (b / 5) * Math.PI * 2 + seedOffset;
       const tint = b % 3 === 0 ? FLOWERS[(seedOffset + b) % FLOWERS.length] : tone;
-      place("sphere", u + Math.cos(angle) * 0.11, base + 0.24 + (b % 2) * 0.05, v + Math.sin(angle) * 0.11, 0.14, 0.15, 0.14, tint);
+      const r = b === 4 ? 0.02 : 0.095;
+      place("sphere", u + Math.cos(angle) * r, base + 0.20 + (b % 2) * 0.04, v + Math.sin(angle) * r, 0.095, 0.10, 0.095, tint);
     }
   };
 
@@ -358,23 +363,41 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     for (const dv of [-0.6, 0.6]) stand("box", 1.3, halfW - 2.0 + dv, 0.42, 0.45, 0.42, "#4a3a2c", { solid: true });
     for (let i = 0; i < 4; i++) place("box", 2.0, floorY + 0.8, halfW - 2.45 + i * 0.12, 0.22, 0.07, 0.3, SPINES[i]);
   } else if (kind === "florist") {
-    stand("box", depth - 1.0, -halfW + 1.9, 0.9, 0.92, 2.6, "#6b5238", { solid: true });
+    // Work counter with butcher-block top, till, wrapping roll and succulent
+    stand("box", depth - 1.0, -halfW + 1.9, 0.9, 0.90, 2.6, "#6b5238", { solid: true });
+    place("box", depth - 1.0, floorY + 0.925, -halfW + 1.9, 0.94, 0.05, 2.64, "#9e7b54");
+    place("box", depth - 0.95, floorY + 1.08, -halfW + 1.15, 0.32, 0.26, 0.32, "#2c3034");
+    place("cylinder", depth - 1.0, floorY + 1.02, -halfW + 2.15, 0.14, 0.14, 0.42, "#c6ab82");
+    place("cylinder", depth - 0.95, floorY + 1.03, -halfW + 2.75, 0.18, 0.16, 0.18, "#b0704e");
+    place("sphere", depth - 0.95, floorY + 1.14, -halfW + 2.75, 0.18, 0.14, 0.18, "#4b783c");
+
     for (let i = 0; i < 4; i++) {
       const u = 1.4 + (i % 2) * 0.7;
       const v = -halfW + 0.85 + Math.floor(i / 2) * 2.0;
       stand("bucket", u, v, 0.34, 0.34, 0.34, "#7d8a80", { solid: true });
       bouquet(u, v, floorY + 0.34, i);
     }
-    // Hanging baskets get a cord up to the ceiling: three green balls at eye
-    // level with nothing holding them was the worst float in the game.
+    // Hanging baskets: ceiling rose + sturdy visible brass rod + terracotta pot + foliage cluster.
     for (let i = 0; i < 3; i++) {
       const u = 2.2 + (i % 2) * 0.7;
       const v = -halfW + 1.1 + i * ((width - 2.2) / 2);
-      const hanger = floorY + height - 2.55;
-      place("cylinder", u, 2.55 + hanger / 2, v, 0.02, hanger, 0.02, "#3b3730");
-      place("sphere", u, 2.35, v, 0.34, 0.4, 0.34, "#4f7a3f");
+      const potY = 2.40;
+      const ceilingY = floorY + height;
+      const rodH = ceilingY - potY;
+      place("cylinder", u, ceilingY - 0.022, v, 0.13, 0.044, 0.13, "#3b3730");
+      place("cylinder", u, potY + rodH / 2, v, 0.044, rodH, 0.044, "#8a734a", { finish: "metal" });
+      place("cylinder", u, potY, v, 0.28, 0.16, 0.28, "#a66746");
+      place("cylinder", u, potY + 0.085, v, 0.31, 0.032, 0.31, "#b87653");
+      place("sphere", u, potY + 0.14, v, 0.28, 0.18, 0.28, "#48743a");
+      place("sphere", u - 0.09, potY + 0.11, v + 0.08, 0.16, 0.14, 0.16, "#568344");
+      place("sphere", u + 0.09, potY + 0.16, v - 0.07, 0.12, 0.12, 0.12, FLOWERS[i % FLOWERS.length]);
     }
-    for (let i = 0; i < 3; i++) stand("box", depth - 0.5, -halfW + 0.8 + i * 0.9, 0.3, 0.24, 0.3, "#8f7b5e");
+    for (let i = 0; i < 3; i++) {
+      const v = -halfW + 0.8 + i * 0.9;
+      stand("box", depth - 0.5, v, 0.3, 0.24, 0.3, "#8f7b5e");
+      place("cylinder", depth - 0.5, floorY + 0.32, v, 0.2, 0.16, 0.2, "#a66746");
+      place("sphere", depth - 0.5, floorY + 0.44, v, 0.22, 0.18, 0.22, "#4b783c");
+    }
   } else if (kind === "diner") {
     const run = Math.min(3.6, width - 1.4);
     const counterV = -halfW + 0.6 + run / 2;
@@ -397,10 +420,11 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
       }
     }
     place("box", depth - 0.03, 2.3, 0, 0.06, 0.7, Math.min(2.2, width - 2), "#d4503f", { lit: true });
-    // Bare bulbs hung on flex from the ceiling, rather than floating in the air.
+    // Bare bulbs hung on visible cord & brass socket from the ceiling.
     for (let i = 0; i < 3; i++) {
       const v = -1.2 + i * 1.2;
-      place("cylinder", 2.1, (2.68 + floorY + height) / 2, v, 0.018, floorY + height - 2.68, 0.018, "#2c2c2c");
+      place("cylinder", 2.1, (2.70 + floorY + height) / 2, v, 0.030, floorY + height - 2.70, 0.030, "#2c2c2c");
+      place("cylinder", 2.1, 2.70, v, 0.08, 0.05, 0.08, "#8a734a", { finish: "metal" });
       place("sphere", 2.1, 2.62, v, 0.12, 0.12, 0.12, "#fff0c8", { lit: true });
     }
   } else {
@@ -441,6 +465,42 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
         // own label, so the wall reads as a roastery rather than as stock cubes.
         const pick = random.integer(0, BAGS.length);
         bag(depth - 0.12, y + 0.025, v, tall + 0.06, BAGS[pick], BAG_LABELS[pick]);
+        continue;
+      }
+      if (kind === "florist") {
+        const potTone = i % 3 === 0 ? "#a66746" : i % 3 === 1 ? "#7d8a80" : "#d3c5a8";
+        const potH = 0.14 + (i % 2) * 0.05;
+        place("cylinder", depth - 0.12, y + 0.025 + potH / 2, v, 0.16, potH, 0.16, potTone);
+        if (i % 3 === 2) {
+          place("cylinder", depth - 0.12, y + 0.025 + potH + 0.04, v, 0.09, 0.08, 0.09, potTone);
+        } else {
+          place("sphere", depth - 0.12, y + 0.025 + potH + 0.08, v, 0.19, 0.17, 0.19, i % 2 === 0 ? "#4b783c" : "#5a8846");
+          if (i % 4 === 0) {
+            place("sphere", depth - 0.12, y + 0.025 + potH + 0.17, v, 0.08, 0.08, 0.08, FLOWERS[i % FLOWERS.length]);
+          }
+        }
+        continue;
+      }
+      if (kind === "market" && i % 2 === 0) {
+        const bottleH = 0.22 + (i % 3) * 0.04;
+        place("cylinder", depth - 0.12, y + 0.025 + bottleH / 2, v, 0.12, bottleH, 0.12, GOODS[(i + shelf) % GOODS.length]);
+        place("cylinder", depth - 0.12, y + 0.025 + bottleH + 0.025, v, 0.055, 0.05, 0.055, "#d8cbb0");
+        continue;
+      }
+      if (kind === "diner") {
+        if (i % 2 === 0) {
+          place("cylinder", depth - 0.12, y + 0.025 + 0.06, v, 0.18, 0.12, 0.18, "#e6dfd0");
+        } else {
+          place("cylinder", depth - 0.12, y + 0.025 + 0.075, v, 0.11, 0.15, 0.11, i % 4 === 1 ? "#b8443c" : "#d4a63a");
+        }
+        continue;
+      }
+      if (kind === "tailor") {
+        if (i % 2 === 0) {
+          place("cylinder", depth - 0.12, y + 0.025 + 0.09, v, 0.2, 0.18, 0.2, CLOTH[(i + shelf) % CLOTH.length]);
+        } else {
+          place("box", depth - 0.12, y + 0.025 + tall * 0.45, v, 0.18, tall * 0.9, 0.22, CLOTH[(i + shelf) % CLOTH.length]);
+        }
         continue;
       }
       place("box", depth - 0.12, y + 0.025 + tall / 2, v, 0.18, tall, 0.2, GOODS[random.integer(0, GOODS.length)]);

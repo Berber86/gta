@@ -294,9 +294,9 @@ export function PavementDetails({ scope }: { scope: WorldScope }) {
   return <group>
     <BrickBands bands={plan.bands} />
     <KerbDamp strips={strips} />
-    <DecalLayer items={byKind.repair} kind="repair" texture={repairTex} opacity={0.94} roughness={0.96} />
-    <DecalLayer items={byKind.slab} kind="slab" texture={slabTex} opacity={0.9} roughness={0.88} />
-    <DecalLayer items={byKind.stain} kind="stain" texture={stainTex} opacity={0.85} roughness={0.55} />
+    <DecalLayer items={byKind.repair} kind="repair" texture={repairTex} opacity={0.78} roughness={0.96} />
+    <DecalLayer items={byKind.slab} kind="slab" texture={slabTex} opacity={0.48} roughness={0.9} />
+    <DecalLayer items={byKind.stain} kind="stain" texture={stainTex} opacity={0.62} roughness={0.6} />
     <DecalLayer items={byKind.crack} kind="crack" texture={crackTex} opacity={0.8} roughness={0.7} />
     <DecalLayer items={byKind.gum} kind="gum" texture={gumTex} opacity={0.85} roughness={0.62} />
     <DecalLayer items={byKind.leaf} kind="leaf" texture={leafTex} opacity={1} roughness={0.92} />

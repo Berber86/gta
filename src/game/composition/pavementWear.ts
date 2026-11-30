@@ -135,8 +135,8 @@ export function planPavementWear(
           tint: random.range(0.58, 0.78),
         });
       }
-      if (random.chance(0.27)) {
-        const size = random.chance(0.4) ? 2 : 1;
+      if (random.chance(0.24)) {
+        const size = random.range(0.9, 1.3);
         const width = Math.min(strip.width - 0.3, size);
         wear.push({
           id: `slab-${strip.id}-${step}`,
@@ -146,7 +146,7 @@ export function planPavementWear(
           width,
           length: size,
           yaw: 0,
-          tint: random.range(0.88, 1.12),
+          tint: random.range(0.80, 0.96),
         });
       }
       if (random.chance(0.45)) {

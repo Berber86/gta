@@ -152,7 +152,14 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
  * barrels overlap and the joint closes itself, which is cheaper and steadier than
  * hanging a sphere on every joint.
  */
-function between(from: Point3, to: Point3, radius: number, radiusEnd = radius, overlap = 0.82): THREE.Matrix4 {
+function between(
+  from: Point3,
+  to: Point3,
+  radius: number,
+  radiusEnd = radius,
+  overlap = 0.82,
+  depthScale = 1,
+): THREE.Matrix4 {
   a.set(from.x, from.y, from.z);
   b.set(to.x, to.y, to.z);
   axis.subVectors(b, a);
@@ -160,7 +167,7 @@ function between(from: Point3, to: Point3, radius: number, radiusEnd = radius, o
   if (length < 1e-4) {
     quaternion.identity();
     centre.set(from.x, from.y, from.z);
-    size.set(radius, 1e-3, radius);
+    size.set(radius, 1e-3, radius * depthScale);
     return local.compose(centre, quaternion, size);
   }
   const unit = axis.divideScalar(length);
@@ -172,7 +179,8 @@ function between(from: Point3, to: Point3, radius: number, radiusEnd = radius, o
   b.addScaledVector(unit, reachEnd);
   centre.addVectors(a, b).multiplyScalar(0.5);
   quaternion.setFromUnitVectors(up, unit);
-  size.set((radius + radiusEnd) / 2, a.distanceTo(b), (radius + radiusEnd) / 2);
+  const meanR = (radius + radiusEnd) / 2;
+  size.set(meanR, a.distanceTo(b), meanR * depthScale);
   return local.compose(centre, quaternion, size);
 }
 
@@ -246,16 +254,16 @@ export function pedestrianMatrices(
     write(part, result.multiplyMatrices(world, matrix));
   };
   const hipX = (side: -1 | 1) => pose.hip.x + side * spine.hipWidth * 0.46;
-  // The shoulder joint sits inside the deltoid, not at the outer edge of the
-  // torso, so the sleeve overlaps the chest instead of floating beside it.
-  const armX = (side: -1 | 1) => spine.chest.x + side * spine.chestWidth * 0.86;
+  // Place shoulders outboard of the chest contour so sleeves & arms never get
+  // buried inside the torso or jacket barrel.
+  const armX = (side: -1 | 1) => spine.chest.x + side * spine.chestWidth * 1.02;
 
-  // Trunk: three shells stacked along the spine, tapering waist to shoulders.
-  emit("pelvis", between(spine.hip, spine.waist, spine.hipWidth, spine.hipWidth * 0.94));
-  emit("abdomen", between(spine.waist, spine.chest, spine.waistWidth, spine.chestWidth * 0.86));
+  // Trunk: three elliptical shells stacked along the spine (width > chest depth).
+  emit("pelvis", between(spine.hip, spine.waist, spine.hipWidth, spine.hipWidth * 0.94, 0.82, 0.64));
+  emit("abdomen", between(spine.waist, spine.chest, spine.waistWidth, spine.chestWidth * 0.86, 0.82, 0.62));
   // The chest tapers to a collar narrower than the skull: a barrel that stays
   // shoulder-wide all the way to the neck reads as a bucket with a head in it.
-  emit("chest", between(spine.chest, spine.neck, spine.chestWidth * 1.04, spine.headRadius * 0.78));
+  emit("chest", between(spine.chest, spine.neck, spine.chestWidth * 1.0, spine.headRadius * 0.78, 0.82, 0.62));
   emit("neck", between(spine.neck, spine.head, spine.headRadius * 0.34, spine.headRadius * 0.38));
 
   // Head, turned and tilted on the neck.
@@ -310,16 +318,17 @@ export function pedestrianMatrices(
   }
 
   if (appearance.hasCoat) {
-    // One volume from the shoulders to the hem, flaring a little on the way down.
-    // Two shells, one per leg, read as shorts; starting at the waist read as a
-    // bathrobe. A coat hangs off the shoulders or it is not a coat.
+    // Tailored elliptical coat skirt from waist down past the hips so the chest,
+    // shoulders and swinging arms stay cleanly sculpted above it.
     const reach = Math.max(0.35, Math.min(1, appearance.coatLength));
-    const hemY = pose.hip.y - metrics.thigh * (0.15 + reach * 0.5);
+    const hemY = pose.hip.y - metrics.thigh * (0.15 + reach * 0.46);
     emit("coat", between(
-      { x: spine.chest.x, y: spine.chest.y - spine.headRadius * 0.2, z: spine.chest.z },
+      { x: spine.waist.x, y: spine.waist.y + 0.04, z: spine.waist.z },
       { x: pose.hip.x, y: hemY, z: pose.hip.z },
-      spine.chestWidth * 0.98,
-      spine.hipWidth * 1.06,
+      spine.waistWidth * 0.96,
+      spine.hipWidth * 1.08,
+      0.82,
+      0.66,
     ));
   }
 

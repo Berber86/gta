@@ -245,3 +245,15 @@ test("litter keeps off the covers, out of the bins, and clear of every shop door
     }
   }
 });
+
+test("replacement slabs stay compact and muted so they blend into sidewalk paving", () => {
+  for (const scope of SCOPES) {
+    const strips = createPavementsForScope(scope);
+    const slabs = planPavementWear(strips, scope).wear.filter((item) => item.kind === "slab");
+    assert.ok(slabs.length > 0);
+    for (const slab of slabs) {
+      assert.ok(slab.width <= 1.35 && slab.length <= 1.35, `${slab.id} stays compact (${slab.width}x${slab.length})`);
+      assert.ok(slab.tint >= 0.78 && slab.tint < 1.0, `${slab.id} avoids bright cream contrast (${slab.tint})`);
+    }
+  }
+});

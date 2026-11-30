@@ -8,7 +8,8 @@ import { getNpcTextureAtlas } from "../src/game/cityLife/npcTextures.ts";
 import { computeNpcPose } from "../src/game/cityLife/npcPose.ts";
 import { createNpcRig } from "../src/game/cityLife/npcRig.ts";
 import { pedestrianDetail } from "../src/game/cityLife/appearance.ts";
-import { createPartGeometry, MESH_KIND_LIST } from "../src/game/cityLife/bodyGeometry.ts";
+import { createPartGeometry, MESH_KIND_LIST, pedestrianMatrices } from "../src/game/cityLife/bodyGeometry.ts";
+import { bodyMetrics, walkPose } from "../src/game/cityLife/anatomy.ts";
 
 function assertValidBufferGeo(geo: THREE.BufferGeometry, name: string) {
   const pos = geo.getAttribute("position");
@@ -255,4 +256,40 @@ test("createNpcRig keeps eyes recessed behind orbital plane without bright glare
   assert.equal(eyeGroups, 2);
   rig.dispose();
 });
+
+test("LOD pedestrian torso and coat keep elliptical depth and arms clear of the chest", () => {
+  const metrics = bodyMetrics(1.76, 1.0);
+  const pose = walkPose(metrics, 0.5, false, 1.2, { armSwing: 1, idlePhase: 0, handsInPockets: false, wave: 0 });
+  const detail = pedestrianDetail("medium");
+  const matrices = new Map<string, THREE.Matrix4>();
+  pedestrianMatrices(
+    pose,
+    metrics,
+    { hairStyle: "crop", bag: "none", hasCoat: true, coatLength: 0.75, parts: detail.parts },
+    new THREE.Matrix4(),
+    (part, matrix) => matrices.set(part, matrix.clone()),
+  );
+
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+
+  for (const part of ["chest", "abdomen", "coat"]) {
+    const m = matrices.get(part);
+    assert.ok(m, `${part} matrix emitted`);
+    m.decompose(pos, quat, scale);
+    assert.ok(scale.z < scale.x * 0.8, `${part} has anatomical elliptical depth (${scale.z.toFixed(3)} < ${scale.x.toFixed(3)})`);
+  }
+
+  const coat = matrices.get("coat")!;
+  coat.decompose(pos, quat, scale);
+  const coatTopY = pos.y + scale.y * 0.5;
+  assert.ok(coatTopY < pose.spine.chest.y + 0.08, "coat skirt stays below upper chest/shoulders");
+
+  const leftArm = matrices.get("leftUpperArm")!;
+  const leftPos = new THREE.Vector3();
+  leftArm.decompose(leftPos, quat, scale);
+  assert.ok(Math.abs(leftPos.x) > pose.spine.chestWidth * 0.9, "upper arm stays outboard of chest contour");
+});
+
 
