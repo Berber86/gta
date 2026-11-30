@@ -438,6 +438,23 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("cylinder", 3.6, floorY + 2.92, v, 0.12, 0.02, 0.12, "#ffe6bd");
   }
 
+  // Every table in the room is set for someone: a saucer and a cup on one side,
+  // a stem in a bottle on the other. Empty tables read as a shop that is shut.
+  // The tables are found rather than assumed, because the generator puts one on
+  // one side of the frontage and stools on the other.
+  for (const table of shop.interior.fixtures) {
+    if (table.shape !== "cylinder" || table.width < 0.6 || table.height > 0.08) continue;
+    if (Math.abs(table.y - (floorY + 0.95)) > 0.12) continue;
+    const u = (wallX - table.x) * direction;
+    const v = table.z - centerZ;
+    const top = table.y + table.height / 2;
+    place("cylinder", u - 0.02, top + 0.01, v - 0.16, 0.14, 0.02, 0.14, "#efe9db");
+    place("cylinder", u - 0.02, top + 0.05, v - 0.16, 0.09, 0.06, 0.09, "#f2ece0");
+    place("cylinder", u + 0.02, top + 0.09, v + 0.14, 0.11, 0.18, 0.11, "#3f5a49");
+    place("cylinder", u + 0.02, top + 0.24, v + 0.14, 0.02, 0.12, 0.02, "#4f7a3f");
+    place("sphere", u + 0.02, top + 0.33, v + 0.14, 0.07, 0.06, 0.07, "#d9a45c");
+  }
+
   // The barista. A bar with a machine on it and nobody behind it is a display
   // case; one figure in a shop apron, turned to the door, is what makes the
   // room read as working from across the street.
