@@ -314,6 +314,12 @@ export function dressHeroShop(shop: Storefront): Storefront {
   // and a price at the right, because that is what a menu looks like from two
   // metres away — six identical stripes look like a barcode.
   const board = room.depth;
+  // A chalk ledge under the board with the sticks still on it: the board is
+  // written by hand every morning, so the chalk lives where it is used.
+  place("box", board - 0.08, 2.50, -2.4, 0.20, 0.04, 1.96, "#8a6f52");
+  for (let i = 0; i < 3; i++) {
+    place("box", board - 0.12, 2.53, -3.10 + i * 0.06, 0.012, 0.012, 0.085, i === 1 ? "#e9e2ce" : "#d8d0b8");
+  }
   place("box", board - 0.06, 2.74, -2.4, 0.06, 0.42, 1.92, "#23262b");
   place("box", board - 0.10, 2.74, -2.4, 0.09, 0.34, 1.78, "#2c3036");
   place("box", board - 0.13, 2.868, -2.62, 0.02, 0.034, 0.46, "#e9e2ce");
