@@ -476,34 +476,12 @@ function paintShutter(base: string, tag: string, seed: number): THREE.CanvasText
     ctx.fillStyle = gradient;
     ctx.fillRect(x, top, 2 + random() * 4, length);
   }
-  // The tag: a few fat strokes and a loop, drawn like a marker over a dark
-  // outline so it reads from across the street. The path is fixed once and
-  // stroked twice, or the outline would wander off the paint.
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  const points: Array<[number, number, number, number]> = [];
-  let px = width * 0.18;
-  let py = height * 0.52;
-  for (let i = 0; i < 5; i++) {
-    const nx = px + 40 + random() * 60;
-    const ny = height * 0.38 + random() * height * 0.24;
-    points.push([px + 20 + random() * 30, py + (random() - 0.5) * 90, nx, ny]);
-    px = nx;
-    py = ny;
-  }
-  const strokeTag = (colour: string, weight: number) => {
-    ctx.strokeStyle = colour;
-    ctx.lineWidth = weight;
-    ctx.beginPath();
-    ctx.moveTo(width * 0.18, height * 0.52);
-    for (const [qx, qy, ex, ey] of points) ctx.quadraticCurveTo(qx, qy, ex, ey);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(width * 0.72, height * 0.5, 46, 30, -0.2, 0, Math.PI * 2);
-    ctx.stroke();
-  };
-  strokeTag("rgba(22,20,18,0.5)", 22);
-  strokeTag(tag, 12);
+  // Subtle stencil stripe and architectural notice plate instead of bright squiggles.
+  rect(ctx, "rgba(28,30,32,0.22)", 0, height * 0.48, width, 42);
+  ctx.fillStyle = tag;
+  ctx.globalAlpha = 0.28;
+  ctx.fillRect(width * 0.14, height * 0.51, width * 0.72, 10);
+  ctx.globalAlpha = 1;
   // A notice taped up at eye level, the way a closed shop explains itself.
   rect(ctx, "rgba(232,226,208,0.9)", width * 0.5 - 58, height * 0.66, 116, 74);
   for (let line = 0; line < 5; line++) {
@@ -836,6 +814,8 @@ export function createStoreTextures(): {
   heroValance: THREE.CanvasTexture;
   /** Painted double-sided hanging blade sign for Coast Coffee. */
   heroBlade: THREE.CanvasTexture;
+  /** Painted double-sided hanging blade signs per trade style. */
+  tradeBlades: THREE.CanvasTexture[];
 } {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[][] = [];
@@ -885,6 +865,7 @@ export function createStoreTextures(): {
     heroAwning: paintHeroAwning(),
     heroValance: paintHeroValance(),
     heroBlade: paintHeroBlade(),
+    tradeBlades: SHOP_STYLES.map(paintTradeBlade),
   };
 }
 
@@ -1349,6 +1330,135 @@ export function paintHeroBlade(): THREE.CanvasTexture {
   ctx.fillStyle = brass;
   ctx.font = "600 22px Georgia, 'Times New Roman', serif";
   ctx.fillText("EST. 1998", cx, 422);
+
+  const texture = asTexture(target.canvas);
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+/**
+ * Painted double-sided hanging blade sign per shop trade so every shopfront on
+ * the street carries crisp emblem signage instead of a blank box.
+ */
+export function paintTradeBlade(style: ShopStyle): THREE.CanvasTexture {
+  const target = surface(256, 512);
+  const { ctx, width: w, height: h } = target;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, style.background);
+  grad.addColorStop(1, "#1c1f20");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = style.accent;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(12, 12, w - 24, h - 24);
+  ctx.strokeStyle = "rgba(255,255,255,0.22)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(22, 22, w - 44, h - 44);
+
+  const cx = w / 2;
+  const cy = 165;
+  ctx.strokeStyle = style.accent;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = style.foreground;
+  ctx.fillStyle = style.foreground;
+  ctx.lineWidth = 5;
+  if (style.kind === "cafe") {
+    ctx.beginPath();
+    ctx.moveTo(cx - 26, cy - 10);
+    ctx.lineTo(cx + 18, cy - 10);
+    ctx.quadraticCurveTo(cx + 14, cy + 20, cx - 4, cy + 20);
+    ctx.quadraticCurveTo(cx - 24, cy + 20, cx - 26, cy - 10);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + 22, cy + 4, 11, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
+  } else if (style.kind === "market") {
+    ctx.beginPath();
+    ctx.arc(cx, cy + 6, 24, 0, Math.PI);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx - 8, cy - 8, 9, 0, Math.PI * 2);
+    ctx.arc(cx + 10, cy - 6, 8, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (style.kind === "books") {
+    ctx.beginPath();
+    ctx.moveTo(cx - 32, cy - 16);
+    ctx.lineTo(cx, cy - 8);
+    ctx.lineTo(cx + 32, cy - 16);
+    ctx.lineTo(cx + 32, cy + 20);
+    ctx.lineTo(cx, cy + 26);
+    ctx.lineTo(cx - 32, cy + 20);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 8);
+    ctx.lineTo(cx, cy + 26);
+    ctx.stroke();
+  } else if (style.kind === "florist") {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 26);
+    ctx.lineTo(cx, cy - 8);
+    ctx.stroke();
+    for (const [dx, dy] of [[0, -22], [-14, -10], [14, -10]] as const) {
+      ctx.beginPath();
+      ctx.arc(cx + dx, cy + dy, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (style.kind === "diner") {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      const r = i % 2 === 0 ? 30 : 13;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx - 14, cy + 16, 10, 0, Math.PI * 2);
+    ctx.arc(cx + 14, cy + 16, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, cy + 8);
+    ctx.lineTo(cx + 14, cy - 26);
+    ctx.moveTo(cx + 8, cy + 8);
+    ctx.lineTo(cx - 14, cy - 26);
+    ctx.stroke();
+  }
+
+  const label: Record<ShopStyle["kind"], [string, string]> = {
+    cafe: ["ESPRESSO", "ROASTERY"],
+    market: ["MARKET", "GROCERY"],
+    books: ["BOOKS", "PRINTS"],
+    florist: ["FLOWERS", "BOTANICAL"],
+    diner: ["DINER", "ALL DAY"],
+    tailor: ["ATELIER", "TAILORING"],
+  };
+  const [title, sub] = label[style.kind];
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = style.foreground;
+  ctx.font = "700 34px Georgia, 'Times New Roman', serif";
+  ctx.fillText(title, cx, 314);
+  ctx.strokeStyle = style.accent;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(46, 356);
+  ctx.lineTo(w - 46, 356);
+  ctx.stroke();
+  ctx.fillStyle = style.accent;
+  ctx.font = "600 22px Georgia, 'Times New Roman', serif";
+  ctx.fillText(sub, cx, 394);
 
   const texture = asTexture(target.canvas);
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;

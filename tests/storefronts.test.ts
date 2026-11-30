@@ -435,3 +435,18 @@ test("the cheap door line the litter uses agrees with the shop it comes from", (
   }
   assert.ok(checked > 100, `only ${checked} frontages matched`);
 });
+
+test("every shopfront blade sign carries double-sided painted artwork instead of a blank box", () => {
+  const lots = createBuildingLots();
+  let bladeCount = 0;
+  for (const building of lots) {
+    const shop = createStorefront(building);
+    if (!shop) continue;
+    const blades = shop.panels.filter((panel) => panel.kind === "trade-blade");
+    assert.equal(blades.length, 2, `${shop.name} needs front and back trade-blade panels`);
+    const yaws = new Set(blades.map((b) => Math.round((b.yaw ?? 0) * 100)));
+    assert.equal(yaws.size, 2, `${shop.name} trade-blade panels face opposite directions`);
+    bladeCount += 1;
+  }
+  assert.ok(bladeCount > 100);
+});

@@ -807,6 +807,16 @@ input:focus-visible,
     top: max(74px, calc(env(safe-area-inset-top) + 68px));
     width: min(240px, 34vw);
   }
+
+  .shop-plaque {
+    top: calc(var(--hud-inset-top) + 92px);
+    max-width: min(210px, 36vw);
+    padding: 6px 11px 7px;
+  }
+
+  .shop-plaque__name {
+    font-size: 12px;
+  }
 }
 
 @media (pointer: coarse) {

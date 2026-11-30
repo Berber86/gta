@@ -1728,31 +1728,31 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
     <instancedMesh ref={shrubs} args={[shrubGeo, shrubMat, Math.max(1, planters.length)]} castShadow={high} />
     <instancedMesh ref={shrubSprays} args={[shrubSprayGeo, shrubSprayMat, Math.max(1, planters.length * 3)]} />
     {stops.map(({ side, z }) => (
-      <group key={z} position={[side * 9.6, 0.15, z]}>
-        <mesh position={[side * 0.67, 1.45, 0]} material={shelterGlass}>
+      <group key={z} position={[side * 8.85, 0.15, z]}>
+        <mesh position={[side * 0.60, 1.45, 0]} material={shelterGlass}>
           <boxGeometry args={[0.04, 2.4, 3.5]} />
         </mesh>
         {[-1.75, 1.75].map((end) => <group key={end} position={[0, 0, end]}>
-          {[-0.65, 0.65].map((x) => <mesh key={x} position={[x, 1.4, 0]} material={shelterFrame} castShadow={high}>
+          {[-0.58, 0.58].map((x) => <mesh key={x} position={[x, 1.4, 0]} material={shelterFrame} castShadow={high}>
             <boxGeometry args={[0.07, 2.8, 0.07]} />
           </mesh>)}
           <mesh position={[0, 1.45, 0]} material={shelterGlass}>
-            <boxGeometry args={[1.3, 2.3, 0.04]} />
+            <boxGeometry args={[1.16, 2.3, 0.04]} />
           </mesh>
         </group>)}
         <mesh position={[0, 2.85, 0]} material={shelterFrame} castShadow={high}>
-          <boxGeometry args={[1.55, 0.14, 3.8]} />
+          <boxGeometry args={[1.42, 0.14, 3.8]} />
         </mesh>
-        <mesh position={[-side * 0.78, 2.85, 0]} material={billboardSteel}>
+        <mesh position={[-side * 0.71, 2.85, 0]} material={billboardSteel}>
           <boxGeometry args={[0.04, 0.18, 3.84]} />
         </mesh>
-        <mesh position={[side * 0.3, 0.65, 0]} material={benchWood} castShadow={high}>
-          <boxGeometry args={[0.52, 0.1, 2.3]} />
+        <mesh position={[side * 0.28, 0.65, 0]} material={benchWood} castShadow={high}>
+          <boxGeometry args={[0.50, 0.1, 2.3]} />
         </mesh>
-        <mesh position={[side * 0.52, 0.96, 0]} material={benchWood} castShadow={high}>
+        <mesh position={[side * 0.48, 0.96, 0]} material={benchWood} castShadow={high}>
           <boxGeometry args={[0.08, 0.32, 2.3]} />
         </mesh>
-        {[-0.85, 0.85].map((zOff) => <mesh key={zOff} position={[side * 0.3, 0.35, zOff]} material={shelterFrame}>
+        {[-0.85, 0.85].map((zOff) => <mesh key={zOff} position={[side * 0.28, 0.35, zOff]} material={shelterFrame}>
           <boxGeometry args={[0.08, 0.6, 0.08]} />
         </mesh>)}
         <mesh position={[0, 1.55, 1.79]}>

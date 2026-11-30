@@ -198,7 +198,7 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
 
   // Sidewalk shelters, planters, trees, lamp posts
   for (const stop of BUS_STOPS) {
-    boxes.push(box(stop.side * 9.6, stop.z, 0.78, 1.9));
+    boxes.push(box(stop.side * 8.85, stop.z, 0.72, 1.9));
   }
   for (const planter of streetPlanters(883)) {
     boxes.push(box(planter.x, planter.z, 0.52 * planter.size, 0.52 * planter.size));

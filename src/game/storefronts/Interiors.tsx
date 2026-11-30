@@ -26,6 +26,24 @@ const SHELL_RANGE = shellRange;
 /** Build order, so nine sections do not tessellate on the same frame. */
 let sectionOrder = 0;
 
+function createContactShadowTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  const g = ctx.createRadialGradient(32, 32, 6, 32, 32, 31);
+  g.addColorStop(0, "rgba(18,14,10,0.85)");
+  g.addColorStop(0.55, "rgba(18,14,10,0.42)");
+  g.addColorStop(1, "rgba(18,14,10,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /** One section of rooms, tessellated once and then kept. */
 function InteriorSection({
   batch,
@@ -33,6 +51,7 @@ function InteriorSection({
   floorTexture,
   plasterTexture,
   boardTexture,
+  shadowTexture,
   emission,
 }: {
   batch: InteriorBatch;
@@ -40,11 +59,12 @@ function InteriorSection({
   floorTexture: THREE.Texture;
   plasterTexture: THREE.Texture;
   boardTexture: THREE.Texture;
+  shadowTexture: THREE.Texture | null;
   emission: number;
 }) {
   const tier = useQuality().tier;
   const high = tier === "high";
-  const interiorCullRange = high ? INTERIOR_RANGE : tier === "medium" ? 90 : 60;
+  const interiorCullRange = high ? INTERIOR_RANGE : tier === "medium" ? 52 : 40;
   const z = groupZ(batch.section, sectionSize);
   const span = useMemo(() => ({ from: batch.from, to: batch.to }), [batch.from, batch.to]);
   const [geometry, setGeometry] = useState<ReturnType<typeof buildSection> | null>(null);
@@ -77,14 +97,14 @@ function InteriorSection({
   return (
     <SectionGroup z={z} range={SHELL_RANGE} from={span.from} to={span.to}>
       {geometry.floors ? (
-        <mesh geometry={geometry.floors} receiveShadow>
+        <mesh geometry={geometry.floors} receiveShadow={high}>
           <meshStandardMaterial
             map={floorTexture}
             vertexColors
             roughness={0.78}
             metalness={0}
             emissive="#4a3c2c"
-            emissiveIntensity={0.14 + emission * 0.22}
+            emissiveIntensity={0.18 + emission * 0.24}
           />
         </mesh>
       ) : null}
@@ -96,14 +116,14 @@ function InteriorSection({
             roughness={0.94}
             metalness={0}
             emissive="#4a4030"
-            emissiveIntensity={0.13 + emission * 0.20}
+            emissiveIntensity={0.17 + emission * 0.22}
           />
         </mesh>
       ) : null}
       <SectionGroup z={z} range={interiorCullRange} from={span.from} to={span.to}>
       {geometry.shadows ? (
         <mesh geometry={geometry.shadows} renderOrder={0}>
-          <meshBasicMaterial vertexColors transparent opacity={0.44} depthWrite={false} />
+          <meshBasicMaterial map={shadowTexture ?? null} vertexColors transparent opacity={shadowTexture ? 0.34 : 0.28} depthWrite={false} />
         </mesh>
       ) : null}
       {geometry.fixtures ? (
@@ -113,7 +133,7 @@ function InteriorSection({
             roughness={0.68}
             metalness={0.04}
             emissive="#2e2216"
-            emissiveIntensity={0.07 + emission * 0.14}
+            emissiveIntensity={0.11 + emission * 0.16}
           />
         </mesh>
       ) : null}
@@ -201,6 +221,8 @@ export function Interiors({
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
+  const shadowTexture = useMemo(() => createContactShadowTexture(), []);
+  useEffect(() => () => shadowTexture?.dispose(), [shadowTexture]);
 
   return <>
     {batches.map((batch) => (
@@ -211,6 +233,7 @@ export function Interiors({
         floorTexture={floorTexture}
         plasterTexture={plasterTexture}
         boardTexture={boardTexture}
+        shadowTexture={shadowTexture}
         emission={emission}
       />
     ))}

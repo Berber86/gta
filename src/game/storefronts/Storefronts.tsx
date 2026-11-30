@@ -88,7 +88,7 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
   const steel = batch.kind === "shutter";
   // The fascia name is lit from within at night: the sign's own canvas supplies
   // the letters, so only the paint glows and the board stays dark.
-  const sign = batch.kind === "sign" || batch.kind === "hero-sign" || batch.kind === "hero-blade";
+  const sign = batch.kind === "sign" || batch.kind === "hero-sign" || batch.kind === "hero-blade" || batch.kind === "trade-blade";
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
@@ -299,6 +299,8 @@ function panelTexture(
       return textures.heroValance;
     case "hero-blade":
       return textures.heroBlade;
+    case "trade-blade":
+      return textures.tradeBlades[batch.style] ?? textures.tradeBlades[0];
     case "window":
       return textures.windows[batch.style];
     case "valance":
@@ -338,6 +340,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       textures.heroAwning,
       textures.heroValance,
       textures.heroBlade,
+      ...textures.tradeBlades,
     ];
     for (const texture of all) texture.dispose();
   }, [textures]);
@@ -356,7 +359,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       </SectionGroup>
     ))}
     {batches.panels.map((batch) => (
-      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={260} from={batch.from} to={batch.to}>
+      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 260 : 155} from={batch.from} to={batch.to}>
         <PanelBatch
           batch={batch}
           texture={panelTexture(batch, textures)}

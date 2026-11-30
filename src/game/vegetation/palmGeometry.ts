@@ -290,16 +290,16 @@ export function createPalmWellGeometry(): THREE.BufferGeometry {
   // around a round trunk reads as a mistake at arm's length.
   const SIDES = 16;
   const curbs: Array<[THREE.BufferGeometry, THREE.Color]> = [];
-  const ring = new THREE.RingGeometry(0.46, 0.62, SIDES, 1);
+  const ring = new THREE.RingGeometry(0.42, 0.62, SIDES, 1);
   ring.rotateX(-Math.PI / 2);
   ring.translate(0, 0.062, 0);
-  curbs.push([ring, new THREE.Color("#8d8578")]);
+  curbs.push([ring, new THREE.Color("#7f786c")]);
   const rim = new THREE.CylinderGeometry(0.62, 0.63, 0.07, SIDES, 1, true);
   rim.translate(0, 0.028, 0);
-  curbs.push([rim, new THREE.Color("#847c70")]);
-  const bed = new THREE.CircleGeometry(0.46, SIDES);
+  curbs.push([rim, new THREE.Color("#777064")]);
+  const bed = new THREE.CircleGeometry(0.45, SIDES);
   bed.rotateX(-Math.PI / 2);
-  bed.translate(0, 0.03, 0);
+  bed.translate(0, 0.044, 0);
   curbs.push([bed, new THREE.Color("#3b2e21")]);
 
   const merged: number[] = [];

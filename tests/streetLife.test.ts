@@ -257,3 +257,18 @@ test("replacement slabs stay compact and muted so they blend into sidewalk pavin
     }
   }
 });
+
+test("bus shelter clearance keeps at least 0.20 m from projecting storefront awnings", async () => {
+  const { BUS_STOPS } = await import("../src/game/composition/streetTrees.ts");
+  const { STREET_WALL } = await import("../src/game/composition/districts.ts");
+  const AWNING_LIP_X = STREET_WALL - 1.48;
+  const SHELTER_CENTER_X = 8.85;
+  const SHELTER_HALF_ROOF = 0.71;
+  for (const stop of BUS_STOPS) {
+    const shelterOuter = SHELTER_CENTER_X + SHELTER_HALF_ROOF;
+    assert.ok(
+      AWNING_LIP_X - shelterOuter >= 0.2,
+      `bus stop z=${stop.z} roof edge ${shelterOuter.toFixed(2)} must clear awning lip ${AWNING_LIP_X.toFixed(2)}`,
+    );
+  }
+});

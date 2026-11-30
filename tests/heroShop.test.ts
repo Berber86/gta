@@ -37,8 +37,8 @@ test("the dressed frontage gets a stall riser, transoms, lamps and a mat", () =>
     assert.ok(roles.has(role), `the hero frontage has no ${role}`);
   }
   assert.equal(added.filter((box) => box.role === "transom").length, 2, "a transom over each pane");
-  // Nothing was taken away, and the shop is otherwise the same shop (plus the painted double-sided blade sign).
-  assert.equal(dressed.panels.filter((p) => p.kind !== "hero-blade").length, shops[hero].panels.length);
+  // Nothing was taken away, and the shop is otherwise the same shop (trade-blade swapped 1:1 for hero-blade).
+  assert.equal(dressed.panels.length, shops[hero].panels.length);
   assert.equal(dressed.doorZ, shops[hero].doorZ);
   for (const box of added) assert.ok(box.height > 0 && box.width > 0 && box.depth > 0);
 });
