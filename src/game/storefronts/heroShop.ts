@@ -170,6 +170,22 @@ export function dressHeroShop(shop: Storefront): Storefront {
     part(forecourt, "bloom", "sphere", x, PAVEMENT_TOP + 0.82, z, 0.34, 0.3, 0.34, "#53714a");
   }
 
+  // Window boxes along the sill, geraniums and box, the way every café on a
+  // seaside boulevard hangs something over its glass.
+  const FOLIAGE = ["#4c6a48", "#5b7a4e", "#a8493f", "#c95e5e", "#4c6a48"];
+  let bloom = 0;
+  for (const [from, to] of glassRuns(shop)) {
+    const length = Math.min(1.2, to - from - 0.3);
+    if (length < 0.6) continue;
+    const z = (from + to) / 2;
+    part(forecourt, "crate", "box", xAt(0.42), 0.53, z, 0.26, 0.22, length, "#5f6b57");
+    const count = Math.max(3, Math.round(length / 0.28));
+    for (let i = 0; i < count; i++) {
+      const at = z - length / 2 + 0.14 + i * ((length - 0.28) / Math.max(1, count - 1));
+      part(forecourt, "bloom", "sphere", xAt(0.42), 0.70, at, 0.2, 0.18, 0.2, FOLIAGE[bloom++ % FOLIAGE.length]);
+    }
+  }
+
   // --- The room -------------------------------------------------------------
   const room = shop.interior;
   const floorY = room.floorY;
