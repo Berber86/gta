@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { bakeShading, lightingFor } from "./interiorLighting.ts";
 import type { InteriorRoom } from "./interior";
 
 /**
@@ -77,18 +78,24 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
 
   for (const room of rooms) {
     const { centerX, centerZ, width, depth, height, floorY } = room;
+    // One context per room, then every surface it owns is shaded against it.
+    const lighting = lightingFor(room);
+    const shaded = (marked: Marked): THREE.BufferGeometry => {
+      bakeShading(marked.geometry, lighting);
+      return marked.geometry;
+    };
     const tint = rgb(room.floorTint);
 
     // Floor and ceiling.
     const floor = plane(depth, width, depth / FLOOR_TILE, width / FLOOR_TILE);
     floor.rotateX(-Math.PI / 2);
     floor.translate(centerX, floorY, centerZ);
-    floors.push(tinted(floor, tint).geometry);
+    floors.push(shaded(tinted(floor, tint)));
 
     const ceiling = plane(depth, width, depth / WALL_TILE, width / WALL_TILE);
     ceiling.rotateX(Math.PI / 2);
     ceiling.translate(centerX, floorY + height, centerZ);
-    walls.push(tinted(ceiling, rgb(room.wallTint)).geometry);
+    walls.push(shaded(tinted(ceiling, rgb(room.wallTint))));
 
     // The room runs from the frontage (u = 0, at the building's street face)
     // back into the building, so the solid wall belongs at the far end; the
@@ -97,13 +104,13 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     const back = plane(width, height, width / WALL_TILE, height / WALL_TILE);
     back.rotateY(room.direction * Math.PI / 2);
     back.translate(centerX - room.direction * (depth / 2), floorY + height / 2, centerZ);
-    walls.push(tinted(back, rgb(room.wallTint)).geometry);
+    walls.push(shaded(tinted(back, rgb(room.wallTint))));
 
     for (const side of [-1, 1]) {
       const wall = plane(depth, height, depth / WALL_TILE, height / WALL_TILE);
       if (side > 0) wall.rotateY(Math.PI);
       wall.translate(centerX, floorY + height / 2, centerZ + side * width / 2);
-      walls.push(tinted(wall, rgb(room.wallTint)).geometry);
+      walls.push(shaded(tinted(wall, rgb(room.wallTint))));
     }
 
     // Head over the shopfront: the fascia band stopping short of the ceiling
@@ -115,7 +122,7 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       floorY + SHOPFIT.head + (height - SHOPFIT.head) / 2,
       centerZ,
     );
-    walls.push(tinted(head, rgb(room.wallTint)).geometry);
+    walls.push(shaded(tinted(head, rgb(room.wallTint))));
 
     // The painted band on the back wall. It is part of the shell, not of the
     // furnishings, so it survives at every distance: down the street a shop is
@@ -129,7 +136,7 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
         band.y,
         centerZ,
       );
-      walls.push(tinted(painted, rgb(band.tint)).geometry);
+      walls.push(shaded(tinted(painted, rgb(band.tint))));
     }
 
     // Skirting, so the wall meets the floor on a line instead of a seam.
@@ -140,7 +147,7 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     ] as const) {
       const board = new THREE.BoxGeometry(size.x, size.y, size.z);
       board.translate(translate.x, translate.y, translate.z);
-      fixtures.push(tinted(board, [0.09, 0.075, 0.06]).geometry);
+      fixtures.push(shaded(tinted(board, [0.09, 0.075, 0.06])));
     }
 
     // Contact shadow: a dark patch on the boards under anything standing on
@@ -172,7 +179,9 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       // A piece marked lit is light, not paint: it goes to its own additive
       // mesh so a neon sign or a bulb actually glows in a dark room.
       const list = piece.glass ? glazing : piece.lit ? glow : fixtures;
-      list.push(tinted(geometry, rgb(piece.tint)).geometry);
+      // Glazing and anything lit are not shaded: one is transparent and the
+      // other is the light source itself.
+      list.push(list === fixtures ? shaded(tinted(geometry, rgb(piece.tint))) : tinted(geometry, rgb(piece.tint)).geometry);
     }
 
     // Pendant lamps: a cord and a warm bulb.

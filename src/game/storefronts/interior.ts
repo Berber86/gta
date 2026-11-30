@@ -1,5 +1,5 @@
 import { Random } from "../graphics/random.ts";
-import type { Storefront } from "./layout.ts";
+import type { ShopKind, Storefront } from "./layout.ts";
 
 /**
  * A shop you can walk into. The frontage is a real doorway now, so behind it
@@ -35,6 +35,8 @@ export interface InteriorFixture {
 }
 
 export interface InteriorRoom {
+  /** What the shop sells: a café is lit like a café, a chemist like a chemist. */
+  kind: ShopKind;
   centerX: number;
   centerZ: number;
   /** Extent along the frontage. */
@@ -487,6 +489,7 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
   }));
 
   return {
+    kind,
     centerX: shop.wallX - direction * (depth / 2),
     centerZ: shop.centerZ,
     width,
