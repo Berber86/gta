@@ -214,6 +214,26 @@ test("all parts remain finite, within the frontage and away from driving lanes",
   }
 });
 
+test("every lit frontage throws its light onto the paving", () => {
+  const shops = Array.from({ length: 40 }, (_, i) => createStorefront(building(i % 2 ? 1 : -1, -10 - i * 19, 8 + (i % 15)))!);
+  for (const shop of shops) {
+    assert.equal(shop.pools.length, 1, `${shop.style.kind} spills light in ${shop.pools.length} pieces`);
+    const pool = shop.pools[0];
+    assert.equal(pool.width, shop.width, "the pool has to run the whole frontage");
+    assert.equal(pool.z, shop.centerZ);
+    assert.ok(pool.depth > 1.5 && pool.depth < 2.2, `pool depth ${pool.depth}`);
+    // Laid on the paving, just clear of the brick band so it cannot z-fight.
+    assert.ok(pool.y > 0.1514 && pool.y < 0.156, `pool at ${pool.y}`);
+    const offset = Math.abs(pool.x - shop.wallX);
+    assert.ok(offset > 0.8 && offset + pool.depth / 2 > 1.6, "the pool reaches out from the wall");
+    assert.equal(pool.direction, shop.direction);
+    assert.ok(pool.strength > 0 && pool.strength <= 1);
+    const shut = shop.panels.some((panel) => panel.kind === "shutter");
+    if (shut) assert.ok(pool.strength < 0.5, "a shut bay is not as bright as an open one");
+    else assert.equal(pool.strength, 1);
+  }
+});
+
 test("a few shops are shut behind a tagged roller shutter", () => {
   const shops = Array.from({ length: 120 }, (_, i) => createStorefront(building(i % 2 ? 1 : -1, -10 - i * 19, 8 + (i % 15)))!);
   const shuttered = shops.filter((shop) => shop.panels.some((panel) => panel.kind === "shutter"));
@@ -338,7 +358,7 @@ test("batching filters ineligible buildings and rejects invalid section sizes", 
   const good = building(1);
   const bad = { ...good, x: 50 };
   assert.equal(batchStorefronts([bad, good]).count, 1);
-  assert.deepEqual(batchStorefronts([]), { boxes: [], panels: [], props: [], count: 0 });
+  assert.deepEqual(batchStorefronts([]), { boxes: [], panels: [], props: [], pools: [], count: 0 });
   assert.throws(() => batchStorefronts([good], 0));
   assert.throws(() => batchStorefronts([good], NaN));
   assert.throws(() => batchStorefronts([good], Infinity));

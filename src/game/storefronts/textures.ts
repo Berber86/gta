@@ -517,6 +517,37 @@ function paintShutter(base: string, tag: string, seed: number): THREE.CanvasText
 }
 
 /**
+ * Light from a shop window falling across the paving: warm at the wall, gone
+ * within a couple of metres. Drawn once and repeated for every frontage.
+ */
+function paintShopSpill(): THREE.CanvasTexture {
+  const s = surface(32, 128);
+  const { ctx, width, height } = s;
+  const spill = ctx.createLinearGradient(0, height, 0, 0);
+  spill.addColorStop(0, "rgba(255,208,150,0.96)");
+  spill.addColorStop(0.1, "rgba(255,194,130,0.8)");
+  spill.addColorStop(0.34, "rgba(246,170,104,0.44)");
+  spill.addColorStop(0.68, "rgba(226,142,82,0.16)");
+  spill.addColorStop(1, "rgba(210,126,70,0)");
+  ctx.fillStyle = spill;
+  ctx.fillRect(0, 0, width, height);
+  // A little falloff at the ends keeps neighbouring pools from stacking up at
+  // the pier between two shops.
+  const ends = ctx.createLinearGradient(0, 0, width, 0);
+  ends.addColorStop(0, "rgba(0,0,0,0.5)");
+  ends.addColorStop(0.12, "rgba(0,0,0,0)");
+  ends.addColorStop(0.88, "rgba(0,0,0,0)");
+  ends.addColorStop(1, "rgba(0,0,0,0.5)");
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillStyle = ends;
+  ctx.fillRect(0, 0, width, height);
+  ctx.globalCompositeOperation = "source-over";
+  const tex = asTexture(s.canvas);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
+/**
  * The scalloped hem of the awning: striped canvas with half-round cuts along the
  * bottom, drawn on transparent so the panel reads as fabric rather than a board.
  */
@@ -574,6 +605,8 @@ export function createStoreTextures(): {
   valances: Record<"awning-red" | "awning-green" | "awning-blue" | "awning-cream", THREE.CanvasTexture>;
   /** Roller shutters, tagged differently so a closed row does not repeat. */
   shutters: THREE.CanvasTexture[];
+  /** Warm spill from the windows, laid on the paving. */
+  spill: THREE.CanvasTexture;
 } {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[][] = [];
@@ -609,5 +642,5 @@ export function createStoreTextures(): {
     paintShutter("#5f6660", "#2f7fa8", 1307),
     paintShutter("#6a5c52", "#d8a13a", 1409),
   ];
-  return { windows, signs, awnings, valances, shutters };
+  return { windows, signs, awnings, valances, shutters, spill: paintShopSpill() };
 }

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { BuildingInput } from "../architecture/design";
-import { batchStorefronts, SHOP_STYLES, type ForecourtBatch, type ShopMaterial, type StoreBoxBatch, type StorePanelBatch } from "./layout";
+import { batchStorefronts, SHOP_STYLES, type ForecourtBatch, type LightPoolBatch, type ShopMaterial, type StoreBoxBatch, type StorePanelBatch } from "./layout";
 import { createStoreTextures } from "./textures";
 import { stoneStuccoTexture } from "../textures";
 import { surfaceLighting } from "../graphics/surfaceLighting";
@@ -235,6 +235,48 @@ function Forecourt({ batches }: { batches: readonly ForecourtBatch[] }) {
   </>;
 }
 
+/**
+ * The warm rectangle of light a lit shop throws across the paving. Additive, so
+ * it adds to whatever the paving already is; its strength follows the same
+ * shop-emission clock the windows use, which leaves it invisible at noon.
+ */
+function ShopPools({ batches, spill }: { batches: readonly LightPoolBatch[]; spill: THREE.Texture }) {
+  const pools = useMemo(() => batches.flatMap((batch) => batch.pools), [batches]);
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  const time = useSettings((state) => state.preferences.timeOfDay);
+  const weather = useSettings((state) => state.preferences.weather);
+  const emission = surfaceLighting(time, weather).shopEmission;
+  useLayoutEffect(() => {
+    if (!mesh.current) return;
+    const shade = new THREE.Color();
+    pools.forEach((pool, index) => {
+      dummy.position.set(pool.x, pool.y, pool.z);
+      dummy.rotation.set(-Math.PI / 2, 0, pool.direction * Math.PI / 2);
+      dummy.scale.set(pool.width, pool.depth, 1);
+      dummy.updateMatrix();
+      mesh.current!.setMatrixAt(index, dummy.matrix);
+      shade.setScalar(pool.strength);
+      mesh.current!.setColorAt(index, shade);
+    });
+    mesh.current.instanceMatrix.needsUpdate = true;
+    if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
+    mesh.current.computeBoundingSphere();
+  }, [pools]);
+  return <instancedMesh ref={mesh} args={[undefined, undefined, Math.max(1, pools.length)]} renderOrder={5} frustumCulled={false}>
+    <planeGeometry />
+    <meshBasicMaterial
+      map={spill}
+      transparent
+      opacity={Math.min(1, emission * 0.95)}
+      blending={THREE.AdditiveBlending}
+      depthWrite={false}
+      polygonOffset
+      polygonOffsetFactor={-2}
+      toneMapped={false}
+    />
+  </instancedMesh>;
+}
+
 /** Designed facades replace the original dark monolithic storefront blocks. */
 export function Storefronts({ buildings }: { buildings: readonly BuildingInput[] }) {
   const quality = useQuality();
@@ -285,6 +327,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       </SectionGroup>
     ))}
     <ShopLamps windows={windows} />
+    {batches.pools.length ? <ShopPools batches={batches.pools} spill={textures.spill} /> : null}
     {batches.props.map((batch) => (
       <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)}>
         <Forecourt batches={[batch]} />

@@ -18,6 +18,9 @@ export type PanelKind = "window" | "sign" | "glass" | "valance" | "shutter";
  * order is the order you would build it in: wall, panel, painted room, mullions,
  * glass, stone surround.
  */
+/** How far a lit window throws light across the paving, and where it is drawn. */
+const LIGHT_POOL = { depth: 1.85, height: 0.1535 } as const;
+
 export const FRONTAGE_DEPTH = {
   /** Painted interior behind the glass. */
   display: 0.075,
@@ -111,6 +114,21 @@ export interface StorePanel {
   sign?: number;
 }
 
+/** Warm light spilling from a lit shopfront onto the paving in front of it. */
+export interface LightPool {
+  x: number;
+  y: number;
+  z: number;
+  /** Along the frontage. */
+  width: number;
+  /** Out into the pavement. */
+  depth: number;
+  /** 0..1: a shuttered bay spills a fraction of what an open one does. */
+  strength: number;
+  /** Which way the light falls, so the gradient starts at the wall. */
+  direction: -1 | 1;
+}
+
 export interface Storefront {
   style: ShopStyle;
   styleIndex: number;
@@ -126,6 +144,8 @@ export interface Storefront {
   panels: StorePanel[];
   /** Goods the shop puts out on the pavement. */
   forecourt: ForecourtPart[];
+  /** Light spilling from the windows, laid on the paving. */
+  pools: LightPool[];
 }
 
 /** Only buildings adjacent to an avenue get shopfronts; back lots remain intact. */
@@ -321,11 +341,28 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   addBox(boxes, "stone", "sign-bottom", xAt(0.11), 2.97, building.z, 0.19, 0.10, width);
 
   const forecourt = planForecourt(
-    { style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels, forecourt: [] },
+    { style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels, forecourt: [], pools: [] },
     storefrontSeed(building),
   );
 
-  return { style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels, forecourt };
+  // Light from the window falls across the paving. A shut bay still spills
+  // something through the gap under the shutter, but far less.
+  // One pool per frontage, so the light runs unbroken from shop to shop instead
+  // of stopping dead at the doorway.
+  const shut = panels.some((panel) => panel.kind === "shutter");
+  const pools: LightPool[] = [
+    {
+      x: xAt(LIGHT_POOL.depth / 2 + FRONTAGE_DEPTH.surroundBack),
+      y: LIGHT_POOL.height,
+      z: building.z,
+      width,
+      depth: LIGHT_POOL.depth,
+      strength: shut ? 0.38 : 1,
+      direction,
+    },
+  ];
+
+  return { style, styleIndex, signIndex, wallX: wall, direction, width, centerZ: building.z, doorZ, boxes, panels, forecourt, pools };
 }
 
 export interface StoreBoxBatch {
@@ -333,6 +370,12 @@ export interface StoreBoxBatch {
   section: number;
   material: ShopMaterial;
   boxes: StoreBox[];
+}
+
+export interface LightPoolBatch {
+  key: string;
+  section: number;
+  pools: LightPool[];
 }
 
 export interface ForecourtBatch {
@@ -354,6 +397,7 @@ export interface StoreBatches {
   boxes: StoreBoxBatch[];
   panels: StorePanelBatch[];
   props: ForecourtBatch[];
+  pools: LightPoolBatch[];
   count: number;
 }
 
@@ -439,10 +483,23 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
     }
     batch.parts.push(...shop.forecourt);
   }
+  const poolBatches = new Map<string, LightPoolBatch>();
+  for (const { building, shop } of built) {
+    if (!shop.pools.length) continue;
+    const section = Math.floor(building.z / sectionSize);
+    const key = `${section}:pools`;
+    let batch = poolBatches.get(key);
+    if (!batch) {
+      batch = { key, section, pools: [] };
+      poolBatches.set(key, batch);
+    }
+    batch.pools.push(...shop.pools);
+  }
   return {
     boxes: [...boxes.values()].sort((a, b) => a.key.localeCompare(b.key)),
     panels: [...panels.values()].sort((a, b) => a.key.localeCompare(b.key)),
     props: [...props.values()].sort((a, b) => a.key.localeCompare(b.key)),
+    pools: [...poolBatches.values()].sort((a, b) => a.key.localeCompare(b.key)),
     count,
   };
 }
