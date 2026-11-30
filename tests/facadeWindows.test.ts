@@ -10,7 +10,7 @@ import {
   windowRhythm,
 } from "../src/game/architecture/facadeWindows.ts";
 import { PANEL_PROUD, buildFacadePanel, buildWindowGlass, buildWindowTrim, windowLit } from "../src/game/architecture/facadeGeometry.ts";
-import { BUILDING_STYLES, styleForBuilding, type BuildingInput } from "../src/game/architecture/design.ts";
+import { BUILDING_STYLES, designBuilding, styleForBuilding, type BuildingInput } from "../src/game/architecture/design.ts";
 
 const shop: BuildingInput = { x: 20, z: -50, w: 18, d: 16, h: 19.2, v: 2 };
 
@@ -169,5 +169,58 @@ test("the style of a building decides its rhythm", () => {
   for (let variant = 0; variant < 6; variant++) {
     const style = styleForBuilding(fixture({ v: variant }));
     assert.equal(windowRhythm(style).width, WINDOW_RHYTHMS[style].width);
+  }
+});
+
+test("street furniture lands on the piers, never inside an opening", () => {
+  const placed: string[] = [];
+  for (const variant of [2, 3]) {
+    for (const side of [-1, 1] as const) {
+      for (const w of [12, 18, 24, 30]) {
+        for (let k = 0; k < 6; k++) {
+          const input: BuildingInput = { x: side * 22, z: -60 - k * 7, w, d: 16, h: 22.4 + k, v: variant };
+          const style = styleForBuilding(input);
+          const windows = layoutFacadeWindows(input, style)!;
+          const details = designBuilding(input).boxes.filter((item) => item.role === "ac-unit" || item.role === "ac-bracket");
+          for (const unit of details) {
+            placed.push(unit.role);
+            const z0 = unit.z - unit.width / 2;
+            const z1 = unit.z + unit.width / 2;
+            const y0 = unit.y - unit.height / 2;
+            const y1 = unit.y + unit.height / 2;
+            for (const opening of windows.openings) {
+              const overlapZ = Math.min(z1, opening.z + opening.width / 2) - Math.max(z0, opening.z - opening.width / 2);
+              const overlapY = Math.min(y1, opening.y + opening.height) - Math.max(y0, opening.y);
+              assert.ok(!(overlapZ > 0 && overlapY > 0), `${unit.role} overlaps a window at z=${unit.z.toFixed(2)} y=${unit.y.toFixed(2)}`);
+            }
+            // Hung on the pier, in front of the wall, below the sill.
+            const faceX = input.x - Math.sign(input.x) * input.d / 2;
+            // `width` is the projection off the wall; `depth` runs along the frontage.
+            const proud = (unit.x + (unit.width / 2) * windows.facing - faceX) * windows.facing;
+            assert.ok(proud > 0.2 && proud < 0.4, `${unit.role} stands ${proud.toFixed(2)} m off the wall`);
+            // Hung just under a sill, not floating between storeys.
+            const sills = [...new Set(windows.openings.map((opening) => opening.y))];
+            assert.ok(sills.some((sill) => y1 <= sill + 1e-6 && y1 > sill - 1.2), "unit hangs under a sill");
+          }
+        }
+      }
+    }
+  }
+  assert.ok(placed.length >= 12, `only ${placed.length} air conditioners ended up on the avenue`);
+  assert.ok(placed.includes("ac-bracket"), "units need brackets to hang from");
+});
+
+test("downspouts keep clear of the opening bays", () => {
+  for (const variant of [2, 3]) {
+    const input: BuildingInput = { x: 22, z: -70, w: 26, d: 16, h: 24, v: variant };
+    const windows = layoutFacadeWindows(input, styleForBuilding(input))!;
+    const pipes = designBuilding(input).boxes.filter((item) => item.role === "downspout");
+    assert.ok(pipes.length > 0);
+    const firstLeft = Math.min(...windows.openings.map((opening) => opening.z - opening.width / 2));
+    const firstRight = Math.max(...windows.openings.map((opening) => opening.z + opening.width / 2));
+    for (const pipe of pipes) {
+      assert.ok(pipe.z - pipe.width / 2 >= firstRight || pipe.z + pipe.width / 2 <= firstLeft, "pipe runs over glass");
+      assert.ok(pipe.z - pipe.width / 2 >= windows.zStart && pipe.z + pipe.width / 2 <= windows.zEnd);
+    }
   }
 });

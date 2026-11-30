@@ -1,6 +1,6 @@
 import { Random } from "../graphics/random.ts";
 import type { BuildingDimensions } from "../buildingGeometry.ts";
-import { usesFacadeDetail } from "./facadeWindows.ts";
+import { STOREY, layoutFacadeWindows, usesFacadeDetail, type FacadeWindows } from "./facadeWindows.ts";
 
 /** Architectural vocabulary is chosen per building, independently of its facade texture. */
 export type BuildingStyle = "modern" | "art-deco" | "masonry" | "residential" | "industrial" | "civic";
@@ -97,6 +97,44 @@ function frontPiers(boxes: ArchitecturalBox[], b: BuildingInput, spacing: number
   }
 }
 
+/** Clear gaps between the modelled openings, including the two end piers. */
+function pierGaps(windows: FacadeWindows): { z: number; gap: number }[] {
+  const row = windows.rhythm.firstSill;
+  const openings = windows.openings
+    .filter((opening) => Math.abs(opening.y - row) < 1e-6)
+    .sort((a, b) => a.z - b.z);
+  const gaps: { z: number; gap: number }[] = [];
+  let edge = windows.zStart;
+  for (const opening of openings) {
+    const left = opening.z - opening.width / 2;
+    gaps.push({ z: (edge + left) / 2, gap: left - edge });
+    edge = opening.z + opening.width / 2;
+  }
+  gaps.push({ z: (edge + windows.zEnd) / 2, gap: windows.zEnd - edge });
+  return gaps;
+}
+
+/**
+ * Split air conditioners and their brackets onto the piers. The old code hung
+ * them on the painted window grid, which after the openings became real put a
+ * condenser halfway through a pane.
+ */
+function airConditioners(boxes: ArchitecturalBox[], b: BuildingInput, windows: FacadeWindows, r: Random, material: ArchitecturalMaterial) {
+  const rows = Math.max(1, Math.round((windows.openings[windows.openings.length - 1].y - windows.rhythm.firstSill) / STOREY) + 1);
+  const piers = pierGaps(windows).filter((pier) => pier.gap >= 1.2);
+  if (!piers.length) return;
+  for (let row = 0; row < rows; row++) {
+    if (!r.chance(0.4)) continue;
+    const pier = piers[r.integer(0, piers.length)];
+    const width = Math.min(0.74, pier.gap - 0.34);
+    const sill = windows.rhythm.firstSill + row * STOREY;
+    const y = sill - 0.32;
+    if (width < 0.4 || y < 2.8) continue;
+    frontElement(boxes, b, pier.z, y, width, 0.48, material, "ac-unit", 0.22);
+    frontElement(boxes, b, pier.z, y - 0.26, width * 0.84, 0.06, "dark-metal", "ac-bracket", 0.26);
+  }
+}
+
 function modern(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
   // Narrow fins and recessed blue panels produce a vertical glass-office rhythm.
   const piers = Math.max(3, Math.floor(b.w / 3.8));
@@ -142,15 +180,17 @@ function masonry(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
   const count = Math.max(2, Math.floor(b.w / 4));
   // A street-wall building gets its sills modelled with its openings, so the
   // painted box would only ever be a second, misaligned sill under the first.
-  const modelledSills = usesFacadeDetail(b);
-  for (let i = 0; i < count; i++) {
-    const z = b.z - b.w / 2 + (i + 0.5) * b.w / count;
-    for (let y = 6.4; y < b.h - 1; y += 3.2) {
-      if (!modelledSills) {
+  const windows = usesFacadeDetail(b) ? layoutFacadeWindows(b, "masonry") : null;
+  if (windows) {
+    airConditioners(boxes, b, windows, r, "dark-metal");
+  } else {
+    for (let i = 0; i < count; i++) {
+      const z = b.z - b.w / 2 + (i + 0.5) * b.w / count;
+      for (let y = 6.4; y < b.h - 1; y += 3.2) {
         frontElement(boxes, b, z, y - 0.5, Math.min(1.7, b.w / count * 0.65), 0.12, "light-stone", "window-sill");
-      }
-      if (r.chance(0.18)) {
-        frontElement(boxes, b, z + 0.35, y - 0.16, 0.72, 0.48, "dark-metal", "ac-unit", 0.2);
+        if (r.chance(0.18)) {
+          frontElement(boxes, b, z + 0.35, y - 0.16, 0.72, 0.48, "dark-metal", "ac-unit", 0.2);
+        }
       }
     }
   }
@@ -177,10 +217,15 @@ function residential(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
   if (b.w > 9) {
     frontElement(boxes, b, b.z - (b.w / 2 - 0.45), (b.h + 3.2) / 2, 0.14, Math.max(0.5, b.h - 3.6), "dark-metal", "downspout", 0.14);
   }
-  for (let y = 6.4; y < b.h - 1; y += 6.4) {
-    if (r.chance(0.42)) {
-      const z = b.z + (r.next() - 0.5) * Math.max(1, b.w - 2.6);
-      frontElement(boxes, b, z, y - 0.2, 0.76, 0.46, "concrete", "ac-unit", 0.2);
+  const windows = usesFacadeDetail(b) ? layoutFacadeWindows(b, "residential") : null;
+  if (windows) {
+    airConditioners(boxes, b, windows, r, "concrete");
+  } else {
+    for (let y = 6.4; y < b.h - 1; y += 6.4) {
+      if (r.chance(0.42)) {
+        const z = b.z + (r.next() - 0.5) * Math.max(1, b.w - 2.6);
+        frontElement(boxes, b, z, y - 0.2, 0.76, 0.46, "concrete", "ac-unit", 0.2);
+      }
     }
   }
   band(boxes, b, b.h - 0.22, 0.38, "light-stone", "residential-cornice", 0.02);
