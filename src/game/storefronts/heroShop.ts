@@ -470,6 +470,15 @@ export function dressHeroShop(shop: Storefront): Storefront {
     }
   }
 
+  // A bench along the window wall, under the print: one round table and a
+  // couple of stools seat two, and a coffee shop on a boulevard seats four.
+  place("box", 2.30, floorY + 0.21, 4.45, 0.45, 0.42, 1.10, "#6a5741");
+  place("box", 2.30, floorY + 0.47, 4.45, 0.46, 0.10, 1.12, "#8a5a3f");
+  place("box", 2.30, floorY + 0.62, 4.93, 0.45, 0.55, 0.09, "#5f4e3e");
+  for (const [v, tint] of [[4.18, "#c9b48a"], [4.74, "#a8563f"]] as const) {
+    place("box", 2.30, floorY + 0.60, v, 0.40, 0.16, 0.26, tint);
+  }
+
   // Every table in the room is set for someone: a saucer and a cup on one side,
   // a stem in a bottle on the other. Empty tables read as a shop that is shut.
   // The tables are found rather than assumed, because the generator puts one on
