@@ -102,49 +102,49 @@ export interface LightPreset {
 
 export const LIGHT_PRESETS: Record<ShopKind, LightPreset> = {
   cafe: {
-    filament: [1.0, 0.78, 0.50],
-    lampStrength: 0.78,
-    ambient: [1.0, 0.93, 0.82],
+    filament: [1.0, 0.74, 0.44],
+    lampStrength: 1.72,
+    ambient: [0.58, 0.54, 0.48],
     daylight: [0.80, 0.89, 1.0],
-    daylightStrength: 0.58,
-    litStrength: 0.36,
+    daylightStrength: 0.52,
+    litStrength: 0.42,
   },
   diner: {
-    filament: [1.0, 0.82, 0.58],
-    lampStrength: 0.82,
-    ambient: [1.0, 0.95, 0.87],
+    filament: [1.0, 0.80, 0.54],
+    lampStrength: 1.6,
+    ambient: [0.62, 0.58, 0.52],
     daylight: [0.84, 0.90, 1.0],
     daylightStrength: 0.52,
     litStrength: 0.4,
   },
   market: {
     filament: [1.0, 0.90, 0.74],
-    lampStrength: 0.66,
-    ambient: [1.02, 0.99, 0.93],
+    lampStrength: 1.34,
+    ambient: [0.68, 0.66, 0.62],
     daylight: [0.88, 0.93, 1.0],
     daylightStrength: 0.68,
     litStrength: 0.3,
   },
   books: {
     filament: [1.0, 0.76, 0.52],
-    lampStrength: 0.7,
-    ambient: [0.94, 0.88, 0.78],
+    lampStrength: 1.5,
+    ambient: [0.52, 0.48, 0.42],
     daylight: [0.82, 0.88, 0.96],
     daylightStrength: 0.44,
     litStrength: 0.26,
   },
   florist: {
     filament: [0.98, 0.90, 0.74],
-    lampStrength: 0.5,
-    ambient: [0.92, 0.97, 0.94],
+    lampStrength: 0.95,
+    ambient: [0.6, 0.64, 0.62],
     daylight: [0.86, 0.95, 1.0],
     daylightStrength: 0.92,
     litStrength: 0.24,
   },
   tailor: {
     filament: [1.0, 0.84, 0.62],
-    lampStrength: 0.74,
-    ambient: [0.96, 0.92, 0.86],
+    lampStrength: 1.46,
+    ambient: [0.56, 0.53, 0.49],
     daylight: [0.84, 0.90, 0.98],
     daylightStrength: 0.5,
     litStrength: 0.32,
@@ -157,11 +157,11 @@ export function presetFor(room: InteriorRoom): LightPreset {
 }
 
 /** Below this clamp a surface is black, above it the colour washes out. */
-const MIN_SHADE = 0.5;
-const MAX_SHADE = 1.55;
+const MIN_SHADE = 0.34;
+const MAX_SHADE = 1.85;
 
 /** How far a light reaches when the room does not say otherwise. */
-const LAMP_RANGE = 4.6;
+const LAMP_RANGE = 3.4;
 const LIT_RANGE = 2.2;
 const WINDOW_RANGE_SCALE = 1.35;
 
@@ -178,8 +178,8 @@ const FIELD_MIN_HEIGHT = 0.16;
  */
 const FIELD_MAX_BOTTOM = 1.35;
 /** How dark the shade under something gets, and over what rise it fades in. */
-const FIELD_SHADE = 0.30;
-const FIELD_RISE = 0.42;
+const FIELD_SHADE = 0.46;
+const FIELD_RISE = 0.5;
 
 const clamp01 = (value: number): number => (value < 0 ? 0 : value > 1 ? 1 : value);
 const smoothstep = (edge0: number, edge1: number, value: number): number => {
@@ -187,16 +187,25 @@ const smoothstep = (edge0: number, edge1: number, value: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** Quadratic falloff to nothing at `range`, the way a room light behaves. */
+/**
+ * Falloff to nothing at `range`, the way a lamp in a small room behaves.
+ *
+ * The old curve was quadratic, which is physically right and visually wrong:
+ * at a metre from the bulb it was already down to 60 %, so three lamps hanging
+ * over a counter summed to a flat wash across the whole back wall. A steeper
+ * inverse-square-ish curve (and a shorter range) gives each pendant a visible
+ * pool of light with the wall dark between them, which is what a shop lit by
+ * hanging bulbs actually looks like.
+ */
 export function falloff(distance: number, range: number): number {
   if (distance >= range) return 0;
   const t = 1 - distance / range;
-  return t * t;
+  return t * t * (0.35 + 0.65 * t);
 }
 
 /** Monotone falloff for occlusion: no shade right under, full shade at a wall. */
 export function roomTerm(distance: number, reach = 1.15): number {
-  return 0.78 + 0.22 * smoothstep(0, reach, Math.max(0, distance));
+  return 0.66 + 0.34 * smoothstep(0, reach, Math.max(0, distance));
 }
 
 const hexCache = new Map<string, [number, number, number]>();
@@ -231,6 +240,26 @@ export function roomLights(room: InteriorRoom): RoomLight[] {
       colour: preset.filament,
       strength: preset.lampStrength,
       range: LAMP_RANGE,
+      kind: "lamp",
+    });
+  }
+  // The lamps the room actually hangs over the work: the pendants planInterior
+  // only knows about two lamps near the ceiling, but a shop is lit where the
+  // person works — over the counter, over the display — and a bulb in a shade
+  // twenty centimetres from a stone top is the brightest thing in the room.
+  for (const piece of room.fixtures) {
+    if (piece.shape !== "sphere" || !piece.lit) continue;
+    // Only the bulbs: a lit strip or a lit fridge panel is a surface, not a
+    // source. A bulb is small and bright; the plan says so by size.
+    if (Math.max(piece.width, piece.height, piece.depth) > 0.2) continue;
+    lights.push({
+      x: piece.x,
+      y: piece.y,
+      z: piece.z,
+      colour: preset.filament,
+      // A bulb under a shade throws a narrow, hot pool.
+      strength: preset.lampStrength * 0.85,
+      range: LAMP_RANGE * 0.62,
       kind: "lamp",
     });
   }

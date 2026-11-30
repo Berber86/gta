@@ -28,6 +28,13 @@ import {
 const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 
+/**
+ * The shortest boom the camera is allowed indoors, in metres. A shop is four
+ * and a half metres deep; at 2.3 m the camera still sees the player, the
+ * counter and the wall behind it, which is the shot a shop is worth.
+ */
+const INDOOR_BOOM = 2.3;
+
 function safeCameraDistance(px: number, pz: number, camYaw: number, horiz: number, scope: WorldScope): number {
   // March the boom instead of leaping across it: inside a shop a coarse probe
   // jumped the wall and parked the camera in the street, looking in at the
@@ -234,13 +241,29 @@ export function PlayerCharacter() {
         st.setShopVisit(room ? { name: room.name, subtitle: room.subtitle, kind: room.kind } : null);
       }
 
-      // Third-person walking camera framed slightly above chest/head
+      // Third-person walking camera framed slightly above chest/head. Inside a
+      // shop the boom is allowed to shorten, but only to the room's own corner:
+      // letting it collapse all the way put the camera in the back of the
+      // player's head, and the room — the reason you walked in — left the shot.
       const baseDist = walkCameraDistance(preferences.camera);
-      const horiz = safeCameraDistance(player.x, player.z, player.camYaw, Math.cos(player.camPitch) * baseDist, st.worldScope);
+      const reach = Math.cos(player.camPitch) * baseDist;
+      const raw = safeCameraDistance(player.x, player.z, player.camYaw, reach, st.worldScope);
+      const indoors = shopRoomAt(player.x, player.z) !== null;
+      // The longer boom is only taken if it ends in open floor: forced through
+      // a wall it would put the camera outside the shop looking in.
+      const wanted = indoors ? Math.max(raw, INDOOR_BOOM) : raw;
+      const wantedClear = !indoors || isWalkable(
+        player.x + Math.sin(player.camYaw) * wanted,
+        player.z + Math.cos(player.camYaw) * wanted,
+        0.18,
+        null,
+        st.worldScope,
+      );
+      const horiz = wantedClear ? wanted : raw;
       const vert = Math.sin(player.camPitch) * baseDist;
       camTarget.set(
         player.x + Math.sin(player.camYaw) * horiz,
-        player.y + 1.40 + vert,
+        player.y + (indoors ? 1.62 : 1.40) + vert,
         player.z + Math.cos(player.camYaw) * horiz,
       );
       shake.current = Math.max(0, shake.current - dt * 2.2);

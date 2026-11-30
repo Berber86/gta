@@ -1,5 +1,6 @@
 import { Random } from "../graphics/random.ts";
 import type { ShopKind, Storefront } from "./layout.ts";
+import { placeFurniture, stoolParts, tableParts } from "./furniture.ts";
 
 /**
  * A shop you can walk into. The frontage is a real doorway now, so behind it
@@ -30,7 +31,14 @@ export type InteriorShape =
   | "cabbage"
   | "plate"
   | "jar"
-  | "bucket";
+  | "bucket"
+  | "coffeeBag"
+  | "bagLabel"
+  | "figureTorso"
+  | "figureLimb"
+  | "figureHead"
+  | "figureShoe"
+  | "figureCap";
 
 export interface InteriorFixture {
   shape: InteriorShape;
@@ -43,6 +51,14 @@ export interface InteriorFixture {
   depth: number;
   /** Rotation about the vertical, radians. */
   yaw: number;
+  /**
+   * Tilt about the shop's depth axis, and about the frontage. A stool's legs
+   * splay, a hung board leans off the wall, and a sign hangs a few degrees off
+   * plumb: a room built entirely out of axis-aligned boxes reads as a diagram.
+   * Both default to zero, so a piece that does not say otherwise stands square.
+   */
+  pitch?: number;
+  roll?: number;
   tint: string;
   /** Stops the player walking through it. */
   solid: boolean;
@@ -259,10 +275,18 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
    * like before anybody has stocked it.
    */
   const bag = (u: number, y: number, v: number, tall: number, paper: string, label: string) => {
-    place("box", u, y + tall / 2, v, 0.18, tall, 0.2, paper);
-    place("box", u - 0.10, y + tall * 0.55, v, 0.02, tall * 0.42, 0.13, label);
-    // The folded seam across the top of the bag.
-    place("box", u, y + tall - 0.012, v, 0.18, 0.024, 0.2, "#3a3229");
+    // The pouch itself: a kraft block that leans in to a crimped seal.
+    place("coffeeBag", u, y + tall / 2, v, 0.26, tall, 0.21, paper);
+    // The printed label on the belly, faced to the street, on the front of the
+    // paper rather than floating in front of it. A label is paper on paper: a
+    // pale plate with the ink of the print block inside it.
+    place("bagLabel", u - 0.128, y + tall * 0.5, v, 0.006, tall * 0.44, 0.15, label);
+    // A print block inside the label, so the pouch reads as branded from three
+    // metres rather than as a coloured box with a pale sticker.
+    place("bagLabel", u - 0.133, y + tall * 0.53, v, 0.003, tall * 0.2, 0.075, "#4a4438");
+    place("bagLabel", u - 0.134, y + tall * 0.38, v, 0.002, tall * 0.035, 0.11, "#4a4438");
+    // The crimped seal across the crown.
+    place("box", u, y + tall - 0.012, v, 0.19, 0.022, 0.13, "#5c4c3c");
   };
 
   /**
@@ -285,11 +309,12 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     stand("box", depth - 1.35, -halfW + run / 2 + 1.0, 0.62, 1.04, run, "#6a4a34", { solid: true });
     stand("box", depth - 1.35, -halfW + 1.45, 0.48, 0.42, 0.54, "#3b3f42"); // espresso machine
     for (let i = 0; i < 3; i++) stand("cylinder", depth - 1.35, -halfW + 2.1 + i * 0.24, 0.1, 0.14, 0.1, "#e6e1d4");
-    for (const v of [halfW - 1.6, halfW - 3.7]) {
-      stand("cylinder", 1.75, v, 0.12, 0.92, 0.12, "#2f3234");
-      place("cylinder", 1.75, floorY + 0.95, v, 0.74, 0.05, 0.74, "#7d5f42", { solid: true });
-      for (const du of [-0.66, 0.66]) {
-        stand("cylinder", 1.75 + du, v, 0.34, 0.46, 0.34, "#4a3a2c", { solid: true });
+    // Two tables by the window: a turned column on a wide foot, with a top that
+    // has an edge, and a stool on each side of it.
+    for (const v of [halfW - 1.55, halfW - 3.65]) {
+      placeFurniture(tableParts(0.93, 0.36, "#8a6743", "#2f3234"), at, floorY, (piece) => fixtures.push(piece), { u: 1.78, v });
+      for (const side of [-1, 1]) {
+        placeFurniture(stoolParts("#8a6743", "#2f3234", "#b08c50"), at, floorY, (piece) => fixtures.push(piece), { u: 1.78, v: v + side * 0.72 });
       }
     }
     // A chalkboard reads as a hole in the wall; keep it slate grey so the menu
@@ -429,7 +454,8 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     const count = Math.max(3, Math.floor((bandWidth - 0.4) / 0.42));
     for (let i = 0; i < count; i++) {
       const v = -bandWidth / 2 + 0.22 + i * ((bandWidth - 0.44) / Math.max(1, count - 1));
-      const tall = 0.16 + random.next() * 0.14;
+      // A pouch is wider than it is tall, like the bags on a roaster's shelf.
+      const tall = 0.19 + random.next() * 0.09;
       if (kind === "cafe") {
         // House coffee on the shelf behind the bar: paper bags, each with its
         // own label, so the wall reads as a roastery rather than as stock cubes.
@@ -453,7 +479,14 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     stand("box", 0.6, v, 0.46, 0.62, 1.05, "#6a5741", { solid: true });
     const top = floorY + 0.62;
     if (kind === "cafe") {
-      for (let i = 0; i < 3; i++) place("sphere", 0.6, top + 0.13, v - 0.32 + i * 0.32, 0.24, 0.26, 0.24, "#d8b070");
+      // A stack of cups and a jar, standing on the plinth: the old three
+      // spheres floated a hand's width above it, over the doorway.
+      for (let i = 0; i < 3; i++) place("cylinder", 0.6, top + 0.03 + i * 0.052, v - 0.3, 0.11, 0.05, 0.11, "#efe9db");
+      // A glass canister of biscuits: a cylinder, so the section's pane count
+      // stays one shape per glass piece.
+      place("cylinder", 0.6, top + 0.13, v + 0.05, 0.16, 0.24, 0.16, "#dce9ea", { glass: true });
+      place("cylinder", 0.6, top + 0.26, v + 0.05, 0.17, 0.03, 0.17, "#8a6f52");
+      place("muffin", 0.6, top + 0.07, v + 0.3, 0.14, 0.13, 0.14, "#c08a4a");
     } else if (kind === "market") {
       for (let i = 0; i < 5; i++) place("sphere", 0.6, top + 0.1, v - 0.36 + i * 0.18, 0.18, 0.16, 0.18, PRODUCE[i % PRODUCE.length]);
     } else if (kind === "books") {

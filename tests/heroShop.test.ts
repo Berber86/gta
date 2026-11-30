@@ -119,8 +119,10 @@ test("the bar has a barista behind it, standing on its own floor", () => {
   // The figure is the only thing in the room wearing the shop's apron green.
   const apron = room.fixtures.filter((piece) => piece.tint === "#2c4a3c");
   assert.ok(apron.length >= 2, "nobody is wearing the apron");
+  // One head, built as a jawed mesh rather than a sphere: the same shape the
+  // rest of the room uses for a person.
   const heads = room.fixtures.filter(
-    (piece) => piece.shape === "sphere" && piece.tint === "#c08a63" && piece.y - floorY > 1.4,
+    (piece) => piece.shape === "figureHead" && piece.y - floorY > 1.4,
   );
   assert.equal(heads.length, 1, "the barista has one head");
   const head = heads[0];

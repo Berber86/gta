@@ -20,6 +20,9 @@ import type { InteriorRoom } from "./interior";
 const FLOOR_TILE = 2;
 const WALL_TILE = 1;
 
+/** Metres of shell per column of baked light; see `plane`. */
+const SHADE_CELL = 0.24;
+
 /** Where the shopfront head starts, and how far it sits back from the glazing. */
 const SHOPFIT = { head: 2.72, headInset: 0.05 } as const;
 
@@ -28,8 +31,21 @@ interface Marked {
   colour: [number, number, number];
 }
 
+/**
+ * A sheet of the room, cut into a grid.
+ *
+ * The light in a shop is baked into vertex colours (see `interiorLighting.ts`),
+ * which means a surface can only show as much light as it has vertices to show
+ * it with. A four-vertex wall therefore came out as one flat field of colour:
+ * no pool under the pendants, no shadow where a shelf meets the plaster, no
+ * darkening in the corner behind the bar. Splitting each sheet into roughly
+ * half-metre quads costs a few hundred vertices per room and is the difference
+ * between a painted backdrop and a room with light in it.
+ */
 function plane(width: number, height: number, uRepeat: number, vRepeat: number): THREE.BufferGeometry {
-  const geometry = new THREE.PlaneGeometry(width, height);
+  const segmentsU = Math.max(1, Math.ceil(width / SHADE_CELL));
+  const segmentsV = Math.max(1, Math.ceil(height / SHADE_CELL));
+  const geometry = new THREE.PlaneGeometry(width, height, segmentsU, segmentsV);
   const uv = geometry.getAttribute("uv") as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * uRepeat, uv.getY(i) * vRepeat);
   return geometry;
@@ -180,7 +196,14 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       } else {
         geometry = new THREE.BoxGeometry(1, 1, 1);
       }
-      const matrix = new THREE.Matrix4().makeRotationY(piece.yaw);
+      const matrix = new THREE.Matrix4();
+      if (piece.pitch || piece.roll) {
+        // Yaw first, then the tilts, so a leaning piece still faces the way its
+        // yaw says it does.
+        matrix.makeRotationFromEuler(new THREE.Euler(piece.pitch ?? 0, piece.yaw, piece.roll ?? 0, "YXZ"));
+      } else {
+        matrix.makeRotationY(piece.yaw);
+      }
       matrix.scale(new THREE.Vector3(piece.width, piece.height, piece.depth));
       matrix.setPosition(piece.x, piece.y, piece.z);
       geometry.applyMatrix4(matrix);

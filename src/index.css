@@ -77,7 +77,9 @@ input:focus-visible,
   left: var(--hud-inset-left);
   right: var(--hud-inset-right);
   display: flex;
-  flex-wrap: nowrap;
+  /* Wrapping is what keeps the map readable on a phone: the dashboard drops to
+     a second line under the map instead of squeezing it into 100 px. */
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 8px;
 }
@@ -87,18 +89,23 @@ input:focus-visible,
   order: 1;
   flex: 0 0 auto;
 }
-/* Then the readout, then the buttons: keeping FPS cleanly inline instead of wrapping. */
-.game-hud__top > .hud-card {
+/* Buttons and the readout are one column, right-aligned: the buttons take the
+   top line, the readout sits under them instead of pushing the buttons apart. */
+.game-hud__dash {
   order: 2;
   margin-left: auto;
+  /* Two chips that line up on their right edge, the way the reference HUD
+     stacks the buttons and the readout. */
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
 }
-.game-hud__top > .game-hud-actions {
-  order: 3;
-  flex: 0 0 auto;
-}
-.game-hud__top > .hud-fps {
-  order: 4;
-  flex: 0 0 auto;
+.game-hud__dash > .game-hud-actions,
+.game-hud__dash > .hud-card,
+.game-hud__dash > .hud-fps {
+  pointer-events: auto;
 }
 
 /* A card, not a floating widget: the dark plate is what makes a white number
@@ -115,12 +122,13 @@ input:focus-visible,
 .game-hud-actions {
   display: flex;
   gap: 6px;
-  align-items: flex-start;
+  align-items: center;
   pointer-events: auto;
 }
 
 .hud-fps {
-  align-self: flex-start;
+  /* Centred against the buttons it sits beside, not pinned to their top. */
+  align-self: center;
   padding: 6px 8px;
   border: 1px solid rgba(255, 255, 255, .15);
   border-radius: 9px;

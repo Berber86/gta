@@ -276,7 +276,10 @@ test("every trade is lit like itself, not like the last shop on the street", () 
     seen.set(key, kind);
     const [r, g, b] = preset.filament;
     assert.ok(r >= g && g >= b, `${kind}'s lamps are not warm: ${key}`);
-    assert.ok(preset.lampStrength > 0.3 && preset.lampStrength < 1.2, `${kind} has an odd lamp strength`);
+    // The lamps have to be strong enough to leave a pool of light on the
+    // counter rather than a wash across the whole wall, and no stronger, or
+    // every surface clips to white.
+    assert.ok(preset.lampStrength > 0.3 && preset.lampStrength < 2.2, `${kind} has an odd lamp strength`);
     assert.ok(preset.daylightStrength > 0.2, `${kind} has no daylight at all`);
   }
   // The florist sees the street; the bookseller does not.
@@ -296,9 +299,21 @@ test("the trade decides the light a room is actually baked with", () => {
     assert.equal(preset, LIGHT_PRESETS[room.kind], "the room is not using its trade's preset");
     const lights = roomLights(room);
     const lamps = lights.filter((light) => light.kind === "lamp");
+    // The pendants hung in the plan burn at the trade's own strength; the bulbs
+    // in the fittings over the work are the same filament, closer to the stone,
+    // and therefore brighter per metre.
+    const pendants = room.lamps.map((lamp) =>
+      lamps.find((light) => Math.abs(light.x - lamp.x) < 1e-9 && Math.abs(light.z - lamp.z) < 1e-9),
+    );
+    assert.ok(pendants.every(Boolean), "a pendant has no light");
+    for (const lamp of pendants) {
+      assert.deepEqual(lamp!.colour, preset.filament, "a pendant is not the trade's colour");
+      assert.equal(lamp!.strength, preset.lampStrength, "a pendant is not the trade's strength");
+    }
     for (const lamp of lamps) {
-      assert.deepEqual(lamp.colour, preset.filament, "a pendant is not the trade's colour");
-      assert.equal(lamp.strength, preset.lampStrength, "a pendant is not the trade's strength");
+      assert.deepEqual(lamp.colour, preset.filament, "a lamp is not the trade's colour");
+      assert.ok(lamp.strength <= preset.lampStrength, "a fitting burns hotter than the trade allows");
+      assert.ok(lamp.strength > 0.2, "a lamp is barely lit");
     }
     const window = lights.find((light) => light.kind === "window");
     assert.ok(window, "no daylight");

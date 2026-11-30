@@ -1,4 +1,5 @@
 import type { ShopMaterial, StoreBox, StorePanel, Storefront } from "./layout.ts";
+import { FIGURE, figureParts, placeFurniture, stoolParts } from "./furniture.ts";
 import type { ForecourtPart } from "./forecourt.ts";
 import type { InteriorFixture, InteriorShape } from "./interior.ts";
 
@@ -366,7 +367,7 @@ export function dressHeroShop(shop: Storefront): Storefront {
     // A warm strip under the front lip of each shelf, so the bags on it are
     // lit from above instead of sitting in the shadow of the plank they stand
     // on. Drawn as light, not paint.
-    place("box", u - shelf.width / 2 + 0.02, bottom - 0.006, v, 0.02, 0.008, shelf.depth - 0.14, "#ffd79a", { lit: true });
+    place("box", u - shelf.width / 2 + 0.02, bottom - 0.006, v, 0.02, 0.008, shelf.depth - 0.14, "#c99a5c", { lit: true });
   }
 
   // The window bays get a cake on a brass stand under a glass cloche in place of
@@ -387,7 +388,8 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("cylinder", 0.60, floorY + 1.03, v, 0.22, 0.03, 0.22, "#f4ede0");
     place("cylinder", 0.60, floorY + 1.095, v, 0.30, 0.10, 0.30, "#8a5a3f");
     place("cylinder", 0.60, floorY + 1.255, v, 0.34, 0.22, 0.34, "#dce9ea", { glass: true });
-    place("sphere", 0.60, floorY + 1.39, v, 0.05, 0.05, 0.05, "#b08c50");
+    // The knob on top of the cloche: a small brass ball, not a bun.
+    place("sphere", 0.60, floorY + 1.385, v, 0.045, 0.045, 0.045, "#b08c50");
   }
 
   // Two towers of takeaway cups on the end of the bar, where you are handed one.
@@ -406,10 +408,12 @@ export function dressHeroShop(shop: Storefront): Storefront {
   // off-centre on this frontage, and a stool in the doorway is furniture you
   // bump into every time you come back with a coffee.
   const doorV = doorZ - centerZ;
+  const build = (piece: InteriorFixture) => fixtures.push(piece);
   for (const v of [-3.7, -1.5, -0.3]) {
     if (Math.abs(v - doorV) < 0.8) continue;
-    stand("cylinder", 2.35, v, 0.07, 0.66, 0.07, "#2f3234", { solid: true });
-    place("cylinder", 2.35, floorY + 0.70, v, 0.34, 0.07, 0.34, "#7d5f42", { solid: true });
+    // Four splayed legs, a brass foot ring and a jointed seat: the same stool
+    // the window tables get, so the bar and the floor match.
+    placeFurniture(stoolParts("#8a6743", "#2f3234", "#b08c50"), at, floorY, build, { u: 2.35, v });
   }
   // Odds and ends on the bar: a tip jar with coins in it, napkins in a holder
   // and the card reader, which is what a counter looks like when it is worked.
@@ -535,48 +539,53 @@ export function dressHeroShop(shop: Storefront): Storefront {
   // ceiling plane, so the stone top read as a flat grey band; light hanging
   // within arm's reach of the counter is what makes a bar look lit.
   for (const v of [-3.55, -2.40, -1.25]) {
-    place("cylinder", counterU + 0.02, 2.84, v, 0.024, 1.12, 0.024, "#2f3234");
+    place("cylinder", counterU + 0.02, 2.72, v, 0.024, 0.94, 0.024, "#2f3234");
     place("cylinder", counterU + 0.02, 2.20, v, 0.30, 0.16, 0.30, "#b08c50");
     place("cylinder", counterU + 0.02, 2.115, v, 0.26, 0.02, 0.26, "#e8d3a6");
-    place("sphere", counterU + 0.02, 2.13, v, 0.14, 0.14, 0.14, "#ffe6bd", { lit: true });
+    // The bulb is inside the shade, not hanging out of it: a bright sphere in
+    // the open read as an orange ball floating over the counter.
+    place("sphere", counterU + 0.02, 2.145, v, 0.085, 0.07, 0.085, "#ffe6bd", { lit: true });
   }
 
   // The barista. A bar with a machine on it and nobody behind it is a display
   // case; one figure in a shop apron, turned to the door, is what makes the
   // room read as working from across the street.
-  const personU = 3.98;
-  const personV = -3.55;
-  const SHIRT = "#e6dfcd";
-  const APRON = "#2c4a3c";
-  const TROUSER = "#33383d";
-  const SKIN = "#c08a63";
-  const HAIR = "#3b2b22";
-  /** Height above the floor rather than above the pavement: a person, not stock. */
-  const body = (
-    shape: InteriorShape,
-    u: number,
-    y: number,
-    v: number,
-    w: number,
-    h: number,
-    d: number,
-    tint: string,
-  ): void => place(shape, u, floorY + y, v, w, h, d, tint);
+  //
+  // He is a lofted figure rather than a stack of boxes: a torso with a waist,
+  // arms and legs as tapered limbs, a jawed head with ears and hair, a cap and
+  // an apron tied at the waist. He stands on the far side of the bar, turned
+  // three-quarters towards the door, with his hands where the machine is.
+  const personU = 4.0;
+  const personV = -2.62;
+  placeFurniture(
+    figureParts({
+      skin: "#c08a63",
+      shirt: "#efe9db",
+      apron: "#2c4a3c",
+      trousers: "#33383d",
+      shoes: "#232628",
+      hair: "#3b2b22",
+      cap: "#2f4a35",
+      withApron: true,
+    }),
+    at,
+    floorY,
+    (piece) => fixtures.push(piece),
+    { u: personU, v: personV },
+  );
+  // A folded towel over the shoulder, which is what a bar apron is wiped on.
+  place("box", personU, floorY + 1.36, personV + 0.16, 0.16, 0.05, 0.18, "#dfd7c4");
+  place("box", personU, floorY + 1.33, personV + 0.16, 0.14, 0.02, 0.16, "#c9bfa8");
+  // A short beard along the jaw and a moustache over the lip, laid on the
+  // face rather than floating in front of it. A clean sphere across the middle
+  // of the head was the first thing this figure got wrong.
+  place("sphere", personU - 0.052, floorY + FIGURE.chin + 0.018, personV, 0.055, 0.05, 0.115, "#3b2b22");
+  place("box", personU - 0.098, floorY + FIGURE.chin + 0.062, personV, 0.014, 0.012, 0.062, "#3b2b22");
   for (const side of [-1, 1]) {
-    body("box", personU - 0.03, 0.045, personV + side * 0.11, 0.27, 0.09, 0.12, "#24272a");
-    body("box", personU, 0.45, personV + side * 0.11, 0.15, 0.72, 0.13, TROUSER);
-    body("box", personU, 1.11, personV + side * 0.27, 0.12, 0.46, 0.11, SHIRT);
-    body("sphere", personU - 0.01, 0.86, personV + side * 0.27, 0.10, 0.10, 0.10, SKIN);
+    place("sphere", personU - 0.028, floorY + FIGURE.chin + 0.07, personV + side * 0.062, 0.05, 0.085, 0.03, "#3b2b22");
   }
-  body("box", personU, 1.085, personV, 0.26, 0.55, 0.42, SHIRT);
-  body("box", personU - 0.14, 1.13, personV, 0.02, 0.62, 0.36, APRON);
-  body("box", personU - 0.14, 1.42, personV, 0.02, 0.04, 0.10, APRON);
-  body("cylinder", personU, 1.40, personV, 0.09, 0.09, 0.09, SKIN);
-  body("sphere", personU, 1.55, personV, 0.23, 0.24, 0.23, SKIN);
-  body("sphere", personU + 0.03, 1.59, personV, 0.245, 0.20, 0.245, HAIR);
-  body("box", personU, 1.665, personV, 0.26, 0.05, 0.26, APRON);
   // A cup on the bar in front of him: he is making something.
-  body("mug", counterU, barTop - floorY + 0.05, -3.92, 0.10, 0.10, 0.10, "#efe9db");
+  place("mug", counterU, barTop + 0.05, -3.92, 0.10, 0.10, 0.10, "#efe9db");
 
   // An "open" board hung in the window on a cord, at eye height over the sill —
   // the one board that is meant to be read from the pavement.

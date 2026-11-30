@@ -151,13 +151,22 @@ test("the pastry case holds a mix, not five of one thing", () => {
 });
 
 test("props cost triangles like props, not like the room", () => {
+  // A prop is a mesh, not a sculpture: it is seen from across a shop window, so
+  // the budget is per prop and it is tight. The figure parts are the exception
+  // — there is one person in the hero room, not a hundred — so they are held to
+  // a budget of their own.
+  const FIGURE_SHAPES = new Set(["figureTorso", "figureLimb", "figureHead", "figureShoe", "figureCap"]);
   let propTriangles = 0;
+  let figureTriangles = 0;
   for (const shape of PROP_SHAPES) {
     const geometry = PROPS[shape]();
-    propTriangles += (geometry.getIndex()!.count / 3) * 10;
+    const cost = (geometry.getIndex()!.count / 3) * 10;
+    if (FIGURE_SHAPES.has(shape)) figureTriangles += cost;
+    else propTriangles += cost;
     geometry.dispose();
   }
   assert.ok(propTriangles < 30000, `ten of every prop would cost ${propTriangles} triangles`);
+  assert.ok(figureTriangles < 12000, `ten of every body part would cost ${figureTriangles} triangles`);
   const section = buildSection([cafe]);
   assert.ok(section.fixtures!.getIndex());
   const triangles = section.fixtures!.getIndex()!.count / 3;

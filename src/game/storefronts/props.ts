@@ -431,6 +431,179 @@ export function cabbage(): THREE.BufferGeometry {
   return unit(lathe(profile, 12));
 }
 
+/**
+ * A coffee bag: a kraft pouch that stands square on its base, leans in a
+ * little towards the crimp and carries a printed label on its belly.
+ *
+ * The stock on the café's shelves used to be a coloured box with a label plate
+ * stuck on the front, and at two metres it read as a coloured box with a label
+ * plate stuck on the front. A bag has a silhouette of its own: a rounded brick
+ * at the foot, a gusset pinch down the diagonals, a shoulder where the paper
+ * folds over and a crimped seal across the crown.
+ *
+ * The mesh fills the unit box, so the plan can scale it to the shelf it stands
+ * on. Its label is a separate prop (`bagLabel`) laid on the front face.
+ */
+export function coffeeBag(): THREE.BufferGeometry {
+  const rings: THREE.Vector3[][] = [];
+  const steps = 7;
+  const sides = 10;
+  // Where the shoulder of the fold begins, and how far the paper leans in.
+  const SHOULDER = 0.78;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    // The body leans in gently, the shoulder folds over quickly, and the last
+    // tenth is the crimp, which is a flat strip of paper.
+    const lean = t <= SHOULDER
+      ? 1 - 0.07 * (t / SHOULDER)
+      : t <= 0.92
+        ? 0.93 - 0.13 * ((t - SHOULDER) / (0.92 - SHOULDER))
+        : 0.8 - 0.06 * ((t - 0.92) / 0.08);
+    const ring: THREE.Vector3[] = [];
+    for (let s = 0; s < sides; s++) {
+      const angle = (s / sides) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      // A rounded rectangle rather than an ellipse, with the four gusset folds
+      // pinched in where the sides of the pouch crease.
+      const square = 1 / Math.max(Math.abs(cos), Math.abs(sin)) ** 0.72;
+      const gusset = 1 - 0.075 * Math.max(0, Math.cos(angle * 4)) ** 2;
+      const radius = 0.5 * square * gusset;
+      ring.push(new THREE.Vector3(cos * radius * lean, -0.5 + t, sin * radius * 0.72 * lean));
+    }
+    rings.push(ring);
+  }
+  const geometry = loft(rings, true, true);
+  return unit(geometry);
+}
+
+/**
+ * A bag label: the printed plate on the belly of a pouch. Its own unit mesh so
+ * the plan can cut it to the front of whatever it is stuck on.
+ */
+export function bagLabel(): THREE.BufferGeometry {
+  const geometry = new THREE.BoxGeometry(1, 1, 1);
+  return unit(geometry);
+}
+
+/**
+ * A body: the torso of a standing person, lofted from the hips to the
+ * shoulders with a waist and a chest, and flattened front to back the way a
+ * human is.
+ *
+ * The barista used to be assembled from four boxes and three spheres, and at
+ * three metres he read as a stack of blocks with a ball on top — which is the
+ * one thing in a shop the eye is guaranteed to look at. A person needs a
+ * silhouette: shoulders wider than hips, a waist, a chest that is not square.
+ */
+export function figureTorso(): THREE.BufferGeometry {
+  // [t, halfWidth, halfDepth] up the body, in unit height.
+  const profile: Array<[number, number, number]> = [
+    [0.0, 0.30, 0.20],
+    [0.12, 0.31, 0.21],
+    [0.32, 0.27, 0.19],
+    [0.55, 0.31, 0.21],
+    [0.74, 0.38, 0.23],
+    [0.88, 0.40, 0.22],
+    [0.97, 0.36, 0.19],
+    [1.0, 0.30, 0.16],
+  ];
+  const rings: THREE.Vector3[][] = [];
+  const sides = 12;
+  for (const [t, rx, rz] of profile) {
+    const ring: THREE.Vector3[] = [];
+    for (let s = 0; s < sides; s++) {
+      const angle = (s / sides) * Math.PI * 2;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      // A soft chest and a flat back: the back half is shallower than the front.
+      const bias = sin > 0 ? 1.06 : 0.92;
+      ring.push(new THREE.Vector3(cos * rx, -0.5 + t, sin * rz * bias));
+    }
+    rings.push(ring);
+  }
+  return unit(loft(rings, true, true));
+}
+
+/** A limb: a tapered tube, wider at the top than at the wrist or ankle. */
+export function figureLimb(): THREE.BufferGeometry {
+  const rings: THREE.Vector3[][] = [];
+  const sides = 10;
+  const steps = 6;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const radius = 0.5 - 0.16 * t - 0.06 * t * t;
+    const ring: THREE.Vector3[] = [];
+    for (let s = 0; s < sides; s++) {
+      const angle = (s / sides) * Math.PI * 2;
+      ring.push(new THREE.Vector3(Math.cos(angle) * radius, -0.5 + t, Math.sin(angle) * radius * 0.92));
+    }
+    rings.push(ring);
+  }
+  return unit(loft(rings, true, true));
+}
+
+/**
+ * A head: an egg, narrower at the jaw than at the crown, with the chin pushed
+ * forward. A sphere on a neck is a mannequin; the jaw line is what makes it a
+ * face from behind and in profile.
+ */
+export function figureHead(): THREE.BufferGeometry {
+  const profile: Array<[number, number]> = [];
+  const steps = 14;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const angle = Math.PI * (1 - t);
+    // Egg: the widest point sits above the middle, not at it.
+    const radius = Math.sin(angle) * 0.5 * (1 + 0.12 * (t - 0.5));
+    const y = -Math.cos(angle) * 0.5;
+    // The jaw tapers in, and the chin comes forward.
+    const jaw = t < 0.3 ? 0.72 + 0.28 * (t / 0.3) : 1;
+    profile.push([Math.max(0.001, radius * jaw), y]);
+  }
+  const geometry = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 12);
+  geometry.scale(1, 1, 1.06);
+  geometry.translate(0, 0.02, 0.02);
+  return unit(geometry);
+}
+
+/** A shoe: a rounded wedge, longer than it is wide and flat at the sole. */
+export function figureShoe(): THREE.BufferGeometry {
+  const rings: THREE.Vector3[][] = [];
+  const steps = 5;
+  const sides = 10;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    // A shoe is low at the heel, high over the instep, and tapers to the toe.
+    const along = -0.5 + t;
+    const height = 0.22 + 0.3 * Math.sin(Math.PI * Math.min(1, t * 1.15));
+    const width = 0.26 + 0.18 * Math.sin(Math.PI * Math.min(1, t * 1.1));
+    const ring: THREE.Vector3[] = [];
+    for (let s = 0; s < sides; s++) {
+      const angle = (s / sides) * Math.PI * 2;
+      // Flat sole, rounded top.
+      const sin = Math.sin(angle);
+      ring.push(new THREE.Vector3(Math.cos(angle) * width, (sin > 0 ? sin : sin * 0.35) * height, along));
+    }
+    rings.push(ring);
+  }
+  return unit(loft(rings, true, true));
+}
+
+/** A crown: the dome of a cap or a beanie, flattened at the top. */
+export function figureCap(): THREE.BufferGeometry {
+  const profile: Array<[number, number]> = [];
+  for (let i = 0; i <= 6; i++) {
+    const t = i / 6;
+    const angle = Math.PI * 0.5 * t;
+    profile.push([Math.cos(angle) * 0.5, Math.sin(angle) * 0.42]);
+  }
+  profile.push([0.001, 0.44]);
+  const geometry = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 12);
+  geometry.translate(0, -0.2, 0);
+  return unit(geometry);
+}
+
 /** The props a fixture can name, by the shape the plan writes down. */
 export const PROPS = {
   apple,
@@ -447,6 +620,13 @@ export const PROPS = {
   tumbler,
   bowl,
   loaf,
+  coffeeBag,
+  bagLabel,
+  figureTorso,
+  figureLimb,
+  figureHead,
+  figureShoe,
+  figureCap,
 } as const;
 
 export type PropShape = keyof typeof PROPS;

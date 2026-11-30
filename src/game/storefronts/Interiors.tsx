@@ -128,10 +128,13 @@ function InteriorSection({
             roughness={0.05}
             metalness={0.2}
             transparent
-            opacity={0.22}
+            // A shop's interior glazing is nearly invisible: at 0.22 the
+            // pastry case and the display canisters were milky white slabs
+            // sitting in front of the things they were supposed to show.
+            opacity={0.12}
             depthWrite={false}
             side={THREE.DoubleSide}
-            envMapIntensity={1.4}
+            envMapIntensity={0.8}
           />
         </mesh>
       ) : null}
@@ -140,7 +143,10 @@ function InteriorSection({
           <meshBasicMaterial
             vertexColors
             transparent
-            opacity={0.55 + emission * 0.3}
+            // Lit pieces are accents — a bulb in a shade, the strip under a
+            // shelf — not light sources in their own right. Blended additively
+            // at full strength they were a white bar across the back wall.
+            opacity={0.34 + emission * 0.2}
             depthWrite={false}
             blending={THREE.AdditiveBlending}
             toneMapped={false}
