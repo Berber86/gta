@@ -7,7 +7,7 @@ import type { Storefront } from "./layout.ts";
  * bookshop, an A-board outside the places people walk into. All of it sits on
  * the brick band against the frontage, clear of the door.
  */
-export type ForecourtKind = "crate" | "bucket" | "bloom" | "produce" | "board";
+export type ForecourtKind = "crate" | "bucket" | "bloom" | "produce" | "table" | "board";
 export type ForecourtShape = "box" | "cylinder" | "sphere";
 
 export interface ForecourtPart {
@@ -155,7 +155,7 @@ export function planForecourt(shop: Storefront, seed: number): ForecourtPart[] {
       for (const end of [-1, 1] as const) {
         parts.push({
           id: `${id}-leg-${end}`,
-          kind: "crate",
+          kind: "table",
           shape: "box",
           x,
           y: PAVEMENT_TOP + 0.33,
@@ -169,7 +169,7 @@ export function planForecourt(shop: Storefront, seed: number): ForecourtPart[] {
       }
       parts.push({
         id: `${id}-table`,
-        kind: "crate",
+        kind: "table",
         shape: "box",
         x,
         y: top,
@@ -186,7 +186,7 @@ export function planForecourt(shop: Storefront, seed: number): ForecourtPart[] {
         for (let b = 0; b < books; b++) {
           parts.push({
             id: `${id}-book-${stack}-${b}`,
-            kind: "crate",
+            kind: "table",
             shape: "box",
             x: x + random.signed(0.03),
             y: top + 0.05 + b * 0.045,

@@ -157,9 +157,14 @@ test("storefront generation is deterministic and varies across the street", () =
 test("frontages provide readable parts rather than a single blank block", () => {
   const shop = createStorefront(building(1))!;
   const roles = new Set(shop.boxes.map((box) => box.role));
-  for (const role of ["entrance", "door-jamb", "door-stile", "door-rail-top", "door-kickplate", "door-transom", "door-handle", "threshold", "awning", "awning-valance", "awning-bracket", "window-mullion", "window-sill", "end-pier"]) {
+  for (const role of ["entrance", "door-jamb", "door-stile", "door-rail-top", "door-kickplate", "door-transom", "door-handle", "threshold", "awning", "awning-bar", "awning-bracket", "window-mullion", "window-sill", "end-pier"]) {
     assert.ok(roles.has(role), `missing ${role}`);
   }
+  // The scalloped hem is cut canvas, so it is a textured panel rather than a box.
+  const valance = shop.panels.filter((panel) => panel.kind === "valance");
+  assert.equal(valance.length, 1);
+  assert.equal(valance[0].direction, shop.direction);
+  assert.ok(valance[0].width > 5 && valance[0].height > 0.2);
   assert.equal(shop.panels.filter((panel) => panel.kind === "window").length, 1);
   assert.equal(shop.panels.filter((panel) => panel.kind === "sign").length, 1);
   assert.equal(shop.boxes.filter((box) => box.role === "door-jamb").length, 2);
@@ -253,7 +258,15 @@ test("batches retain every part grouped by material and section", () => {
     }
   }
   assert.ok(result.panels.some((batch) => batch.kind === "glass"));
+  assert.ok(result.panels.some((batch) => batch.kind === "valance"));
   assert.ok(new Set(result.boxes.map((batch) => batch.section)).size > 1);
+  // Pavement displays travel with the section they stand in.
+  assert.ok(result.props.length > 0);
+  for (const batch of result.props) {
+    assert.equal(batch.key, `${batch.section}:forecourt`);
+    assert.ok(batch.parts.length > 0);
+    assert.equal(batch.section, Math.floor(batch.parts[0].z / 100));
+  }
 });
 
 test("batching deduplicates adjacent identical tenant styles on the same street side", () => {

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { BuildingInput } from "../architecture/design";
-import { batchStorefronts, type ForecourtBatch, type ShopMaterial, type StoreBoxBatch, type StorePanelBatch } from "./layout";
+import { batchStorefronts, SHOP_STYLES, type ForecourtBatch, type ShopMaterial, type StoreBoxBatch, type StorePanelBatch } from "./layout";
 import { createStoreTextures } from "./textures";
 import { stoneStuccoTexture } from "../textures";
 import { surfaceLighting } from "../graphics/surfaceLighting";
@@ -17,6 +17,10 @@ interface MaterialDefinition {
   opacity?: number;
   depthWrite?: boolean;
 }
+
+/** Which awning colour a shop's style uses; the valance matches the fabric. */
+type AwningName = "awning-red" | "awning-green" | "awning-blue" | "awning-cream";
+const batchStyleAwning = (style: number): AwningName => (SHOP_STYLES[style]?.awning ?? "awning-green") as AwningName;
 
 const dummy = new THREE.Object3D();
 
@@ -78,6 +82,7 @@ function BoxBatch({
 
 function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THREE.Texture }) {
   const glass = batch.kind === "glass";
+  const fabric = batch.kind === "valance";
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
@@ -100,10 +105,12 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
     <meshStandardMaterial
       map={texture ?? null}
       color={glass ? "#9fb4c2" : "#ffffff"}
-      roughness={glass ? 0.045 : batch.kind === "window" ? 0.11 : 0.85}
+      roughness={glass ? 0.045 : fabric ? 0.92 : batch.kind === "window" ? 0.11 : 0.85}
       metalness={glass ? 0.62 : batch.kind === "window" ? 0.22 : 0}
       envMapIntensity={glass ? 2.1 : batch.kind === "window" ? 1.65 : 0.9}
-      transparent={glass}
+      transparent={glass || fabric}
+      alphaTest={fabric ? 0.45 : 0}
+      side={fabric ? THREE.DoubleSide : THREE.FrontSide}
       opacity={glass ? 0.26 : 1}
       depthWrite={!glass}
       emissive={batch.kind === "window" ? "#ffdcb0" : "#000000"}
@@ -236,10 +243,11 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
   const textures = useMemo(createStoreTextures, []);
   const stoneTex = useMemo(() => stoneStuccoTexture(), []);
   useEffect(() => () => {
-    const all = [...textures.windows, ...textures.signs.flat(), ...Object.values(textures.awnings)];
+    const all = [...textures.windows, ...textures.signs.flat(), ...Object.values(textures.awnings), ...Object.values(textures.valances)];
     for (const texture of all) texture.dispose();
   }, [textures]);
   const windows = useMemo(() => batches.panels.filter((batch) => batch.kind === "window"), [batches]);
+
   const materialMap = (material: ShopMaterial): THREE.Texture | undefined => {
     if (material === "stone") return stoneTex;
     if (material in textures.awnings) return textures.awnings[material as keyof typeof textures.awnings];
@@ -260,7 +268,9 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
               ? undefined
               : batch.kind === "window"
                 ? textures.windows[batch.style]
-                : textures.signs[batch.style]?.[batch.sign ?? 0] ?? textures.signs[batch.style]?.[0]
+                : batch.kind === "valance"
+                  ? textures.valances[batchStyleAwning(batch.style)]
+                  : textures.signs[batch.style]?.[batch.sign ?? 0] ?? textures.signs[batch.style]?.[0]
           }
         />
       </SectionGroup>

@@ -5,7 +5,7 @@ import type { BuildingInput } from "../architecture/design.ts";
 
 export type ShopKind = "cafe" | "market" | "books" | "florist" | "diner" | "tailor";
 export type ShopMaterial = "frame" | "stone" | "brass" | "door" | "awning-red" | "awning-green" | "awning-blue" | "awning-cream";
-export type PanelKind = "window" | "sign" | "glass";
+export type PanelKind = "window" | "sign" | "glass" | "valance";
 
 /**
  * How far each layer of a frontage stands off the wall plane, in metres.
@@ -253,17 +253,19 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   const awningDrop = 0.17;
   const awningPitch = Math.atan2(awningDrop, AWNING_PROJECTION);
   addBox(boxes, style.awning, "awning", xAt(FRONTAGE_DEPTH.awning), 3.02 - awningDrop / 2, building.z, AWNING_PROJECTION, 0.06, width - 0.3, -direction * awningPitch);
-  addBox(
-    boxes,
-    style.awning,
-    "awning-valance",
-    xAt(FRONTAGE_DEPTH.awning + AWNING_PROJECTION - 0.05),
-    3.02 - awningDrop - 0.13,
-    building.z,
-    0.05,
-    0.26,
-    width - 0.3,
-  );
+  // The valance is cut canvas, not a box: it hangs off the front bar with a
+  // scalloped hem, so a texture with a transparent bottom edge.
+  addBox(boxes, style.awning, "awning-bar", xAt(FRONTAGE_DEPTH.awning + AWNING_PROJECTION - 0.04), 3.02 - awningDrop, building.z, 0.06, 0.05, width - 0.3);
+  panels.push({
+    x: xAt(FRONTAGE_DEPTH.awning + AWNING_PROJECTION - 0.08),
+    y: 3.02 - awningDrop - 0.15,
+    z: building.z,
+    width: width - 0.3,
+    height: 0.3,
+    direction,
+    style: styleIndex,
+    kind: "valance",
+  });
   for (const bz of [left + 0.26, right - 0.26]) {
     addBox(boxes, "frame", "awning-bracket", xAt(FRONTAGE_DEPTH.proud), 2.86, bz, 0.44, 0.05, 0.05);
   }
@@ -347,15 +349,18 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
       const step = 1 + ((storefrontSeed(curr.building) >>> 4) % (SHOP_STYLES.length - 1));
       const nextIndex = (curr.shop.styleIndex + step) % SHOP_STYLES.length;
       const nextStyle = SHOP_STYLES[nextIndex];
-      curr.shop = {
+      const recoloured: Storefront = {
         ...curr.shop,
         styleIndex: nextIndex,
         style: nextStyle,
         boxes: curr.shop.boxes.map((b) =>
-          b.role === "awning" || b.role === "awning-valance" ? { ...b, material: nextStyle.awning } : b
+          b.role === "awning" || b.role === "awning-bar" ? { ...b, material: nextStyle.awning } : b
         ),
         panels: curr.shop.panels.map((p) => ({ ...p, style: nextIndex })),
       };
+      // The goods belong to the trade, so a shop that changes trade restocks.
+      recoloured.forecourt = planForecourt(recoloured, storefrontSeed(curr.building));
+      curr.shop = recoloured;
     }
   }
 

@@ -441,12 +441,62 @@ function paintAwning(base: string): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * The scalloped hem of the awning: striped canvas with half-round cuts along the
+ * bottom, drawn on transparent so the panel reads as fabric rather than a board.
+ */
+function paintValance(base: string): THREE.CanvasTexture {
+  const s = surface(1024, 96);
+  const { ctx, width, height } = s;
+  rect(ctx, base, 0, 0, width, height);
+  const stripes = 56;
+  const stripe = width / stripes;
+  for (let i = 0; i < stripes; i++) {
+    rect(ctx, "rgba(255,248,236,0.16)", i * stripe + 1, 0, stripe * 0.45, height);
+    rect(ctx, "rgba(20,18,16,0.18)", i * stripe, 0, 1.6, height);
+  }
+  // Shade under the awning edge, light on the fold.
+  const fold = ctx.createLinearGradient(0, 0, 0, height);
+  fold.addColorStop(0, "rgba(20,16,14,0.34)");
+  fold.addColorStop(0.35, "rgba(0,0,0,0)");
+  fold.addColorStop(1, "rgba(255,250,240,0.14)");
+  ctx.fillStyle = fold;
+  ctx.fillRect(0, 0, width, height);
+  // Top rod.
+  rect(ctx, "rgba(24,20,18,0.5)", 0, 0, width, 3);
+
+  // Scallop the hem: half circles cut out of the bottom edge, one per scallop.
+  const scallops = 14;
+  const radius = width / scallops / 2;
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < scallops; i++) {
+    ctx.beginPath();
+    ctx.arc(radius + i * radius * 2, height, radius, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+  // A stitched seam along the hem, following the scallops.
+  ctx.strokeStyle = "rgba(250,244,230,0.3)";
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < scallops; i++) {
+    ctx.beginPath();
+    ctx.arc(radius + i * radius * 2, height - 5, radius - 4, Math.PI, 0);
+    ctx.stroke();
+  }
+  const tex = asTexture(s.canvas);
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  return tex;
+}
+
 /** One reusable pair per store type, shared across all city blocks. */
 export function createStoreTextures(): {
   windows: THREE.CanvasTexture[];
   /** One fascia texture per trade and per name variant. */
   signs: THREE.CanvasTexture[][];
   awnings: Record<"awning-red" | "awning-green" | "awning-blue" | "awning-cream", THREE.CanvasTexture>;
+  /** Scalloped hems, one per awning colour. */
+  valances: Record<"awning-red" | "awning-green" | "awning-blue" | "awning-cream", THREE.CanvasTexture>;
 } {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[][] = [];
@@ -471,5 +521,11 @@ export function createStoreTextures(): {
     "awning-blue": paintAwning("#4b6471"),
     "awning-cream": paintAwning("#c4b49a"),
   };
-  return { windows, signs, awnings };
+  const valances = {
+    "awning-red": paintValance("#8b5149"),
+    "awning-green": paintValance("#4a6555"),
+    "awning-blue": paintValance("#4b6471"),
+    "awning-cream": paintValance("#c4b49a"),
+  };
+  return { windows, signs, awnings, valances };
 }
