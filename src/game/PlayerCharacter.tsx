@@ -246,6 +246,10 @@ export function PlayerCharacter() {
       shake.current = Math.max(0, shake.current - dt * 2.2);
       const k = 1 - Math.exp(-dt * 10);
       camera.position.lerp(camTarget, k);
+      // In a shop the boom has nowhere to go: once it is shorter than the
+      // player's own shoulders, step out of the shot rather than fill it with
+      // the back of a head.
+      if (root.current) root.current.visible = horiz > 0.95;
       if (shake.current > 0) {
         camera.position.x += (Math.random() - 0.5) * shake.current * 0.22;
         camera.position.y += (Math.random() - 0.5) * shake.current * 0.16;
