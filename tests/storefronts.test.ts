@@ -228,8 +228,9 @@ test("shops put their goods on the brick band, clear of the door", () => {
       // Standing on the paving, not floating and not in the roadway.
       assert.ok(part.y - part.height / 2 >= 0.1, `${part.kind} sinks into the paving`);
       const offset = Math.abs(part.x - shop.wallX);
-      assert.ok(offset + part.width / 2 < 1.5, `${part.kind} reaches past the brick band`);
-      assert.ok(offset - part.width / 2 > 0.5, `${part.kind} is inside the shopfront`);
+      // Tight against the shopfront, leaving the middle of the pavement clear.
+      assert.ok(offset + part.width / 2 < 1.0, `${part.kind} reaches into the walkway`);
+      assert.ok(offset - part.width / 2 > 0.15, `${part.kind} is inside the shopfront`);
       // The entrance has to stay walkable.
       assert.ok(Math.abs(part.z - shop.doorZ) > 0.6, `${part.kind} blocks the door`);
       assert.ok(Math.abs(part.z - shop.centerZ) + part.depth / 2 <= shop.width / 2 + 1e-9, `${part.kind} hangs off the frontage`);

@@ -13,7 +13,8 @@ import { Monument } from "./architecture/Monument";
 import { LotSurfaces } from "./composition/LotSurfaces";
 import { ParkedCars } from "./composition/ParkedCars";
 import { PavementDetails } from "./composition/PavementDetails";
-import { createPavementsForScope, PALM_DEPTH, PAVEMENT_FAR, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
+import { createPavementsForScope, PAVEMENT_FAR, PAVEMENT_NEAR, PAVEMENT_TOP } from "./composition/lotSurfaces";
+import { createPalms, type PalmItem } from "./composition/palms";
 import { createBuildingDropWirePoints, createCatenaryWirePoints, createCurbZones, createUtilityPoles } from "./composition/utilityLines";
 import { DistrictBanners } from "./composition/DistrictBanners";
 import { createAsphaltMaps, disposeAsphaltMaps } from "./roadSurface/asphaltTextures";
@@ -940,60 +941,13 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
 }
 
 /* ----------------------------------------------------------------- palms */
-interface PalmItem { x: number; z: number; h: number; lean: number; rot: number; seed: number }
 
 const PALM_FRONDS = 19;
 const PALM_SECTION = 110;
 
 function Palms({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
   const quality = qualityProfile(tier);
-  const zStart = roadStartForScope(scope);
-  const zEnd = roadEndForScope(scope);
-  const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
-  const cross = useMemo(() => crossStreetsForScope(scope), [scope]);
-  const items = useMemo(() => {
-    const r = rng(31);
-    const arr: PalmItem[] = [];
-    for (const avenue of sideStreets) for (const side of [-1, 1]) {
-      const spacing = avenue === 0 ? 24 : 44;
-      for (let z = zStart - 6 + (side > 0 ? 0 : spacing / 2); z > zEnd + 2; z -= spacing) {
-        if (inCrossFor(z, cross, 4)) continue;
-        if (avenue === 0 && BUS_STOPS.some((s) => s.side === side && Math.abs(s.z - z) < 3.8)) continue;
-        const height = r();
-        const leanRoll = r();
-        const spin = r();
-        const seed = r();
-        arr.push({
-          x: avenue + side * PALM_DEPTH,
-          z,
-          h: scope === "district" ? 11.4 + height * 7.2 : 9 + height * 4.5,
-          lean: (leanRoll - 0.5) * 0.16,
-          rot: spin * Math.PI * 2,
-          seed: seed * 100,
-        });
-      }
-    }
-    // Frame the two district cross streets with matching tall palms at mid-block alley mouths.
-    if (scope === "district") {
-      const crossSpots: Array<[number, number]> = [
-        [-28.8, 26.2], [28.8, 26.2], [-50.2, 26.2], [50.2, 26.2],
-        [-28.8, 43.8], [28.8, 43.8], [-50.2, 43.8], [50.2, 43.8],
-        [-28.8, -121.2], [28.8, -121.2], [-50.2, -121.2], [50.2, -121.2],
-        [-28.8, -138.8], [-50.2, -138.8], [50.2, -138.8],
-      ];
-      for (const [x, z] of crossSpots) {
-        arr.push({
-          x,
-          z,
-          h: 11.0 + r() * 4.5,
-          lean: (r() - 0.5) * 0.12,
-          rot: r() * Math.PI * 2,
-          seed: r() * 100,
-        });
-      }
-    }
-    return arr;
-  }, [zStart, zEnd, sideStreets, cross, scope]);
+  const items = useMemo(() => createPalms(scope), [scope]);
   const sections = useMemo(() => groupBySection(items, PALM_SECTION), [items]);
   return <>{sections.map((section) => (
     <SectionGroup key={section.section} z={groupZ(section.section, PALM_SECTION)} range={quality.tier === "high" ? 300 : 210}>

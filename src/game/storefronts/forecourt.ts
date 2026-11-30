@@ -28,8 +28,11 @@ export interface ForecourtPart {
 
 /** Top of the paving slab; a shop puts nothing out below this. */
 const PAVEMENT_TOP = 0.15;
-/** Centre of the goods, measured off the wall. */
-const STAND_OFF = 1.08;
+/**
+ * Centre of the goods, measured off the wall. They hug the shopfront so the
+ * middle of the pavement stays clear for people walking past.
+ */
+const STAND_OFF = 0.55;
 /** The door needs a metre of clear pavement either side of the jamb. */
 const DOOR_CLEARANCE = 1.05;
 
@@ -80,7 +83,7 @@ export function planForecourt(shop: Storefront, seed: number): ForecourtPart[] {
   for (const z of slots) {
     const id = `${kind}-${seed}-${index++}`;
     const jitter = random.signed(0.25);
-    const x = xAt(STAND_OFF + random.signed(0.12));
+    const x = xAt(STAND_OFF + random.signed(0.05));
     const zz = z + jitter;
 
     if (kind === "florist") {
@@ -126,7 +129,7 @@ export function planForecourt(shop: Storefront, seed: number): ForecourtPart[] {
           x,
           y,
           z: zz + random.signed(0.08),
-          width: 0.52,
+          width: 0.44,
           height: 0.2,
           depth: 0.38,
           roll: 0,
@@ -138,7 +141,7 @@ export function planForecourt(shop: Storefront, seed: number): ForecourtPart[] {
             id: `${id}-produce-${i}-${f}`,
             kind: "produce",
             shape: "sphere",
-            x: x + random.signed(0.17),
+            x: x + random.signed(0.14),
             y: y + 0.16,
             z: zz + random.signed(0.12),
             width: 0.15,
@@ -160,7 +163,7 @@ export function planForecourt(shop: Storefront, seed: number): ForecourtPart[] {
           x,
           y: PAVEMENT_TOP + 0.33,
           z: zz + end * 0.34,
-          width: 0.5,
+          width: 0.46,
           height: 0.66,
           depth: 0.05,
           roll: 0,
@@ -191,7 +194,7 @@ export function planForecourt(shop: Storefront, seed: number): ForecourtPart[] {
             x: x + random.signed(0.03),
             y: top + 0.05 + b * 0.045,
             z: zz2 + random.signed(0.02),
-            width: 0.36 - b * 0.02,
+            width: 0.34 - b * 0.02,
             height: 0.04,
             depth: 0.26,
             roll: 0,

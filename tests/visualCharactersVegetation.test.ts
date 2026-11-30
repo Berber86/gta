@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { BODY_PARTS, bodyPartColor, pedestrianDetail } from "../src/game/cityLife/appearance.ts";
 import { bodyMetrics, solveKnee, stridePhase, walkPose } from "../src/game/cityLife/anatomy.ts";
-import { createPedestrians } from "../src/game/cityLife/pedestrians.ts";
+import { createPedestrians, pedestrianPosition } from "../src/game/cityLife/pedestrians.ts";
+import { createPalms, PALM_WELL_RADIUS } from "../src/game/composition/palms.ts";
+import { createPalmField, walkableLine, PALM_CLEARANCE, WALK_HALF, type PalmField } from "../src/game/cityLife/palmAvoidance.ts";
 import {
   createCanopyMassGeometry,
   createLeafSprayGeometry,
@@ -327,6 +329,50 @@ test("the crowd is dressed differently and walks at its own pace", () => {
   const tiers = ["low", "medium", "high"] as const;
   const counts = tiers.map((tier) => pedestrianDetail(tier).parts.length);
   assert.ok(counts[0] < counts[1] && counts[1] < counts[2], `detail must grow with the tier: ${counts}`);
+});
+
+test("the swerve around a palm well eases in and out and stays on the paving", () => {
+  const palm = { x: 9.15, z: 0, h: 12, lean: 0, rot: 0, seed: 0 };
+  const center = 9.1;
+  // Someone on a collision line is pushed clear at the trunk and let go far away.
+  assert.ok(Math.abs(walkableLine(9.15, 0, center, [palm]) - 9.15) >= PALM_CLEARANCE - 1e-9);
+  assert.equal(walkableLine(9.15, 9, center, [palm]), 9.15, "far from a well nobody is nudged");
+  // The step is continuous: no frame-to-frame teleport along the walk.
+  let previous = walkableLine(9.15, -6, center, [palm]);
+  for (let z = -6; z <= 6; z += 0.05) {
+    const x = walkableLine(9.15, z, center, [palm]);
+    assert.ok(Math.abs(x - previous) < 0.05, `the line jumps at z=${z.toFixed(2)}`);
+    assert.ok(x >= center - WALK_HALF - 1e-9 && x <= center + WALK_HALF + 1e-9, "stepped off the paving");
+    previous = x;
+  }
+  // Never inside the well, measured as a real distance rather than a lateral gap.
+  for (let z = -3; z <= 3; z += 0.05) {
+    const x = walkableLine(9.15, z, center, [palm]);
+    const distance = Math.hypot(x - palm.x, z - palm.z);
+    assert.ok(distance > PALM_WELL_RADIUS, `walked through the well at z=${z.toFixed(2)}`);
+  }
+});
+
+test("the crowd keeps to the paving and steps around every palm well", () => {
+  for (const scope of ["district", "full"] as const) {
+    const people = createPedestrians(48301, scope);
+    const palms = createPalms(scope);
+    assert.ok(palms.length > 4, `only ${palms.length} palms in ${scope}`);
+    const field: PalmField = createPalmField(palms);
+    for (const person of people) {
+      for (let t = 0; t < 120; t += 2.5) {
+        const position = pedestrianPosition(person, t);
+        assert.ok(Math.abs(position.x - person.segment.x) <= WALK_HALF + 1e-9, "a pedestrian left the pavement");
+        for (const palm of field.near(position.z)) {
+          const distance = Math.hypot(position.x - palm.x, position.z - palm.z);
+          if (distance > 6) continue;
+          // A body is about half a metre wide; the well has to be cleared by more
+          // than its own radius, or the trunk goes through a shoulder.
+          assert.ok(distance > PALM_WELL_RADIUS + 0.15, `a body passes ${distance.toFixed(2)} m from a trunk at z=${position.z.toFixed(1)}`);
+        }
+      }
+    }
+  }
 });
 
 test("frond and trunk tessellation drop with the quality tier", () => {

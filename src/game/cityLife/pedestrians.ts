@@ -7,6 +7,8 @@ import {
   type WorldScope,
 } from "../world.ts";
 import { Random } from "../graphics/random.ts";
+import { createPalms } from "../composition/palms.ts";
+import { createPalmField, walkableLine, type PalmField } from "./palmAvoidance.ts";
 import { stridePhase } from "./anatomy.ts";
 
 export interface SidewalkSegment {
@@ -40,6 +42,8 @@ export interface Outfit {
 export interface Pedestrian {
   id: number;
   segment: SidewalkSegment;
+  /** Which world the person was planned for; palmeries differ per scope. */
+  scope: WorldScope;
   initialDistance: number;
   direction: -1 | 1;
   speed: number;
@@ -165,6 +169,7 @@ export function createPedestrians(seed = 48301, scope: WorldScope = "full"): Ped
       people.push({
         id: people.length,
         segment,
+        scope,
         initialDistance,
         direction: random.chance(0.5) ? 1 : -1,
         speed,
@@ -194,6 +199,18 @@ export function createPedestrians(seed = 48301, scope: WorldScope = "full"): Ped
     }
   }
   return people;
+}
+
+const palmFields = new Map<WorldScope, PalmField>();
+
+/** One obstacle index per scope, built on first use and shared by the crowd. */
+function palmField(scope: WorldScope): PalmField {
+  let field = palmFields.get(scope);
+  if (!field) {
+    field = createPalmField(createPalms(scope));
+    palmFields.set(scope, field);
+  }
+  return field;
 }
 
 export interface WalkingSchedule {
@@ -238,7 +255,12 @@ export function pedestrianPosition(person: Pedestrian, elapsed: number): Pedestr
   // smaller than the pavement is wide.
   const weave = Math.sin(schedule.walkingTime * person.weaveRate + person.gaitOffset) * person.weaveAmplitude;
   return {
-    x: person.segment.x + person.kerbOffset + weave,
+    x: walkableLine(
+      person.segment.x + person.kerbOffset + weave,
+      person.segment.minZ + distance,
+      person.segment.x,
+      palmField(person.scope),
+    ),
     z: person.segment.minZ + distance,
     direction: forward ? 1 : -1,
     gait: stridePhase(schedule.walkingTime, person.strideSpeed, person.gaitOffset),
