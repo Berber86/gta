@@ -59,7 +59,8 @@ function createHeadSkinTextures(): TextureTriplet {
 
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 512, 512);
-  rCtx.fillStyle = "#949494"; // ~0.58 natural skin roughness
+  // Matte dry human skin roughness (~0.82 so roughness: 1.0 never renders plastic/greasy!)
+  rCtx.fillStyle = "#d0d0d0";
   rCtx.fillRect(0, 0, 512, 512);
 
   for (let i = 0; i < 12000; i++) {
@@ -100,16 +101,17 @@ function createBodySkinTextures(): TextureTriplet {
   aCtx.fillStyle = clavShade;
   aCtx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 5500; i++) {
+  for (let i = 0; i < 4200; i++) {
     const x = rng() * 512;
     const y = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,220,192,0.04)" : "rgba(130,74,50,0.048)";
-    aCtx.fillRect(x, y, 3, 3);
+    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,220,192,0.014)" : "rgba(130,74,50,0.015)";
+    aCtx.fillRect(x, y, 1.5, 1.5);
   }
 
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 256, 256);
-  rCtx.fillStyle = "#929292";
+  // Natural dry matte skin roughness (~0.83) — avoids shiny latex/plastic highlights under sunset lights
+  rCtx.fillStyle = "#d4d4d4";
   rCtx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 7000; i++) {
     const px = rng() * 256;
@@ -134,20 +136,20 @@ function createEyeballTexture(): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(w, h);
   const rng = makePrng(1402);
 
-  // Warm natural off-white sclera (never cartoon pure white)
-  ctx.fillStyle = "#dfd7cc";
+  // Clean natural off-white sclera so eye corners read crisply inside almond eyelids
+  ctx.fillStyle = "#efeae4";
   ctx.fillRect(0, 0, w, h);
 
   // Subtle sclera limb shading & capillary warmth toward the back/corners
   const scleraShade = ctx.createLinearGradient(0, h * 0.18, 0, h);
-  scleraShade.addColorStop(0.0, "rgba(223,215,204,0)");
-  scleraShade.addColorStop(0.45, "rgba(182,154,144,0.16)");
-  scleraShade.addColorStop(1.0, "rgba(140,104,96,0.40)");
+  scleraShade.addColorStop(0.0, "rgba(239,234,228,0)");
+  scleraShade.addColorStop(0.45, "rgba(182,154,144,0.12)");
+  scleraShade.addColorStop(1.0, "rgba(140,104,96,0.32)");
   ctx.fillStyle = scleraShade;
   ctx.fillRect(0, h * 0.18, w, h * 0.82);
 
   // Subtle sclera capillaries
-  ctx.strokeStyle = "rgba(166,76,66,0.18)";
+  ctx.strokeStyle = "rgba(166,76,66,0.14)";
   ctx.lineWidth = 1.0;
   for (let i = 0; i < 16; i++) {
     const x = rng() * w;
@@ -157,8 +159,8 @@ function createEyeballTexture(): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  // Iris band (0..0.33 * h from pole): expressive hazel-brown iris + dark limbal ring + upper-lid shadow
-  const irisRows = Math.round(h * 0.33);
+  // Iris band (0..0.28 * h from pole): crisp hazel-brown iris + dark limbal ring + visible sclera margin
+  const irisRows = Math.round(h * 0.28);
   for (let y = 0; y <= irisRows; y++) {
     const t = y / irisRows;
     if (t < 0.36) {
@@ -207,21 +209,21 @@ function createTankTextures(): TextureTriplet {
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, 512, 512);
 
-  // Fine vertical 1x1 knit rib texture
+  // Subtle fine 1x1 cotton knit rib texture (soft organic jersey, never harsh stripes)
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 512, 512);
-  rCtx.fillStyle = "#e0e0e0"; // ~0.88 cloth roughness
+  rCtx.fillStyle = "#e6e6e6"; // ~0.90 matte cotton roughness
   rCtx.fillRect(0, 0, 512, 512);
 
   for (let x = 0; x < 512; x += 4) {
-    const shade = x % 8 === 0 ? "rgba(255,255,255,0.045)" : "rgba(95,88,75,0.05)";
+    const shade = x % 8 === 0 ? "rgba(255,255,255,0.022)" : "rgba(95,88,75,0.024)";
     aCtx.fillStyle = shade;
     aCtx.fillRect(x, 0, 2, 512);
 
-    bCtx.fillStyle = x % 8 === 0 ? "#969696" : "#6c6c6c";
+    bCtx.fillStyle = x % 8 === 0 ? "#8c8c8c" : "#757575";
     bCtx.fillRect(x, 0, 2, 512);
 
-    rCtx.fillStyle = x % 8 === 0 ? "#d6d6d6" : "#ececec";
+    rCtx.fillStyle = x % 8 === 0 ? "#dcdcdc" : "#ececec";
     rCtx.fillRect(x, 0, 2, 512);
   }
 

@@ -97,22 +97,20 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     return trackMat(new THREE.MeshStandardMaterial(standard));
   };
 
-  // PBR Materials
+  // PBR Materials (roughness=1.0 multiplies roughnessMap so dry matte skin ~0.82 never shines like plastic!)
   const headSkinMat = makePbr({
     color: textures ? "#ffffff" : "#d9a280",
     map: textures?.head.map ?? null,
     bumpMap: textures?.head.bumpMap ?? null,
-    bumpScale: 0.0020,
+    bumpScale: 0.0018,
     roughnessMap: textures?.head.roughnessMap ?? null,
-    roughness: 0.58,
+    roughness: textures ? 1.0 : 0.82,
     metalness: 0,
     vertexColors: true,
-    sheen: 0.34,
-    sheenRoughness: 0.65,
-    sheenColor: new THREE.Color("#ffd9cc"),
-    clearcoat: 0.03,
-    clearcoatRoughness: 0.62,
-    envMapIntensity: 0.44,
+    sheen: 0.24,
+    sheenRoughness: 0.78,
+    sheenColor: new THREE.Color("#ffd4c4"),
+    envMapIntensity: 0.22,
   });
   headSkinMat.userData.skinSss = true;
   applyHeroSkinSssShader(headSkinMat as THREE.MeshStandardMaterial);
@@ -121,16 +119,14 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     color: textures ? "#ffffff" : "#d69d7b",
     map: textures?.bodySkin.map ?? null,
     bumpMap: textures?.bodySkin.bumpMap ?? null,
-    bumpScale: 0.0018,
+    bumpScale: 0.0016,
     roughnessMap: textures?.bodySkin.roughnessMap ?? null,
-    roughness: 0.56,
+    roughness: textures ? 1.0 : 0.83,
     metalness: 0,
-    sheen: 0.34,
-    sheenRoughness: 0.62,
-    sheenColor: new THREE.Color("#ffd9cc"),
-    clearcoat: 0.06,
-    clearcoatRoughness: 0.50,
-    envMapIntensity: 0.48,
+    sheen: 0.22,
+    sheenRoughness: 0.80,
+    sheenColor: new THREE.Color("#ffd4c4"),
+    envMapIntensity: 0.22,
   });
   bodySkinMat.userData.skinSss = true;
   applyHeroSkinSssShader(bodySkinMat as THREE.MeshStandardMaterial);
@@ -146,10 +142,10 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   });
 
   const eyelidSkinMat = makePbr({
-    color: "#8e5c45",
-    roughness: 0.65,
+    color: "#9a664b",
+    roughness: 0.84,
     metalness: 0,
-    envMapIntensity: 0.35,
+    envMapIntensity: 0.20,
   });
   eyelidSkinMat.userData.skinSss = true;
   applyHeroSkinSssShader(eyelidSkinMat as THREE.MeshStandardMaterial);
@@ -176,10 +172,10 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
 
   const plasticStrapMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: "#4d3f34",
-      roughness: 0.56,
-      metalness: 0.04,
-      envMapIntensity: 0.45,
+      color: "#342a22",
+      roughness: 0.72,
+      metalness: 0.02,
+      envMapIntensity: 0.28,
     }),
   );
 

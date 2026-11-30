@@ -214,9 +214,9 @@ export function createEyebrowGeometry(side: -1 | 1): THREE.BufferGeometry {
 }
 
 /**
- * Backwards baseball/snapback cap fitted cleanly onto the sculpted cranium via skull shrink-wrapping
- * so the forehead can never poke through the crown: compact keyhole arch, flush strap,
- * 6-panel olive-brown cotton crown, and curved downward rear visor over the nape.
+ * Backwards baseball/snapback cap fitted snugly & realistically over cranium:
+ * low natural crown profile, flush woven strap inside compact keyhole cutout,
+ * and a wide gently curved baseball visor sloping over the nape.
  */
 export function createBackwardsCapParts(): {
   crown: THREE.BufferGeometry;
@@ -230,16 +230,16 @@ export function createBackwardsCapParts(): {
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  const rxCap = 0.0830;
-  const ryCap = 0.0940;
-  const rzCap = 0.1070;
-  const cyCap = 0.028;
+  const rxCap = 0.0835;
+  const ryCap = 0.0965;
+  const rzCap = 0.1075;
+  const cyCap = 0.022;
   const czCap = -0.008;
   const tmp = new THREE.Vector3();
 
   for (let r = 0; r < crownRows; r++) {
     const v = r / (crownRows - 1);
-    const phi = 0.12 + v * (Math.PI * 0.5 - 0.12);
+    const phi = 0.075 + v * (Math.PI * 0.5 - 0.075);
     const lat = Math.max(0.03, Math.cos(phi));
     const yBase = cyCap + Math.sin(phi) * ryCap;
 
@@ -247,16 +247,15 @@ export function createBackwardsCapParts(): {
       const u = c / crownSegs;
       const theta = -Math.PI * 0.5 + u * Math.PI * 2;
       const dFront = Math.abs(angleDiff(theta, Math.PI * 0.5));
-      // Compact snapback forehead keyhole arch centered on +Z
-      const arch = dFront < 0.34 ? (1 - v) * 0.024 * Math.cos((dFront / 0.34) * Math.PI * 0.5) : 0;
-      const sideTrim = Math.abs(Math.cos(theta)) * (1 - v) * 0.004;
+      const arch = dFront < 0.42 ? (1 - v) * 0.014 * Math.cos((dFront / 0.42) * Math.PI * 0.5) : 0;
+      const sideTrim = Math.abs(Math.cos(theta)) * (1 - v) * 0.003;
       const panelCrease = 1 + 0.004 * Math.cos(u * Math.PI * 12) * (1 - v * 0.55);
       tmp.set(
         rxCap * lat * Math.cos(theta) * panelCrease,
         yBase + arch + sideTrim,
         czCap + rzCap * lat * Math.sin(theta) * panelCrease,
       );
-      shrinkWrapToSkull(tmp, 0.0042);
+      shrinkWrapToSkull(tmp, 0.0045);
       positions.push(tmp.x, tmp.y, tmp.z);
       uvs.push(u, v);
     }
@@ -277,44 +276,45 @@ export function createBackwardsCapParts(): {
   crown.setIndex(indices);
   crown.computeVertexNormals();
 
-  // Gently arched rear cap bill sloping gracefully over the nape (-Z)
-  const visorGeo = new THREE.BoxGeometry(0.148, 0.0070, 0.098, 16, 1, 10);
+  // Wide full-bodied curved baseball visor growing cleanly out of the rear crown rim (-Z)
+  const visorGeo = new THREE.BoxGeometry(0.166, 0.0086, 0.124, 16, 1, 10);
   const vPos = visorGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < vPos.count; i++) {
     const x = vPos.getX(i);
     const y = vPos.getY(i);
     const z = vPos.getZ(i);
-    const backT = (0.049 - z) / 0.098;
-    const nx = x / 0.074;
-    const roundWidth = Math.sqrt(Math.max(0.32, 1 - Math.pow(backT, 2.0) * 0.66));
+    const backT = (0.062 - z) / 0.124;
+    const nx = x / 0.083;
+    const roundWidth = Math.sqrt(Math.max(0.76, 1 - Math.pow(backT, 2.2) * 0.22));
     const sx = x * roundWidth;
-    const archY = -nx * nx * 0.018 * (0.30 + backT * 0.70) - backT * 0.020;
-    const zRound = z - (1 - roundWidth) * 0.008;
+    const archY = -nx * nx * 0.016 * (0.30 + backT * 0.70) - backT * 0.016;
+    const zRound = z - (1 - roundWidth) * 0.004;
     vPos.setXYZ(i, sx, y + archY, zRound);
   }
-  visorGeo.translate(0, cyCap + 0.008, czCap - rzCap - 0.020);
+  visorGeo.translate(0, cyCap + 0.015, czCap - rzCap - 0.012);
   visorGeo.computeVertexNormals();
 
-  // Flush snapback strap shrink-wrapped tightly across the keyhole base
+  // Flush flat woven strap tucked cleanly inside the front keyhole arch
   const strapPts: THREE.Vector3[] = [];
   for (let i = 0; i <= 10; i++) {
-    const theta = THREE.MathUtils.lerp(Math.PI * 0.5 - 0.34, Math.PI * 0.5 + 0.34, i / 10);
-    const phi = 0.14;
+    const theta = THREE.MathUtils.lerp(Math.PI * 0.5 - 0.40, Math.PI * 0.5 + 0.40, i / 10);
+    const phi = 0.095;
     const lat = Math.cos(phi);
     const pt = new THREE.Vector3(
-      rxCap * 0.99 * lat * Math.cos(theta),
-      cyCap + Math.sin(phi) * ryCap + 0.002,
-      czCap + rzCap * 0.99 * lat * Math.sin(theta),
+      rxCap * 1.01 * lat * Math.cos(theta),
+      cyCap + Math.sin(phi) * ryCap + 0.005,
+      czCap + rzCap * 1.01 * lat * Math.sin(theta),
     );
-    shrinkWrapToSkull(pt, 0.0038);
+    shrinkWrapToSkull(pt, 0.0055);
     strapPts.push(pt);
   }
-  const strap = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strapPts), 14, 0.0028, 7, false);
+  const strap = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strapPts), 14, 0.0026, 7, false);
+  strap.scale(1, 1.85, 0.65);
   strap.computeVertexNormals();
 
-  const button = new THREE.SphereGeometry(0.009, 12, 8);
+  const button = new THREE.SphereGeometry(0.0095, 12, 8);
   button.scale(1, 0.42, 1);
-  button.translate(0, cyCap + ryCap + 0.002, czCap);
+  button.translate(0, cyCap + ryCap + 0.001, czCap);
   button.computeVertexNormals();
 
   return { crown, visor: visorGeo, strap, button };
@@ -328,76 +328,96 @@ export function createHeroHairGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Muscular athletic neck, balanced trapezius (no wide pyramid neck under jaw), clavicles, and chest core.
- * Strictly recessed under tank cloth everywhere below the neckline so cloth never punctures skin.
+ * Shared upper-torso surface sampler so neckChestSkin and tank straps never collide or bury straps inside shoulders!
+ */
+function sampleChestSurfaceAt(yWorld: number, theta: number): { x: number; y: number; z: number } {
+  const p = HERO_PROPORTIONS;
+  const t = Math.max(0, Math.min(1, (yWorld - (p.shoulderY - 0.075)) / 0.115));
+  const rx = THREE.MathUtils.lerp(0.150, 0.136, Math.pow(t, 1.3));
+  const rz = THREE.MathUtils.lerp(0.090, 0.072, Math.pow(t, 1.1));
+  const cz = THREE.MathUtils.lerp(0.003, 0.000, t);
+  const dFront = angleDiff(theta, Math.PI * 0.5);
+  const absF = Math.abs(dFront);
+  const upperPec = (1 - t) * gaussian(absF, 0.30, 0.22) * 0.008;
+  const clav = gaussian(t, 0.62, 0.25) * gaussian(absF, 0.40, 0.24) * 0.005;
+  const notch = -gaussian(absF, 0, 0.16) * 0.005;
+  return {
+    x: rx * Math.cos(theta),
+    y: yWorld - p.chestY,
+    z: cz + rz * Math.sin(theta) + upperPec + clav + notch,
+  };
+}
+
+/**
+ * Muscular athletic neck, balanced trapezius, clavicles, and upper chest core.
+ * Strictly recessed inside the tank top & straps everywhere under cloth so straps ride proud on top.
  */
 export function createHeroNeckChestSkinGeometry(): THREE.BufferGeometry {
   const p = HERO_PROPORTIONS;
   const dy = p.chestY;
   const rings: LoftRing[] = [
     // Deep recessed torso core beneath the tank top (guaranteed >= 22mm inside cloth)
-    { y: p.chestY - 0.08 - dy, cz: 0.004, rx: 0.122, rz: 0.076 },
-    { y: p.chestY + 0.015 - dy, cz: 0.004, rx: 0.132, rz: 0.082 },
-    // Exposed upper chest & broad horizontal shoulder shelf into deltoids
+    { y: p.chestY - 0.08 - dy, cz: 0.004, rx: 0.120, rz: 0.074 },
+    { y: p.chestY + 0.012 - dy, cz: 0.004, rx: 0.128, rz: 0.078 },
+    // Exposed upper chest & shoulder shelf smoothly feeding into deltoid overlap
     {
-      y: p.shoulderY - 0.042 - dy,
+      y: p.shoulderY - 0.048 - dy,
       cz: 0.003,
-      rx: 0.162,
-      rz: 0.092,
+      rx: 0.148,
+      rz: 0.088,
       deform: (theta, out) => {
         const dFront = angleDiff(theta, Math.PI * 0.5);
         const absF = Math.abs(dFront);
-        const underStrap = gaussian(absF, 0.72, 0.24) * 0.008;
-        const underBackStrap = gaussian(Math.abs(angleDiff(theta, -Math.PI * 0.5)), 0.72, 0.24) * 0.008;
-        const upperPec = gaussian(absF, 0.28, 0.18) * 0.009;
-        const notch = -gaussian(absF, 0, 0.14) * 0.004;
-        out.z += upperPec + notch - underStrap * 0.7 + underBackStrap * 0.5;
-        if (absF > 1.05 && absF < 2.15) {
-          out.x += Math.sign(out.x) * 0.015;
-        }
+        const upperPec = gaussian(absF, 0.28, 0.20) * 0.008;
+        const notch = -gaussian(absF, 0, 0.15) * 0.005;
+        // Gently depress zone directly under tank straps so straps never sink into trapezius
+        const underFrontStrap = gaussian(absF, 0.85, 0.20) * 0.007;
+        const underBackStrap = gaussian(Math.abs(angleDiff(theta, -Math.PI * 0.5)), 0.85, 0.20) * 0.007;
+        out.z += upperPec + notch - underFrontStrap + underBackStrap;
       },
     },
     {
-      y: p.shoulderY - 0.004 - dy,
+      y: p.shoulderY - 0.008 - dy,
       cz: 0.001,
-      rx: 0.160,
-      rz: 0.076,
+      rx: 0.142,
+      rz: 0.074,
       deform: (theta, out) => {
         const dFront = angleDiff(theta, Math.PI * 0.5);
         const absF = Math.abs(dFront);
-        const clav = gaussian(absF, 0.42, 0.24) * 0.006;
-        const notch = -gaussian(absF, 0, 0.14) * 0.006;
+        const clav = gaussian(absF, 0.40, 0.24) * 0.005;
+        const notch = -gaussian(absF, 0, 0.15) * 0.005;
         out.z += clav + notch;
       },
     },
-    // Clean trapezius flare starting BELOW the cylindrical neck (y = neckBaseY - 0.022)
+    // Clean trapezius flare starting below the cylindrical neck
     {
       y: p.neckBaseY - 0.026 - dy,
-      cz: -0.002,
-      rx: 0.086,
-      rz: 0.064,
+      cz: -0.001,
+      rx: 0.084,
+      rz: 0.062,
     },
-    // Upright cylindrical athletic neck matching jawline width naturally
+    // Upright cylindrical athletic neck matching head neck seam smoothly
     {
       y: p.neckBaseY - 0.002 - dy,
       cz: -0.001,
-      rx: 0.059,
-      rz: 0.058,
+      rx: 0.058,
+      rz: 0.057,
       deform: (theta, out) => {
         const dFront = angleDiff(theta, Math.PI * 0.5);
         out.z += gaussian(Math.abs(dFront), 0.38, 0.18) * 0.003;
       },
     },
-    { y: p.headCenterY - 0.074 - dy, cz: 0.000, rx: 0.058, rz: 0.057 },
-    { y: p.headCenterY - 0.022 - dy, cz: 0.002, rx: 0.057, rz: 0.056 },
+    { y: p.headCenterY - 0.074 - dy, cz: 0.000, rx: 0.057, rz: 0.056 },
+    { y: p.headCenterY - 0.022 - dy, cz: 0.002, rx: 0.056, rz: 0.055 },
   ];
-  return loftRings(rings, 22, true, true);
+  return loftRings(rings, 24, true, true);
 }
 
 /**
  * Tailored relaxed-fit ribbed cotton tank top:
- * continuous horn-free chest/waist drape with sculpted cotton folds, hem thickness,
- * seamlessly tapered shoulder straps blending smoothly into the torso, and closed collar/armhole trim.
+ * continuous chest/waist drape with sculpted cotton folds, hem thickness,
+ * wide straps explicitly offset ABOVE the upper-chest & trapezius skin surface (zero sinking!),
+ * and smooth U-neck/armhole binding trim.
  */
 export function createHeroTankTopParts(): {
   body: THREE.BufferGeometry;
@@ -408,40 +428,39 @@ export function createHeroTankTopParts(): {
   const p = HERO_PROPORTIONS;
   const dy = p.chestY;
   const rings: LoftRing[] = [];
-  const ringCount = 16;
-  const radial = 32;
+  const ringCount = 14;
+  const radial = 28;
 
-  const hemAt = (theta: number) => Math.pow(Math.abs(Math.cos(theta)), 1.6) * 0.020;
+  const hemAt = (theta: number) => Math.pow(Math.abs(Math.cos(theta)), 1.6) * 0.008;
 
   const rimCurveAt = (theta: number): number => {
     const frontCenter = Math.abs(angleDiff(theta, Math.PI * 0.5));
     const backCenter = Math.abs(angleDiff(theta, -Math.PI * 0.5));
     const armL = Math.abs(angleDiff(theta, 0));
     const armR = Math.abs(angleDiff(theta, Math.PI));
-    const uNeck = gaussian(frontCenter, 0, 0.44) * 0.056;
-    const backNeck = gaussian(backCenter, 0, 0.48) * 0.046;
-    const armScoop = (gaussian(armL, 0, 0.52) + gaussian(armR, 0, 0.52)) * 0.058;
+    const uNeck = gaussian(frontCenter, 0, 0.50) * 0.052;
+    const backNeck = gaussian(backCenter, 0, 0.52) * 0.044;
+    const armScoop = (gaussian(armL, 0, 0.70) + gaussian(armR, 0, 0.70)) * 0.046;
     return uNeck + backNeck + armScoop;
   };
 
   const torsoRxAt = (t: number) => {
-    const chestCurve = Math.sin(t * Math.PI * 0.5);
-    const waistRelax = gaussian(t, 0.34, 0.24) * 0.004;
-    return THREE.MathUtils.lerp(0.184, 0.168, chestCurve) - waistRelax;
+    const chestCurve = Math.pow(t, 1.65);
+    const waistRelax = gaussian(t, 0.36, 0.24) * 0.002;
+    return THREE.MathUtils.lerp(0.190, 0.150, chestCurve) - waistRelax;
   };
   const torsoRzAt = (t: number) => {
-    const chestCurve = Math.sin(t * Math.PI * 0.5);
-    const waistRelax = gaussian(t, 0.34, 0.24) * 0.004;
-    return THREE.MathUtils.lerp(0.130, 0.114, chestCurve) - waistRelax;
+    const chestCurve = Math.pow(t, 1.70);
+    const waistRelax = gaussian(t, 0.36, 0.24) * 0.002;
+    return THREE.MathUtils.lerp(0.135, 0.092, chestCurve) - waistRelax;
   };
   const torsoCzAt = (t: number) => THREE.MathUtils.lerp(0.006, 0.003, t);
 
-  // Recessed inner hem ring tucked cleanly upward & inward so hem is thick without ragged jags
   rings.push({
-    y: p.hipY - 0.036 - dy,
+    y: p.hipY - 0.044 - dy,
     cz: 0.006,
-    rx: 0.148,
-    rz: 0.098,
+    rx: 0.156,
+    rz: 0.106,
     deform: (theta, out) => {
       out.y += hemAt(theta) * 0.65;
     },
@@ -449,7 +468,7 @@ export function createHeroTankTopParts(): {
 
   for (let i = 0; i < ringCount; i++) {
     const t = i / (ringCount - 1);
-    const baseY = THREE.MathUtils.lerp(p.hipY - 0.048, p.shoulderY - 0.056, t) - dy;
+    const baseY = THREE.MathUtils.lerp(p.hipY - 0.056, p.shoulderY - 0.054, t) - dy;
     const rx = torsoRxAt(t);
     const rz = torsoRzAt(t);
     const cz = torsoCzAt(t);
@@ -469,9 +488,9 @@ export function createHeroTankTopParts(): {
           out.y -= topWeight * rimCurveAt(theta);
         }
         const pecs = gaussian(t, 0.78, 0.17) * gaussian(dFront, 0.34, 0.24) * 0.009;
-        const diagFoldA = Math.sin(theta * 5.0 + t * 5.5) * 0.0032 * (1 - t * 0.42);
-        const diagFoldB = Math.sin(theta * 9.0 - t * 3.8) * 0.0018 * (1 - Math.abs(t - 0.35) * 1.1);
-        const waistPuckers = gaussian(t, 0.24, 0.18) * Math.cos(theta * 3.0) * 0.0024;
+        const diagFoldA = Math.sin(theta * 5.0 + t * 5.5) * 0.0030 * (1 - t * 0.42);
+        const diagFoldB = Math.sin(theta * 9.0 - t * 3.8) * 0.0017 * (1 - Math.abs(t - 0.35) * 1.1);
+        const waistPuckers = gaussian(t, 0.24, 0.18) * Math.cos(theta * 3.0) * 0.0022;
         const drape = diagFoldA + diagFoldB + waistPuckers;
         const angleLen = Math.max(0.05, Math.hypot(out.x, out.z - cz));
         out.x += (out.x / angleLen) * drape;
@@ -489,9 +508,9 @@ export function createHeroTankTopParts(): {
     const vy = bPos.getY(i);
     const vz = bPos.getZ(i);
     const theta = Math.atan2(vz - 0.004, vx);
-    const tApprox = Math.max(0, Math.min(1, (vy + dy - (p.hipY - 0.048)) / (p.shoulderY - 0.056 - (p.hipY - 0.048))));
+    const tApprox = Math.max(0, Math.min(1, (vy + dy - (p.hipY - 0.048)) / (p.shoulderY - 0.054 - (p.hipY - 0.048))));
     const foldWave = Math.sin(theta * 5.0 + tApprox * 5.5) * 0.65 + Math.sin(theta * 9.0 - tApprox * 3.8) * 0.35;
-    const foldShade = 0.935 + 0.065 * foldWave - 0.08 * Math.max(0, 0.22 - tApprox);
+    const foldShade = 0.94 + 0.06 * foldWave - 0.07 * Math.max(0, 0.22 - tApprox);
     const lin = Math.pow(Math.max(0.55, Math.min(1.0, foldShade)), 2.2);
     bCol[i * 3] = lin;
     bCol[i * 3 + 1] = lin;
@@ -499,38 +518,51 @@ export function createHeroTankTopParts(): {
   }
   body.setAttribute("color", new THREE.BufferAttribute(bCol, 3));
 
-  // Tapered seamless straps curving gently into the torso surface at both ends (zero outer lip protrusion)
+  // Straps broaden smoothly downward to swallow tank corner peaks cleanly with zero notched step
   const makeStrap = (side: -1 | 1): THREE.BufferGeometry => {
-    const sx = side * 0.098;
-    const yFrontRoot = p.shoulderY - 0.068 - dy;
-    const yBackRoot = p.shoulderY - 0.068 - dy;
+    const thFront = side > 0 ? 0.90 : Math.PI - 0.90;
+    const thBack = side > 0 ? -0.90 : -Math.PI + 0.90;
+    const fJoin = {
+      x: torsoRxAt(1) * Math.cos(thFront),
+      y: p.shoulderY - 0.054 - rimCurveAt(thFront) - dy,
+      z: torsoCzAt(1) + torsoRzAt(1) * Math.sin(thFront),
+    };
+    const bJoin = {
+      x: torsoRxAt(1) * Math.cos(thBack),
+      y: p.shoulderY - 0.054 - rimCurveAt(thBack) - dy,
+      z: torsoCzAt(1) + torsoRzAt(1) * Math.sin(thBack),
+    };
+
+    const fUpper = sampleChestSurfaceAt(p.shoulderY - 0.014, side > 0 ? 0.82 : Math.PI - 0.82);
+    const bUpper = sampleChestSurfaceAt(p.shoulderY - 0.016, side > 0 ? -0.82 : -Math.PI + 0.82);
+
     const strap = loftStrapAlongCurve(
       [
-        new THREE.Vector3(sx * 0.98, yFrontRoot - 0.026, 0.084),
-        new THREE.Vector3(sx * 0.98, p.shoulderY - 0.054 - dy, 0.082),
-        new THREE.Vector3(sx * 0.94, p.shoulderY - 0.014 - dy, 0.052),
-        new THREE.Vector3(sx * 0.91, p.shoulderY + 0.006 - dy, 0.002),
-        new THREE.Vector3(sx * 0.94, p.shoulderY - 0.016 - dy, -0.050),
-        new THREE.Vector3(sx * 0.98, p.shoulderY - 0.058 - dy, -0.078),
-        new THREE.Vector3(sx * 0.98, yBackRoot - 0.028, -0.080),
+        new THREE.Vector3(fJoin.x * 0.98, fJoin.y - 0.040, fJoin.z - 0.006),
+        new THREE.Vector3(fJoin.x * 0.99, fJoin.y - 0.004, fJoin.z + 0.001),
+        new THREE.Vector3(fUpper.x * 0.98, fUpper.y + 0.004, fUpper.z + 0.012),
+        new THREE.Vector3(side * 0.084, p.shoulderY + 0.002 - dy, 0.002),
+        new THREE.Vector3(bUpper.x * 0.98, bUpper.y + 0.004, bUpper.z - 0.012),
+        new THREE.Vector3(bJoin.x * 0.99, bJoin.y - 0.004, bJoin.z - 0.001),
+        new THREE.Vector3(bJoin.x * 0.98, bJoin.y - 0.040, bJoin.z + 0.006),
       ],
-      0.024,
-      0.0042,
-      18,
+      0.021,
+      0.0038,
+      20,
       8,
     );
-    // Taper thickness & feather ends strictly inside the upper chest/back cloth layer
     const sPos = strap.attributes.position as THREE.BufferAttribute;
     const sUv = strap.attributes.uv as THREE.BufferAttribute;
     for (let i = 0; i < sPos.count; i++) {
       const v = sUv.getY(i);
-      const endTaper = Math.min(1, Math.min(v / 0.25, (1 - v) / 0.25));
-      if (endTaper < 1) {
-        const s = 1 - Math.pow(1 - endTaper, 2);
+      const endFlare = Math.max(0, 1 - Math.min(v / 0.24, (1 - v) / 0.24));
+      if (endFlare > 0) {
+        const s = endFlare * endFlare;
         const x = sPos.getX(i);
         const z = sPos.getZ(i);
-        sPos.setX(i, THREE.MathUtils.lerp(sx * 0.96, x, 0.78 + 0.22 * s));
-        sPos.setZ(i, z * (0.88 + 0.12 * s));
+        // Widen gently outward along strap base & feather inward into chest cloth so join is invisible
+        sPos.setX(i, x + Math.sign(x - side * 0.088) * 0.010 * s);
+        sPos.setZ(i, z * (1 - 0.14 * s));
       }
     }
     strap.computeVertexNormals();
@@ -540,27 +572,21 @@ export function createHeroTankTopParts(): {
   const pointOnTopRim = (theta: number) =>
     new THREE.Vector3(
       torsoRxAt(1) * Math.cos(theta),
-      p.shoulderY - 0.056 - rimCurveAt(theta) - dy,
+      p.shoulderY - 0.054 - rimCurveAt(theta) - dy,
       torsoCzAt(1) + torsoRzAt(1) * Math.sin(theta),
     );
 
   const frontNeckPts: THREE.Vector3[] = [];
   const backNeckPts: THREE.Vector3[] = [];
-  const leftArmPts: THREE.Vector3[] = [];
-  const rightArmPts: THREE.Vector3[] = [];
   for (let i = 0; i <= 12; i++) {
     const u = i / 12;
-    frontNeckPts.push(pointOnTopRim(THREE.MathUtils.lerp(0.92, Math.PI - 0.92, u)));
-    backNeckPts.push(pointOnTopRim(THREE.MathUtils.lerp(-0.92, -Math.PI + 0.92, u)));
-    leftArmPts.push(pointOnTopRim(THREE.MathUtils.lerp(-0.72, 0.72, u)));
-    rightArmPts.push(pointOnTopRim(THREE.MathUtils.lerp(Math.PI - 0.72, Math.PI + 0.72, u)));
+    frontNeckPts.push(pointOnTopRim(THREE.MathUtils.lerp(1.16, Math.PI - 1.16, u)));
+    backNeckPts.push(pointOnTopRim(THREE.MathUtils.lerp(-1.16, -Math.PI + 1.16, u)));
   }
 
   const trimParts = [
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(frontNeckPts), 14, 0.0042, 6, false),
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(backNeckPts), 14, 0.0042, 6, false),
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(leftArmPts), 12, 0.0040, 6, false),
-    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rightArmPts), 12, 0.0040, 6, false),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(frontNeckPts), 14, 0.0028, 6, false),
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(backNeckPts), 14, 0.0028, 6, false),
   ];
   const neckTrim = mergeGeometries(trimParts);
   for (const part of trimParts) part.dispose();
@@ -582,54 +608,55 @@ export function createHeroNecklaceGeometry(): THREE.BufferGeometry {
   const dy = p.chestY;
   const curve = new THREE.CatmullRomCurve3(
     [
-      new THREE.Vector3(0, p.neckBaseY - 0.004 - dy, -0.064),
-      new THREE.Vector3(0.062, p.neckBaseY - 0.015 - dy, -0.014),
-      new THREE.Vector3(0.064, p.shoulderY - 0.016 - dy, 0.044),
-      new THREE.Vector3(0.028, p.shoulderY - 0.048 - dy, 0.088),
-      new THREE.Vector3(0, p.shoulderY - 0.062 - dy, 0.097),
-      new THREE.Vector3(-0.028, p.shoulderY - 0.048 - dy, 0.088),
-      new THREE.Vector3(-0.064, p.shoulderY - 0.016 - dy, 0.044),
-      new THREE.Vector3(-0.062, p.neckBaseY - 0.015 - dy, -0.014),
+      new THREE.Vector3(0, p.neckBaseY - 0.002 - dy, -0.062),
+      new THREE.Vector3(0.060, p.neckBaseY - 0.014 - dy, -0.010),
+      new THREE.Vector3(0.062, p.shoulderY - 0.010 - dy, 0.052),
+      new THREE.Vector3(0.028, p.shoulderY - 0.040 - dy, 0.094),
+      new THREE.Vector3(0, p.shoulderY - 0.056 - dy, 0.101),
+      new THREE.Vector3(-0.028, p.shoulderY - 0.040 - dy, 0.094),
+      new THREE.Vector3(-0.062, p.shoulderY - 0.010 - dy, 0.052),
+      new THREE.Vector3(-0.060, p.neckBaseY - 0.014 - dy, -0.010),
     ],
     true,
   );
-  const geo = new THREE.TubeGeometry(curve, 32, 0.0038, 7, true);
+  const geo = new THREE.TubeGeometry(curve, 28, 0.0038, 6, true);
   geo.computeVertexNormals();
   return geo;
 }
 
 /**
- * Sculpted upper arm starting at shoulder pivot (0, 0, 0) down to elbow (0, -upperArmLength, 0).
- * Fuller deltoid cap squares off shoulders cleanly; smooth cylindrical overlap prevents elbow crease.
+ * Sculpted upper arm starting inside the torso deltoid pocket down to elbow (0, -upperArmLength, 0).
+ * Deltoid cap tucks deeply inward into upper chest so shoulders never look detached or floating.
  */
 export function createHeroUpperArmGeometry(side: -1 | 1): THREE.BufferGeometry {
   const len = HERO_PROPORTIONS.upperArmLength;
   const rings: LoftRing[] = [];
-  const count = 12;
+  const count = 14;
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1);
     const y = THREE.MathUtils.lerp(-len - 0.024, 0.032, t);
-    const topCap = t > 0.78 ? Math.sqrt(Math.max(0.58, 1 - Math.pow((t - 0.78) / 0.22, 2) * 0.42)) : 1;
-    // Keep elbow end generously rounded (no deep pinch groove!)
+    const topCap = t > 0.80 ? Math.sqrt(Math.max(0.56, 1 - Math.pow((t - 0.80) / 0.20, 2) * 0.44)) : 1;
     const botCap = t < 0.06 ? 0.94 : 1;
 
-    const delt = gaussian(t, 0.78, 0.17) * 0.020;
+    const delt = gaussian(t, 0.78, 0.18) * 0.020;
     const bicep = gaussian(t, 0.42, 0.20) * 0.011;
     const baseRx = THREE.MathUtils.lerp(0.039, 0.048, Math.min(1, t * 2.8));
     const baseRz = THREE.MathUtils.lerp(0.040, 0.050, Math.min(1, t * 2.8));
-    const rx = (baseRx + delt * 0.92 + bicep * 0.45) * topCap * botCap;
-    const rz = (baseRz + delt * 0.78 + bicep * 0.88) * topCap * botCap;
+    const rx = (baseRx + delt * 0.88 + bicep * 0.45) * topCap * botCap;
+    const rz = (baseRz + delt * 0.76 + bicep * 0.88) * topCap * botCap;
 
+    // Pull upper deltoid strongly inward toward torso chest/clavicle to eliminate arm-socket gap
+    const inwardShoulder = t > 0.56 ? Math.pow((t - 0.56) / 0.44, 1.3) * 0.046 : 0;
     rings.push({
       y,
-      cx: side * (delt * 0.12 - (t > 0.52 ? (t - 0.52) * 0.072 : 0)),
+      cx: side * (delt * 0.08 - inwardShoulder),
       cz: bicep * 0.28,
       rx,
       rz,
     });
   }
   // Open elbow end buried inside forearm overlap so normals never tilt downward into a dark seam
-  return loftRings(rings, 16, false, true);
+  return loftRings(rings, 20, false, true);
 }
 
 /**
@@ -638,7 +665,7 @@ export function createHeroUpperArmGeometry(side: -1 | 1): THREE.BufferGeometry {
 export function createHeroForearmGeometry(side: -1 | 1): THREE.BufferGeometry {
   const len = HERO_PROPORTIONS.forearmLength;
   const rings: LoftRing[] = [];
-  const count = 12;
+  const count = 14;
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1);
     const y = THREE.MathUtils.lerp(-len - 0.008, 0.026, t);
@@ -654,7 +681,7 @@ export function createHeroForearmGeometry(side: -1 | 1): THREE.BufferGeometry {
       rz,
     });
   }
-  return loftRings(rings, 16, true, false);
+  return loftRings(rings, 20, true, false);
 }
 
 /**
