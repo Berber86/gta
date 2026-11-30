@@ -515,6 +515,16 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("box", u, floorY + 3.34, 0, 0.12, 0.12, width - 0.9, "#5a4b3c");
   }
 
+  // The barista's kit where he works: a folded towel behind the machine, a
+  // tamper and a scale on the back of the bar. Small, and the difference
+  // between a counter that is used and one that is photographed.
+  place("box", counterU + 0.30, barTop + 0.03, -3.05, 0.22, 0.06, 0.30, "#e4dccb");
+  place("box", counterU + 0.30, barTop + 0.075, -3.05, 0.20, 0.03, 0.26, "#cfc6ae");
+  place("cylinder", counterU + 0.26, barTop + 0.045, -2.58, 0.075, 0.09, 0.075, "#8f9aa3");
+  place("cylinder", counterU + 0.26, barTop + 0.115, -2.58, 0.028, 0.05, 0.028, "#2b3033");
+  place("box", counterU + 0.28, barTop + 0.035, -2.34, 0.20, 0.07, 0.20, "#3a3f43");
+  place("box", counterU + 0.28, barTop + 0.075, -2.34, 0.15, 0.012, 0.15, "#c9ced1");
+
   // Three brass pendants over the bar. The shop's own lamps sit up in the
   // ceiling plane, so the stone top read as a flat grey band; light hanging
   // within arm's reach of the counter is what makes a bar look lit.
