@@ -345,6 +345,19 @@ export function dressHeroShop(shop: Storefront): Storefront {
   for (const v of [-2.52, -2.30]) {
     place("cylinder", gantryU, gantryTop + 0.035, v, 0.19, 0.07, 0.19, "#e6dfcd");
   }
+  // Brass brackets under the shelves: a plank screwed to a painted wall reads as
+  // a shelf from three metres away, and a pair of brackets reads as joinery.
+  for (const shelf of shop.interior.fixtures) {
+    if (shelf.shape !== "box" || shelf.tint !== "#8a6f52") continue;
+    if (shelf.height > 0.08 || shelf.width > 0.4) continue;
+    const u = (wallX - shelf.x) * direction;
+    const v = shelf.z - centerZ;
+    const bottom = shelf.y - shelf.height / 2;
+    for (const side of [-1, 1]) {
+      place("box", u, bottom - 0.045, v + side * (shelf.depth / 2 - 0.14), 0.30, 0.09, 0.05, "#b08c50");
+    }
+  }
+
   // The window bays get a cake on a brass stand under a glass cloche in place of
   // the three loose buns the generator leaves there: at eye height on the
   // street, a cloche says "bakery" faster than any sign.
