@@ -26,6 +26,12 @@ export interface InteriorFixture {
   solid: boolean;
   /** Glows on its own, like a display fridge or a neon sign. */
   lit?: boolean;
+  /**
+   * Cut from glass: a pastry case, a fridge door. Glazing is merged into its own
+   * piece of the section, so it is drawn as one transparent mesh and whatever
+   * stands behind it still shows through.
+   */
+  glass?: boolean;
 }
 
 export interface InteriorRoom {
@@ -60,7 +66,9 @@ export const SHOP_ROOM = {
 } as const;
 
 const FLOORS: Record<string, string[]> = {
-  cafe: ["#8a6a4a", "#7d6146", "#94714f"],
+  // A café floor is light oak boards, not dark timber: the tint multiplies the
+  // plank texture, and the old browns turned it into one flat slab.
+  cafe: ["#a88358", "#9c774e", "#b08c60"],
   market: ["#9a958c", "#8f8b84", "#a39d92"],
   books: ["#6f5136", "#7a5a3c", "#64482f"],
   florist: ["#8d8a80", "#7f7c74", "#999488"],
@@ -69,11 +77,19 @@ const FLOORS: Record<string, string[]> = {
 };
 
 const PLASTER = ["#cbbfa9", "#c3b7a1", "#d2c6b0", "#bdb29e"];
-const GOODS = ["#c2503f", "#d08a3c", "#c9b64a", "#5f8a4a", "#4e7391", "#8a5a8f", "#d8cfbc"];
+/**
+ * Goods on a shelf are packaging, not paint: kraft, cream, sage, navy, oxblood
+ * and ochre. The old palette was picked to be distinguishable at forty metres,
+ * and at four it looked like a box of building blocks.
+ */
+const GOODS = ["#a8815a", "#d3c5a8", "#6d7c62", "#42525f", "#7c4a41", "#b18c3f", "#8c8578"];
 const PRODUCE = ["#c9702a", "#7f9c34", "#b8352f"];
 const SPINES = ["#8c3b34", "#3f5d6b", "#7a4a3a", "#55603f", "#6d4b6a", "#8a7440", "#b0a48c"];
 const FLOWERS = ["#c94f5a", "#e08a3c", "#d9c249", "#b45c9a", "#e6e0d2"];
 const CLOTH = ["#7a4a5a", "#41586b", "#6b6a4a", "#8a6a4a", "#5a5a6b"];
+/** Coffee bags: kraft, cream, house green, navy and oxblood, with their labels. */
+const BAGS = ["#b08a5e", "#d8cbb0", "#40564a", "#3d4b57", "#7d4038"];
+const BAG_LABELS = ["#3f5a49", "#33564a", "#e3d9c2", "#e3d9c2", "#e3d9c2"];
 const RUGS = ["#5c4436", "#40484f", "#5d4a4a", "#3f4a42"];
 
 /**
@@ -83,7 +99,7 @@ const RUGS = ["#5c4436", "#40484f", "#5d4a4a", "#3f4a42"];
  * something at 1.5 m the window is a beige panel.
  */
 const FEATURE_WALL: Record<string, string> = {
-  cafe: "#3d5347",
+  cafe: "#4b6656",
   market: "#7a5a3a",
   books: "#3b4a5c",
   florist: "#4c6a48",
@@ -203,6 +219,18 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
   /** Height of the top of a shelf plank, counting from the first one. */
   const shelfTop = (plank: number, height: number, planks: number) =>
     floorY + 0.1 + (plank * (height - 0.16)) / planks + 0.0225;
+
+  /**
+   * A bag on a shelf: a paper block standing on the plank with a printed label
+   * faced to the street. A bare coloured box on a board is what a shop looks
+   * like before anybody has stocked it.
+   */
+  const bag = (u: number, y: number, v: number, tall: number, paper: string, label: string) => {
+    place("box", u, y + tall / 2, v, 0.18, tall, 0.2, paper);
+    place("box", u - 0.10, y + tall * 0.55, v, 0.02, tall * 0.42, 0.13, label);
+    // The folded seam across the top of the bag.
+    place("box", u, y + tall - 0.012, v, 0.18, 0.024, 0.2, "#3a3229");
+  };
 
   /**
    * A bunch in a vase: a mound of foliage with blooms set into it, one tone per
@@ -355,11 +383,18 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
   // Two shelves of stock on it, lit by the lamps below.
   for (let shelf = 0; shelf < 2; shelf++) {
     const y = floorY + 1.32 + shelf * 0.62;
-    place("box", depth - 0.12, y, 0, 0.18, 0.05, bandWidth - 0.2, "#7a6248");
+    place("box", depth - 0.12, y, 0, 0.18, 0.05, bandWidth - 0.2, kind === "cafe" ? "#a07a4a" : "#7a6248");
     const count = Math.max(3, Math.floor((bandWidth - 0.4) / 0.42));
     for (let i = 0; i < count; i++) {
       const v = -bandWidth / 2 + 0.22 + i * ((bandWidth - 0.44) / Math.max(1, count - 1));
       const tall = 0.16 + random.next() * 0.14;
+      if (kind === "cafe") {
+        // House coffee on the shelf behind the bar: paper bags, each with its
+        // own label, so the wall reads as a roastery rather than as stock cubes.
+        const pick = random.integer(0, BAGS.length);
+        bag(depth - 0.12, y + 0.025, v, tall + 0.06, BAGS[pick], BAG_LABELS[pick]);
+        continue;
+      }
       place("box", depth - 0.12, y + 0.025 + tall / 2, v, 0.18, tall, 0.2, GOODS[random.integer(0, GOODS.length)]);
     }
   }

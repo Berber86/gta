@@ -528,7 +528,7 @@ function paintShutter(base: string, tag: string, seed: number): THREE.CanvasText
 function paintShopFloor(): THREE.CanvasTexture {
   const s = surface(512, 512);
   const { ctx, width, height } = s;
-  rect(ctx, "#bcb3a4", 0, 0, width, height);
+  rect(ctx, "#c3b8a6", 0, 0, width, height);
   const r = new Random(4409);
   const plank = 32;
   for (let y = 0; y < height; y += plank) {
@@ -537,11 +537,12 @@ function paintShopFloor(): THREE.CanvasTexture {
     // floor a pink-and-green cast, not a worn one.
     const tone = r.chance(0.5) ? 250 : 44;
     rect(ctx, `rgba(${tone},${tone - 6},${tone - 16},${0.02 + r.next() * 0.05})`, 0, y, width, plank - 1);
-    rect(ctx, "rgba(48,38,28,0.38)", 0, y + plank - 2, width, 2);
+    rect(ctx, "rgba(44,34,24,0.52)", 0, y + plank - 3, width, 3);
+    rect(ctx, "rgba(255,248,232,0.12)", 0, y, width, 1);
     // Grain: a couple of hairs per board, wandering the full length.
     for (let i = 0; i < 4; i++) {
       const gy = y + 3 + r.next() * (plank - 8);
-      ctx.strokeStyle = `rgba(70,54,38,${0.05 + r.next() * 0.05})`;
+      ctx.strokeStyle = `rgba(70,54,38,${0.08 + r.next() * 0.07})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, gy);

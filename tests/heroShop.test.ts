@@ -57,8 +57,15 @@ test("the bar behind the glass is furnished and everything in it is held up", ()
   }
   // A bar needs a machine, a case and somewhere to sit.
   const tints = room.fixtures.map((piece) => piece.tint);
-  assert.ok(tints.includes("#8a9096"), "no espresso machine");
-  assert.ok(tints.includes("#dfe4e4"), "no pastry case");
+  assert.ok(tints.includes("#b3b9bd"), "no espresso machine");
+  // The pastry case is real glazing now, with the bakes on show behind it.
+  const glazed = room.fixtures.filter((piece) => piece.glass);
+  assert.ok(glazed.length >= 4, `the pastry case has ${glazed.length} panes, not three sides and a lid`);
+  const caseTop = Math.max(...glazed.map((piece) => piece.y + piece.height / 2));
+  const bakes = room.fixtures.filter(
+    (piece) => piece.shape === "sphere" && piece.y < caseTop && piece.y > caseTop - 1.2,
+  );
+  assert.ok(bakes.length >= 6, "the case is empty");
   assert.ok(room.fixtures.filter((piece) => piece.solid).length >= 4, "the bar has nothing solid to sit on");
 });
 

@@ -100,6 +100,21 @@ function InteriorSection({
           <meshStandardMaterial vertexColors roughness={0.72} metalness={0.06} side={THREE.DoubleSide} />
         </mesh>
       ) : null}
+      {geometry.glazing ? (
+        <mesh geometry={geometry.glazing} renderOrder={1}>
+          <meshStandardMaterial
+            vertexColors
+            color="#dbe9ea"
+            roughness={0.05}
+            metalness={0.2}
+            transparent
+            opacity={0.22}
+            depthWrite={false}
+            side={THREE.DoubleSide}
+            envMapIntensity={1.4}
+          />
+        </mesh>
+      ) : null}
       {geometry.lamps ? (
         <mesh geometry={geometry.lamps}>
           <meshStandardMaterial

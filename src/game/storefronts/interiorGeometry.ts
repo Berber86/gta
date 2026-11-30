@@ -60,11 +60,14 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
   walls: THREE.BufferGeometry | null;
   fixtures: THREE.BufferGeometry | null;
   lamps: THREE.BufferGeometry | null;
+  /** Panes, drawn after the solids as one transparent piece. */
+  glazing: THREE.BufferGeometry | null;
 } {
   const floors: THREE.BufferGeometry[] = [];
   const walls: THREE.BufferGeometry[] = [];
   const fixtures: THREE.BufferGeometry[] = [];
   const lamps: THREE.BufferGeometry[] = [];
+  const glazing: THREE.BufferGeometry[] = [];
 
   for (const room of rooms) {
     const { centerX, centerZ, width, depth, height, floorY } = room;
@@ -147,7 +150,7 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       matrix.scale(new THREE.Vector3(piece.width, piece.height, piece.depth));
       matrix.setPosition(piece.x, piece.y, piece.z);
       geometry.applyMatrix4(matrix);
-      fixtures.push(tinted(geometry, rgb(piece.tint)).geometry);
+      (piece.glass ? glazing : fixtures).push(tinted(geometry, rgb(piece.tint)).geometry);
     }
 
     // Pendant lamps: a cord and a warm bulb.
@@ -156,18 +159,24 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       cord.translate(lamp.x, lamp.y + 0.27, lamp.z);
       fixtures.push(tinted(cord, [0.06, 0.05, 0.045]).geometry);
 
-      const shade = new THREE.ConeGeometry(0.19, 0.14, 12, 1, true);
+      const shade = new THREE.ConeGeometry(0.22, 0.15, 12, 1, true);
       shade.translate(lamp.x, lamp.y + 0.06, lamp.z);
       fixtures.push(tinted(shade, rgb("#3a3128")).geometry);
 
-      const bulb = new THREE.SphereGeometry(0.075, 8, 6);
+      const bulb = new THREE.SphereGeometry(0.095, 8, 6);
       bulb.translate(lamp.x, lamp.y, lamp.z);
       lamps.push(tinted(bulb, [1, 1, 1]).geometry);
     }
   }
 
   const merge = (list: THREE.BufferGeometry[]) => (list.length ? mergeGeometries(list, false) : null);
-  const result = { floors: merge(floors), walls: merge(walls), fixtures: merge(fixtures), lamps: merge(lamps) };
-  for (const list of [floors, walls, fixtures, lamps]) for (const geometry of list) geometry.dispose();
+  const result = {
+    floors: merge(floors),
+    walls: merge(walls),
+    fixtures: merge(fixtures),
+    lamps: merge(lamps),
+    glazing: merge(glazing),
+  };
+  for (const list of [floors, walls, fixtures, lamps, glazing]) for (const geometry of list) geometry.dispose();
   return result;
 }

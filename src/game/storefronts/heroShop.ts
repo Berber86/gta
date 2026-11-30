@@ -222,13 +222,21 @@ export function dressHeroShop(shop: Storefront): Storefront {
     h: number,
     d: number,
     tint: string,
-    solid = false,
+    extra: Partial<InteriorFixture> = {},
   ): void => {
     const { x, z } = at(u, v);
-    fixtures.push({ shape, x, y, z, width: w, height: h, depth: d, yaw: 0, tint, solid });
+    fixtures.push({ shape, x, y, z, width: w, height: h, depth: d, yaw: 0, tint, solid: false, ...extra });
   };
-  const stand = (shape: InteriorShape, u: number, v: number, w: number, h: number, d: number, tint: string, solid = false) =>
-    place(shape, u, floorY + h / 2, v, w, h, d, tint, solid);
+  const stand = (
+    shape: InteriorShape,
+    u: number,
+    v: number,
+    w: number,
+    h: number,
+    d: number,
+    tint: string,
+    extra: Partial<InteriorFixture> = {},
+  ) => place(shape, u, floorY + h / 2, v, w, h, d, tint, extra);
 
   // The existing counter runs along v -4.0..-0.8 at u 3.25, its top at 1.19.
   const counterU = 3.25;
@@ -236,27 +244,69 @@ export function dressHeroShop(shop: Storefront): Storefront {
   // Stone top, a touch proud of the timber carcase.
   place("box", counterU, counterTop + 0.035, -2.4, 0.70, 0.07, 3.34, "#c9c0ae");
   const barTop = counterTop + 0.07;
-  // Espresso machine: body, front fascia, group heads, cups.
-  place("box", counterU, barTop + 0.16, -3.05, 0.50, 0.32, 0.62, "#8a9096");
-  place("box", counterU - 0.24, barTop + 0.15, -3.05, 0.04, 0.24, 0.56, "#5c6167");
-  for (const v of [-3.20, -2.90]) {
-    place("cylinder", counterU - 0.27, barTop + 0.06, v, 0.09, 0.10, 0.09, "#3f4449");
-    place("cylinder", counterU - 0.27, barTop + 0.15, v, 0.05, 0.08, 0.05, "#2b2f33");
+  // The counter front: vertical boards in two tones with a brass foot rail on
+  // standoffs, the way a bar is built rather than cut from one slab.
+  for (let i = 0; i < 14; i++) {
+    const v = -4.0 + 0.12 + i * 0.24;
+    place("box", counterU - 0.355, floorY + 0.55, v, 0.02, 0.86, 0.225, i % 2 ? "#8a6743" : "#7b5b3c");
   }
+  place("box", counterU - 0.355, floorY + 0.115, -2.4, 0.03, 0.14, 3.3, "#4a3a2c");
+  // A foot rail is a bar, not a post: the fixtures pivot about the vertical, so
+  // it is cut as a long brass bar rather than a lying-down cylinder.
+  place("box", counterU - 0.44, floorY + 0.245, -2.4, 0.05, 0.05, 3.2, "#b08c50");
+  for (const v of [-3.9, -0.9]) {
+    place("box", counterU - 0.40, floorY + 0.245, v, 0.02, 0.02, 0.14, "#8a6a3d");
+    place("box", counterU - 0.36, floorY + 0.16, v, 0.10, 0.14, 0.05, "#8a6a3d");
+  }
+  // A brass edge along the bar top, so the stone reads as a fitted top.
+  place("box", counterU - 0.355, counterTop + 0.06, -2.4, 0.02, 0.03, 3.32, "#b08c50");
+
+  // Espresso machine: drip tray, body, group heads with their portafilters, the
+  // steam wand, a gauge and cups warming on the rail. A grey box on a bar is a
+  // shop that has never pulled a shot.
+  place("box", counterU, barTop + 0.015, -3.05, 0.44, 0.03, 0.64, "#24282b");
+  for (let i = 0; i < 6; i++) {
+    place("box", counterU - 0.10, barTop + 0.035, -3.32 + i * 0.11, 0.24, 0.012, 0.02, "#3b4145");
+  }
+  place("box", counterU, barTop + 0.19, -3.05, 0.46, 0.31, 0.60, "#b3b9bd");
+  place("box", counterU - 0.235, barTop + 0.185, -3.05, 0.03, 0.24, 0.56, "#2b3033");
+  place("box", counterU, barTop + 0.355, -3.05, 0.40, 0.02, 0.56, "#9aa1a6");
+  for (const v of [-3.21, -2.89]) {
+    place("cylinder", counterU - 0.26, barTop + 0.115, v, 0.10, 0.09, 0.10, "#8d9499");
+    place("box", counterU - 0.335, barTop + 0.075, v, 0.16, 0.035, 0.07, "#3a3f43");
+    place("box", counterU - 0.435, barTop + 0.075, v, 0.10, 0.028, 0.03, "#20242a");
+  }
+  place("cylinder", counterU - 0.225, barTop + 0.215, -2.70, 0.055, 0.035, 0.055, "#d9dcdd");
+  place("cylinder", counterU - 0.255, barTop + 0.13, -2.72, 0.022, 0.20, 0.022, "#c9ced1");
   for (let i = 0; i < 4; i++) {
-    place("cylinder", counterU, barTop + 0.36, -3.24 + i * 0.11, 0.07, 0.07, 0.07, "#e6e1d4");
+    place("cylinder", counterU, barTop + 0.39, -3.24 + i * 0.11, 0.07, 0.07, 0.07, "#e6e1d4");
   }
   // Till and grinder, because a bar with only a machine on it is a museum.
   place("box", counterU, barTop + 0.11, -2.72, 0.28, 0.22, 0.34, "#2f3234");
   place("box", counterU - 0.13, barTop + 0.13, -2.72, 0.06, 0.05, 0.24, "#8f9aa3");
   place("cylinder", counterU, barTop + 0.15, -2.05, 0.24, 0.30, 0.24, "#3b3f42");
   place("cylinder", counterU, barTop + 0.31, -2.05, 0.10, 0.04, 0.10, "#8a9096");
-  // Pastry case: timber base, glass body, two rows of bakes.
-  place("box", counterU, barTop + 0.06, -1.35, 0.56, 0.12, 1.10, "#6a4a34");
-  place("box", counterU, barTop + 0.35, -1.35, 0.50, 0.46, 1.02, "#dfe4e4");
-  for (let i = 0; i < 4; i++) {
-    place("box", counterU, barTop + 0.14, -1.72 + i * 0.24, 0.16, 0.08, 0.16, "#c9903f");
-    place("box", counterU, barTop + 0.44, -1.72 + i * 0.24, 0.16, 0.08, 0.16, "#d8a45a");
+  // Pastry case: a timber base, a stepped riser inside and real glazing — three
+  // panes and a lid merged into the section's clear piece — with the bakes on
+  // show through it. It used to be an opaque pale box, which read as a fridge
+  // that had been switched off.
+  const caseV = -1.35;
+  place("box", counterU, barTop + 0.06, caseV, 0.56, 0.12, 1.10, "#6a4a34");
+  place("box", counterU - 0.29, barTop + 0.135, caseV, 0.02, 0.035, 1.10, "#b08c50");
+  place("box", counterU + 0.18, barTop + 0.20, caseV, 0.16, 0.16, 0.96, "#5c412c");
+  place("box", counterU - 0.02, barTop + 0.29, caseV, 0.44, 0.025, 0.94, "#8a6743");
+  const glassTop = barTop + 0.12 + 0.46;
+  place("box", counterU - 0.28, barTop + 0.12 + 0.23, caseV, 0.02, 0.46, 1.02, "#dce9ea", { glass: true });
+  for (const side of [-1, 1]) {
+    place("box", counterU - 0.03, barTop + 0.12 + 0.23, caseV + side * 0.51, 0.52, 0.46, 0.02, "#dce9ea", { glass: true });
+  }
+  place("box", counterU - 0.03, glassTop + 0.01, caseV, 0.54, 0.02, 1.04, "#dce9ea", { glass: true });
+  // Two rows of bakes under it: croissants, danishes and buns, none of them the
+  // same size as its neighbour.
+  const BAKES = ["#c08a4a", "#d9a45c", "#a9713c", "#8a5a34", "#e0b878"];
+  for (let i = 0; i < 5; i++) {
+    place("sphere", counterU - 0.03, barTop + 0.165, caseV - 0.40 + i * 0.20, 0.17, 0.09, 0.11, BAKES[i % BAKES.length]);
+    place("sphere", counterU - 0.05, barTop + 0.325, caseV - 0.36 + i * 0.18, 0.15, 0.08, 0.10, BAKES[(i + 2) % BAKES.length]);
   }
   // Chalk menu on the back wall, above the shelving and the painted band.
   place("box", room.depth - 0.06, 2.55, -2.4, 0.06, 0.78, 1.66, "#23262b");
@@ -276,9 +326,37 @@ export function dressHeroShop(shop: Storefront): Storefront {
   const doorV = doorZ - centerZ;
   for (const v of [-3.7, -1.5, -0.3]) {
     if (Math.abs(v - doorV) < 0.8) continue;
-    stand("cylinder", 2.35, v, 0.07, 0.66, 0.07, "#2f3234", true);
-    place("cylinder", 2.35, floorY + 0.70, v, 0.34, 0.07, 0.34, "#7d5f42", true);
+    stand("cylinder", 2.35, v, 0.07, 0.66, 0.07, "#2f3234", { solid: true });
+    place("cylinder", 2.35, floorY + 0.70, v, 0.34, 0.07, 0.34, "#7d5f42", { solid: true });
   }
+  // Odds and ends on the bar: a tip jar with coins in it, napkins in a holder
+  // and the card reader, which is what a counter looks like when it is worked.
+  const barprop = (
+    shape: InteriorShape,
+    u: number,
+    v: number,
+    w: number,
+    h: number,
+    d: number,
+    tint: string,
+    extra: Partial<InteriorFixture> = {},
+  ) => place(shape, u, barTop + h / 2, v, w, h, d, tint, extra);
+  barprop("cylinder", counterU + 0.14, -2.42, 0.13, 0.20, 0.13, "#d8e4e2", { glass: true });
+  barprop("cylinder", counterU + 0.14, -2.42, 0.06, 0.06, 0.06, "#c8a24a");
+  barprop("box", counterU + 0.12, -3.92, 0.16, 0.18, 0.15, "#4a3f38");
+  barprop("box", counterU + 0.10, -3.92, 0.14, 0.12, 0.13, "#efe9db");
+  barprop("box", counterU - 0.16, -2.30, 0.10, 0.09, 0.14, "#2c3033");
+
+  // A bulkhead over the bar with three downlights in it: the shop has a ceiling
+  // plane above the counter instead of one flat lid, and the lights are what
+  // throws the counter into relief when the room light is low.
+  place("box", 4.05, floorY + 3.07, -2.4, 1.05, 0.20, 3.2, "#6b5a49");
+  place("box", 3.53, floorY + 2.99, -2.4, 0.04, 0.05, 3.2, "#d8cdb6");
+  for (const v of [-3.5, -2.4, -1.3]) {
+    place("cylinder", 3.6, floorY + 2.955, v, 0.16, 0.05, 0.16, "#b08c50");
+    place("cylinder", 3.6, floorY + 2.92, v, 0.12, 0.02, 0.12, "#ffe6bd");
+  }
+
   // The barista. A bar with a machine on it and nobody behind it is a display
   // case; one figure in a shop apron, turned to the door, is what makes the
   // room read as working from across the street.
@@ -323,7 +401,7 @@ export function dressHeroShop(shop: Storefront): Storefront {
     place("box", 0.60, 2.40 - line * 0.08, -0.55, 0.06, 0.025, 0.34 - line * 0.06, "#e6e1d4");
   }
   // A plant in the corner and a mat inside the door.
-  stand("cylinder", 4.15, 4.30, 0.34, 0.40, 0.34, "#8a5a3f", true);
+  stand("cylinder", 4.15, 4.30, 0.34, 0.40, 0.34, "#8a5a3f", { solid: true });
   place("sphere", 4.15, floorY + 0.40 + 0.21, 4.30, 0.52, 0.46, 0.52, "#4c6a48");
   place("box", 1.20, floorY + 0.015, -1.40, 1.70, 0.02, 1.20, "#4a3f38");
 
