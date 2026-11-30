@@ -289,7 +289,13 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
   const quality = useQuality();
   // Wider sections mean fewer instanced meshes on the tiers that need it.
   const sectionSize = quality.tier === "high" ? 100 : 220;
-  const batches = useMemo(() => batchStorefronts(buildings, sectionSize), [buildings, sectionSize]);
+  // Rooms are cut finer than street furniture so culling can drop the ones
+  // behind the player instead of holding the whole avenue of shelves.
+  const interiorSectionSize = 60;
+  const batches = useMemo(
+    () => batchStorefronts(buildings, sectionSize, interiorSectionSize),
+    [buildings, sectionSize, interiorSectionSize],
+  );
   const textures = useMemo(createStoreTextures, []);
   const stoneTex = useMemo(() => stoneStuccoTexture(), []);
   useEffect(() => () => {
@@ -341,7 +347,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
           batches={batches.interiors}
           floorTexture={textures.floor}
           plasterTexture={textures.plaster}
-          sectionSize={sectionSize}
+          sectionSize={interiorSectionSize}
         />
         <ShopInteriorLight rooms={batches.interiors.flatMap((batch) => batch.rooms)} />
       </>

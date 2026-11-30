@@ -78,6 +78,14 @@ export function roadSectionZ(key: number, sectionSize: number, roadStart: number
   return roadStart - (key + 0.5) * sectionSize;
 }
 
+/**
+ * How far rooms are kept alive. A shop window is a couple of metres wide, so
+ * past ninety metres the room behind it covers a couple of pixels; drawing the
+ * whole avenue of shelving cost a phone a third of a million triangles nobody
+ * could see.
+ */
+export const INTERIOR_RANGE = 90;
+
 /** How many instanced meshes a city is allowed to create for details. */
 export function detailBatchBudget(tier: "low" | "medium" | "high"): number {
   return tier === "high" ? 40 : tier === "medium" ? 24 : 12;

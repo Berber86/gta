@@ -11,7 +11,7 @@ import {
 import { PIXEL_BUDGETS, pixelRatioFor } from "../src/game/performance/dynamicResolution.ts";
 import { DEFAULT_PREFERENCES, defaultGraphicsMode, graphicsMode, sanitizePreferences } from "../src/game/settings/preferences.ts";
 import { requestedPixelRatio, fitPixelRatio } from "../src/game/performance/quality.ts";
-import { groupZ, roadSectionZ, sectionVisible, spanVisible } from "../src/game/performance/cullingRules.ts";
+import { groupZ, roadSectionZ, sectionVisible, spanVisible, INTERIOR_RANGE } from "../src/game/performance/cullingRules.ts";
 import { batchStorefronts } from "../src/game/storefronts/layout.ts";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
 
@@ -222,4 +222,19 @@ test("standing at any shop, looking either way up the street, its own batch is d
     }
   }
   assert.ok(checked > 100, `only ${checked} shop/heading pairs checked`);
+});
+
+test("rooms are kept only as far as a shop window is actually readable", () => {
+  const batches = batchStorefronts(createBuildingLots(), 220, 60);
+  assert.ok(batches.interiors.length >= 10, "rooms are cut finer than the street furniture");
+  for (const batch of batches.interiors) {
+    // A 60 m section, plus the spread of the shops inside it.
+    assert.ok(batch.to - batch.from <= 120, `${batch.key} spans ${(batch.to - batch.from).toFixed(0)} m of rooms`);
+    for (const room of batch.rooms) {
+      assert.equal(spanVisible({ from: batch.from, to: batch.to }, room.centerZ + 400, -1, INTERIOR_RANGE, true), false,
+        "a room four hundred metres away is a grey pixel through a window");
+      assert.equal(spanVisible({ from: batch.from, to: batch.to }, room.centerZ, 1, INTERIOR_RANGE, true), true,
+        "the room you are standing in front of has to be drawn");
+    }
+  }
 });

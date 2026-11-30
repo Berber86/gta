@@ -571,8 +571,18 @@ function grow(batch: { from: number; to: number }, z: number, extent: number): v
 }
 
 /** Batch by material and district rather than allocating a mesh for every frame. */
-export function batchStorefronts(buildings: readonly BuildingInput[], sectionSize = 100): StoreBatches {
+export function batchStorefronts(
+  buildings: readonly BuildingInput[],
+  sectionSize = 100,
+  /**
+   * Rooms are cut finer than the street furniture: a room is only ever seen
+   * through its own glass, so a 220 m interior section keeps forty shops' worth
+   * of shelves on the GPU while the player stands in front of one of them.
+   */
+  interiorSectionSize = 60,
+): StoreBatches {
   if (!Number.isFinite(sectionSize) || sectionSize <= 0) throw new Error("Section size must be positive");
+  if (!Number.isFinite(interiorSectionSize) || interiorSectionSize <= 0) throw new Error("Interior section size must be positive");
   const built: Array<{ building: BuildingInput; road: number; shop: Storefront }> = [];
   for (const building of buildings) {
     const facing = streetFacingWall(building);
@@ -672,7 +682,7 @@ export function batchStorefronts(buildings: readonly BuildingInput[], sectionSiz
   const interiors = new Map<string, InteriorBatch>();
   for (const { building, shop } of built) {
     if (!shop.walkIn) continue;
-    const section = Math.floor(building.z / sectionSize);
+    const section = Math.floor(building.z / interiorSectionSize);
     const key = `${section}:interiors`;
     let batch = interiors.get(key);
     if (!batch) {

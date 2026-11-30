@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { SectionGroup, groupZ } from "../performance/Culling";
+import { INTERIOR_RANGE as interiorRange } from "../performance/cullingRules";
 import { focusPosition } from "../store";
 import { useSettings } from "../settings/store";
 import { surfaceLighting } from "../graphics/surfaceLighting";
@@ -15,8 +16,8 @@ import type { InteriorBatch } from "./layout";
  * hundred.
  */
 
-/** Sections hold rooms up to half a kilometre down the boulevard. */
-const INTERIOR_RANGE = 1200;
+/** A room is only visible through its own glass, and only from close by. */
+const INTERIOR_RANGE = interiorRange;
 
 /** Build order, so nine sections do not tessellate on the same frame. */
 let sectionOrder = 0;
