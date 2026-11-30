@@ -3,13 +3,16 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { CarModelHandle } from "./CarModel";
 import { PlayerVehicle } from "./PlayerVehicle";
+import { TireEffects } from "./vehicles/TireEffects";
 import { car, input, useGame } from "./store";
 import { traffic } from "./Traffic";
 import { isDriveable } from "./world";
+import { EXIT_CAR_MAX_SPEED } from "./player/walkSimulation";
 import { useNavigation } from "./navigation/store";
 import { useSettings } from "./settings/store";
 import { cameraDistance } from "./settings/preferences";
 import { recordDriving, recordImpact } from "./telemetry/store";
+import { soundEngine } from "./audio/soundEngine";
 
 const MAX_SPEED = 52; // m/s (~187 km/h)
 
@@ -37,13 +40,14 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const st = useGame.getState();
-    const playing = st.phase === "playing" && !st.paused;
+    const isDrivingMode = st.playerMode === "driving";
+    const playing = st.phase === "playing" && !st.paused && isDrivingMode;
     const preferences = useSettings.getState().preferences;
 
     // ---- input smoothing
-    const steerIn = input.left ? 1 : input.right ? -1 : input.steer;
-    const throttle = input.gas ? 1 : input.throttle;
-    const brake = input.stop ? 1 : input.brake;
+    const steerIn = isDrivingMode ? (input.left ? 1 : input.right ? -1 : input.steer) : 0;
+    const throttle = isDrivingMode ? (input.gas ? 1 : input.throttle) : 0;
+    const brake = isDrivingMode ? (input.stop ? 1 : input.brake) : 0;
 
     if (playing) {
       // ---- longitudinal
@@ -65,16 +69,17 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
 
       const nextX = car.x - Math.sin(car.heading) * car.speed * dt;
       const nextZ = car.z - Math.cos(car.heading) * car.speed * dt;
-      if (isDriveable(nextX, nextZ)) {
+      if (isDriveable(nextX, nextZ, st.worldScope)) {
         car.x = nextX;
         car.z = nextZ;
       } else {
         // Slide along the edge instead of trapping the player in a building.
-        if (isDriveable(nextX, car.z)) car.x = nextX;
-        if (isDriveable(car.x, nextZ)) car.z = nextZ;
+        if (isDriveable(nextX, car.z, st.worldScope)) car.x = nextX;
+        if (isDriveable(car.x, nextZ, st.worldScope)) car.z = nextZ;
         if (Math.abs(car.speed) > 3 && car.hitCooldown <= 0) {
           st.addDamage(Math.min(4, Math.abs(car.speed) * 0.12));
           recordImpact();
+          soundEngine.playImpact(Math.min(0.85, Math.abs(car.speed) / 22));
           shake.current = 0.25;
           car.hitCooldown = 0.5;
         }
@@ -93,9 +98,10 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
             const rel = Math.hypot(playerVX - (t.axis === "x" ? t.dir * t.speed : 0), playerVZ - (t.axis === "z" ? t.dir * t.speed : 0));
             st.addDamage(6 + rel * 0.7);
             recordImpact();
+            soundEngine.playImpact(Math.min(1, 0.35 + rel / 28));
             car.speed *= 0.35;
             const pushedX = car.x - Math.sign(dx || 1) * 0.6;
-            if (isDriveable(pushedX, car.z)) car.x = pushedX;
+            if (isDriveable(pushedX, car.z, st.worldScope)) car.x = pushedX;
             car.heading += -Math.sign(dx || 1) * 0.15;
             t.speed = Math.max(4, t.speed * 0.6);
             car.hitCooldown = 0.7;
@@ -109,31 +115,45 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
       navigationTimer.current += dt;
       if (navigationTimer.current >= 0.5) {
         navigationTimer.current = 0;
-        useNavigation.getState().updatePosition({ x: car.x, z: car.z });
+        useNavigation.getState().updatePosition({ x: car.x, z: car.z }, st.worldScope);
       }
+      const canExit = Math.abs(car.speed) <= EXIT_CAR_MAX_SPEED;
       speedTimer.current += dt;
-      if (speedTimer.current > 0.12) {
+      if (speedTimer.current > 0.12 || canExit !== st.canExitCar) {
         speedTimer.current = 0;
-        st.updateDriving(Math.round(Math.abs(car.speed) * 3.6), car.x, car.z, car.heading);
+        st.updateDriving(Math.round(Math.abs(car.speed) * 3.6), car.x, car.z, car.heading, canExit);
       }
     } else if (st.phase === "menu") {
       car.speed = THREE.MathUtils.damp(car.speed, 0, 2, dt);
       car.x += -Math.sin(car.heading) * car.speed * dt;
       car.z += -Math.cos(car.heading) * car.speed * dt;
+    } else if (!isDrivingMode) {
+      car.speed = THREE.MathUtils.damp(car.speed, 0, 8, dt);
     }
 
     // ---- visuals
-    car.steerVis = THREE.MathUtils.damp(car.steerVis, steerIn * 0.45, 10, dt);
+    car.steerVis = THREE.MathUtils.damp(car.steerVis, isDrivingMode ? steerIn * 0.45 : car.steerVis, 10, dt);
     car.wheelSpin += (car.speed / 0.34) * dt;
     const g = root.current;
     if (g) {
       g.position.set(car.x, 0, car.z);
       g.rotation.y = car.heading;
-      g.rotation.z = THREE.MathUtils.damp(g.rotation.z, -steerIn * Math.min(Math.abs(car.speed) / MAX_SPEED, 1) * 0.06, 6, dt);
-      g.rotation.x = THREE.MathUtils.damp(g.rotation.x, -(throttle - brake) * 0.012 * Math.min(1, Math.abs(car.speed) / 8 + 0.3), 5, dt);
+      g.rotation.z = THREE.MathUtils.damp(g.rotation.z, isDrivingMode ? -steerIn * Math.min(Math.abs(car.speed) / MAX_SPEED, 1) * 0.06 : 0, 6, dt);
+      g.rotation.x = THREE.MathUtils.damp(g.rotation.x, isDrivingMode ? -(throttle - brake) * 0.012 * Math.min(1, Math.abs(car.speed) / 8 + 0.3) : 0, 5, dt);
     }
     model.current?.setWheels(car.wheelSpin, car.steerVis);
-    model.current?.setBrake(brake > 0 && car.speed > 0.5);
+    model.current?.setBrake(isDrivingMode && brake > 0 && car.speed > 0.5);
+    soundEngine.updateFrame({
+      active: st.phase === "playing" && !st.paused,
+      driving: isDrivingMode,
+      speedAbs: Math.abs(car.speed),
+      throttle,
+      braking: brake > 0 && car.speed > 0.5,
+      steeringAbs: Math.abs(steerIn),
+      raining: preferences.weather === "rain",
+    });
+
+    if (!isDrivingMode) return;
 
     // ---- chase camera
     const fwdX = -Math.sin(car.heading);
@@ -162,8 +182,11 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
   });
 
   return (
-    <group ref={root}>
-      <PlayerVehicle ref={model} color={vehicleColor} allowHeadlights={headlights} />
-    </group>
+    <>
+      <group ref={root}>
+        <PlayerVehicle ref={model} color={vehicleColor} allowHeadlights={headlights} />
+      </group>
+      <TireEffects />
+    </>
   );
 }

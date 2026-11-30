@@ -38,142 +38,211 @@ function ellipse(ctx: CanvasRenderingContext2D, color: string, x: number, y: num
 }
 
 function drawRoom({ ctx, width: w, height: h }: Surface, style: ShopStyle) {
+  // Deep recessed ceiling and shaded back wall for real architectural depth
   const wall = ctx.createLinearGradient(0, 0, 0, h);
-  wall.addColorStop(0, "#6d7169");
-  wall.addColorStop(0.64, "#a1947b");
-  wall.addColorStop(1, "#4a4540");
+  wall.addColorStop(0.0, "#242725");
+  wall.addColorStop(0.18, "#4c4a42");
+  wall.addColorStop(0.66, "#7b705c");
+  wall.addColorStop(1.0, "#312e29");
   ctx.fillStyle = wall;
   ctx.fillRect(0, 0, w, h);
-  // A darker side wall and a perspective floor suggest depth behind glass.
-  ctx.fillStyle = "rgba(33,39,40,.42)";
+
+  // Perspective return side walls + tiled / hardwood recessed floor
+  ctx.fillStyle = "rgba(18,22,22,.56)";
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.lineTo(w * 0.13, h * 0.14);
-  ctx.lineTo(w * 0.13, h * 0.72);
+  ctx.lineTo(w * 0.08, h * 0.14);
+  ctx.lineTo(w * 0.08, h * 0.75);
   ctx.lineTo(0, h);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = "#514e46";
+
   ctx.beginPath();
-  ctx.moveTo(w * 0.13, h * 0.72);
-  ctx.lineTo(w * 0.9, h * 0.72);
+  ctx.moveTo(w, 0);
+  ctx.lineTo(w * 0.92, h * 0.14);
+  ctx.lineTo(w * 0.92, h * 0.75);
+  ctx.lineTo(w, h);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#3c3932";
+  ctx.beginPath();
+  ctx.moveTo(w * 0.08, h * 0.75);
+  ctx.lineTo(w * 0.92, h * 0.75);
   ctx.lineTo(w, h);
   ctx.lineTo(0, h);
   ctx.closePath();
   ctx.fill();
-  rect(ctx, style.background, w * 0.15, h * 0.18, w * 0.73, h * 0.04);
-  for (let i = 0; i < 4; i++) {
-    const x = w * (0.24 + i * 0.19);
-    rect(ctx, "#393e3b", x, h * 0.05, 3, h * 0.13);
-    ellipse(ctx, "#ffe7b0", x + 1, h * 0.18, 14, 5);
-    ellipse(ctx, "rgba(255,218,147,.2)", x + 1, h * 0.19, 27, 12);
-  }
-}
 
-function drawShelves(ctx: CanvasRenderingContext2D, style: ShopStyle, random: Random) {
-  const x0 = 140;
-  const shelfWidth = 710;
-  rect(ctx, "#51483d", x0, 105, shelfWidth, 220);
-  for (let row = 0; row < 4; row++) {
-    const y = 150 + row * 52;
-    rect(ctx, "#332e29", x0, y, shelfWidth, 8);
-    for (let column = 0; column < 18; column++) {
-      const x = x0 + 12 + column * 38;
-      const itemHeight = 18 + random.range(0, 17);
-      const color = [style.accent, "#d0b693", "#708078", "#a47258"][random.integer(0, 4)];
-      rect(ctx, color, x, y - itemHeight, 13 + random.range(0, 8), itemHeight);
-      rect(ctx, "rgba(245,232,204,.42)", x + 2, y - itemHeight + 4, 9, 3);
-    }
-  }
-}
+  // Back wall wainscot paneling & fascia trim
+  rect(ctx, style.background, w * 0.085, h * 0.14, w * 0.83, h * 0.045);
+  rect(ctx, "rgba(255,244,225,0.08)", w * 0.085, h * 0.56, w * 0.83, 5);
+  rect(ctx, "rgba(28,25,21,0.34)", w * 0.085, h * 0.57, w * 0.83, h * 0.18);
 
-function drawCafe(ctx: CanvasRenderingContext2D, style: ShopStyle) {
-  rect(ctx, "#594334", 150, 250, 705, 88);
-  rect(ctx, "#a57d5a", 145, 244, 715, 12);
-  rect(ctx, "#353a37", 230, 197, 150, 47);
-  rect(ctx, "#a8a49a", 248, 207, 115, 25);
-  for (const x of [475, 560, 645]) {
-    ellipse(ctx, "#e2d8c5", x, 230, 20, 7);
-    rect(ctx, "#e2d8c5", x - 14, 210, 28, 18);
-    ellipse(ctx, style.accent, x, 210, 14, 4);
-  }
-  for (const x of [240, 770]) {
-    rect(ctx, "#342e29", x, 338, 9, 66);
-    ellipse(ctx, "#b99c78", x, 337, 38, 8);
-  }
-}
-
-function drawMarket(ctx: CanvasRenderingContext2D, style: ShopStyle, random: Random) {
-  drawShelves(ctx, style, random);
-  for (let i = 0; i < 4; i++) {
-    const x = 170 + i * 174;
-    rect(ctx, "#89674a", x, 318, 145, 55);
-    rect(ctx, "#b68a60", x, 314, 145, 8);
-    for (let j = 0; j < 7; j++) {
-      const color = ["#bd5541", "#d1aa54", "#7d984f"][j % 3];
-      ellipse(ctx, color, x + 15 + j * 18, 311 - (j % 2) * 5, 9, 8);
-    }
-  }
-}
-
-function drawBooks(ctx: CanvasRenderingContext2D, style: ShopStyle, random: Random) {
-  drawShelves(ctx, style, random);
-  rect(ctx, "#795a40", 325, 340, 330, 12);
-  rect(ctx, "#493a30", 345, 352, 10, 65);
-  rect(ctx, "#493a30", 625, 352, 10, 65);
-  for (let i = 0; i < 6; i++) rect(ctx, ["#b49c78", "#6a7775", "#a87158"][i % 3], 355 + i * 41, 328 - i % 2 * 5, 35, 9);
-}
-
-function drawFlorist(ctx: CanvasRenderingContext2D, random: Random) {
-  rect(ctx, "#806650", 145, 325, 700, 17);
-  for (let i = 0; i < 14; i++) {
-    const x = 165 + i * 47;
-    rect(ctx, i % 2 ? "#bca080" : "#8c7058", x - 11, 286, 22, 39);
-    rect(ctx, "#61754b", x - 2, 241, 4, 45);
-    for (let j = 0; j < 3; j++) {
-      const color = ["#d7a5a0", "#e0cc9e", "#d49075", "#c3b2c1"][random.integer(0, 4)];
-      ellipse(ctx, color, x + random.signed(12), 240 + random.signed(12), 8, 8);
-    }
-  }
-}
-
-function drawDiner(ctx: CanvasRenderingContext2D) {
-  rect(ctx, "#9b654b", 145, 270, 710, 75);
-  rect(ctx, "#e4ceb1", 135, 261, 730, 12);
+  // Architectural conical pendant fixtures with soft downward warm wash (not giant flat discs)
   for (let i = 0; i < 6; i++) {
-    const x = 200 + i * 105;
-    rect(ctx, "#777a76", x, 345, 8, 60);
-    ellipse(ctx, "#bd584c", x + 4, 345, 27, 7);
+    const x = w * (0.16 + i * 0.136);
+    const glow = ctx.createRadialGradient(x, h * 0.24, 4, x, h * 0.30, 82);
+    glow.addColorStop(0, "rgba(255,224,160,0.28)");
+    glow.addColorStop(0.5, "rgba(255,210,138,0.09)");
+    glow.addColorStop(1, "rgba(255,200,120,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - 84, h * 0.12, 168, 170);
+
+    rect(ctx, "#232624", x - 1.5, 0, 3, h * 0.13);
+    ctx.fillStyle = "#2b2f2d";
+    ctx.beginPath();
+    ctx.moveTo(x - 5, h * 0.13);
+    ctx.lineTo(x + 5, h * 0.13);
+    ctx.lineTo(x + 14, h * 0.185);
+    ctx.lineTo(x - 14, h * 0.185);
+    ctx.closePath();
+    ctx.fill();
+    ellipse(ctx, "#ffdca0", x, h * 0.188, 6.5, 3.2);
   }
-  rect(ctx, "#554943", 250, 178, 150, 70);
-  rect(ctx, "#c8b18e", 260, 187, 130, 50);
-  rect(ctx, "#51483e", 620, 172, 145, 83);
 }
 
-function drawTailor(ctx: CanvasRenderingContext2D, style: ShopStyle) {
-  rect(ctx, "#5a4a40", 170, 105, 10, 240);
-  rect(ctx, "#5a4a40", 835, 105, 10, 240);
-  rect(ctx, "#75614e", 170, 106, 675, 10);
-  for (let i = 0; i < 9; i++) {
-    const x = 215 + i * 68;
-    ctx.strokeStyle = "#b6a585";
+function drawShelves(ctx: CanvasRenderingContext2D, style: ShopStyle, random: Random, w: number) {
+  const x0 = w * 0.11;
+  const shelfWidth = w * 0.78;
+  rect(ctx, "#463d33", x0, 102, shelfWidth, 224);
+  for (let row = 0; row < 4; row++) {
+    const y = 148 + row * 52;
+    rect(ctx, "#2b2621", x0, y, shelfWidth, 8);
+    const cols = Math.floor(shelfWidth / 40);
+    for (let column = 0; column < cols; column++) {
+      const x = x0 + 16 + column * 40;
+      const itemHeight = 18 + random.range(0, 18);
+      const color = [style.accent, "#ccb28f", "#66776f", "#a06d54"][random.integer(0, 4)];
+      rect(ctx, color, x, y - itemHeight, 12 + random.range(0, 7), itemHeight);
+      rect(ctx, "rgba(245,232,204,.38)", x + 2, y - itemHeight + 4, 7, 3);
+    }
+  }
+}
+
+function drawCafe(ctx: CanvasRenderingContext2D, style: ShopStyle, w: number) {
+  // Chalkboard menu & framed prints on back wall
+  for (const bx of [w * 0.22, w * 0.45, w * 0.70]) {
+    rect(ctx, "#2b302d", bx, 114, 210, 108);
+    rect(ctx, "#665542", bx - 5, 109, 220, 6);
+    for (let row = 0; row < 4; row++) {
+      rect(ctx, "rgba(242,232,210,0.45)", bx + 18, 132 + row * 20, 110 + ((row * 37) % 60), 4);
+    }
+  }
+  // Long wood & slate espresso bar spanning the room
+  const barX = w * 0.12;
+  const barW = w * 0.76;
+  rect(ctx, "#4a382b", barX, 256, barW, 118);
+  rect(ctx, "#b89068", barX - 8, 248, barW + 16, 12);
+  // Espresso machine & glass pastry display
+  rect(ctx, "#2e3434", w * 0.23, 198, 170, 50);
+  rect(ctx, "#a8aba6", w * 0.245, 208, 140, 24);
+  rect(ctx, "rgba(182,212,214,0.34)", w * 0.56, 200, 190, 48);
+  rect(ctx, "#d8c2a0", w * 0.57, 222, 170, 5);
+  // Counter mugs & canisters
+  for (const x of [w * 0.37, w * 0.43, w * 0.49, w * 0.72, w * 0.78]) {
+    rect(ctx, "#dcd1be", x - 9, 226, 18, 22);
+    ellipse(ctx, style.accent, x, 226, 8, 3);
+  }
+  // Bar stools along foreground
+  for (let i = 0; i < 6; i++) {
+    const x = w * (0.20 + i * 0.12);
+    rect(ctx, "#2b2622", x - 4, 344, 8, 72);
+    rect(ctx, "#a88864", x - 22, 336, 44, 10);
+  }
+}
+
+function drawMarket(ctx: CanvasRenderingContext2D, style: ShopStyle, random: Random, w: number) {
+  drawShelves(ctx, style, random, w);
+  for (let i = 0; i < 6; i++) {
+    const x = w * 0.13 + i * (w * 0.13);
+    rect(ctx, "#7e5e44", x, 316, 180, 64);
+    rect(ctx, "#aa8058", x, 310, 180, 9);
+    for (let j = 0; j < 9; j++) {
+      const color = ["#b8513d", "#c9a34e", "#76914a"][j % 3];
+      ellipse(ctx, color, x + 16 + j * 18, 306 - (j % 2) * 4, 7, 7);
+    }
+  }
+}
+
+function drawBooks(ctx: CanvasRenderingContext2D, style: ShopStyle, random: Random, w: number) {
+  drawShelves(ctx, style, random, w);
+  for (const tx of [w * 0.25, w * 0.60]) {
+    rect(ctx, "#6d5039", tx, 338, 300, 12);
+    rect(ctx, "#3f3229", tx + 18, 350, 10, 68);
+    rect(ctx, "#3f3229", tx + 272, 350, 10, 68);
+    for (let i = 0; i < 6; i++) rect(ctx, ["#b09774", "#62706e", "#a26b52"][i % 3], tx + 28 + i * 42, 326 - (i % 2) * 5, 32, 10);
+  }
+}
+
+function drawFlorist(ctx: CanvasRenderingContext2D, random: Random, w: number) {
+  // Back botanical wall shelving & hanging ferns
+  rect(ctx, "#3d4c41", w * 0.12, 128, w * 0.76, 110);
+  for (let i = 0; i < 12; i++) {
+    const x = w * 0.16 + i * (w * 0.062);
+    rect(ctx, "#695240", x - 14, 212, 28, 22);
+    for (let b = 0; b < 5; b++) {
+      ellipse(ctx, b % 2 ? "#4a6c43" : "#628652", x + random.signed(12), 198 + random.signed(10), 11, 13);
+    }
+  }
+  // Tiered cedar flower display bench
+  rect(ctx, "#725944", w * 0.11, 324, w * 0.78, 56);
+  rect(ctx, "#8c6f56", w * 0.11, 314, w * 0.78, 12);
+  for (let i = 0; i < 20; i++) {
+    const x = w * 0.14 + i * (w * 0.037);
+    const vaseCol = i % 3 === 0 ? "#b89a78" : i % 3 === 1 ? "#6f7f75" : "#a8705b";
+    rect(ctx, vaseCol, x - 9, 280, 18, 34);
+    rect(ctx, "#4e643c", x - 1.5, 240, 3, 40);
+    for (let j = 0; j < 4; j++) {
+      const color = ["#cfa09a", "#dcc798", "#cc896e", "#bba9b8"][random.integer(0, 4)];
+      ellipse(ctx, color, x + random.signed(9), 240 + random.signed(10), 6, 8);
+    }
+  }
+}
+
+function drawDiner(ctx: CanvasRenderingContext2D, w: number) {
+  // Retro menu boards & chrome diner trim
+  for (const bx of [w * 0.24, w * 0.62]) {
+    rect(ctx, "#473d38", bx, 136, 260, 88);
+    rect(ctx, "#c6ae8a", bx + 12, 146, 236, 68);
+    rect(ctx, "#8c4a3c", bx + 22, 162, 150, 6);
+    rect(ctx, "#52463d", bx + 22, 180, 190, 6);
+  }
+  // Long diner counter + chrome edge + red diner stools
+  rect(ctx, "#8c5740", w * 0.11, 268, w * 0.78, 108);
+  rect(ctx, "#dec7a8", w * 0.105, 258, w * 0.79, 13);
+  for (let i = 0; i < 10; i++) {
+    const x = w * 0.16 + i * (w * 0.074);
+    rect(ctx, "#727572", x - 4, 344, 8, 72);
+    ellipse(ctx, "#b85246", x, 342, 18, 7);
+  }
+}
+
+function drawTailor(ctx: CanvasRenderingContext2D, style: ShopStyle, w: number) {
+  // Twin garment racks + tailored suit jackets
+  rect(ctx, "#4d3e34", w * 0.13, 105, 12, 248);
+  rect(ctx, "#4d3e34", w * 0.87, 105, 12, 248);
+  rect(ctx, "#6c5947", w * 0.13, 106, w * 0.74, 10);
+  for (let i = 0; i < 14; i++) {
+    const x = w * 0.17 + i * (w * 0.049);
+    ctx.strokeStyle = "#b09e7e";
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(x, 118);
-    ctx.lineTo(x - 20, 142);
-    ctx.lineTo(x + 20, 142);
+    ctx.lineTo(x - 16, 142);
+    ctx.lineTo(x + 16, 142);
     ctx.closePath();
     ctx.stroke();
-    ctx.fillStyle = ["#536572", "#897b6b", "#4a5551", style.accent][i % 4];
+    ctx.fillStyle = ["#4a5b68", "#7d7061", "#3e4844", style.accent][i % 4];
     ctx.beginPath();
-    ctx.moveTo(x - 26, 146);
-    ctx.lineTo(x + 26, 146);
-    ctx.lineTo(x + 35, 260);
-    ctx.lineTo(x - 35, 260);
+    ctx.moveTo(x - 20, 146);
+    ctx.lineTo(x + 20, 146);
+    ctx.lineTo(x + 26, 262);
+    ctx.lineTo(x - 26, 262);
     ctx.closePath();
     ctx.fill();
   }
-  rect(ctx, "#98846e", 300, 340, 420, 17);
+  rect(ctx, "#8c7864", w * 0.28, 338, w * 0.44, 24);
 }
 
 function paintDisplay(kind: ShopKind, target: Surface, style: ShopStyle, seed: number) {
@@ -181,28 +250,28 @@ function paintDisplay(kind: ShopKind, target: Surface, style: ShopStyle, seed: n
   const random = new Random(seed);
   drawRoom(target, style);
   switch (kind) {
-    case "cafe": drawCafe(ctx, style); break;
-    case "market": drawMarket(ctx, style, random); break;
-    case "books": drawBooks(ctx, style, random); break;
-    case "florist": drawFlorist(ctx, random); break;
-    case "diner": drawDiner(ctx); break;
-    case "tailor": drawTailor(ctx, style); break;
+    case "cafe": drawCafe(ctx, style, w); break;
+    case "market": drawMarket(ctx, style, random, w); break;
+    case "books": drawBooks(ctx, style, random, w); break;
+    case "florist": drawFlorist(ctx, random, w); break;
+    case "diner": drawDiner(ctx, w); break;
+    case "tailor": drawTailor(ctx, style, w); break;
   }
-  // Restrained glass tint and highlights tie the illustration to the outside world.
-  rect(ctx, "rgba(51,83,91,.18)", 0, 0, w, h);
-  ctx.fillStyle = "rgba(212,232,230,.11)";
+  // Restrained architectural window tint and diagonal daylight reflection streaks.
+  rect(ctx, "rgba(38,64,72,.22)", 0, 0, w, h);
+  ctx.fillStyle = "rgba(216,232,230,.09)";
   ctx.beginPath();
   ctx.moveTo(w * 0.04, 0);
-  ctx.lineTo(w * 0.28, 0);
+  ctx.lineTo(w * 0.18, 0);
   ctx.lineTo(w * 0.06, h);
   ctx.lineTo(0, h);
   ctx.closePath();
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(w * 0.72, 0);
-  ctx.lineTo(w * 0.78, 0);
+  ctx.moveTo(w * 0.64, 0);
+  ctx.lineTo(w * 0.69, 0);
   ctx.lineTo(w * 0.56, h);
-  ctx.lineTo(w * 0.50, h);
+  ctx.lineTo(w * 0.51, h);
   ctx.closePath();
   ctx.fill();
 }
@@ -210,6 +279,13 @@ function paintDisplay(kind: ShopKind, target: Surface, style: ShopStyle, seed: n
 function paintSign(target: Surface, style: ShopStyle) {
   const { ctx, width, height } = target;
   rect(ctx, style.background, 0, 0, width, height);
+  // Subtle fascia top bevel highlight & bottom recess shadow
+  const sheen = ctx.createLinearGradient(0, 0, 0, height);
+  sheen.addColorStop(0, "rgba(255,248,234,0.12)");
+  sheen.addColorStop(0.5, "rgba(0,0,0,0)");
+  sheen.addColorStop(1, "rgba(14,16,18,0.22)");
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, 0, width, height);
   ctx.strokeStyle = style.accent;
   ctx.lineWidth = 4;
   ctx.strokeRect(7, 7, width - 14, height - 14);
@@ -222,17 +298,48 @@ function paintSign(target: Surface, style: ShopStyle) {
   ctx.fillText(style.subtitle, width / 2, height * 0.75, width - 60);
 }
 
+function paintAwning(base: string): THREE.CanvasTexture {
+  const s = surface(256, 128);
+  const { ctx, width, height } = s;
+  rect(ctx, base, 0, 0, width, height);
+  // Vertical woven stripe pattern + seam stitching + lower valance fold shadow
+  for (let x = 0; x < width; x += 32) {
+    rect(ctx, "rgba(255,248,236,0.14)", x + 2, 0, 14, height);
+    rect(ctx, "rgba(20,18,16,0.16)", x, 0, 2, height);
+  }
+  const fold = ctx.createLinearGradient(0, 0, 0, height);
+  fold.addColorStop(0, "rgba(255,250,240,0.08)");
+  fold.addColorStop(0.75, "rgba(0,0,0,0)");
+  fold.addColorStop(1, "rgba(18,14,12,0.32)");
+  ctx.fillStyle = fold;
+  ctx.fillRect(0, 0, width, height);
+  const tex = asTexture(s.canvas);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 1);
+  return tex;
+}
+
 /** One reusable pair per store type, shared across all city blocks. */
-export function createStoreTextures(): { windows: THREE.CanvasTexture[]; signs: THREE.CanvasTexture[] } {
+export function createStoreTextures(): {
+  windows: THREE.CanvasTexture[];
+  signs: THREE.CanvasTexture[];
+  awnings: Record<"awning-red" | "awning-green" | "awning-blue" | "awning-cream", THREE.CanvasTexture>;
+} {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[] = [];
   SHOP_STYLES.forEach((style, index) => {
-    const display = surface(1024, 512);
+    const display = surface(2048, 512);
     paintDisplay(style.kind, display, style, 849 + index * 11);
     windows.push(asTexture(display.canvas));
     const sign = surface(768, 160);
     paintSign(sign, style);
     signs.push(asTexture(sign.canvas));
   });
-  return { windows, signs };
+  const awnings = {
+    "awning-red": paintAwning("#8b5149"),
+    "awning-green": paintAwning("#4a6555"),
+    "awning-blue": paintAwning("#4b6471"),
+    "awning-cream": paintAwning("#c4b49a"),
+  };
+  return { windows, signs, awnings };
 }

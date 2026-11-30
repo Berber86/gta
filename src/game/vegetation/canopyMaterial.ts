@@ -1,76 +1,70 @@
 import * as THREE from "three";
 
 /**
- * A street-tree crown used to be a stock material with the foliage map on an
- * icosahedron: a solid, unlit sphere that read as a black ball from the road.
- *
- * This shader keeps the same geometry and cost class -- one instanced mesh, one
- * texture, no extra draw calls -- but makes the volume behave like leaves:
- *
- *  - noise clusters the leaves into clumps, so the crown is not a flat ball;
- *  - the upper hemisphere catches the sun, the underside picks up sky bounce;
- *  - a view-angle term darkens the rim, which gives the blob a rounded volume;
- *  - instance colour still tints neighbouring trees differently.
- *
- * Every tier gets it: the shader is cheaper than the standard material it
- * replaces, because it drops lighting, env map and shadowing of the crown.
+ * Street-tree foliage shader: one instanced draw call per section with
+ * world-space normal-blended leaf detail, 3D clump crevice self-shadowing,
+ * backlit sunset translucency, and scene fog.
  */
 export function createCanopyMaterial(map: THREE.Texture) {
   return new THREE.ShaderMaterial({
-    uniforms: {
-      uMap: { value: map },
-      uSunDirection: { value: new THREE.Vector3(0.5, 0.4, -0.7).normalize() },
-      uSunColor: { value: new THREE.Color("#ffd7a8") },
-      uSkyColor: { value: new THREE.Color("#9fc3d8") },
-      uShadeColor: { value: new THREE.Color("#2c3a22") },
-      uBaseColor: { value: new THREE.Color("#c3d69a") },
-      /** How much sky shows through gaps, 0..1. */
-      uGapAmount: { value: 1 },
-      /** Extra tint, so one geometry can be shaded as two or three masses. */
-      uTint: { value: new THREE.Color(1, 1, 1) },
-    },
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uMap: { value: map },
+        uSunDirection: { value: new THREE.Vector3(0.5, 0.4, -0.7).normalize() },
+        uSunColor: { value: new THREE.Color("#ffd7a8") },
+        uSkyColor: { value: new THREE.Color("#8a9bc2") },
+        uShadeColor: { value: new THREE.Color("#29401f") },
+        uBaseColor: { value: new THREE.Color("#b4cc84") },
+        uTint: { value: new THREE.Color(1, 1, 1) },
+      },
+    ]),
+    fog: true,
     vertexShader: /* glsl */ `
-      varying vec2 vUv;
+      #include <fog_pars_vertex>
       varying vec3 vNormalW;
       varying vec3 vPositionW;
       varying vec3 vColor;
       void main() {
-        vUv = uv;
-        // Three only declares instanceColor when the mesh actually has colours.
         #ifdef USE_INSTANCING_COLOR
           vColor = instanceColor;
         #else
           vColor = vec3(1.0);
         #endif
-        // Crowns are squashed and lumps are non-uniform, so the normal has to come
-        // from the inverse transpose of the instance scale -- dividing by the
-        // scale, as before, tilted every normal the wrong way on a squashed blob.
-        vec3 scaled = vec3(
-          length(instanceMatrix[0].xyz),
-          length(instanceMatrix[1].xyz),
-          length(instanceMatrix[2].xyz)
-        );
-        vNormalW = normalize(mat3(modelMatrix) * (normal / (scaled * scaled)));
-        vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          // Exact inverse-transpose for rotated, non-uniformly scaled instances:
+          // for M = R * diag(sx, sy, sz), M^-T = R * diag(1/sx, 1/sy, 1/sz).
+          vec3 invScaleSq = vec3(
+            1.0 / max(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), 1e-6),
+            1.0 / max(dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), 1e-6),
+            1.0 / max(dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz), 1e-6)
+          );
+          vec3 instNormal = mat3(instanceMatrix) * (normal * invScaleSq);
+          vNormalW = normalize(mat3(modelMatrix) * instNormal);
+          vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          vec4 world = modelMatrix * vec4(position, 1.0);
+        #endif
+        vec4 mvPosition = viewMatrix * world;
         vPositionW = world.xyz;
-        gl_Position = projectionMatrix * viewMatrix * world;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
       }
     `,
     fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
       uniform sampler2D uMap;
       uniform vec3 uSunDirection;
       uniform vec3 uSunColor;
       uniform vec3 uSkyColor;
       uniform vec3 uShadeColor;
       uniform vec3 uBaseColor;
-      uniform float uGapAmount;
       uniform vec3 uTint;
-      varying vec2 vUv;
       varying vec3 vNormalW;
       varying vec3 vPositionW;
       varying vec3 vColor;
 
-      // Cheap value noise; one octave is enough to break a sphere silhouette.
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
       }
@@ -78,64 +72,65 @@ export function createCanopyMaterial(map: THREE.Texture) {
         vec2 i = floor(p);
         vec2 f = fract(p);
         vec2 u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
       }
 
       void main() {
         vec3 n = normalize(vNormalW);
+        vec3 sunDir = normalize(uSunDirection);
         vec3 viewDir = normalize(cameraPosition - vPositionW);
         float facing = clamp(dot(n, viewDir), 0.0, 1.0);
 
-        // Two noise octaves in UV and world space: clumps of leaves, not a pattern
-        // that repeats identically on every tree in the row.
-        float clump = noise(vUv * 7.0) * 0.6 + noise(vUv * 19.0 + vPositionW.xz * 0.35) * 0.4;
+        // Two-tap world-space projection eliminates polar UV pinching and scales
+        // botanical leaf clusters uniformly across every crown and underside.
+        vec2 uvTop = vPositionW.xz * 0.62;
+        vec2 uvSide = vec2(vPositionW.x * 0.72 + vPositionW.z * 0.69, vPositionW.y * 0.85) * 0.62;
+        float topBlend = smoothstep(0.28, 0.78, abs(n.y));
+        vec3 leaf = mix(texture2D(uMap, uvSide).rgb, texture2D(uMap, uvTop).rgb, topBlend);
+        float leafLuma = dot(leaf, vec3(0.299, 0.587, 0.114));
 
-        // Gaps: the closer we look at the rim, the more sky punches through, which
-        // is what a real canopy does. Fade them out on the silhouette instead of
-        // discarding, so the silhouette stays ragged rather than dissolving.
-        // A crown is a closed mass now, so the gaps never cut a hole in it: they
-        // only darken towards the shadow between leaf clumps. Discarding here is
-        // what turned the old alpha-cut cards into confetti, and on a solid mass it
-        // would turn the tree into a swarm of green flakes.
-        float gap = smoothstep(0.30, 0.62, clump) * (1.0 - facing * 0.35) * uGapAmount;
+        // 3D leaf-clump variation drives soft crevice self-shadowing instead of
+        // pale camouflage blobs, giving each crown dense interior foliage depth.
+        float clump = noise(vPositionW.xz * 0.82 + vPositionW.y * 0.52) * 0.62
+                    + noise(vPositionW.xy * 1.75 - vPositionW.z * 1.35) * 0.38;
+        float crevice = clamp(clump * 0.68 + leafLuma * 0.42, 0.0, 1.0);
+        float creviceAO = mix(0.60, 1.12, smoothstep(0.18, 0.85, crevice));
 
-        // Lumps are a few metres across, so the leaf texture would repeat forty
-        // times on one crown. Pick it up at a scale where the blades are visible
-        // and let the noise carry the large variation.
-        vec3 leaf = texture2D(uMap, vUv * 2.0).rgb;
-        // Tint from the instance colour (per-tree variation) and the shader base.
-        vec3 albedo = leaf * mix(uBaseColor * 1.55, vColor * 1.35, 0.55) * uTint;
+        vec3 albedo = leaf * mix(uBaseColor, vColor, 0.52) * uTint;
 
-        // Sun from above and behind: crowns are backlit at sunset.
-        float sun = clamp(dot(n, normalize(uSunDirection)), 0.0, 1.0);
-        // Sky bounce from above, warm shade underneath. This is what stops the
-        // underside from collapsing to black. The three terms have to land in
-        // linear light around 0.7-1.0 on a sunlit leaf: a crown lit by a factor of
-        // 0.3 reads as a black ball no matter how bright the map is.
+        float sunWrap = clamp((dot(n, sunDir) + 0.35) / 1.35, 0.0, 1.0);
+        float sunTerm = pow(sunWrap, 1.3) * (0.45 + 0.55 * clump);
+        float backLit = pow(clamp(dot(-viewDir, sunDir), 0.0, 1.0), 3.0)
+                      * (1.0 - facing * 0.55)
+                      * smoothstep(0.32, 0.82, clump);
+
         float up = n.y * 0.5 + 0.5;
-        vec3 light = uShadeColor * 1.6
-          + uSkyColor * up * 0.85
-          + uSunColor * pow(sun, 1.4) * 1.15
-          + vec3(0.22, 0.21, 0.15);
+        float sunLum = clamp(dot(uSunColor, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+        float skyFill = mix(0.92, 0.78, sunLum);
+        vec3 ambientLift = mix(vec3(0.055, 0.075, 0.095), vec3(0.11, 0.12, 0.09), sunLum);
 
-        // Rim darkening keeps the volume readable against the sky, and a crown is
-        // darker towards its base: the light comes from above, not from the street.
-        light *= mix(0.74, 1.08, pow(facing, 0.6));
-        light *= mix(0.72, 1.05, smoothstep(-1.0, 0.55, n.y));
+        vec3 light = uShadeColor * 2.1
+          + uSkyColor * (0.35 + 0.65 * up) * skyFill
+          + ambientLift
+          + uSunColor * (sunTerm * 1.05 + backLit * 0.40);
 
-        vec3 color = albedo * light;
-        // The gaps that survive the discard still carry a little sky, which reads
-        // as depth between leaf clusters rather than as a hole.
-        color = mix(color, uSkyColor * 0.55 + uShadeColor * 0.45, smoothstep(0.09, 0.30, gap) * 0.45);
+        float heightAO = mix(0.70, 1.05, smoothstep(-0.95, 0.55, n.y));
+        float rimAO = mix(0.80, 1.04, pow(facing, 0.45));
+        light *= creviceAO * heightAO * rimAO;
+
+        vec3 shadowFloor = albedo * uShadeColor * mix(0.65, 1.45, sunLum);
+        vec3 color = albedo * light + shadowFloor;
 
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #include <fog_fragment>
       }
     `,
-    // No shadow casting: a crown that casts from a broken silhouette doubles the
-    // shadow pass cost and hides the gaps anyway; the trunk and branches still cast.
     side: THREE.FrontSide,
   });
 }
@@ -150,4 +145,101 @@ export function updateCanopySun(
   (material.uniforms.uSunDirection.value as THREE.Vector3).copy(sunDirection).normalize();
   (material.uniforms.uSunColor.value as THREE.Color).copy(sunColor);
   (material.uniforms.uSkyColor.value as THREE.Color).copy(skyColor);
+}
+
+/**
+ * Airy alpha-cut leaf-spray material for outer tree crowns and shrubs.
+ * Discards pixels below alpha 0.42 so outer foliage breaks cleanly against sky.
+ */
+export function createLeafSprayMaterial(alphaMap: THREE.Texture) {
+  return new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([
+      THREE.UniformsLib.fog,
+      {
+        uMap: { value: alphaMap },
+        uSunDirection: { value: new THREE.Vector3(0.5, 0.4, -0.7).normalize() },
+        uSunColor: { value: new THREE.Color("#ffd7a8") },
+        uSkyColor: { value: new THREE.Color("#8a9bc2") },
+        uShadeColor: { value: new THREE.Color("#29401f") },
+        uBaseColor: { value: new THREE.Color("#bcd48e") },
+        uTint: { value: new THREE.Color(1, 1, 1) },
+      },
+    ]),
+    fog: true,
+    side: THREE.DoubleSide,
+    vertexShader: /* glsl */ `
+      #include <fog_pars_vertex>
+      varying vec2 vUv;
+      varying vec3 vNormalW;
+      varying vec3 vPositionW;
+      varying vec3 vColor;
+      void main() {
+        vUv = uv;
+        #ifdef USE_INSTANCING_COLOR
+          vColor = instanceColor;
+        #else
+          vColor = vec3(1.0);
+        #endif
+        #ifdef USE_INSTANCING
+          vec3 invScaleSq = vec3(
+            1.0 / max(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), 1e-6),
+            1.0 / max(dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), 1e-6),
+            1.0 / max(dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz), 1e-6)
+          );
+          vec3 instNormal = mat3(instanceMatrix) * (normal * invScaleSq);
+          vNormalW = normalize(mat3(modelMatrix) * instNormal);
+          vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        #else
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          vec4 world = modelMatrix * vec4(position, 1.0);
+        #endif
+        vec4 mvPosition = viewMatrix * world;
+        vPositionW = world.xyz;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      #include <fog_pars_fragment>
+      uniform sampler2D uMap;
+      uniform vec3 uSunDirection;
+      uniform vec3 uSunColor;
+      uniform vec3 uSkyColor;
+      uniform vec3 uShadeColor;
+      uniform vec3 uBaseColor;
+      uniform vec3 uTint;
+      varying vec2 vUv;
+      varying vec3 vNormalW;
+      varying vec3 vPositionW;
+      varying vec3 vColor;
+
+      void main() {
+        vec4 tex = texture2D(uMap, vUv);
+        if (tex.a < 0.42) discard;
+
+        vec3 n = normalize(vNormalW);
+        vec3 sunDir = normalize(uSunDirection);
+        vec3 viewDir = normalize(cameraPosition - vPositionW);
+        float sunWrap = clamp((dot(n, sunDir) + 0.45) / 1.45, 0.0, 1.0);
+        float backLit = pow(clamp(dot(-viewDir, sunDir), 0.0, 1.0), 2.5) * 0.55;
+        float up = n.y * 0.5 + 0.5;
+        float sunLum = clamp(dot(uSunColor, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+        float skyFill = mix(0.95, 0.80, sunLum);
+
+        vec3 albedo = tex.rgb * mix(uBaseColor, vColor, 0.54) * uTint;
+        vec3 light = uShadeColor * 1.95
+          + uSkyColor * (0.40 + 0.60 * up) * skyFill
+          + vec3(0.08, 0.09, 0.07)
+          + uSunColor * (pow(sunWrap, 1.15) * 1.12 + backLit);
+
+        vec3 shadowFloor = albedo * uShadeColor * mix(0.58, 1.35, sunLum);
+        vec3 color = albedo * light + shadowFloor;
+
+        gl_FragColor = vec4(color, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }
+    `,
+  });
 }

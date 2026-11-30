@@ -1,9 +1,10 @@
 import {
-  CITY_HALF_WIDTH,
-  CROSS_STREETS,
-  ROAD_END,
-  ROAD_START,
-  SIDE_STREETS,
+  crossStreetsForScope,
+  halfWidthForScope,
+  roadEndForScope,
+  roadStartForScope,
+  sideStreetsForScope,
+  type WorldScope,
 } from "../world.ts";
 import type { Maneuver, Point, Route } from "./types.ts";
 
@@ -22,19 +23,24 @@ function samePoint(a: Point, b: Point): boolean {
 }
 
 /** Snap a position to the closest road centreline, including its finite endpoints. */
-export function nearestRoadPoint(point: Point): Point {
-  let best: Point = { x: SIDE_STREETS[0], z: clamp(point.z, ROAD_END, ROAD_START) };
+export function nearestRoadPoint(point: Point, scope: WorldScope = "full"): Point {
+  const halfWidth = halfWidthForScope(scope);
+  const roadStart = roadStartForScope(scope);
+  const roadEnd = roadEndForScope(scope);
+  const sideStreets = sideStreetsForScope(scope);
+  const crossStreets = crossStreetsForScope(scope);
+  let best: Point = { x: sideStreets[0], z: clamp(point.z, roadEnd, roadStart) };
   let bestDistance = distance(point, best);
-  for (const x of SIDE_STREETS) {
-    const candidate = { x, z: clamp(point.z, ROAD_END, ROAD_START) };
+  for (const x of sideStreets) {
+    const candidate = { x, z: clamp(point.z, roadEnd, roadStart) };
     const candidateDistance = distance(point, candidate);
     if (candidateDistance < bestDistance) {
       best = candidate;
       bestDistance = candidateDistance;
     }
   }
-  for (const z of CROSS_STREETS) {
-    const candidate = { x: clamp(point.x, -CITY_HALF_WIDTH, CITY_HALF_WIDTH), z };
+  for (const z of crossStreets) {
+    const candidate = { x: clamp(point.x, -halfWidth, halfWidth), z };
     const candidateDistance = distance(point, candidate);
     if (candidateDistance < bestDistance) {
       best = candidate;
@@ -70,32 +76,37 @@ function connect(graph: Graph, a: number, b: number): void {
   graph.edges[b].push({ node: a, cost });
 }
 
-function makeGraph(start: Point, end: Point): { graph: Graph; startIndex: number; endIndex: number } {
+function makeGraph(start: Point, end: Point, scope: WorldScope = "full"): { graph: Graph; startIndex: number; endIndex: number } {
+  const halfWidth = halfWidthForScope(scope);
+  const roadStart = roadStartForScope(scope);
+  const roadEnd = roadEndForScope(scope);
+  const sideStreets = sideStreetsForScope(scope);
+  const crossStreets = crossStreetsForScope(scope);
   const graph: Graph = { points: [], edges: [] };
-  for (const x of SIDE_STREETS) {
-    addPoint(graph, { x, z: ROAD_START });
-    addPoint(graph, { x, z: ROAD_END });
-    for (const z of CROSS_STREETS) addPoint(graph, { x, z });
+  for (const x of sideStreets) {
+    addPoint(graph, { x, z: roadStart });
+    addPoint(graph, { x, z: roadEnd });
+    for (const z of crossStreets) addPoint(graph, { x, z });
   }
-  for (const z of CROSS_STREETS) {
-    addPoint(graph, { x: -CITY_HALF_WIDTH, z });
-    addPoint(graph, { x: CITY_HALF_WIDTH, z });
+  for (const z of crossStreets) {
+    addPoint(graph, { x: -halfWidth, z });
+    addPoint(graph, { x: halfWidth, z });
   }
   const startIndex = addPoint(graph, start);
   const endIndex = addPoint(graph, end);
 
   // Split each road at intersections and both projected endpoints.
-  for (const x of SIDE_STREETS) {
+  for (const x of sideStreets) {
     const members = graph.points
       .map((point, index) => ({ point, index }))
-      .filter(({ point }) => Math.abs(point.x - x) < EPSILON && point.z >= ROAD_END && point.z <= ROAD_START)
+      .filter(({ point }) => Math.abs(point.x - x) < EPSILON && point.z >= roadEnd && point.z <= roadStart)
       .sort((a, b) => a.point.z - b.point.z);
     for (let i = 1; i < members.length; i++) connect(graph, members[i - 1].index, members[i].index);
   }
-  for (const z of CROSS_STREETS) {
+  for (const z of crossStreets) {
     const members = graph.points
       .map((point, index) => ({ point, index }))
-      .filter(({ point }) => Math.abs(point.z - z) < EPSILON && Math.abs(point.x) <= CITY_HALF_WIDTH)
+      .filter(({ point }) => Math.abs(point.z - z) < EPSILON && Math.abs(point.x) <= halfWidth)
       .sort((a, b) => a.point.x - b.point.x);
     for (let i = 1; i < members.length; i++) connect(graph, members[i - 1].index, members[i].index);
   }
@@ -154,11 +165,11 @@ export function pathDistance(points: readonly Point[]): number {
 }
 
 /** Shortest route on the street network; endpoints are connected to the road. */
-export function findRoute(origin: Point, destination: Point): Route | null {
+export function findRoute(origin: Point, destination: Point, scope: WorldScope = "full"): Route | null {
   if (![origin.x, origin.z, destination.x, destination.z].every(Number.isFinite)) return null;
-  const start = nearestRoadPoint(origin);
-  const end = nearestRoadPoint(destination);
-  const { graph, startIndex, endIndex } = makeGraph(start, end);
+  const start = nearestRoadPoint(origin, scope);
+  const end = nearestRoadPoint(destination, scope);
+  const { graph, startIndex, endIndex } = makeGraph(start, end, scope);
   const path = shortestPath(graph, startIndex, endIndex);
   if (!path.length) return null;
   const points = simplifyPath([origin, ...path.map((index) => graph.points[index]), destination]);
@@ -166,9 +177,9 @@ export function findRoute(origin: Point, destination: Point): Route | null {
 }
 
 /** The next corner is derived from actual route geometry, not the car heading. */
-export function nextManeuver(route: Route): Maneuver | null {
+export function nextManeuver(route: Route, scope: WorldScope = "full"): Maneuver | null {
   if (!route.points.length) return null;
-  const projectedStart = nearestRoadPoint(route.points[0]);
+  const projectedStart = nearestRoadPoint(route.points[0], scope);
   const startsOffCentre = route.points.length > 2 && !samePoint(route.points[0], projectedStart) && samePoint(route.points[1], projectedStart);
   let distanceToTurn = startsOffCentre ? distance(route.points[0], route.points[1]) : 0;
   for (let i = startsOffCentre ? 2 : 1; i < route.points.length - 1; i++) {
@@ -177,7 +188,7 @@ export function nextManeuver(route: Route): Maneuver | null {
     const c = route.points[i + 1];
     distanceToTurn += distance(a, b);
     // The final lane-centre offset is not a navigational turn.
-    if (i === route.points.length - 2 && distance(b, c) < 10 && samePoint(nearestRoadPoint(c), b)) continue;
+    if (i === route.points.length - 2 && distance(b, c) < 10 && samePoint(nearestRoadPoint(c, scope), b)) continue;
     const ux = b.x - a.x, uz = b.z - a.z;
     const vx = c.x - b.x, vz = c.z - b.z;
     const cross = ux * vz - uz * vx;

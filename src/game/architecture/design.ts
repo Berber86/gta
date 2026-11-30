@@ -143,6 +143,14 @@ function masonry(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
     const z = b.z - b.w / 2 + (i + 0.5) * b.w / count;
     for (let y = 6.4; y < b.h - 1; y += 3.2) {
       frontElement(boxes, b, z, y - 0.5, Math.min(1.7, b.w / count * 0.65), 0.12, "light-stone", "window-sill");
+      if (r.chance(0.18)) {
+        frontElement(boxes, b, z + 0.35, y - 0.16, 0.72, 0.48, "dark-metal", "ac-unit", 0.2);
+      }
+    }
+  }
+  for (const dz of [-1, 1]) {
+    if (b.w > 9) {
+      frontElement(boxes, b, b.z + dz * (b.w / 2 - 0.45), (b.h + 3.2) / 2, 0.14, Math.max(0.5, b.h - 3.6), "dark-metal", "downspout", 0.14);
     }
   }
   const chimneyHeight = 1.5 + r.range(0, 1.2);
@@ -160,7 +168,17 @@ function residential(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
     const z = b.z - b.w * 0.25 + (columns === 1 ? b.w * 0.25 : i * b.w * 0.5);
     frontElement(boxes, b, z, (b.h + 4) / 2, 0.35, Math.max(0.5, b.h - 4.3), "light-stone", "stairwell-pier");
   }
-  band(boxes, b, b.h - 0.22, 0.32, "light-stone", "residential-cornice", 0.04);
+  if (b.w > 9) {
+    frontElement(boxes, b, b.z - (b.w / 2 - 0.45), (b.h + 3.2) / 2, 0.14, Math.max(0.5, b.h - 3.6), "dark-metal", "downspout", 0.14);
+  }
+  for (let y = 6.4; y < b.h - 1; y += 6.4) {
+    if (r.chance(0.42)) {
+      const z = b.z + (r.next() - 0.5) * Math.max(1, b.w - 2.6);
+      frontElement(boxes, b, z, y - 0.2, 0.76, 0.46, "concrete", "ac-unit", 0.2);
+    }
+  }
+  band(boxes, b, b.h - 0.22, 0.38, "light-stone", "residential-cornice", 0.02);
+  band(boxes, b, b.h + 0.18, 0.16, "dark-metal", "residential-coping", 0.01);
   const penthouseHeight = r.range(2.0, 3.2);
   box(boxes, "residential-penthouse", "concrete", b.x + b.d * 0.08, b.h + penthouseHeight / 2, b.z, b.d * 0.56, penthouseHeight, b.w * 0.52);
   box(boxes, "penthouse-roof", "light-stone", b.x + b.d * 0.08, b.h + penthouseHeight, b.z, b.d * 0.59, 0.22, b.w * 0.55);

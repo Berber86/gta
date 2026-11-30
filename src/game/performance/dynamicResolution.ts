@@ -23,6 +23,6 @@ export function pixelRatioFor(requested: number, width: number, height: number, 
 /** Budget in device pixels per quality tier. */
 export const PIXEL_BUDGETS = {
   high: 3_700_000,
-  medium: 2_000_000,
-  low: 1_000_000,
+  medium: 680_000,
+  low: 380_000,
 } as const;

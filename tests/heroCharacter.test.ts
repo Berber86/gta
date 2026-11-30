@@ -1,0 +1,229 @@
+import { test } from "node:test";
+import { strict as assert } from "node:assert";
+import * as THREE from "three";
+import { HERO_PROPORTIONS } from "../src/game/player/heroProportions.ts";
+import {
+  createBackwardsCapParts,
+  createCargoShortsLegGeometry,
+  createCargoShortsPelvisGeometry,
+  createEarGeometry,
+  createEyebrowGeometry,
+  createHeroForearmGeometry,
+  createHeroHairGeometry,
+  createHeroHandParts,
+  createHeroHeadGeometry,
+  createHeroNeckChestSkinGeometry,
+  createHeroNecklaceGeometry,
+  createHeroShinParts,
+  createHeroTankTopParts,
+  createHeroThighGeometry,
+  createHeroUpperArmGeometry,
+  createShortsBeltParts,
+  createSneakerParts,
+  createWristAccessoryParts,
+} from "../src/game/player/heroGeometry.ts";
+import { computeHeroPose } from "../src/game/player/heroPose.ts";
+import { createHeroRig } from "../src/game/player/heroRig.ts";
+import { createHeroTextures } from "../src/game/player/heroTextures.ts";
+
+function assertValidGeometry(geo: THREE.BufferGeometry, name: string) {
+  const pos = geo.getAttribute("position");
+  const norm = geo.getAttribute("normal");
+  const uv = geo.getAttribute("uv");
+  assert.ok(pos && pos.count >= 3, `${name}: has vertices`);
+  assert.ok(norm && norm.count === pos.count, `${name}: has matching normals`);
+  assert.ok(uv && uv.count === pos.count, `${name}: has matching UVs`);
+  for (let i = 0; i < pos.count; i++) {
+    assert.ok(
+      Number.isFinite(pos.getX(i)) && Number.isFinite(pos.getY(i)) && Number.isFinite(pos.getZ(i)),
+      `${name}: finite vertex ${i}`,
+    );
+    assert.ok(
+      Number.isFinite(norm.getX(i)) && Number.isFinite(norm.getY(i)) && Number.isFinite(norm.getZ(i)),
+      `${name}: finite normal ${i}`,
+    );
+  }
+  geo.computeBoundingBox();
+  assert.ok(geo.boundingBox && !geo.boundingBox.isEmpty(), `${name}: non-empty bounding box`);
+}
+
+test("HERO_PROPORTIONS defines coherent athletic human proportions", () => {
+  const p = HERO_PROPORTIONS;
+  assert.ok(p.totalHeight >= 1.75 && p.totalHeight <= 1.88, "hero height around 1.81 m");
+  assert.ok(Math.abs(p.ankleY + p.shinLength + p.thighLength - p.hipY) < 1e-6, "leg segments sum to hipY");
+  assert.ok(p.shoulderHalfSpan > p.hipHalfSpan * 1.6, "athletic shoulder-to-hip ratio");
+  assert.ok(p.headCenterY + p.headRadiusY < p.totalHeight + 0.02, "head fits cleanly within stature");
+});
+
+test("hero procedural geometry builders generate valid watertight attributes", () => {
+  const cap = createBackwardsCapParts();
+  const tank = createHeroTankTopParts();
+  const handL = createHeroHandParts(1);
+  const watch = createWristAccessoryParts(1);
+  const bracelets = createWristAccessoryParts(-1);
+  const beltParts = createShortsBeltParts();
+  const shin = createHeroShinParts();
+  const sneaker = createSneakerParts();
+
+  const parts: Array<[string, THREE.BufferGeometry]> = [
+    ["head", createHeroHeadGeometry()],
+    ["ear", createEarGeometry(1)],
+    ["eyebrow", createEyebrowGeometry(1)],
+    ["cap.crown", cap.crown],
+    ["cap.visor", cap.visor],
+    ["cap.strap", cap.strap],
+    ["cap.button", cap.button],
+    ["hair", createHeroHairGeometry()],
+    ["neckChestSkin", createHeroNeckChestSkinGeometry()],
+    ["tank.body", tank.body],
+    ["tank.leftStrap", tank.leftStrap],
+    ["tank.rightStrap", tank.rightStrap],
+    ["tank.neckTrim", tank.neckTrim],
+    ["necklace", createHeroNecklaceGeometry()],
+    ["upperArm", createHeroUpperArmGeometry(1)],
+    ["forearm", createHeroForearmGeometry(1)],
+    ["hand.palm", handL.palmAndThumb],
+    ["hand.fingers", handL.fingers],
+    ["watch.strap", watch.strap],
+    ["watch.case", watch.caseMetal!],
+    ["watch.dial", watch.dial!],
+    ["bracelets", bracelets.strap],
+    ["shortsPelvis", createCargoShortsPelvisGeometry()],
+    ["shortsBelt", beltParts.belt],
+    ["shortsBuckle", beltParts.buckle],
+    ["shortsLeg", createCargoShortsLegGeometry(1)],
+    ["thigh", createHeroThighGeometry()],
+    ["shin.skin", shin.skin],
+    ["shin.sock", shin.sock],
+    ["sneaker.outsole", sneaker.outsole],
+    ["sneaker.midsole", sneaker.midsole],
+    ["sneaker.upper", sneaker.upper],
+    ["sneaker.laces", sneaker.laces],
+  ];
+
+  for (const [name, geo] of parts) {
+    assertValidGeometry(geo, name);
+    geo.dispose();
+  }
+});
+
+test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain & disposal", () => {
+  const rig = createHeroRig(null);
+  rig.applyPose(computeHeroPose(0, 1.5, 0, 0, 0));
+  rig.root.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(rig.root);
+  assert.ok(box.min.y > -0.02 && box.min.y < 0.02, `feet grounded at y=0 (got ${box.min.y.toFixed(4)})`);
+  assert.ok(box.max.y > 1.76 && box.max.y < 1.85, `hero total height ~1.81m (got ${box.max.y.toFixed(4)})`);
+
+  let meshCount = 0;
+  let triangleCount = 0;
+  rig.root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    meshCount += 1;
+    assert.equal(mesh.castShadow, true, "hero meshes cast directional shadows");
+    const idx = mesh.geometry.index;
+    const pos = mesh.geometry.getAttribute("position");
+    triangleCount += idx ? idx.count / 3 : pos.count / 3;
+  });
+
+  assert.ok(meshCount >= 35, `expected rich multi-part mesh hierarchy (got ${meshCount})`);
+  assert.ok(triangleCount <= 25000, `triangle budget mobile-friendly (got ${triangleCount})`);
+
+  // Rain wetness toggle & relaxed natural blink pose update cleanly
+  rig.setRain(true);
+  rig.setRain(false);
+  const idlePose = computeHeroPose(0, 1.5, 0, 0, 0);
+  rig.applyPose(idlePose);
+  assert.ok(rig.eyelidL.rotation.x >= 0.2 && rig.eyelidR.rotation.x >= 0.2, "relaxed upper eyelids cover top of sclera");
+  const blinkPose = computeHeroPose(0, 4.17, 0, 0, 0);
+  rig.applyPose(blinkPose);
+  assert.ok(blinkPose.blink > 0.2, "eye blink activates within periodic 4.1s window");
+  assert.ok(rig.eyelidL.rotation.x > 0.4 && rig.eyelidR.rotation.x > 0.4, "eyelids rotate forward on blink");
+
+  // Tank top upper-chest perimeter strictly encloses underlying neck/chest skin
+  const tank = createHeroTankTopParts();
+  const skin = createHeroNeckChestSkinGeometry();
+  const tPos = tank.body.getAttribute("position");
+  const sPos = skin.getAttribute("position");
+  let maxTankR = 0;
+  let chestSkinR = 0;
+  for (let i = 0; i < tPos.count; i++) {
+    if (tPos.getY(i) > 0.04) maxTankR = Math.max(maxTankR, Math.hypot(tPos.getX(i), tPos.getZ(i)));
+  }
+  for (let i = 0; i < sPos.count; i++) {
+    if (Math.abs(sPos.getY(i)) <= 0.05) chestSkinR = Math.max(chestSkinR, Math.hypot(sPos.getX(i), sPos.getZ(i)));
+  }
+  assert.ok(maxTankR > chestSkinR, `tank upper chest (${maxTankR.toFixed(3)}) clears chest skin (${chestSkinR.toFixed(3)})`);
+  tank.body.dispose();
+  tank.leftStrap.dispose();
+  tank.rightStrap.dispose();
+  tank.neckTrim.dispose();
+  skin.dispose();
+
+  rig.dispose();
+});
+
+test("computeHeroPose produces realistic idle, stride symmetry, sprint lean & turn anticipation", () => {
+  const idleA = computeHeroPose(0, 0.2, 0, 0, 0);
+  const idleB = computeHeroPose(0, 2.0, 0, 0, 0);
+  assert.notEqual(idleA.breathScale, idleB.breathScale, "breathing modulates idle chest expansion");
+  assert.notEqual(idleA.pelvisRoll, idleB.pelvisRoll, "weight shift modulates idle stance");
+
+  const stride0 = computeHeroPose(0.8, 0, 1, 1.8, 0);
+  const strideHalf = computeHeroPose(0.8 + Math.PI, 0, 1, 1.8, 0);
+  assert.ok(Math.abs(stride0.leftLeg.hipX + stride0.rightLeg.hipX) < 0.06, "legs swing in antiphase");
+  assert.ok(Math.abs(stride0.leftLeg.hipX - strideHalf.rightLeg.hipX) < 0.06, "half-cycle symmetry across legs");
+  assert.ok(stride0.leftLeg.kneeX >= 0 && stride0.rightLeg.kneeX >= 0, "knees only bend backward (>= 0)");
+  assert.ok(stride0.leftArm.lowerX <= 0 && stride0.rightArm.lowerX <= 0, "elbows only bend forward (<= 0)");
+  assert.ok(stride0.torsoPitch > 0.14, "sprint leans torso forward");
+  assert.ok(stride0.headPitch < 0, "head counter-pitches to stay level during sprint");
+
+  const turnPose = computeHeroPose(0, 1.0, 0.5, 1.0, 0.8);
+  assert.ok(turnPose.torsoRoll > 0.05 && turnPose.headYaw > 0.05, "turn lean banks torso and turns gaze into turn");
+});
+
+test("createHeroTextures returns null cleanly in non-DOM Node environment", () => {
+  assert.equal(createHeroTextures(), null);
+});
+
+test("createHeroRig lightweight mode replaces physical shaders with standard materials and prunes micro shadows", () => {
+  const full = createHeroRig(null);
+  const lite = createHeroRig(null, { lightweight: true });
+
+  let fullPhysical = 0;
+  let fullShadows = 0;
+  full.root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.material instanceof THREE.MeshPhysicalMaterial) fullPhysical++;
+    if (mesh.castShadow) fullShadows++;
+  });
+
+  let litePhysical = 0;
+  let liteShadows = 0;
+  let liteMeshes = 0;
+  let liteSkinSss = 0;
+  let liteFabricSheen = 0;
+  lite.root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    liteMeshes++;
+    const mat = mesh.material as THREE.Material;
+    if (mat instanceof THREE.MeshPhysicalMaterial) litePhysical++;
+    if (mat.userData?.skinSss) liteSkinSss++;
+    if (mat.userData?.fabricSheen) liteFabricSheen++;
+    if (mesh.castShadow) liteShadows++;
+  });
+
+  assert.ok(fullPhysical > 0, "high tier uses MeshPhysicalMaterial on skin/cloth");
+  assert.equal(litePhysical, 0, "lightweight tier avoids MeshPhysicalMaterial");
+  assert.ok(liteSkinSss > 0, "lightweight tier retains custom wrapped-diffuse SSS skin shader");
+  assert.ok(liteFabricSheen > 0, "lightweight tier retains custom fabric micro-sheen shader");
+  assert.ok(liteMeshes >= 35, "lightweight hero keeps full silhouette hierarchy");
+  assert.ok(liteShadows > 10 && liteShadows < fullShadows, "lightweight hero prunes micro shadow meshes");
+
+  full.dispose();
+  lite.dispose();
+});

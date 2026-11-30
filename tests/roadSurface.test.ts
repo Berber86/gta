@@ -161,3 +161,8 @@ test("utility covers are deterministic, on asphalt and away from intersections",
     if (onCross) assert.ok(SIDE_STREETS.every((x) => Math.abs(cover.x - x) > 14));
   }
 });
+
+test("arterial and cross asphalt recipes expose distinct mineral aggregate and normal relief", () => {
+  assert.ok(ARTERIAL_ASPHALT.aggregate >= 24 && ARTERIAL_ASPHALT.normalStrength >= 2.0);
+  assert.ok(CROSS_ASPHALT.aggregate >= 24 && CROSS_ASPHALT.normalStrength >= 2.0);
+});

@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { useSettings } from "../settings/store";
 import { batchRoadWear, createRoadWear, type WearBatch, type WearKind } from "./wearLayout";
 import { createWearTexture } from "./wearTextures";
+import { inWorldScopeXZ, type WorldScope } from "../world";
 
 const KINDS: readonly WearKind[] = ["patch", "crack", "tire", "stain", "seam"];
 
@@ -31,8 +32,8 @@ function WearSection({ batch, texture, wet }: { batch: WearBatch; texture: THREE
     <meshStandardMaterial
       map={texture}
       transparent
-      opacity={wet ? 0.58 : 0.82}
-      roughness={wet ? 0.65 : 0.96}
+      opacity={wet ? 0.62 : 0.88}
+      roughness={wet ? 0.56 : 0.94}
       metalness={wet ? 0.08 : 0}
       depthWrite={false}
       polygonOffset
@@ -41,9 +42,12 @@ function WearSection({ batch, texture, wet }: { batch: WearBatch; texture: THREE
   </instancedMesh>;
 }
 
-export function RoadWear() {
+export function RoadWear({ scope = "full" }: { scope?: WorldScope }) {
   const wet = useSettings((state) => state.preferences.weather === "rain");
-  const batches = useMemo(() => batchRoadWear(createRoadWear()), []);
+  const batches = useMemo(
+    () => batchRoadWear(createRoadWear().filter((item) => inWorldScopeXZ(item.x, item.z, scope, -3, -3))),
+    [scope],
+  );
   const textures = useMemo(() => Object.fromEntries(KINDS.map((kind) => [kind, createWearTexture(kind)])) as Record<WearKind, THREE.CanvasTexture>, []);
   useEffect(() => () => { for (const texture of Object.values(textures)) texture.dispose(); }, [textures]);
   return <group>

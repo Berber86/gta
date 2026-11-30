@@ -1,15 +1,15 @@
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Environment, Lightformer } from "@react-three/drei";
-import { EffectComposer, Bloom, Vignette, SMAA, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
+import { EffectComposer, Bloom, ToneMapping, Vignette, SMAA, BrightnessContrast, HueSaturation, N8AO } from "@react-three/postprocessing";
 import * as THREE from "three";
 import { City } from "./City";
 import { Outskirts } from "./Outskirts";
 import { PlayerCar } from "./PlayerCar";
+import { PlayerCharacter } from "./PlayerCharacter";
 import { Traffic } from "./Traffic";
 import { Pedestrians } from "./cityLife/Pedestrians";
-import { useGame } from "./store";
-import { car as playerCarState } from "./store";
+import { focusPosition, useGame } from "./store";
 import { FpsSampler } from "./fps";
 import { useSettings } from "./settings/store";
 import { RouteOverlay } from "./navigation/RouteOverlay";
@@ -23,7 +23,7 @@ import { StreetDetails } from "./graphics/StreetDetails";
 import { requestedPixelRatio } from "./performance/quality";
 import { PIXEL_BUDGETS, pixelRatioFor } from "./performance/dynamicResolution";
 import { CLOUDS_PER_SLOT, CloudCover } from "./graphics/Clouds";
-import { qualityProfile, resolveTier, type QualityTier } from "./performance/qualityProfile";
+import { qualityProfile, resolveTier, shadowMapSize, type QualityTier } from "./performance/qualityProfile";
 import { ShadowController } from "./performance/ShadowController";
 import { QualityContext } from "./performance/QualityContext";
 import { ResolutionController } from "./performance/ResolutionController";
@@ -62,17 +62,18 @@ function RendererSize({ onSize }: { onSize: (size: { width: number; height: numb
  * and its target move together, snapped to a texel-sized grid so the shadow edges
  * do not crawl while driving.
  */
-function ShadowFollow({ target, profile }: { target: React.RefObject<THREE.DirectionalLight | null>; profile: AtmosphereProfile }) {
+function ShadowFollow({ target, profile, tier }: { target: React.RefObject<THREE.DirectionalLight | null>; profile: AtmosphereProfile; tier: QualityTier }) {
   const extent = shadowExtent(profile);
-  const mapSize = 2048;
+  const mapSize = shadowMapSize(qualityProfile(tier), 2048);
   const texel = (extent * 2) / mapSize;
   useFrame(() => {
     const light = target.current;
     if (!light) return;
     // Snap the anchor to the texel grid in light space; without this the whole
     // shadow map shimmers as the car creeps forward.
-    const anchorX = Math.round(playerCarState.x / texel) * texel;
-    const anchorZ = Math.round(playerCarState.z / texel) * texel;
+    const focus = focusPosition();
+    const anchorX = Math.round(focus.x / texel) * texel;
+    const anchorZ = Math.round(focus.z / texel) * texel;
     const direction = shadowDirection(profile.sunDirection);
     light.position.set(anchorX + direction.x * 70, direction.y * 70, anchorZ + direction.z * 70);
     light.target.position.set(anchorX, 0, anchorZ);
@@ -105,12 +106,13 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
   return (
     <>
       <ShadowController target={sun} tier={tier} />
-      <ShadowFollow target={sun} profile={profile} />
+      <ShadowFollow target={sun} profile={profile} tier={tier} />
       <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[shadowDirection(profile.sunDirection).x * 70, shadowDirection(profile.sunDirection).y * 70, shadowDirection(profile.sunDirection).z * 70]} castShadow />
       <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
       <SkyFill profile={profile} />
       <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
       <PlayerCar headlights={quality.pointLights.headlights} />
+      <PlayerCharacter />
     </>
   );
 }
@@ -130,10 +132,13 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
         <sphereGeometry args={[1, 32, 16]} />
         <meshBasicMaterial map={grad} side={THREE.BackSide} />
       </mesh>
-      <Lightformer form="circle" intensity={reflection.reflectionSun} color={profile.sunColor} scale={7} position={sun} target={[0, 0, 0]} />
+      <Lightformer form="circle" intensity={reflection.reflectionSun} color={profile.sunColor} scale={8} position={sun} target={[0, 0, 0]} />
       <Lightformer form="rect" intensity={reflection.reflectionSky} color={profile.skyColor} scale={[200, 60, 1]} position={[0, 60, 0]} rotation-x={Math.PI / 2} />
-      <Lightformer form="rect" intensity={0.25} color={profile.skyHorizon} scale={[200, 24, 1]} position={[0, 10, -120]} />
-      <Lightformer form="rect" intensity={0.25} color={profile.skyHorizon} scale={[200, 24, 1]} position={[0, 10, 120]} rotation-y={Math.PI} />
+      <Lightformer form="rect" intensity={0.55} color={profile.skyHorizon} scale={[200, 26, 1]} position={[0, 10, -120]} />
+      <Lightformer form="rect" intensity={0.42} color={profile.skyHorizon} scale={[200, 26, 1]} position={[0, 10, 120]} rotation-y={Math.PI} />
+      {/* Lateral boulevard warm reflection strips give vehicle flanks & windows GTA V canyon highlights. */}
+      <Lightformer form="rect" intensity={0.58} color={profile.sunGlow} scale={[180, 12, 1]} position={[-110, 9, 0]} rotation-y={Math.PI / 2} />
+      <Lightformer form="rect" intensity={0.46} color={profile.skyMiddle} scale={[180, 12, 1]} position={[110, 9, 0]} rotation-y={-Math.PI / 2} />
     </Environment>
   );
 }
@@ -171,12 +176,15 @@ function Exposure({ value }: { value: number }) {
 
 function Effects({ tier, bloom }: { tier: QualityTier; bloom: number }) {
   const quality = qualityProfile(tier);
+  if (!quality.postprocessing) return null;
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
-      {quality.ao ? <N8AO aoRadius={1.15} intensity={1.35} distanceFalloff={1.0} quality="low" halfRes color="#1a1008" /> : <></>}
-      <Bloom resolutionScale={quality.tier === "high" ? 0.5 : 0.35} intensity={bloom * 0.7 * quality.bloom} luminanceThreshold={1.3} luminanceSmoothing={0.2} mipmapBlur radius={0.65} />
-      <HueSaturation saturation={0.04} />
-      <BrightnessContrast contrast={0.07} brightness={0} />
+      {quality.ao ? <N8AO aoRadius={1.22} intensity={1.65} distanceFalloff={0.95} quality="low" halfRes color="#1a1008" /> : <></>}
+      <Bloom resolutionScale={0.5} intensity={bloom * 0.9 * quality.bloom} luminanceThreshold={1.04} luminanceSmoothing={0.26} mipmapBlur radius={0.7} />
+      {/* EffectComposer forces gl.toneMapping = NoToneMapping; apply ACES Filmic here (ToneMappingMode.ACES_FILMIC = 6) so high tier matches medium/low. */}
+      <ToneMapping mode={6} />
+      <HueSaturation saturation={0.07} />
+      <BrightnessContrast contrast={0.08} brightness={0.01} />
       <Vignette eskil={false} offset={0.3} darkness={0.4} />
       <SMAA />
     </EffectComposer>
@@ -218,15 +226,20 @@ export function Scene() {
 
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
+  const worldScope = useGame((s) => s.worldScope);
   const profile = useMemo(() => weatherLighting(getAtmosphere(timeOfDay), weather), [timeOfDay, weather]);
   const sunDirection = normalizedDirection(profile.sunDirection);
+  const tierQuality = qualityProfile(tier);
+  const enableLampPointLights =
+    tierQuality.pointLights.streetLamps > 0 &&
+    (profile.streetLights >= 0.5 || (tier === "high" && profile.streetLights > 0));
   return (
     <Canvas
       shadows="soft"
       dpr={ratio}
       camera={{ fov: 60, near: 0.3, far: 1600, position: [0, 3, 8] }}
       gl={{
-        antialias: false,
+        antialias: true,
         powerPreference: "high-performance",
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 0.95,
@@ -255,16 +268,16 @@ export function Scene() {
       />
       <Suspense fallback={null}>
         <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
-        <CloudCover profile={profile} count={qualityProfile(tier).clouds * CLOUDS_PER_SLOT} />
+        <CloudCover profile={profile} count={tierQuality.clouds * CLOUDS_PER_SLOT} cells={tier === "high" ? 2 : 1} />
         <Lighting profile={profile} tier={tier} />
-        {profile.streetLights > 0 && <CityIllumination intensity={profile.streetLights} tier={tier} />}
-        <WeatherEffects weather={weather} stars={starOpacity(profile)} low={tier === "low"} night={timeOfDay === "night"} />
-        <City tier={tier} />
-        <StreetDetails />
-        <Outskirts />
+        {enableLampPointLights && <CityIllumination key={worldScope} intensity={profile.streetLights} tier={tier} scope={worldScope} />}
+        <WeatherEffects key={worldScope} weather={weather} stars={starOpacity(profile)} low={tier === "low"} night={timeOfDay === "night"} scope={worldScope} />
+        <City key={worldScope} tier={tier} scope={worldScope} />
+        <StreetDetails key={`details-${worldScope}`} scope={worldScope} />
+        <Outskirts key={`outskirts-${worldScope}`} scope={worldScope} />
         <RouteOverlay />
-        <Traffic />
-        <Pedestrians />
+        <Traffic key={`traffic-${worldScope}`} scope={worldScope} />
+        <Pedestrians key={`pedestrians-${worldScope}`} scope={worldScope} />
       </Suspense>
       <Effects tier={tier} bloom={profile.bloom} />
       {new URLSearchParams(window.location.search).get("perf") === "1" && <Diagnostics tier={tier} />}

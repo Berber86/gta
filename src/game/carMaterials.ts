@@ -32,7 +32,7 @@ const FABRIC_SCALE = [3, 3];
 
 export function createCarMaterials(color: string): CarMaterialSet {
   const paint = new THREE.Color(color);
-  return {
+  const materials: CarMaterialSet = {
     // Tinted base + clear coat. The coat roughness is what decides whether the
     // sun is a dot or a line: 0.05 spreads it just enough to read as lacquer.
     body: new THREE.MeshPhysicalMaterial({
@@ -42,11 +42,11 @@ export function createCarMaterials(color: string): CarMaterialSet {
       // pink, brighter than the sky it was reflecting. 0.25 keeps the flake at
       // chroma 18-20 and lets the coat do the rest.
       metalness: 0.25,
-      roughness: 0.32,
+      roughness: 0.28,
       clearcoat: 1,
-      clearcoatRoughness: 0.05,
-      envMapIntensity: 1.2,
-      sheen: 0.15,
+      clearcoatRoughness: 0.038,
+      envMapIntensity: 1.55,
+      sheen: 0.18,
       sheenRoughness: 0.6,
       sheenColor: paint.clone().lerp(new THREE.Color("#ffffff"), 0.25),
     }),
@@ -54,14 +54,14 @@ export function createCarMaterials(color: string): CarMaterialSet {
     // The old glass was metalness 0.9 at roughness 0.04 -- a black mirror that went
     // opaque at sunset instead of picking up the horizon.
     glass: new THREE.MeshPhysicalMaterial({
-      color: "#1a2126",
-      metalness: 0.15,
-      roughness: 0.05,
+      color: "#111820",
+      metalness: 0.16,
+      roughness: 0.04,
       clearcoat: 1,
-      clearcoatRoughness: 0.02,
-      envMapIntensity: 2,
+      clearcoatRoughness: 0.018,
+      envMapIntensity: 2.25,
       transparent: true,
-      opacity: 0.62,
+      opacity: 0.74,
     }),
     chrome: new THREE.MeshStandardMaterial({ color: "#e8ebee", metalness: 1, roughness: 0.08, envMapIntensity: 1.6 }),
     metal: new THREE.MeshStandardMaterial({ color: "#a8adb4", metalness: 0.92, roughness: 0.32, envMapIntensity: 1.2 }),
@@ -76,19 +76,24 @@ export function createCarMaterials(color: string): CarMaterialSet {
     // up the flat fill without a second texture file.
     carpet: new THREE.MeshStandardMaterial({ color: "#2a2b2e", roughness: 0.95, metalness: 0, map: fabricGrain() ?? undefined }),
     rubber: new THREE.MeshStandardMaterial({ color: "#141414", roughness: 0.92, metalness: 0.02 }),
-    lamp: new THREE.MeshStandardMaterial({ color: "#3a0505", emissive: "#ff1e14", emissiveIntensity: 2.2, toneMapped: false }),
+    lamp: new THREE.MeshStandardMaterial({ color: "#260204", emissive: "#d90814", emissiveIntensity: 1.8, toneMapped: false }),
     lens: new THREE.MeshPhysicalMaterial({
-      color: "#c9d6e6",
-      metalness: 0.1,
-      roughness: 0.06,
+      color: "#dce8f6",
+      metalness: 0.08,
+      roughness: 0.05,
       clearcoat: 1,
       transparent: true,
-      opacity: 0.55,
-      envMapIntensity: 2,
+      opacity: 0.42,
+      envMapIntensity: 2.1,
     }),
     blue: new THREE.MeshStandardMaterial({ color: "#1e90ff", roughness: 0.4 }),
-    yellow: new THREE.MeshStandardMaterial({ color: "#f8cc00", roughness: 0.35, metalness: 0.2 }),
+    // Enamel crest/trim yellow: dielectric (metalness: 0) with non-zero blue avoids mobile IBL/shader green collapse.
+    yellow: new THREE.MeshStandardMaterial({ color: "#f2be22", roughness: 0.34, metalness: 0 }),
   };
+  for (const [key, material] of Object.entries(materials)) {
+    material.name = key;
+  }
+  return materials;
 }
 
 /**

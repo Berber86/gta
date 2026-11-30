@@ -121,6 +121,14 @@ test("section culling follows the camera heading, not the world axis", () => {
   assert.equal(groupZ(Number.NaN, 100), 0);
 });
 
+test("mobile quality tiers skip expensive postprocessing and cap framebuffer pixels tightly", () => {
+  assert.equal(qualityProfile("high").postprocessing, true);
+  assert.equal(qualityProfile("medium").postprocessing, false);
+  assert.equal(qualityProfile("low").postprocessing, false);
+  assert.ok(PIXEL_BUDGETS.medium <= 800_000, "medium tier keeps mobile render resolution lean");
+  assert.ok(PIXEL_BUDGETS.low <= 450_000, "low tier stays within ultra-lean pixel budget");
+});
+
 test("map labels flip away from the frame edge", () => {
   // Values mirror the minimap view: 170 m wide, centred on the car.
   const flip = (landmarkX: number, carX: number) => landmarkX - (carX - 85) > 170 * 0.62;

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { createLotSurfaces, parkingStalls, courtyardFences, backyardTrees, type LotSurface } from "./lotSurfaces";
 import { LOT_PATTERNS, lotRepeat } from "./lotTexturePatterns";
+import { inWorldScopeXZ, type WorldScope } from "../world";
 
 function canvasTexture(kind: LotSurface["kind"], repeat: [number, number]): THREE.CanvasTexture {
   const size = 256;
@@ -20,7 +21,7 @@ function canvasTexture(kind: LotSurface["kind"], repeat: [number, number]): THRE
 
 const paintMat = new THREE.MeshStandardMaterial({ color: "#d8d5c8", roughness: 0.9 });
 const fenceStone = new THREE.MeshStandardMaterial({ color: "#a49a88", roughness: 0.93 });
-const fenceRail = new THREE.MeshStandardMaterial({ color: "#3f4448", roughness: 0.6, metalness: 0.45 });
+const fenceRail = new THREE.MeshStandardMaterial({ color: "#2b2f33", roughness: 0.5, metalness: 0.65 });
 const trunkMat = new THREE.MeshStandardMaterial({ color: "#5b4a37", roughness: 1 });
 const leafMat = new THREE.MeshStandardMaterial({ color: "#6d8250", roughness: 0.9, flatShading: true });
 
@@ -29,8 +30,11 @@ const leafMat = new THREE.MeshStandardMaterial({ color: "#6d8250", roughness: 0.
  * fences and back-yard trees are instanced. Textures are shared per kind *and*
  * tile count, so two blocks of the same size reuse one canvas.
  */
-export function LotSurfaces() {
-  const surfaces = useMemo(() => createLotSurfaces(), []);
+export function LotSurfaces({ scope = "full" }: { scope?: WorldScope }) {
+  const surfaces = useMemo(
+    () => createLotSurfaces().filter((s) => inWorldScopeXZ(s.x, s.z, scope, -1, 4)),
+    [scope],
+  );
   // Tile by real metres, not by eyeballed repeats, so pavement and lawn keep the
   // same grain. Surfaces of equal size share one canvas texture.
   const textures = useMemo(() => {
@@ -51,11 +55,41 @@ export function LotSurfaces() {
   useEffect(() => () => { for (const texture of textures.owned) texture.dispose(); }, [textures]);
 
   const stalls = useMemo(() => surfaces.flatMap(parkingStalls), [surfaces]);
-  const fences = useMemo(() => courtyardFences(), []);
-  const trees = useMemo(() => backyardTrees(), []);
+  const fences = useMemo(
+    () => courtyardFences().filter((f) => inWorldScopeXZ(f.x, f.z, scope, -1, 0)),
+    [scope],
+  );
+  const pickets = useMemo(() => {
+    const out: Array<{ x: number; z: number }> = [];
+    for (const fence of fences) {
+      const start = fence.z - fence.length / 2 + 0.35;
+      const end = fence.z + fence.length / 2 - 0.35;
+      for (let z = start; z <= end; z += 0.45) {
+        out.push({ x: fence.x, z });
+      }
+    }
+    return out;
+  }, [fences]);
+  const piers = useMemo(() => {
+    const out: Array<{ x: number; z: number }> = [];
+    for (const fence of fences) {
+      const count = Math.max(2, Math.round(fence.length / 6) + 1);
+      for (let i = 0; i < count; i++) {
+        const z = fence.z - fence.length / 2 + (fence.length * i) / (count - 1);
+        out.push({ x: fence.x, z });
+      }
+    }
+    return out;
+  }, [fences]);
+  const trees = useMemo(
+    () => backyardTrees().filter((t) => inWorldScopeXZ(t.x, t.z, scope, -2, -2)),
+    [scope],
+  );
   const stallMesh = useRef<THREE.InstancedMesh>(null);
   const stoneRef = useRef<THREE.InstancedMesh>(null);
   const railRef = useRef<THREE.InstancedMesh>(null);
+  const picketRef = useRef<THREE.InstancedMesh>(null);
+  const pierRef = useRef<THREE.InstancedMesh>(null);
   const trunkRef = useRef<THREE.InstancedMesh>(null);
   const crownRef = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
@@ -74,12 +108,12 @@ export function LotSurfaces() {
     }
     if (stoneRef.current && railRef.current) {
       fences.forEach((fence, i) => {
-        dummy.position.set(fence.x, 0.45, fence.z);
+        dummy.position.set(fence.x, 0.32, fence.z);
         dummy.rotation.set(0, 0, 0);
         dummy.scale.set(1, 1, fence.length);
         dummy.updateMatrix();
         stoneRef.current!.setMatrixAt(i, dummy.matrix);
-        dummy.position.set(fence.x, 1.05, fence.z);
+        dummy.position.set(fence.x, 1.48, fence.z);
         dummy.scale.set(1, 1, fence.length);
         dummy.updateMatrix();
         railRef.current!.setMatrixAt(i, dummy.matrix);
@@ -88,6 +122,28 @@ export function LotSurfaces() {
       railRef.current.instanceMatrix.needsUpdate = true;
       stoneRef.current.computeBoundingSphere();
       railRef.current.computeBoundingSphere();
+    }
+    if (picketRef.current) {
+      pickets.forEach((p, i) => {
+        dummy.position.set(p.x, 1.1, p.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        picketRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      picketRef.current.instanceMatrix.needsUpdate = true;
+      picketRef.current.computeBoundingSphere();
+    }
+    if (pierRef.current) {
+      piers.forEach((p, i) => {
+        dummy.position.set(p.x, 0.85, p.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        pierRef.current!.setMatrixAt(i, dummy.matrix);
+      });
+      pierRef.current.instanceMatrix.needsUpdate = true;
+      pierRef.current.computeBoundingSphere();
     }
     if (trunkRef.current && crownRef.current) {
       trees.forEach((tree, i) => {
@@ -106,7 +162,7 @@ export function LotSurfaces() {
       trunkRef.current.computeBoundingSphere();
       crownRef.current.computeBoundingSphere();
     }
-  }, [stalls, fences, trees, dummy]);
+  }, [stalls, fences, pickets, piers, trees, dummy]);
 
   return (
     <group>
@@ -127,10 +183,16 @@ export function LotSurfaces() {
       </instancedMesh>
 
       <instancedMesh ref={stoneRef} args={[undefined, undefined, Math.max(1, fences.length)]} material={fenceStone} castShadow receiveShadow>
-        <boxGeometry args={[0.34, 0.9, 1]} />
+        <boxGeometry args={[0.34, 0.64, 1]} />
       </instancedMesh>
       <instancedMesh ref={railRef} args={[undefined, undefined, Math.max(1, fences.length)]} material={fenceRail} castShadow>
-        <boxGeometry args={[0.1, 0.12, 1]} />
+        <boxGeometry args={[0.07, 0.07, 1]} />
+      </instancedMesh>
+      <instancedMesh ref={picketRef} args={[undefined, undefined, Math.max(1, pickets.length)]} material={fenceRail}>
+        <boxGeometry args={[0.035, 0.96, 0.035]} />
+      </instancedMesh>
+      <instancedMesh ref={pierRef} args={[undefined, undefined, Math.max(1, piers.length)]} material={fenceStone} castShadow receiveShadow>
+        <boxGeometry args={[0.42, 1.7, 0.42]} />
       </instancedMesh>
 
       <instancedMesh ref={trunkRef} args={[undefined, undefined, Math.max(1, trees.length)]} material={trunkMat} castShadow>

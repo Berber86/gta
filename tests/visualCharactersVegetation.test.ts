@@ -1,18 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as THREE from "three";
 import { BODY_PARTS, bodyPartColor, pedestrianDetail } from "../src/game/cityLife/appearance.ts";
 import { bodyMetrics, solveKnee, stridePhase, walkPose } from "../src/game/cityLife/anatomy.ts";
 import { createPedestrians } from "../src/game/cityLife/pedestrians.ts";
 import {
+  createCanopyMassGeometry,
+  createLeafSprayGeometry,
   createPalmCrownGeometry,
   createPalmFrondGeometry,
   createPalmTrunkGeometry,
+  createPalmWellGeometry,
+  createShrubMassGeometry,
   frondDetail,
   frondHalfWidth,
   frondSpine,
   palmFrondPoses,
   palmTrunkPose,
 } from "../src/game/vegetation/palmGeometry.ts";
+import { createCanopyMaterial, createLeafSprayMaterial, updateCanopySun } from "../src/game/vegetation/canopyMaterial.ts";
 
 test("palm frond is a folded blade that starts at the crown and droops past it", () => {
   const geometry = createPalmFrondGeometry(12);
@@ -90,6 +96,46 @@ test("trunk is centred, rooted and tapered, and the crown carries its own colour
   assert.ok(crown.getAttribute("position").count > 0);
   assert.equal(crown.getAttribute("color").count, crown.getAttribute("position").count);
   assert.ok(crown.index && crown.index.count > 0);
+
+  // Every palm trunk triangle must wind outward (front-face outward, not inside-out).
+  const idx = trunk.index!;
+  const norm = trunk.getAttribute("normal");
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const ab = new THREE.Vector3(), ac = new THREE.Vector3(), face = new THREE.Vector3(), centroid = new THREE.Vector3();
+  for (let i = 0; i < idx.count; i += 3) {
+    a.fromBufferAttribute(position, idx.getX(i));
+    b.fromBufferAttribute(position, idx.getX(i + 1));
+    c.fromBufferAttribute(position, idx.getX(i + 2));
+    ab.subVectors(b, a);
+    ac.subVectors(c, a);
+    face.crossVectors(ab, ac);
+    centroid.addVectors(a, b).add(c).divideScalar(3);
+    assert.ok(face.x * centroid.x + face.z * centroid.z > 0, `trunk triangle ${i / 3} must wind outward`);
+  }
+  // Seam normals at u = 0 and u = 1 must match smoothly on every ring.
+  const radial = 12;
+  const cols = radial + 1;
+  const rows = Math.floor(position.count / cols);
+  for (let r = 0; r < rows; r++) {
+    const i0 = r * cols;
+    const i1 = r * cols + radial;
+    assert.ok(Math.abs(norm.getX(i0) - norm.getX(i1)) < 1e-4, `seam normal X matches on row ${r}`);
+    assert.ok(Math.abs(norm.getZ(i0) - norm.getZ(i1)) < 1e-4, `seam normal Z matches on row ${r}`);
+  }
+
+  const well = createPalmWellGeometry();
+  const wellPos = well.getAttribute("position");
+  const wellColor = well.getAttribute("color");
+  assert.ok(wellPos.count > 0 && wellColor.count === wellPos.count);
+  assert.ok(well.index && well.index.count > 0);
+  let wellMinY = Infinity, wellMaxY = -Infinity;
+  for (let i = 0; i < wellPos.count; i++) {
+    wellMinY = Math.min(wellMinY, wellPos.getY(i));
+    wellMaxY = Math.max(wellMaxY, wellPos.getY(i));
+  }
+  assert.ok(wellMinY <= 0 && wellMaxY > 0.04, "tree well sits into pavement and rises slightly around the root");
+
+  well.dispose();
   trunk.dispose();
   crown.dispose();
 });
@@ -311,4 +357,88 @@ test("frond and trunk tessellation drop with the quality tier", () => {
   assert.equal(frondDetail("low").segments < frondDetail("high").segments, true);
   // An unknown tier must not throw or return an empty profile.
   assert.deepEqual(frondDetail("unknown" as "low"), frondDetail("medium"));
+});
+
+test("canopy masses are welded isotropic foliage volumes without polar pinch", () => {
+  const low = createCanopyMassGeometry({ widthSegments: 10, seed: 3.7 });
+  const high = createCanopyMassGeometry({ widthSegments: 14, seed: 3.7 });
+  assert.ok(low.index && high.index);
+  assert.ok(low.index.count < high.index.count, "low tier canopy reduces triangle count");
+  for (const geo of [low, high]) {
+    const pos = geo.getAttribute("position");
+    const norm = geo.getAttribute("normal");
+    const uv = geo.getAttribute("uv");
+    assert.equal(norm.count, pos.count);
+    assert.equal(uv.count, pos.count);
+    const p = new THREE.Vector3(), n = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i);
+      n.fromBufferAttribute(norm, i);
+      assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
+      assert.ok(Math.abs(n.length() - 1) < 1e-3, `vertex normal ${i} is unit length`);
+      assert.ok(n.dot(p) > 0, `vertex normal ${i} faces outward`);
+    }
+    geo.dispose();
+  }
+});
+
+test("canopy shader rotates instance normals, blends world-space leaves and supports fog", () => {
+  const map = new THREE.DataTexture(new Uint8Array([90, 120, 50, 255]), 1, 1);
+  const mat = createCanopyMaterial(map);
+  assert.equal(mat.fog, true);
+  assert.ok("fogColor" in mat.uniforms && "fogNear" in mat.uniforms && "fogFar" in mat.uniforms);
+  assert.ok(mat.vertexShader.includes("mat3(instanceMatrix)"));
+  assert.ok(mat.vertexShader.includes("#ifdef USE_INSTANCING"));
+  assert.ok(mat.fragmentShader.includes("vPositionW.xz"));
+  assert.ok(mat.fragmentShader.includes("#include <fog_fragment>"));
+
+  const sunDir = new THREE.Vector3(-2, 1, -3);
+  const sunCol = new THREE.Color("#ffc888");
+  const skyCol = new THREE.Color("#8a9bc2");
+  updateCanopySun(mat, sunDir, sunCol, skyCol);
+  assert.ok(Math.abs((mat.uniforms.uSunDirection.value as THREE.Vector3).length() - 1) < 1e-6);
+  assert.equal((mat.uniforms.uSunColor.value as THREE.Color).getHexString(), sunCol.getHexString());
+  assert.equal((mat.uniforms.uSkyColor.value as THREE.Color).getHexString(), skyCol.getHexString());
+
+  mat.dispose();
+  map.dispose();
+});
+
+test("leaf-spray rosettes and organic shrubs provide 3D foliage geometry and alpha-cut shaders", () => {
+  const spray = createLeafSprayGeometry(1);
+  const sprayPos = spray.getAttribute("position");
+  const sprayNorm = spray.getAttribute("normal");
+  const sprayUv = spray.getAttribute("uv");
+  assert.equal(sprayPos.count, 27);
+  assert.equal(spray.index?.count, 72);
+  assert.equal(sprayNorm.count, sprayPos.count);
+  assert.equal(sprayUv.count, sprayPos.count);
+  const n = new THREE.Vector3();
+  for (let i = 0; i < sprayNorm.count; i++) {
+    n.fromBufferAttribute(sprayNorm, i);
+    assert.ok(Number.isFinite(n.x) && Math.abs(n.length() - 1) < 1e-3);
+  }
+
+  const shrub = createShrubMassGeometry(2.4);
+  const shrubPos = shrub.getAttribute("position");
+  const shrubNorm = shrub.getAttribute("normal");
+  assert.ok(shrubPos.count > 40);
+  const p = new THREE.Vector3();
+  for (let i = 0; i < shrubPos.count; i++) {
+    p.fromBufferAttribute(shrubPos, i);
+    n.fromBufferAttribute(shrubNorm, i);
+    assert.ok(n.dot(p) > 0, "shrub normals face outward");
+  }
+
+  const alphaMap = new THREE.DataTexture(new Uint8Array([90, 120, 50, 200]), 1, 1);
+  const sprayMat = createLeafSprayMaterial(alphaMap);
+  assert.equal(sprayMat.fog, true);
+  assert.equal(sprayMat.side, THREE.DoubleSide);
+  assert.ok(sprayMat.fragmentShader.includes("discard"));
+  updateCanopySun(sprayMat, new THREE.Vector3(1, 1, 1), new THREE.Color("#ffd7a8"), new THREE.Color("#8a9bc2"));
+
+  spray.dispose();
+  shrub.dispose();
+  sprayMat.dispose();
+  alphaMap.dispose();
 });

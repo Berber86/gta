@@ -34,7 +34,7 @@ export const CLOUDS_PER_SLOT = 5;
 export function cloudCover(profile: AtmosphereProfile): CloudCover {
   const stormy = profile.cloudOpacity > 0.7;
   return {
-    band: stormy ? 16 : 9,
+    band: stormy ? 16 : 11,
     opacity: Math.min(0.95, profile.cloudOpacity * 1.45),
     color: profile.cloudColor,
     distance: 700,
@@ -117,13 +117,24 @@ function CloudCell({ sheets, profile }: { sheets: Sheet[]; profile: AtmospherePr
   const transform = useMemo(() => new THREE.Object3D(), []);
   const texture = useMemo(cloudTexture, []);
   const tint = useMemo(() => new THREE.Color(profile.cloudColor), [profile.cloudColor]);
+  const lastCam = useRef({ x: NaN, y: NaN, z: NaN, timer: 0 });
   useEffect(() => () => texture.dispose(), [texture]);
   useFrame(({ camera }, delta) => {
     const instance = mesh.current;
     if (!instance) return;
+    lastCam.current.timer += delta;
+    const moved =
+      Math.abs(camera.position.x - lastCam.current.x) +
+      Math.abs(camera.position.z - lastCam.current.z);
+    if (Number.isFinite(moved) && moved < 0.75 && lastCam.current.timer < 0.12) return;
+    const step = lastCam.current.timer;
+    lastCam.current.timer = 0;
+    lastCam.current.x = camera.position.x;
+    lastCam.current.y = camera.position.y;
+    lastCam.current.z = camera.position.z;
     sheets.forEach((sheet, index) => {
       // Sheets follow the camera so the ring is always around the player.
-      sheet.rotation += delta * 0.004;
+      sheet.rotation += step * 0.004;
       transform.position.set(camera.position.x + sheet.x, sheet.y, camera.position.z + sheet.z);
       transform.rotation.set(0, Math.atan2(sheet.x, sheet.z), sheet.rotation);
       transform.scale.set(sheet.scale, sheet.scale * 0.55, 1);
@@ -131,7 +142,6 @@ function CloudCell({ sheets, profile }: { sheets: Sheet[]; profile: AtmospherePr
       instance.setMatrixAt(index, transform.matrix);
     });
     instance.instanceMatrix.needsUpdate = true;
-    instance.computeBoundingSphere();
   });
   return (
     <instancedMesh ref={mesh} args={[undefined, undefined, sheets.length]} frustumCulled={false}>

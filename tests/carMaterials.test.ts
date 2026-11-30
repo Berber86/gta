@@ -67,6 +67,13 @@ test("paint is a coated base, glass is a reflective film rather than a black mir
   assert.equal(distinct.size, 4);
   assert.ok(mats.rubber.roughness > 0.85, "a tyre is not satin");
   assert.ok(mats.chrome.roughness < 0.15 && mats.chrome.metalness > 0.9, "chrome is a mirror");
+  // Every generated material carries its slot key so re-running material swaps never loses GLB identity.
+  for (const [key, material] of Object.entries(mats)) {
+    assert.equal(material.name, key);
+  }
+  // Yellow emblem/trim enamel stays dielectric with non-zero blue so mobile IBL never collapses it to green.
+  assert.equal(mats.yellow.metalness, 0);
+  assert.ok(mats.yellow.color.b > 0.01 && mats.yellow.color.r > mats.yellow.color.g && mats.yellow.color.g > mats.yellow.color.b);
 });
 
 test("the fallback shell carries shut lines that sit on its surface, not in the air", () => {

@@ -23,15 +23,17 @@ export function NavigationBanner() {
   const destinationId = useNavigation((state) => state.destinationId);
   const arrival = useNavigation((state) => state.arrival);
   const dismissArrival = useNavigation((state) => state.dismissArrival);
-  const destination = findDestination(destinationId);
+  const worldScope = useGame((state) => state.worldScope);
+  const destination = findDestination(destinationId, worldScope);
+  const playerMode = useGame((state) => state.playerMode);
   const x = useGame((state) => state.mapX);
   const z = useGame((state) => state.mapZ);
   const speed = useGame((state) => state.speedKmh);
   const damage = useGame((state) => state.damage);
   const repair = useGame((state) => state.repair);
-  const service = findDestination("service");
-  const canRepair = service && distance({ x, z }, service) < 14 && speed < 4 && damage > 0;
-  const maneuver = route ? nextManeuver(route) : null;
+  const service = findDestination("service", worldScope);
+  const canRepair = playerMode === "driving" && service && distance({ x, z }, service) < 14 && speed < 4 && damage > 0;
+  const maneuver = route ? nextManeuver(route, worldScope) : null;
 
   useEffect(() => {
     if (!arrival) return;

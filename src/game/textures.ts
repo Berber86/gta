@@ -155,19 +155,39 @@ export function sidewalkTexture() {
   const size = 256;
   const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = "#9b958b";
+  ctx.fillStyle = "#aea79b";
   ctx.fillRect(0, 0, size, size);
-  const img = ctx.getImageData(0, 0, size, size);
   const r = rng(11);
+  // Subtle slab tint variation across the four concrete pavers per 2 m × 2 m tile.
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 2; col++) {
+      const shade = Math.round((r() - 0.5) * 14);
+      ctx.fillStyle = `rgb(${174 + shade},${167 + shade},${155 + shade})`;
+      ctx.fillRect(col * (size / 2), row * (size / 2), size / 2, size / 2);
+    }
+  }
+  const img = ctx.getImageData(0, 0, size, size);
   for (let i = 0; i < img.data.length; i += 4) {
-    const n = (r() - 0.5) * 30;
+    const n = (r() - 0.5) * 24;
     img.data[i] += n;
     img.data[i + 1] += n;
     img.data[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
-  ctx.strokeStyle = "rgba(60,55,50,0.55)";
-  ctx.lineWidth = 3;
+  // Fine brushed concrete aggregate, scuffs & scattered tiny leaves/grit
+  for (let i = 0; i < 480; i++) {
+    ctx.fillStyle = r() > 0.48 ? "rgba(255,248,236,0.11)" : "rgba(48,43,36,0.14)";
+    ctx.fillRect(r() * size, r() * size, 1 + r() * 2.5, 1 + r() * 2.5);
+  }
+  for (let i = 0; i < 18; i++) {
+    ctx.fillStyle = `rgba(${88 + Math.round(r() * 34)},${76 + Math.round(r() * 26)},${52 + Math.round(r() * 18)},0.34)`;
+    ctx.beginPath();
+    ctx.ellipse(r() * size, r() * size, 1.8 + r() * 2.2, 0.9 + r() * 1.2, r() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Crisp expansion joints with subtle highlight bevel
+  ctx.strokeStyle = "rgba(48,43,36,0.56)";
+  ctx.lineWidth = 3.2;
   ctx.strokeRect(1.5, 1.5, size - 3, size - 3);
   ctx.beginPath();
   ctx.moveTo(size / 2, 0);
@@ -175,11 +195,55 @@ export function sidewalkTexture() {
   ctx.moveTo(0, size / 2);
   ctx.lineTo(size, size / 2);
   ctx.stroke();
+  ctx.strokeStyle = "rgba(246,240,228,0.24)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(size / 2 + 2.5, 0);
+  ctx.lineTo(size / 2 + 2.5, size);
+  ctx.moveTo(0, size / 2 + 2.5);
+  ctx.lineTo(size, size / 2 + 2.5);
+  ctx.stroke();
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   cache.sidewalk = t;
+  return t;
+}
+
+/** Weathered brushed concrete / stucco texture for plaza curbs, planters, and perimeter garden walls. */
+export function stoneStuccoTexture() {
+  if (cache.stoneStucco) return cache.stoneStucco;
+  const size = 256;
+  const c = mkCanvas(size, size);
+  const ctx = c.getContext("2d")!;
+  const r = rng(409);
+  ctx.fillStyle = "#e3ddd2";
+  ctx.fillRect(0, 0, size, size);
+  const img = ctx.getImageData(0, 0, size, size);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const n = (r() - 0.5) * 26;
+    img.data[i] += n;
+    img.data[i + 1] += n;
+    img.data[i + 2] += n;
+  }
+  ctx.putImageData(img, 0, 0);
+  for (let i = 0; i < 420; i++) {
+    ctx.fillStyle = r() > 0.5 ? "rgba(255,250,242,0.12)" : "rgba(56,50,42,0.14)";
+    ctx.fillRect(r() * size, r() * size, 1.5 + r() * 4, 1 + r() * 2.5);
+  }
+  // Subtle damp base grime & vertical trowel streaks
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, size);
+  baseGrad.addColorStop(0, "rgba(255,252,245,0.06)");
+  baseGrad.addColorStop(0.72, "rgba(65,58,48,0)");
+  baseGrad.addColorStop(1, "rgba(42,36,28,0.28)");
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  cache.stoneStucco = t;
   return t;
 }
 
@@ -343,12 +407,20 @@ export function facadeTexture(variant: number, anisotropy = 4): Facade {
             glassHeight: 0.25,
             trimHeight: 0.66,
             random: r,
-            blind: r() < 0.4 ? 0.25 + r() * 0.55 : 0,
+            blind: r() < 0.58 ? 0.18 + r() * 0.66 : 0,
             transom: pattern.horizontalFrame,
             outlined: pattern.deep,
-            lit: lit ? `rgba(255,${Math.round(180 + r() * 40)},${Math.round(110 + r() * 50)},${(0.7 + r() * 0.3).toFixed(2)})` : null,
+            lit: lit ? `rgba(232,${Math.round(154 + r() * 34)},${Math.round(82 + r() * 36)},${(0.54 + r() * 0.24).toFixed(2)})` : null,
           },
         );
+        // Subtle rainwater streak below window sill breaks wall uniformity
+        if (r() < 0.72) {
+          const wg = ctx.createLinearGradient(0, py + wh + metrics.sillHeight, 0, py + wh + metrics.sillHeight + 18);
+          wg.addColorStop(0, "rgba(26,22,18,0.16)");
+          wg.addColorStop(1, "rgba(26,22,18,0)");
+          ctx.fillStyle = wg;
+          ctx.fillRect(px + 2, py + wh + metrics.sillHeight, ww - 4, 18);
+        }
       }
     }
     // floor slab / cornice line
@@ -394,56 +466,65 @@ export function foliageTexture() {
   const c = mkCanvas(size, size);
   const ctx = c.getContext("2d")!;
   const r = rng(42);
-  // Opaque, mottled base: nothing here is ever transparent, because a crown is a
-  // solid mass and a gap in the texture would show as a hole in the tree.
-  // Sunlit foliage is a mid tone, not a shadow: shade is the shader's job, and a
-  // dark map multiplied by a dark light term is what made every crown read as a
-  // black ball. Measured in linear light this base is around 0.22 green.
-  ctx.fillStyle = "#7d9a52";
+  // Deep opaque foliage crevice undercoat so wrap-tiled crowns show rich dark gaps
+  // between leaf fans without ever needing alpha discard.
+  ctx.fillStyle = "#4d6931";
   ctx.fillRect(0, 0, size, size);
-  for (let blob = 0; blob < 120; blob++) {
-    const x = r() * size, y = r() * size;
-    const radius = 30 + r() * 84;
-    const light = 0.72 + r() * 0.5;
-    const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    g.addColorStop(0, `rgba(${Math.round(132 * light)},${Math.round(164 * light)},${Math.round(84 * light)},0.55)`);
-    g.addColorStop(1, "rgba(110,136,70,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
-  }
-  // Leaf clusters: short fans of small pointed leaves, not single ellipses. A
-  // cluster of five reads as foliage at thirty metres where a lone ellipse reads
-  // as a smudge, and the pale leaf backs catch the sunset from above.
-  for (let cluster = 0; cluster < 260; cluster++) {
-    const cx = r() * size, cy = r() * size;
-    const count = 4 + Math.floor(r() * 5);
-    const baseAngle = r() * Math.PI * 2;
-    for (let leaf = 0; leaf < count; leaf++) {
-      const angle = baseAngle + (leaf / count - 0.5) * 1.9 + (r() - 0.5) * 0.4;
-      const length = 7 + r() * 13;
-      const width = length * (0.22 + r() * 0.14);
-      // Sun-facing leaves near the top of the cluster are lighter than the ones
-      // underneath, which is the only shading a flat texture can carry.
-      const light = 0.66 + r() * 0.62;
-      ctx.fillStyle = `rgb(${Math.round(126 * light)},${Math.round(158 * light)},${Math.round(78 * light)})`;
-      ctx.save();
-      ctx.translate(cx + Math.cos(angle) * r() * 10, cy + Math.sin(angle) * r() * 10);
-      ctx.rotate(angle);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.quadraticCurveTo(length * 0.45, -width, length, 0);
-      ctx.quadraticCurveTo(length * 0.45, width, 0, 0);
-      ctx.fill();
-      ctx.restore();
+
+  const drawWrapped = (cx: number, cy: number, margin: number, drawAt: (x: number, y: number) => void) => {
+    for (const ox of cx < margin ? [0, size] : cx > size - margin ? [0, -size] : [0]) {
+      for (const oy of cy < margin ? [0, size] : cy > size - margin ? [0, -size] : [0]) {
+        drawAt(cx + ox, cy + oy);
+      }
     }
+  };
+
+  for (let blob = 0; blob < 160; blob++) {
+    const x = r() * size, y = r() * size;
+    const radius = 26 + r() * 68;
+    const light = 0.72 + r() * 0.56;
+    drawWrapped(x, y, radius, (wx, wy) => {
+      const g = ctx.createRadialGradient(wx, wy, 0, wx, wy, radius);
+      g.addColorStop(0, `rgba(${Math.round(98 * light)},${Math.round(132 * light)},${Math.round(62 * light)},0.58)`);
+      g.addColorStop(1, "rgba(74,102,46,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(wx, wy, radius, 0, Math.PI * 2); ctx.fill();
+    });
   }
-  // A few twigs threading through, so the mass is not a sponge.
-  for (let twig = 0; twig < 46; twig++) {
+
+  // Dense overlapping botanical leaf fans (dark shaded inner leaves beneath crisp sunlit blades)
+  for (let cluster = 0; cluster < 380; cluster++) {
+    const cx = r() * size, cy = r() * size;
+    const count = 5 + Math.floor(r() * 4);
+    const baseAngle = r() * Math.PI * 2;
+    const shadeLayer = cluster < 150 ? 0.76 : 1.0;
+    drawWrapped(cx, cy, 32, (wx, wy) => {
+      for (let leaf = 0; leaf < count; leaf++) {
+        const angle = baseAngle + (leaf / count - 0.5) * 2.1 + (r() - 0.5) * 0.35;
+        const length = 7 + r() * 12;
+        const width = length * (0.24 + r() * 0.14);
+        const light = shadeLayer * (0.74 + r() * 0.54);
+        ctx.fillStyle = `rgb(${Math.round(114 * light)},${Math.round(148 * light)},${Math.round(70 * light)})`;
+        ctx.save();
+        ctx.translate(wx + Math.cos(angle) * r() * 9, wy + Math.sin(angle) * r() * 9);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(length * 0.45, -width, length, 0);
+        ctx.quadraticCurveTo(length * 0.45, width, 0, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    });
+  }
+
+  // Subtle twig hints inside deeper pockets so foliage feels branched, not spongy.
+  for (let twig = 0; twig < 42; twig++) {
     const x = r() * size, y = r() * size;
     const angle = r() * Math.PI * 2;
-    const length = 60 + r() * 120;
-    ctx.strokeStyle = "rgba(96,84,56,0.42)";
-    ctx.lineWidth = 1.2 + r() * 1.6;
+    const length = 44 + r() * 90;
+    ctx.strokeStyle = "rgba(68,56,38,0.44)";
+    ctx.lineWidth = 1.1 + r() * 1.4;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.quadraticCurveTo(
@@ -452,12 +533,13 @@ export function foliageTexture() {
     );
     ctx.stroke();
   }
-  // Warm highlights from the low sun on the outer leaves.
-  for (let i = 0; i < 220; i++) {
+
+  // Crisp outer leaf highlights catching the sun.
+  for (let i = 0; i < 240; i++) {
     const x = r() * size, y = r() * size;
-    ctx.fillStyle = `rgba(226,230,164,${0.06 + r() * 0.18})`;
+    ctx.fillStyle = `rgba(184,208,118,${0.12 + r() * 0.22})`;
     ctx.beginPath();
-    ctx.ellipse(x, y, 1.5 + r() * 5, 1 + r() * 3, r() * Math.PI, 0, Math.PI * 2);
+    ctx.ellipse(x, y, 2 + r() * 4.5, 1.1 + r() * 2.5, r() * Math.PI, 0, Math.PI * 2);
     ctx.fill();
   }
   const t = new THREE.CanvasTexture(c);
@@ -468,25 +550,148 @@ export function foliageTexture() {
   return t;
 }
 
-/** Tileable bark colour, including horizontal scars for palms and vertical fissures for trees. */
+/**
+ * Airy alpha-cutout leaf-spray sheet for outer tree canopies and shrubs.
+ * Draws layered botanical twigs and serrated leaves on transparent ground so
+ * outer crown silhouettes reveal real sky between branches instead of solid spheres.
+ */
+export function foliageAlphaTexture() {
+  if (cache.foliageAlpha) return cache.foliageAlpha;
+  const size = 512;
+  const c = mkCanvas(size, size);
+  const ctx = c.getContext("2d")!;
+  const r = rng(142);
+
+  // Subtle branching wood twigs radiating toward leaf clusters
+  for (let b = 0; b < 18; b++) {
+    const a = (b / 18) * Math.PI * 2 + (r() - 0.5) * 0.25;
+    const len = 110 + r() * 95;
+    const x0 = size * 0.5 + (r() - 0.5) * 44;
+    const y0 = size * 0.5 + (r() - 0.5) * 44;
+    const x1 = x0 + Math.cos(a) * len;
+    const y1 = y0 + Math.sin(a) * len;
+    ctx.strokeStyle = "rgba(70, 54, 34, 0.92)";
+    ctx.lineWidth = 2.6 + r() * 2.2;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo((x0 + x1) * 0.5 + (r() - 0.5) * 32, (y0 + y1) * 0.5 + (r() - 0.5) * 32, x1, y1);
+    ctx.stroke();
+  }
+
+  // Concentric botanical leaf clusters (dense shaded inner core -> airy sunlit outer tips)
+  const clusters = 78;
+  for (let cl = 0; cl < clusters; cl++) {
+    const radialFrac = Math.pow(r(), 0.72);
+    const radiusDist = radialFrac * (size * 0.39);
+    const theta = r() * Math.PI * 2;
+    const cx = size * 0.5 + Math.cos(theta) * radiusDist;
+    const cy = size * 0.5 + Math.sin(theta) * radiusDist;
+    const leafCount = 5 + Math.floor(r() * 5);
+    const outerBoost = 0.76 + radialFrac * 0.44;
+    for (let k = 0; k < leafCount; k++) {
+      const a = theta + (k / leafCount - 0.5) * 2.3 + (r() - 0.5) * 0.4;
+      const len = 18 + r() * 26;
+      const wid = len * (0.28 + r() * 0.14);
+      const tone = outerBoost * (0.78 + r() * 0.38);
+      const cr = Math.min(255, Math.round(108 * tone));
+      const cg = Math.min(255, Math.round(146 * tone));
+      const cb = Math.min(255, Math.round(64 * tone));
+      const lx = cx + Math.cos(a) * (4 + r() * 14);
+      const ly = cy + Math.sin(a) * (4 + r() * 14);
+      ctx.save();
+      ctx.translate(lx, ly);
+      ctx.rotate(a);
+      ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(len * 0.42, -wid, len, 0);
+      ctx.quadraticCurveTo(len * 0.42, wid, 0, 0);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(${Math.round(cr * 0.55)},${Math.round(cg * 0.55)},${Math.round(cb * 0.55)},0.55)`;
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(2, 0);
+      ctx.lineTo(len * 0.82, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  t.anisotropy = 8;
+  cache.foliageAlpha = t;
+  return t;
+}
+
+/** Tileable bark colour, including horizontal scars for palms and deep fissures for trees. */
 export function barkTexture(palm = false) {
   const key = palm ? "palmBark" : "treeBark";
   if (cache[key]) return cache[key];
-  const w = 256, h = 512;
+  const w = palm ? 256 : 512, h = 512;
   const c = mkCanvas(w, h), ctx = c.getContext("2d")!;
   const r = rng(palm ? 501 : 502);
-  ctx.fillStyle = palm ? "#79674e" : "#51483b";
+  ctx.fillStyle = palm ? "#483728" : "#4b4135";
   ctx.fillRect(0, 0, w, h);
-  for (let i = 0; i < 1400; i++) {
-    const x = r() * w, y = r() * h;
-    ctx.fillStyle = r() > 0.5 ? "rgba(220,195,151,0.12)" : "rgba(27,24,18,0.15)";
-    ctx.fillRect(x, y, palm ? 2 + r() * 12 : 1 + r() * 3, palm ? 1 + r() * 3 : 4 + r() * 32);
+  if (!palm) {
+    // Deep vertical bark plates, dark crevices, knots, and subtle warm sunlit ridges
+    for (let col = 0; col < 34; col++) {
+      const bx = (col / 34) * w + (r() - 0.5) * 6;
+      const bw = 5 + r() * 9;
+      ctx.fillStyle = r() > 0.45 ? "rgba(96,82,66,0.34)" : "rgba(38,31,24,0.36)";
+      ctx.fillRect(bx, 0, bw, h);
+      ctx.strokeStyle = "rgba(18,14,10,0.52)";
+      ctx.lineWidth = 1.4 + r() * 1.8;
+      ctx.beginPath();
+      ctx.moveTo(bx, 0);
+      for (let y = 32; y <= h; y += 32) {
+        ctx.lineTo(bx + (r() - 0.5) * 6, y);
+      }
+      ctx.stroke();
+    }
+    for (let k = 0; k < 22; k++) {
+      const kx = r() * w;
+      const ky = r() * h;
+      ctx.fillStyle = "rgba(22,18,14,0.44)";
+      ctx.beginPath();
+      ctx.ellipse(kx, ky, 4 + r() * 6, 8 + r() * 14, (r() - 0.5) * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let m = 0; m < 120; m++) {
+      ctx.fillStyle = "rgba(95,108,68,0.14)";
+      ctx.fillRect(r() * w, r() * h, 3 + r() * 8, 5 + r() * 16);
+    }
   }
-  if (palm) for (let y = 0; y < h; y += 24) {
-    ctx.strokeStyle = "rgba(38,30,24,0.38)"; ctx.lineWidth = 2 + r() * 2;
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.quadraticCurveTo(w / 2, y + 7, w, y); ctx.stroke();
-    ctx.strokeStyle = "rgba(220,195,153,0.22)"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, y + 4); ctx.quadraticCurveTo(w / 2, y + 11, w, y + 4); ctx.stroke();
+  for (let i = 0; i < 1800; i++) {
+    const x = r() * w, y = r() * h;
+    ctx.fillStyle = r() > 0.5 ? "rgba(218,192,148,0.16)" : "rgba(24,20,15,0.24)";
+    ctx.fillRect(x, y, palm ? 2 + r() * 14 : 1.5 + r() * 3.5, palm ? 1 + r() * 3 : 6 + r() * 36);
+  }
+  if (palm) {
+    // Deep layered leaf-scar rings & rugged diamond husk ridges characteristic of sunset boulevard palms
+    for (let y = 0; y < h; y += 14) {
+      const wave = 5 + r() * 5;
+      ctx.strokeStyle = "rgba(16,11,7,0.74)";
+      ctx.lineWidth = 3.2 + r() * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.quadraticCurveTo(w / 2, y + wave, w, y);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(182,148,108,0.28)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, y + 4);
+      ctx.quadraticCurveTo(w / 2, y + wave + 4, w, y + 4);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 240; i++) {
+      const sx = r() * w;
+      const sy = r() * h;
+      ctx.fillStyle = r() > 0.4 ? "rgba(18,12,8,0.44)" : "rgba(148,118,84,0.22)";
+      ctx.fillRect(sx, sy, 5 + r() * 9, 3 + r() * 4);
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -555,8 +760,8 @@ export function frondTexture() {
       const baseHalf = 3.4 + 7.4 * envelope;
       const tipX = x + length * (0.34 + 0.3 * (1 - envelope)) * (dir > 0 ? 1 : -1) * 0.35;
       const tipY = midY + dir * length * (0.55 + droop * 0.5);
-      const shade = 0.72 + r() * 0.52;
-      const green = `rgb(${Math.round(58 * shade)},${Math.round(114 * shade)},${Math.round(46 * shade)})`;
+      const shade = 0.74 + r() * 0.56;
+      const green = `rgb(${Math.round(68 * shade)},${Math.round(122 * shade)},${Math.round(44 * shade)})`;
       ctx.fillStyle = green;
       ctx.beginPath();
       ctx.moveTo(x - baseHalf, midY);
@@ -632,26 +837,46 @@ export function frondTexture() {
   return texture;
 }
 
-export function billboardTexture(lines: string[], bg = "#f3efe6", fg = "#c62828") {
+export function billboardTexture(lines: string[], bg = "#dfd7c6", fg = "#b22826") {
   const key = "bb:" + JSON.stringify([lines, bg, fg]);
   if (cache[key]) return cache[key];
   const w = 512,
     h = 256;
   const c = mkCanvas(w, h);
   const ctx = c.getContext("2d")!;
+  const r = rng(lines.join("|").length * 131 + bg.charCodeAt(1));
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
+  // Subtle printed vinyl texture & top-hood shadow
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = r() > 0.5 ? "rgba(255,252,245,0.06)" : "rgba(48,40,32,0.06)";
+    ctx.fillRect(r() * w, r() * h, 2, 2);
+  }
+  // Printed perimeter border rule
+  ctx.strokeStyle = fg;
+  ctx.globalAlpha = 0.26;
+  ctx.lineWidth = 4;
+  ctx.strokeRect(12, 12, w - 24, h - 24);
+  ctx.globalAlpha = 1;
+
   ctx.fillStyle = fg;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   lines.forEach((l, i) => {
-    ctx.font = `bold ${i === 0 ? 96 : 54}px Impact, Arial Black, sans-serif`;
-    ctx.fillText(l, w / 2, h * ((i + 1) / (lines.length + 1)), w - 24);
+    ctx.font = `bold ${i === 0 ? 94 : 52}px Impact, Arial Black, sans-serif`;
+    ctx.fillText(l, w / 2, h * ((i + 1) / (lines.length + 1)), w - 36);
   });
-  // weathering
+  // Top shadow band from gooseneck hood + weathered lower patina
+  const topShadow = ctx.createLinearGradient(0, 0, 0, 44);
+  topShadow.addColorStop(0, "rgba(22,18,14,0.28)");
+  topShadow.addColorStop(1, "rgba(22,18,14,0)");
+  ctx.fillStyle = topShadow;
+  ctx.fillRect(0, 0, w, 44);
+
   const g = ctx.createLinearGradient(0, 0, 0, h);
   g.addColorStop(0, "rgba(0,0,0,0)");
-  g.addColorStop(1, "rgba(60,40,20,0.35)");
+  g.addColorStop(0.65, "rgba(35,28,18,0.05)");
+  g.addColorStop(1, "rgba(38,28,18,0.34)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
   const t = new THREE.CanvasTexture(c);

@@ -2,6 +2,8 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { groupByGrid } from "../performance/sections";
 import { createSkyline, skylineBands, type SkylineBuilding } from "./skyline";
+import { outskirtsHeight } from "../outskirts";
+import type { WorldScope } from "../world";
 
 function SkylineCell({ buildings }: { buildings: SkylineBuilding[] }) {
   const bodies = useRef<THREE.InstancedMesh>(null);
@@ -41,21 +43,123 @@ function SkylineCell({ buildings }: { buildings: SkylineBuilding[] }) {
       mesh.computeBoundingSphere();
     }
   }, [buildings, bands]);
-  return <>
-    <instancedMesh ref={bodies} args={[undefined, undefined, buildings.length]}>
-      <boxGeometry /><meshStandardMaterial color="#9f9d96" roughness={0.92} />
-    </instancedMesh>
-    <instancedMesh ref={caps} args={[undefined, undefined, buildings.length]}>
-      <boxGeometry /><meshStandardMaterial color="#c1b5a0" roughness={0.82} />
-    </instancedMesh>
-    <instancedMesh ref={windows} args={[undefined, undefined, bands.length]}>
-      <planeGeometry /><meshStandardMaterial color="#60727a" roughness={0.45} metalness={0.2} />
-    </instancedMesh>
-  </>;
+  return (
+    <>
+      <instancedMesh ref={bodies} args={[undefined, undefined, buildings.length]}>
+        <boxGeometry />
+        <meshStandardMaterial color="#9f9d96" roughness={0.92} />
+      </instancedMesh>
+      <instancedMesh ref={caps} args={[undefined, undefined, buildings.length]}>
+        <boxGeometry />
+        <meshStandardMaterial color="#c1b5a0" roughness={0.82} />
+      </instancedMesh>
+      <instancedMesh ref={windows} args={[undefined, undefined, bands.length]}>
+        <planeGeometry />
+        <meshStandardMaterial color="#4c6773" roughness={0.26} metalness={0.48} envMapIntensity={1.55} />
+      </instancedMesh>
+    </>
+  );
+}
+
+interface CraneSite {
+  x: number;
+  z: number;
+  baseY: number;
+  height: number;
+  jibYaw: number;
+  jibLen: number;
+}
+
+const FULL_CRANE_SITES: readonly Omit<CraneSite, "baseY">[] = [
+  { x: -46, z: -745, height: 112, jibYaw: 0.42, jibLen: 42 },
+  { x: 34, z: -785, height: 128, jibYaw: -0.68, jibLen: 46 },
+  { x: -32, z: 205, height: 116, jibYaw: 2.4, jibLen: 44 },
+];
+
+const DISTRICT_CRANE_SITES: readonly Omit<CraneSite, "baseY">[] = [
+  { x: -24, z: -236, height: 88, jibYaw: 0.46, jibLen: 40 },
+  { x: 36, z: -278, height: 104, jibYaw: -0.72, jibLen: 44 },
+  { x: -24, z: 148, height: 92, jibYaw: 2.35, jibLen: 40 },
+];
+
+const craneSteelMat = new THREE.MeshStandardMaterial({ color: "#c28f3a", roughness: 0.56, metalness: 0.08 });
+const craneCabMat = new THREE.MeshStandardMaterial({ color: "#edeae2", roughness: 0.55 });
+const craneWeightMat = new THREE.MeshStandardMaterial({ color: "#585c60", roughness: 0.85 });
+const craneBeaconMat = new THREE.MeshStandardMaterial({
+  color: "#ff2a18",
+  emissive: "#ff2a18",
+  emissiveIntensity: 3.4,
+  toneMapped: false,
+});
+
+/** Tall downtown lattice tower cranes silhouetted against the sunset sky. */
+function TowerCranes({ scope }: { scope: WorldScope }) {
+  const sites = useMemo<CraneSite[]>(
+    () =>
+      (scope === "district" ? DISTRICT_CRANE_SITES : FULL_CRANE_SITES).map((s) => ({
+        ...s,
+        baseY: outskirtsHeight(s.x, s.z),
+      })),
+    [scope],
+  );
+
+  return (
+    <group>
+      {sites.map((crane, idx) => (
+        <group key={idx} position={[crane.x, crane.baseY, crane.z]}>
+          {/* Lattice mast */}
+          <mesh position={[0, crane.height / 2, 0]} material={craneSteelMat}>
+            <boxGeometry args={[2.1, crane.height, 2.1]} />
+          </mesh>
+          {/* Rotating slewing assembly */}
+          <group position={[0, crane.height, 0]} rotation-y={crane.jibYaw}>
+            {/* Operator cab */}
+            <mesh position={[1.4, 1.2, 0]} material={craneCabMat}>
+              <boxGeometry args={[2.1, 2.4, 1.9]} />
+            </mesh>
+            {/* Apex cathead */}
+            <mesh position={[0, 4.5, 0]} material={craneSteelMat}>
+              <coneGeometry args={[1.4, 9, 4]} />
+            </mesh>
+            {/* Main jib */}
+            <mesh position={[0, 1.5, crane.jibLen * 0.45]} material={craneSteelMat}>
+              <boxGeometry args={[1.6, 1.8, crane.jibLen]} />
+            </mesh>
+            {/* Counter-jib */}
+            <mesh position={[0, 1.5, -9]} material={craneSteelMat}>
+              <boxGeometry args={[1.6, 1.5, 18]} />
+            </mesh>
+            {/* Concrete counterweight */}
+            <mesh position={[0, 0.4, -15.5]} material={craneWeightMat}>
+              <boxGeometry args={[2.8, 3.2, 4.6]} />
+            </mesh>
+            {/* Trolley cable & hook block */}
+            <mesh position={[0, -9, crane.jibLen * 0.62]} material={craneWeightMat}>
+              <cylinderGeometry args={[0.12, 0.12, 20, 5]} />
+            </mesh>
+            {/* Red aviation beacons */}
+            <mesh position={[0, 9.3, 0]} material={craneBeaconMat}>
+              <sphereGeometry args={[0.55, 8, 8]} />
+            </mesh>
+            <mesh position={[0, 2.5, crane.jibLen * 0.92]} material={craneBeaconMat}>
+              <sphereGeometry args={[0.45, 8, 8]} />
+            </mesh>
+          </group>
+        </group>
+      ))}
+    </group>
+  );
 }
 
 /** Distant framing objects are sectioned to retain frustum culling. */
-export function Skyline() {
-  const cells = useMemo(() => groupByGrid(createSkyline(), 200), []);
-  return <>{cells.map((cell) => <SkylineCell key={cell.key} buildings={cell.items} />)}</>;
+export function Skyline({ scope = "full" }: { scope?: WorldScope }) {
+  const cells = useMemo(() => groupByGrid(createSkyline(9006, scope), 200), [scope]);
+  return (
+    <>
+      {cells.map((cell) => (
+        <SkylineCell key={cell.key} buildings={cell.items} />
+      ))}
+      <TowerCranes scope={scope} />
+    </>
+  );
 }

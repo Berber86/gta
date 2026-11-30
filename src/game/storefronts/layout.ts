@@ -125,21 +125,27 @@ export function createStorefront(building: BuildingInput): Storefront | null {
     if (Math.abs(z - doorZ) < doorWidth * 0.65) continue;
     addBox(boxes, "frame", "window-mullion", xAt(0.085), 1.69, z, 0.13, 2.43, 0.07);
   }
-  // A solid glazed-door insert sits in front of the display with separate frame,
-  // transom and handle, giving the entrance a recognisable human scale.
-  addBox(boxes, "door", "entrance", xAt(0.07), 1.42, doorZ, 0.08, 2.28, doorWidth);
+  // A glazed-door insert sits in front of the display with slim metal stiles,
+  // kickplate, transom and brass pull handle, letting the interior read through.
+  addBox(boxes, "door", "entrance", xAt(0.07), 1.42, doorZ, 0.03, 2.28, doorWidth);
   for (const sign of [-1, 1]) {
     addBox(boxes, "frame", "door-jamb", xAt(0.13), 1.43, doorZ + sign * doorWidth / 2, 0.18, 2.35, 0.08);
+    addBox(boxes, "frame", "door-stile", xAt(0.075), 1.42, doorZ + sign * (doorWidth * 0.45), 0.06, 2.26, 0.09);
   }
+  addBox(boxes, "frame", "door-rail-top", xAt(0.075), 2.51, doorZ, 0.06, 0.10, doorWidth);
+  addBox(boxes, "frame", "door-kickplate", xAt(0.075), 0.38, doorZ, 0.06, 0.24, doorWidth);
   addBox(boxes, "frame", "door-transom", xAt(0.13), 2.57, doorZ, 0.18, 0.08, doorWidth);
   addBox(boxes, "frame", "door-crossbar", xAt(0.13), 1.05, doorZ, 0.18, 0.07, doorWidth);
-  addBox(boxes, "brass", "door-handle", xAt(0.18), 1.27, doorZ + doorWidth * 0.3, 0.10, 0.31, 0.045);
+  addBox(boxes, "brass", "door-handle", xAt(0.17), 1.27, doorZ + doorWidth * 0.3, 0.09, 0.31, 0.045);
   addBox(boxes, "stone", "threshold", xAt(0.17), 0.17, doorZ, 0.30, 0.08, doorWidth + 0.12);
 
   // A shallow awning projects only toward the sidewalk. The palette is chosen
   // with the store, and the fascia is separate from the sign above it.
   addBox(boxes, style.awning, "awning", xAt(0.36), 2.93, building.z, 0.72, 0.12, width - 0.3);
   addBox(boxes, style.awning, "awning-valance", xAt(0.69), 2.82, building.z, 0.07, 0.22, width - 0.3);
+  for (const bz of [left + 0.26, right - 0.26]) {
+    addBox(boxes, "frame", "awning-bracket", xAt(0.24), 2.84, bz, 0.44, 0.05, 0.05);
+  }
   addBox(boxes, "stone", "sign-top", xAt(0.11), 3.68, building.z, 0.19, 0.12, width);
   addBox(boxes, "stone", "sign-bottom", xAt(0.11), 2.97, building.z, 0.19, 0.10, width);
 
@@ -170,12 +176,49 @@ export interface StoreBatches {
 /** Batch by material and district rather than allocating a mesh for every frame. */
 export function batchStorefronts(buildings: readonly BuildingInput[], sectionSize = 100): StoreBatches {
   if (!Number.isFinite(sectionSize) || sectionSize <= 0) throw new Error("Section size must be positive");
+  const built: Array<{ building: BuildingInput; road: number; shop: Storefront }> = [];
+  for (const building of buildings) {
+    const facing = streetFacingWall(building);
+    if (!facing) continue;
+    const shop = createStorefront(building);
+    if (!shop) continue;
+    built.push({ building, road: facing.road, shop });
+  }
+
+  // Prevent consecutive buildings on the same street side from repeating the identical shop sign/awning.
+  const bySide = new Map<string, typeof built>();
+  for (const entry of built) {
+    const sideKey = `${entry.road}:${entry.shop.direction}`;
+    const list = bySide.get(sideKey) ?? [];
+    list.push(entry);
+    bySide.set(sideKey, list);
+  }
+  for (const list of bySide.values()) {
+    list.sort((a, b) => b.building.z - a.building.z);
+    for (let i = 1; i < list.length; i++) {
+      const prev = list[i - 1];
+      const curr = list[i];
+      if (Math.abs(prev.building.z - curr.building.z) >= 45) continue;
+      if (curr.shop.styleIndex !== prev.shop.styleIndex) continue;
+      const step = 1 + ((storefrontSeed(curr.building) >>> 4) % (SHOP_STYLES.length - 1));
+      const nextIndex = (curr.shop.styleIndex + step) % SHOP_STYLES.length;
+      const nextStyle = SHOP_STYLES[nextIndex];
+      curr.shop = {
+        ...curr.shop,
+        styleIndex: nextIndex,
+        style: nextStyle,
+        boxes: curr.shop.boxes.map((b) =>
+          b.role === "awning" || b.role === "awning-valance" ? { ...b, material: nextStyle.awning } : b
+        ),
+        panels: curr.shop.panels.map((p) => ({ ...p, style: nextIndex })),
+      };
+    }
+  }
+
   const boxes = new Map<string, StoreBoxBatch>();
   const panels = new Map<string, StorePanelBatch>();
   let count = 0;
-  for (const building of buildings) {
-    const shop = createStorefront(building);
-    if (!shop) continue;
+  for (const { building, shop } of built) {
     count++;
     const section = Math.floor(building.z / sectionSize);
     for (const item of shop.boxes) {

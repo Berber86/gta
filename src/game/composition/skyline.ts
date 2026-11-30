@@ -1,4 +1,4 @@
-import { ROAD_END, ROAD_START, SIDE_STREETS } from "../world.ts";
+import { SIDE_STREETS, roadEndForScope, roadStartForScope, type WorldScope } from "../world.ts";
 import { outskirtsHeight } from "../outskirts.ts";
 import { Random } from "../graphics/random.ts";
 
@@ -34,12 +34,15 @@ export interface SkylineBuilding {
  * sightlines, gives the silhouette some variation; each row stands entirely above
  * the one in front of it, so the deck reads four deep and not one.
  */
-export function createSkyline(seed = 9006): SkylineBuilding[] {
+export function createSkyline(seed = 9006, scope: WorldScope = "full"): SkylineBuilding[] {
   const random = new Random(seed);
   const result: SkylineBuilding[] = [];
+  const zStart = roadStartForScope(scope);
+  const zEnd = roadEndForScope(scope);
+  const edgeGap = scope === "district" ? 84 : 110;
   for (const facing of [-1, 1] as const) {
     for (const row of [0, 1, 2, 3]) {
-      const z = facing === -1 ? ROAD_START + 110 + row * 32 : ROAD_END - 110 - row * 32;
+      const z = facing === -1 ? zStart + edgeGap + row * 32 : zEnd - edgeGap - row * 32;
       // Columns are only placed where the tower still clears every cross-street
       // sightline; a 16 m tower at x = 45 would stand in the roadway's view.
       for (const x of [-96, -75, -51, -26, -9, 9, 26, 51, 75, 96]

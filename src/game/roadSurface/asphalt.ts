@@ -19,20 +19,20 @@ export interface AsphaltPixels {
 
 export const ARTERIAL_ASPHALT: AsphaltRecipe = {
   seed: 7281,
-  base: [61, 62, 63],
-  aggregate: 20,
-  blotches: 13,
-  roughness: 210,
-  normalStrength: 1.5,
+  base: [46, 47, 50],
+  aggregate: 28,
+  blotches: 22,
+  roughness: 192,
+  normalStrength: 2.25,
 };
 
 export const CROSS_ASPHALT: AsphaltRecipe = {
   seed: 1179,
-  base: [67, 65, 62],
-  aggregate: 23,
-  blotches: 16,
-  roughness: 221,
-  normalStrength: 1.7,
+  base: [52, 51, 50],
+  aggregate: 30,
+  blotches: 20,
+  roughness: 204,
+  normalStrength: 2.35,
 };
 
 function clampByte(value: number): number {
@@ -92,7 +92,7 @@ export function generateAsphaltPixels(size: number, recipe: AsphaltRecipe): Asph
     const index = i * 4;
     for (let channel = 0; channel < 3; channel++) color[index + channel] = clampByte(recipe.base[channel] + value);
     color[index + 3] = 255;
-    const rough = clampByte(recipe.roughness + broad * 0.55 + grain * 13 - pebble * 0.25);
+    const rough = clampByte(recipe.roughness + broad * 0.55 + grain * 14 - pebble * 0.65);
     roughness[index] = roughness[index + 1] = roughness[index + 2] = rough;
     roughness[index + 3] = 255;
   }

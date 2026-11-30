@@ -17,6 +17,8 @@ export interface PointLightBudget {
 
 export interface QualityProfile {
   tier: QualityTier;
+  /** Fullscreen HDR composer (Bloom / N8AO / SMAA); skipped on mobile tiers. */
+  postprocessing: boolean;
   /** Multiplier for the post-processing sun bloom. */
   bloom: number;
   /** Screen-space ambient occlusion is the most expensive pass. */
@@ -41,6 +43,7 @@ export interface QualityProfile {
 export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
   high: {
     tier: "high",
+    postprocessing: true,
     bloom: 1,
     ao: true,
     shadowScale: 1,
@@ -49,43 +52,45 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     trafficDetails: true,
     trafficShadows: true,
     clouds: 5,
-    pedestrians: 40,
+    pedestrians: 36,
     pointLights: { streetLamps: 4, headlights: true },
   },
   medium: {
     tier: "medium",
-    // AO off is the single biggest post-processing saving; bloom stays because
-    // it carries the sunset look.
+    // Direct swapchain rendering skips the HDR FBO, mipmap bloom and 3-pass SMAA
+    // that stall mobile tile GPUs down to single-digit FPS.
+    postprocessing: false,
     bloom: 0.85,
     ao: false,
     // Half resolution over a tight 80 m frustum is a ~64 mm texel: enough for a
     // kerb and a wheel, which is what the reference frames show.
     shadowScale: 0.5,
-    shadowUpdatesPerSecond: 30,
+    shadowUpdatesPerSecond: 18,
     palmFronds: 11,
     trafficDetails: true,
     trafficShadows: false,
-    clouds: 4,
-    pedestrians: 28,
-    pointLights: { streetLamps: 2, headlights: true },
+    clouds: 3,
+    pedestrians: 16,
+    pointLights: { streetLamps: 1, headlights: true },
   },
   low: {
     tier: "low",
+    postprocessing: false,
     bloom: 0.55,
     ao: false,
     // A quarter of the high map over the same frustum was a 160 mm texel, so every
     // shadow in the street was a soft blob. Medium resolution keeps the kerb line
     // readable; the update rate, not the texel, is what a phone can afford to cut.
     shadowScale: 0.5,
-    shadowUpdatesPerSecond: 12,
+    shadowUpdatesPerSecond: 8,
     // A crown of nine fronds still reads as a palm in silhouette.
     palmFronds: 9,
     trafficDetails: false,
     trafficShadows: false,
     clouds: 2,
-    pedestrians: 14,
+    pedestrians: 8,
     // The player car keeps one headlight pair; street lamps become emissive
-    // only, which removes four dynamic lights from every material.
+    // only, which removes dynamic lights from every material.
     pointLights: { streetLamps: 0, headlights: true },
   },
 };

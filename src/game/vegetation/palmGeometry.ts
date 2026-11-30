@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 /**
  * Palm parts are generated once and instanced, so every extra vertex is paid for
@@ -156,29 +157,32 @@ export function createPalmTrunkGeometry(radialSegments = 12, rings = 10): THREE.
   const uvs: number[] = [];
   const indices: number[] = [];
 
+  const cols = radial + 1;
   for (let i = 0; i <= heights; i++) {
     const t = i / heights;
     const y = t - 0.5;
     const radius = radiusAt(t);
     // Slight sideways drift makes the trunk look grown rather than extruded.
     const drift = 0.045 * Math.sin(Math.PI * t) * (1 - t);
-    for (let n = 0; n < radial; n++) {
-      const a = (n / radial) * Math.PI * 2;
+    for (let n = 0; n <= radial; n++) {
+      const u = n / radial;
+      const a = u * Math.PI * 2;
       const x = Math.cos(a) * radius + drift;
       const z = Math.sin(a) * radius;
       positions.push(x, y, z);
       normals.push(Math.cos(a), 0.08, Math.sin(a));
-      uvs.push(n / radial, t * 4);
+      uvs.push(u, t * 4);
     }
     if (i < heights) {
-      const row = i * radial;
-      const next = row + radial;
+      const row = i * cols;
+      const next = row + cols;
       for (let n = 0; n < radial; n++) {
         const a = row + n;
-        const b = row + ((n + 1) % radial);
+        const b = row + n + 1;
         const c = next + n;
-        const d = next + ((n + 1) % radial);
-        indices.push(a, b, c, b, d, c);
+        const d = next + n + 1;
+        // Outward CCW winding: (a -> c is +Y, a -> b is +theta around +Y)
+        indices.push(a, c, b, b, c, d);
       }
     }
   }
@@ -188,6 +192,21 @@ export function createPalmTrunkGeometry(radialSegments = 12, rings = 10): THREE.
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  // Average seam normals so cylinder lighting stays seamless across u=0 / u=1.
+  const normAttr = geometry.getAttribute("normal") as THREE.BufferAttribute;
+  const seamA = new THREE.Vector3();
+  const seamB = new THREE.Vector3();
+  for (let i = 0; i <= heights; i++) {
+    const i0 = i * cols;
+    const i1 = i0 + radial;
+    seamA.fromBufferAttribute(normAttr, i0);
+    seamB.fromBufferAttribute(normAttr, i1);
+    seamA.add(seamB).normalize();
+    normAttr.setXYZ(i0, seamA.x, seamA.y, seamA.z);
+    normAttr.setXYZ(i1, seamA.x, seamA.y, seamA.z);
+  }
+  normAttr.needsUpdate = true;
   geometry.computeBoundingSphere();
   return geometry;
 }
@@ -248,6 +267,53 @@ export function createPalmCrownGeometry(): THREE.BufferGeometry {
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(merged, 3));
   geometry.setAttribute("normal", new THREE.Float32BufferAttribute(mergedNormals, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(mergedUvs, 2));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(mergedColors, 3));
+  geometry.setIndex(mergedIndices);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/**
+ * Low sidewalk tree-well collar and dark mulch mound that grounds each palm's
+ * flared root collar in the pavement instead of letting a leaned base show a
+ * gap against flat concrete.
+ */
+export function createPalmWellGeometry(): THREE.BufferGeometry {
+  const parts = [
+    new THREE.CylinderGeometry(0.60, 0.65, 0.055, 8, 1),
+    new THREE.CylinderGeometry(0.41, 0.55, 0.07, 10, 1),
+  ];
+  parts[0].translate(0, 0.022, 0);
+  parts[1].translate(0, 0.032, 0);
+  const colors = [
+    new THREE.Color("#8d8578"), // weathered concrete tree-well curb
+    new THREE.Color("#3b2e21"), // dark mulch/soil bed
+  ];
+
+  const merged: number[] = [];
+  const mergedNormals: number[] = [];
+  const mergedColors: number[] = [];
+  const mergedIndices: number[] = [];
+  let offset = 0;
+  parts.forEach((part, index) => {
+    const nonIndexed = part.index ? part.toNonIndexed() : part;
+    const position = nonIndexed.getAttribute("position");
+    const normal = nonIndexed.getAttribute("normal");
+    const c = colors[index];
+    for (let i = 0; i < position.count; i++) {
+      merged.push(position.getX(i), position.getY(i), position.getZ(i));
+      mergedNormals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+      mergedColors.push(c.r, c.g, c.b);
+      mergedIndices.push(offset + i);
+    }
+    offset += position.count;
+    if (nonIndexed !== part) nonIndexed.dispose();
+    part.dispose();
+  });
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(merged, 3));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(mergedNormals, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(mergedColors, 3));
   geometry.setIndex(mergedIndices);
   geometry.computeBoundingSphere();
@@ -337,31 +403,113 @@ function lump(x: number, y: number, z: number, seed: number): number {
   const a = Math.sin(x * 2.7 + seed) * Math.cos(z * 2.3 - seed * 0.7);
   const b = Math.sin(y * 4.1 + seed * 1.7) * Math.cos(x * 3.4 + seed * 2.1);
   const c = Math.sin((x + y + z) * 7.3 + seed * 3.3);
-  return a * 0.45 + b * 0.35 + c * 0.2;
+  const d = Math.cos((x * 5.2 - y * 4.7 + z * 5.9) + seed * 2.4);
+  return a * 0.4 + b * 0.3 + c * 0.18 + d * 0.12;
 }
 
 export function createCanopyMassGeometry(options: CrownOptions = {}): THREE.BufferGeometry {
   const radius = Math.max(0.4, finite(options.radius, 1));
-  const lumpiness = Math.max(0, Math.min(0.6, finite(options.lumpiness, 0.24)));
-  const width = Math.max(6, Math.min(24, Math.floor(finite(options.widthSegments, 12))));
-  const height = Math.max(5, Math.min(18, Math.floor(finite(options.heightSegments, 9))));
+  const lumpiness = Math.max(0, Math.min(0.6, finite(options.lumpiness, 0.34)));
+  const width = Math.max(6, Math.min(24, Math.floor(finite(options.widthSegments, 14))));
   const seed = finite(options.seed, 3.7);
+  // Welded icosahedron gives uniform isotropic leaf-clump facets with zero polar pinching.
+  const detail = width <= 10 ? 2 : 3;
+  const raw = new THREE.IcosahedronGeometry(radius, detail);
+  raw.deleteAttribute("uv");
+  const geometry = mergeVertices(raw);
+  raw.dispose();
 
-  const geometry = new THREE.SphereGeometry(radius, width, height);
   const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+  const uvs = new Float32Array(position.count * 2);
   const point = new THREE.Vector3();
+  const unit = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
     point.fromBufferAttribute(position, i);
-    const unit = point.clone().normalize();
+    unit.copy(point).normalize();
     const push = 1 + lumpiness * lump(unit.x, unit.y, unit.z, seed);
-    // A crown is flatter underneath than on top: the underside is shaded branches.
-    const squash = unit.y < 0 ? 0.86 : 1;
+    // Softly billowed lower skirt and slightly fuller crown dome without pancake flattening.
+    const squash = unit.y < 0 ? 0.84 : 1.02;
     point.multiplyScalar(push);
     point.y *= squash;
     position.setXYZ(i, point.x, point.y, point.z);
+    uvs[i * 2] = 0.5 + Math.atan2(unit.z, unit.x) / (Math.PI * 2);
+    uvs[i * 2 + 1] = 0.5 + Math.asin(Math.max(-1, Math.min(1, unit.y))) / Math.PI;
   }
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
   position.needsUpdate = true;
   geometry.computeVertexNormals();
   geometry.computeBoundingSphere();
   return geometry;
+}
+
+/**
+ * Compact 3-plane crossed & gently bowed 3D leaf-spray rosette.
+ * Unlike single 2D billboards that disappear edge-on, three angled curved cards
+ * read as an airy cluster of twigs and leaves from every viewing angle.
+ */
+export function createLeafSprayGeometry(size = 1): THREE.BufferGeometry {
+  const s = Math.max(0.3, finite(size, 1));
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const planes = [
+    { ry: 0, rx: 0.28 },
+    { ry: Math.PI / 3, rx: -0.24 },
+    { ry: (Math.PI * 2) / 3, rx: 0.22 },
+  ];
+
+  let base = 0;
+  for (const plane of planes) {
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(plane.rx, plane.ry, 0));
+    // 3x3 curved grid per spray card so silhouettes bow organically
+    for (let iy = 0; iy < 3; iy++) {
+      const v = iy / 2;
+      const py = (v - 0.5) * s * 1.45;
+      for (let ix = 0; ix < 3; ix++) {
+        const u = ix / 2;
+        const px = (u - 0.5) * s * 1.45;
+        const bow = (1 - (u - 0.5) * (u - 0.5) * 4 - (v - 0.5) * (v - 0.5) * 4) * 0.14 * s;
+        const pt = new THREE.Vector3(px, py, bow).applyQuaternion(q);
+        const n = pt.clone();
+        if (n.lengthSq() < 1e-5) n.set(0, 1, 0);
+        else n.normalize();
+        positions.push(pt.x, pt.y, pt.z);
+        normals.push(n.x, n.y, n.z);
+        uvs.push(u, v);
+      }
+    }
+    for (let iy = 0; iy < 2; iy++) {
+      for (let ix = 0; ix < 2; ix++) {
+        const a = base + iy * 3 + ix;
+        const b = a + 1;
+        const c = a + 3;
+        const d = a + 4;
+        indices.push(a, b, c, b, d, c);
+      }
+    }
+    base += 9;
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Multi-lobed organic shrub volume replacing single low-poly soccer-ball icosahedrons
+ * on plazas, sidewalk planters, and perimeter garden hedges.
+ */
+export function createShrubMassGeometry(seed = 2.4): THREE.BufferGeometry {
+  return createCanopyMassGeometry({
+    radius: 0.72,
+    lumpiness: 0.36,
+    widthSegments: 10,
+    seed: finite(seed, 2.4),
+  });
 }

@@ -1,125 +1,252 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { BODY_HALF_LENGTH, BODY_HALF_WIDTH, parkedCars, type LotSurface } from "./lotSurfaces";
+import { BODY_HALF_LENGTH, BODY_HALF_WIDTH, parkedCars, type LotSurface, type ParkedCar } from "./lotSurfaces";
 import { contactShadowTexture } from "../textures";
+import {
+  getVehicleVariant,
+  getWheelAlloyGeometry,
+  resolveVehicleArchetype,
+  VEHICLE_ARCHETYPES,
+  type VehicleArchetype,
+} from "../vehicles/vehicleVariants";
+import { SectionGroup } from "../performance/Culling";
+import { useQuality } from "../performance/QualityContext";
+import { inWorldScopeXZ, type WorldScope } from "../world";
 
-/**
- * Cars left in the courtyards.
- *
- * Nothing was parked anywhere: the courts had painted stall lines and 808 empty
- * places, which is what made every courtyard read as a diagram rather than a
- * place. These cars are static, so they cost four instanced draw calls per street
- * section and nothing per frame.
- *
- * The instanced body is deliberately not the player's car. A parked car is seen
- * from the pavement at twenty metres, where a body shell, four pillars, seventeen
- * trims and four wheels per car would be a hundred draw calls in one court; the
- * silhouette, the glazing band and the wheels are what read at that range.
- */
-const BODY_LENGTH = BODY_HALF_LENGTH * 2;
-const BODY_HEIGHT = 0.9;
-const HALF_WIDTH = BODY_HALF_WIDTH;
-const WHEEL = { radius: 0.34, width: 0.24 };
-/** Cars are batched in the same 45 m runs as the palms so they cull as well. */
-const CAR_SECTION = 45;
+const CAR_SECTION = 120;
+
+const parkedBodyMat = new THREE.MeshPhysicalMaterial({
+  color: "#ffffff",
+  metalness: 0.24,
+  roughness: 0.34,
+  clearcoat: 0.9,
+  clearcoatRoughness: 0.06,
+  envMapIntensity: 1.2,
+});
+const parkedBodyLiteMat = new THREE.MeshStandardMaterial({
+  color: "#ffffff",
+  metalness: 0.3,
+  roughness: 0.28,
+  envMapIntensity: 1.1,
+});
+const parkedGlassMat = new THREE.MeshPhysicalMaterial({
+  color: "#090f14",
+  metalness: 0.14,
+  roughness: 0.04,
+  clearcoat: 1,
+  clearcoatRoughness: 0.02,
+  envMapIntensity: 1.38,
+  transparent: true,
+  opacity: 0.88,
+});
+const parkedGlassLiteMat = new THREE.MeshStandardMaterial({
+  color: "#0a1016",
+  metalness: 0.28,
+  roughness: 0.09,
+  envMapIntensity: 1.25,
+  transparent: true,
+  opacity: 0.88,
+});
+const parkedTrimMat = new THREE.MeshStandardMaterial({ color: "#15171a", roughness: 0.6, metalness: 0.28 });
+const parkedChromeMat = new THREE.MeshStandardMaterial({ color: "#dcdfe5", roughness: 0.18, metalness: 0.94, envMapIntensity: 1.3 });
+const parkedWheelMat = new THREE.MeshStandardMaterial({ color: "#131416", roughness: 0.92 });
+const parkedBrakeMat = new THREE.MeshStandardMaterial({ color: "#1b1d21", roughness: 0.68, metalness: 0.35 });
+const parkedRimMat = new THREE.MeshStandardMaterial({ color: "#c2c6ce", roughness: 0.24, metalness: 0.92, envMapIntensity: 1.25 });
+const parkedHeadMat = new THREE.MeshStandardMaterial({ color: "#e5ecf5", emissive: "#cdd8e8", emissiveIntensity: 0.12, roughness: 0.14, metalness: 0.2 });
+const parkedPlateMat = new THREE.MeshStandardMaterial({ color: "#efeee8", roughness: 0.45 });
+const parkedTailMat = new THREE.MeshStandardMaterial({
+  color: "#520909",
+  emissive: "#a01616",
+  emissiveIntensity: 0.18,
+  roughness: 0.25,
+});
 
 interface Section {
   section: number;
-  cars: ReturnType<typeof parkedCars>;
+  byType: Record<VehicleArchetype, ParkedCar[]>;
 }
 
-function sectionsOf(cars: ReturnType<typeof parkedCars>): Section[] {
+function sectionsOf(cars: ParkedCar[]): Section[] {
   const map = new Map<number, Section>();
   for (const car of cars) {
     const section = Math.floor(car.z / CAR_SECTION);
-    const entry = map.get(section) ?? { section, cars: [] };
-    entry.cars.push(car);
-    map.set(section, entry);
+    let entry = map.get(section);
+    if (!entry) {
+      entry = {
+        section,
+        byType: { sedan: [], coupe: [], suv: [], pickup: [] },
+      };
+      map.set(section, entry);
+    }
+    const archetype = resolveVehicleArchetype(car.seed);
+    entry.byType[archetype].push(car);
   }
   return [...map.values()].sort((a, b) => a.section - b.section);
 }
 
-export function ParkedCars({ surfaces }: { surfaces?: readonly LotSurface[] }) {
-  const sections = useMemo(() => sectionsOf(parkedCars(surfaces)), [surfaces]);
-  return <>{sections.map((section) => (
-    <ParkedCarSection key={section.section} z={(section.section + 0.5) * CAR_SECTION} cars={section.cars} />
-  ))}</>;
+export function ParkedCars({ surfaces, scope = "full" }: { surfaces?: readonly LotSurface[]; scope?: WorldScope }) {
+  const sections = useMemo(
+    () => sectionsOf(parkedCars(surfaces).filter((c) => inWorldScopeXZ(c.x, c.z, scope, -2, -2))),
+    [surfaces, scope],
+  );
+  return (
+    <>
+      {sections.map((section) => (
+        <SectionGroup key={section.section} z={(section.section + 0.5) * CAR_SECTION} range={240}>
+          {VEHICLE_ARCHETYPES.map((archetype) =>
+            section.byType[archetype].length > 0 ? (
+              <ParkedCarBatch
+                key={archetype}
+                archetype={archetype}
+                cars={section.byType[archetype]}
+              />
+            ) : null,
+          )}
+        </SectionGroup>
+      ))}
+    </>
+  );
 }
 
-function ParkedCarSection({ z, cars }: { z: number; cars: Section["cars"] }) {
+function ParkedCarBatch({ archetype, cars }: { archetype: VehicleArchetype; cars: ParkedCar[] }) {
+  const quality = useQuality();
+  const lightweight = quality.tier !== "high";
+  const variant = useMemo(() => getVehicleVariant(archetype), [archetype]);
   const bodies = useRef<THREE.InstancedMesh>(null);
-  const cabins = useRef<THREE.InstancedMesh>(null);
+  const glasses = useRef<THREE.InstancedMesh>(null);
+  const trims = useRef<THREE.InstancedMesh>(null);
+  const chromes = useRef<THREE.InstancedMesh>(null);
+  const heads = useRef<THREE.InstancedMesh>(null);
+  const tails = useRef<THREE.InstancedMesh>(null);
+  const plates = useRef<THREE.InstancedMesh>(null);
   const wheels = useRef<THREE.InstancedMesh>(null);
+  const brakes = useRef<THREE.InstancedMesh>(null);
+  const rims = useRef<THREE.InstancedMesh>(null);
   const patches = useRef<THREE.InstancedMesh>(null);
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const tint = useMemo(() => new THREE.Color(), []);
   const contact = useMemo(() => contactShadowTexture(), []);
+  const alloyGeo = useMemo(
+    () => getWheelAlloyGeometry(variant.dims.wheelRadius, variant.dims.wheelWidth, 1),
+    [variant],
+  );
 
   useLayoutEffect(() => {
-    const body = bodies.current, cabin = cabins.current, wheel = wheels.current, patch = patches.current;
-    if (!body || !cabin || !wheel || !patch) return;
+    const body = bodies.current;
+    const glass = glasses.current;
+    const trim = trims.current;
+    const chrome = chromes.current;
+    const head = heads.current;
+    const tail = tails.current;
+    const plate = plates.current;
+    const wheel = wheels.current;
+    const brake = brakes.current;
+    const rim = rims.current;
+    const patch = patches.current;
+    if (!body || !glass || !trim || !chrome || !head || !tail || !plate || !wheel || !brake || !rim || !patch) return;
+
+    const d = variant.dims;
+    const wheelOffsets: [number, number][] = [
+      [-d.wheelX, d.frontAxleZ],
+      [d.wheelX, d.frontAxleZ],
+      [-d.wheelX, d.rearAxleZ],
+      [d.wheelX, d.rearAxleZ],
+    ];
+
     cars.forEach((car, i) => {
-      // The stall angle is a heading about Y; a careless park is at most a couple
-      // of degrees off, which is enough to read as "someone left it in a hurry".
       const yaw = car.angle + (car.careless - 0.5) * 0.09;
       const cos = Math.cos(yaw);
       const sin = Math.sin(yaw);
 
+      dummy.position.set(car.x, 0, car.z);
       dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(1, 1, 1);
-      dummy.position.set(car.x, WHEEL.radius + BODY_HEIGHT / 2, car.z);
       dummy.updateMatrix();
+
       body.setMatrixAt(i, dummy.matrix);
       body.setColorAt(i, tint.set(car.color));
+      glass.setMatrixAt(i, dummy.matrix);
+      trim.setMatrixAt(i, dummy.matrix);
+      chrome.setMatrixAt(i, dummy.matrix);
+      head.setMatrixAt(i, dummy.matrix);
+      tail.setMatrixAt(i, dummy.matrix);
+      plate.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(car.x, WHEEL.radius + BODY_HEIGHT + 0.3, car.z);
-      dummy.updateMatrix();
-      cabin.setMatrixAt(i, dummy.matrix);
-
-      // Two wheels a side, 1.5 m either side of the middle of the body. The
-      // offsets are rotated by the car's own yaw so the wheels stay under the
-      // arches when a car is not perfectly straight.
       for (let w = 0; w < 4; w++) {
-        const across = (w < 2 ? -1 : 1) * (HALF_WIDTH - 0.04);
-        const along = w % 2 === 0 ? 1.5 : -1.5;
-        dummy.position.set(car.x + across * cos - along * sin, WHEEL.radius, car.z - across * sin - along * cos);
+        const [across, along] = wheelOffsets[w];
+        const wx = car.x + across * cos + along * sin;
+        const wz = car.z - across * sin + along * cos;
+        dummy.position.set(wx, d.wheelRadius, wz);
         dummy.rotation.set(0, yaw, Math.PI / 2);
+        dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         wheel.setMatrixAt(i * 4 + w, dummy.matrix);
+
+        const side = Math.sign(across);
+        const bx = wx + side * (d.wheelWidth * 0.495) * cos;
+        const bz = wz - side * (d.wheelWidth * 0.495) * sin;
+        dummy.position.set(bx, d.wheelRadius, bz);
+        dummy.updateMatrix();
+        brake.setMatrixAt(i * 4 + w, dummy.matrix);
+
+        dummy.position.set(wx, d.wheelRadius, wz);
+        dummy.rotation.set(0, yaw + (side < 0 ? Math.PI : 0), 0);
+        dummy.updateMatrix();
+        rim.setMatrixAt(i * 4 + w, dummy.matrix);
       }
 
-      // The inverse of the contact patch: the shadow is drawn as a flat quad on
-      // the court, slightly larger than the car, so it does not float on the tarmac.
       dummy.rotation.set(-Math.PI / 2, 0, yaw);
       dummy.position.set(car.x, 0.014, car.z);
-      dummy.scale.set(HALF_WIDTH * 2.4, BODY_LENGTH * 1.12, 1);
+      dummy.scale.set(BODY_HALF_WIDTH * 2.55, BODY_HALF_LENGTH * 2.2, 1);
       dummy.updateMatrix();
       patch.setMatrixAt(i, dummy.matrix);
     });
-    for (const mesh of [body, cabin, wheel, patch]) {
+
+    for (const mesh of [body, glass, trim, chrome, head, tail, plate, wheel, brake, rim, patch]) {
       mesh.instanceMatrix.needsUpdate = true;
       mesh.computeBoundingSphere();
     }
     if (body.instanceColor) body.instanceColor.needsUpdate = true;
-  }, [cars, dummy, tint]);
+  }, [cars, variant, dummy, tint]);
 
-  void z;
-  return <>
-    <instancedMesh ref={bodies} args={[undefined, undefined, cars.length]} castShadow receiveShadow>
-      <boxGeometry args={[HALF_WIDTH * 2, BODY_HEIGHT, BODY_LENGTH]} />
-      <meshStandardMaterial vertexColors roughness={0.4} metalness={0.35} envMapIntensity={1} />
-    </instancedMesh>
-    <instancedMesh ref={cabins} args={[undefined, undefined, cars.length]} castShadow>
-      <boxGeometry args={[HALF_WIDTH * 2 - 0.14, 0.6, BODY_LENGTH * 0.46]} />
-      <meshStandardMaterial color="#242b31" roughness={0.16} metalness={0.6} envMapIntensity={1.3} />
-    </instancedMesh>
-    <instancedMesh ref={wheels} args={[undefined, undefined, cars.length * 4]}>
-      <cylinderGeometry args={[WHEEL.radius, WHEEL.radius, WHEEL.width, 10]} />
-      <meshStandardMaterial color="#1a1a1c" roughness={0.88} />
-    </instancedMesh>
-    <instancedMesh ref={patches} args={[undefined, undefined, cars.length]}>
-      <planeGeometry />
-      <meshBasicMaterial map={contact} transparent depthWrite={false} opacity={0.72} toneMapped={false} polygonOffset polygonOffsetFactor={-2} />
-    </instancedMesh>
-  </>;
+  const d = variant.dims;
+  return (
+    <>
+      <instancedMesh
+        ref={bodies}
+        args={[variant.body, lightweight ? parkedBodyLiteMat : parkedBodyMat, cars.length]}
+        castShadow
+        receiveShadow
+      />
+      <instancedMesh
+        ref={glasses}
+        args={[variant.glass, lightweight ? parkedGlassLiteMat : parkedGlassMat, cars.length]}
+        castShadow={!lightweight}
+      />
+      <instancedMesh ref={trims} args={[variant.trim, parkedTrimMat, cars.length]} />
+      <instancedMesh ref={chromes} args={[variant.chrome, parkedChromeMat, cars.length]} />
+      <instancedMesh ref={heads} args={[variant.headlights, parkedHeadMat, cars.length]} />
+      <instancedMesh ref={tails} args={[variant.taillights, parkedTailMat, cars.length]} />
+      <instancedMesh ref={plates} args={[variant.plate, parkedPlateMat, cars.length]} />
+      <instancedMesh ref={wheels} args={[undefined, parkedWheelMat, cars.length * 4]}>
+        <cylinderGeometry args={[d.wheelRadius, d.wheelRadius, d.wheelWidth, 18]} />
+      </instancedMesh>
+      <instancedMesh ref={brakes} args={[undefined, parkedBrakeMat, cars.length * 4]}>
+        <cylinderGeometry args={[d.wheelRadius * 0.68, d.wheelRadius * 0.68, 0.016, 16]} />
+      </instancedMesh>
+      <instancedMesh ref={rims} args={[alloyGeo, parkedRimMat, cars.length * 4]} />
+      <instancedMesh ref={patches} args={[undefined, undefined, cars.length]}>
+        <planeGeometry />
+        <meshBasicMaterial
+          map={contact}
+          transparent
+          depthWrite={false}
+          opacity={0.76}
+          toneMapped={false}
+          polygonOffset
+          polygonOffsetFactor={-2}
+        />
+      </instancedMesh>
+    </>
+  );
 }

@@ -10,8 +10,10 @@ test("window and shop illumination respond to time and remain controlled", () =>
   assert.ok(profiles[1].windowEmission < profiles[0].windowEmission);
   assert.ok(profiles[0].windowEmission < profiles[2].windowEmission);
   assert.ok(profiles[2].windowEmission < profiles[3].windowEmission);
+  assert.ok(profiles[2].windowEmission <= 0.45, "sunset windows stay warm without blowing out");
   assert.ok(profiles[1].shopEmission < profiles[2].shopEmission);
   assert.ok(profiles[2].shopEmission < profiles[3].shopEmission);
+  assert.ok(profiles[2].shopEmission <= 0.3, "sunset shop glow remains restrained");
   for (const look of profiles) {
     assert.ok(look.windowEmission >= 0 && look.windowEmission <= 2);
     assert.ok(look.shopEmission >= 0 && look.shopEmission <= 1);
