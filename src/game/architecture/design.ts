@@ -1,5 +1,6 @@
 import { Random } from "../graphics/random.ts";
 import { buildingTint } from "../buildingGeometry.ts";
+import { streetFacingWall } from "../storefronts/layout.ts";
 import type { BuildingDimensions } from "../buildingGeometry.ts";
 import { STOREY, layoutFacadeWindows, usesFacadeDetail, type FacadeWindows } from "./facadeWindows.ts";
 
@@ -141,6 +142,36 @@ function airConditioners(boxes: ArchitecturalBox[], b: BuildingInput, windows: F
 /** A jittered value: the style sets the mean, the building's seed sets the rest. */
 function near(r: Random, value: number, spread: number, floor = 0.02): number {
   return Math.max(floor, value * (1 - spread + r.next() * spread * 2));
+}
+
+/**
+ * Ground floor for a building that does not get a shopfront: a recessed door
+ * with a step, a canopy, and the ground-floor windows either side of it.
+ *
+ * The punched storeys start at the first sill, so without this every block
+ * deeper than the shopfront line stood on four metres of blank wall.
+ */
+function groundFloor(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
+  const reach = Math.max(0.8, b.w / 2 - 1.1);
+  const doorZ = b.z + (r.next() - 0.5) * 2 * reach;
+  const glass: ArchitecturalMaterial = "glass";
+  frontElement(boxes, b, doorZ, 1.15, 1.14, 2.3, "dark-metal", "entrance-door", 0.06);
+  frontElement(boxes, b, doorZ, 2.42, 1.5, 0.16, "light-stone", "entrance-head", 0.14);
+  frontElement(boxes, b, doorZ, 0.1, 1.6, 0.2, "light-stone", "entrance-step", 0.24);
+  if (r.chance(0.6)) {
+    frontElement(boxes, b, doorZ, 2.86, 1.9, 0.12, "dark-metal", "entrance-canopy", 0.26);
+  }
+  if (r.chance(0.4)) {
+    frontElement(boxes, b, doorZ + (r.chance(0.5) ? 1 : -1) * 1.05, 2.15, 0.16, 0.28, "warm-stone", "entrance-lamp", 0.16);
+  }
+  const bays = Math.max(1, Math.floor((b.w - 3) / 3.2));
+  for (let i = 0; i < bays; i++) {
+    const z = b.z - b.w / 2 + 1.6 + (i + 0.5) * ((b.w - 3.2) / bays);
+    if (Math.abs(z - doorZ) < 1.9) continue;
+    frontElement(boxes, b, z, 1.75, Math.min(1.5, b.w / bays * 0.4), 1.35, glass, "ground-window", 0.05);
+    frontElement(boxes, b, z, 2.52, Math.min(1.7, b.w / bays * 0.46), 0.14, "light-stone", "ground-lintel", 0.1);
+    frontElement(boxes, b, z, 1.02, Math.min(1.7, b.w / bays * 0.46), 0.12, "light-stone", "ground-sill", 0.16);
+  }
 }
 
 function modern(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
@@ -314,6 +345,8 @@ export function designBuilding(b: BuildingInput): BuildingDesign {
     return { style, seed, boxes, top: Math.max(0, Number.isFinite(b.h) ? b.h : 0) };
   }
   const random = new Random(seed);
+  // A shopfront already owns the ground floor where the plot meets an avenue.
+  if (!streetFacingWall(b)) groundFloor(boxes, b, random);
   switch (style) {
     case "modern": modern(boxes, b, random); break;
     case "art-deco": artDeco(boxes, b, random); break;

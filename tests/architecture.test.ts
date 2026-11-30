@@ -230,3 +230,29 @@ test("ornaments of one building share its stone tone, neighbours do not", () => 
   }
   assert.ok(tints.size >= 4, `only ${tints.size} of 6 neighbouring blocks share a tone`);
 });
+
+test("blocks off the shopfront line get a real front door and ground windows", () => {
+  for (const variant of [0, 1, 2, 3, 4, 5]) {
+    const input = fixture(variant, { x: 40, z: -64, w: 20, h: 19.2 });
+    const design = designBuilding(input);
+    const role = (name: string) => design.boxes.filter((box) => box.role === name);
+    const doors = role("entrance-door");
+    assert.equal(doors.length, 1, `${design.style} needs one front door`);
+    assert.equal(role("entrance-step").length, 1);
+    assert.equal(role("entrance-head").length, 1);
+    const [door] = doors;
+    assert.ok(door.y - door.height / 2 >= 0, "door stands on the pavement");
+    assert.ok(Math.abs(door.z - input.z) + door.depth / 2 <= input.w / 2, "door fits the frontage");
+    assert.ok(door.height > 2 && door.height < 2.6, "a door is person height");
+    // The ground floor is glazed, not blank: at least one window to each side
+    // unless the frontage is too narrow for it.
+    for (const window of role("ground-window")) {
+      assert.ok(window.y + window.height / 2 < 4.2, "ground glazing stays under the first sill");
+      assert.ok(Math.abs(window.z - door.z) > door.depth / 2 + window.depth / 2, "glazing clears the door");
+    }
+    assert.ok(role("ground-sill").length === role("ground-window").length);
+  }
+  // A building on the shopfront line keeps its storefront and gets no second door.
+  const shopfront = designBuilding(fixture(2, { x: 20 }));
+  assert.equal(shopfront.boxes.filter((box) => box.role === "entrance-door").length, 0);
+});
