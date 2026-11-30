@@ -362,6 +362,10 @@ export function dressHeroShop(shop: Storefront): Storefront {
     for (const side of [-1, 1]) {
       place("box", u, bottom - 0.045, v + side * (shelf.depth / 2 - 0.14), 0.30, 0.09, 0.05, "#b08c50");
     }
+    // A warm strip under the front lip of each shelf, so the bags on it are
+    // lit from above instead of sitting in the shadow of the plank they stand
+    // on. Drawn as light, not paint.
+    place("box", u - shelf.width / 2 + 0.02, bottom - 0.006, v, 0.02, 0.008, shelf.depth - 0.14, "#ffd79a", { lit: true });
   }
 
   // The window bays get a cake on a brass stand under a glass cloche in place of
