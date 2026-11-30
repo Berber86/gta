@@ -125,7 +125,9 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
         stand("cylinder", 1.75 + du, v, 0.34, 0.46, 0.34, "#4a3a2c", { solid: true });
       }
     }
-    place("box", depth - 0.34, 2.2, 0, 0.06, 0.86, Math.min(1.6, width - 2), "#22241f");
+    // A chalkboard reads as a hole in the wall; keep it slate grey so the menu
+    // still reads once the shop lights are on.
+    place("box", depth - 0.34, 2.2, 0, 0.06, 0.86, Math.min(1.6, width - 2), "#3b4038");
     for (let i = 0; i < 4; i++) place("box", depth - 0.36, 2.75 - 0.16, -halfW + 1.1 + i * 0.34, 0.2, 0.1, 0.24, "#cbb083");
   } else if (kind === "market") {
     for (const v of [-halfW + 1.5, halfW - 1.5]) {

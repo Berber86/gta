@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
-import { createStorefront } from "../src/game/storefronts/layout.ts";
+import { createStorefront, walkInOpenings } from "../src/game/storefronts/layout.ts";
+import { buildBuildingGeometry } from "../src/game/buildingGeometry.ts";
 import { planInterior, SHOP_ROOM } from "../src/game/storefronts/interior.ts";
 import { buildSection } from "../src/game/storefronts/interiorGeometry.ts";
 
@@ -107,5 +108,133 @@ test("rooms are deterministic and their geometry merges", () => {
       }
     }
     geometry.dispose();
+  }
+});
+
+/** Every triangle of a built geometry, as three points plus its own normal. */
+function triangles(geometry: import("three").BufferGeometry) {
+  const position = geometry.getAttribute("position");
+  const index = geometry.getIndex();
+  const count = index ? index.count : position.count;
+  const out: Array<{ points: Array<[number, number, number]>; normal: [number, number, number] }> = [];
+  for (let i = 0; i < count; i += 3) {
+    const points: Array<[number, number, number]> = [];
+    for (let k = 0; k < 3; k++) {
+      const at = index ? index.getX(i + k) : i + k;
+      points.push([position.getX(at), position.getY(at), position.getZ(at)]);
+    }
+    const [a, b, c] = points;
+    const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const normal: [number, number, number] = [
+      u[1] * v[2] - u[2] * v[1],
+      u[2] * v[0] - u[0] * v[2],
+      u[0] * v[1] - u[1] * v[0],
+    ];
+    out.push({ points, normal });
+  }
+  return out;
+}
+
+/** Is this point on the street face covered by one of its own panels? */
+const covers = (
+  faces: Array<{ points: Array<[number, number, number]> }>,
+  plane: number,
+  z: number,
+  y: number,
+) => {
+  const side = (a: [number, number], b: [number, number], c: [number, number]) =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  return faces.some((face) => {
+    if (!face.points.every((point) => Math.abs(point[0] - plane) < 1e-4)) return false;
+    const [a, b, c] = face.points.map((point) => [point[2], point[1]] as [number, number]);
+    const d1 = side(a, b, [z, y]);
+    const d2 = side(b, c, [z, y]);
+    const d3 = side(c, a, [z, y]);
+    const all = [d1, d2, d3];
+    return all.every((v) => v >= -1e-9) || all.every((v) => v <= 1e-9);
+  });
+};
+
+test("every wall and ceiling faces into its own room", () => {
+  const sample = walkIn.slice(0, 40);
+  for (const { shop } of sample) {
+    const room = shop!.interior;
+    const built = buildSection([room]);
+    for (const face of triangles(built.walls!)) {
+      const centroid = face.points.reduce(
+        (sum, point) => [sum[0] + point[0] / 3, sum[1] + point[1] / 3, sum[2] + point[2] / 3],
+        [0, 0, 0],
+      );
+      const inward = [room.centerX - centroid[0], room.floorY + 1.6 - centroid[1], room.centerZ - centroid[2]];
+      const dot = face.normal[0] * inward[0] + face.normal[1] * inward[1] + face.normal[2] * inward[2];
+      // A panel wound the wrong way is invisible from inside the shop, so the
+      // customer looks out through the wall. Every panel has to face the room.
+      assert.ok(dot > 0, `${shop!.style.kind}: a shell panel faces away from the room (${dot.toFixed(3)})`);
+    }
+    // The shopfront end is the window: nothing solid below the head, or the
+    // shop you were promised to walk into is a wall behind glass.
+    const frontX = shop!.wallX;
+    for (const face of triangles(built.walls!)) {
+      const centroid = face.points.reduce(
+        (sum, point) => [sum[0] + point[0] / 3, sum[1] + point[1] / 3, sum[2] + point[2] / 3],
+        [0, 0, 0],
+      );
+      if (Math.abs(centroid[0] - frontX) > 0.12) continue;
+      assert.ok(centroid[1] > room.floorY + 2.6, "the shopfront end is blocked below the head");
+    }
+    // The head over the shopfront has to span the whole width, or the room is
+    // open to the sky down one side of the window.
+    const headFaces = triangles(built.walls!);
+    for (let v = -room.width / 2 + 0.3; v <= room.width / 2 - 0.3; v += 0.35) {
+      assert.ok(
+        covers(headFaces, frontX - room.direction * 0.05, room.centerZ + v, room.floorY + 3),
+        `the head over the window has a hole at ${v.toFixed(2)} m across`,
+      );
+    }
+    void room;
+    built.floors?.dispose();
+    built.walls?.dispose();
+    built.fixtures?.dispose();
+    built.lamps?.dispose();
+  }
+});
+
+test("the masonry is cut open at every shop you can walk into", () => {
+  const openings = walkInOpenings(entries.map((entry) => entry.building));
+  assert.equal(openings.size, walkIn.length, "only the open shops get a doorway");
+  for (const { building, shop } of walkIn) {
+    const opening = openings.get(building)!;
+    assert.ok(Math.abs((opening.zMin + opening.zMax) / 2 - shop!.doorZ) < 1e-9, "the door and the hole must agree");
+    assert.ok(opening.zMax - opening.zMin > 1.2, "the doorway is too narrow to walk through");
+    assert.ok(opening.height > 2.2 && opening.height < shop!.interior.height);
+    assert.ok(opening.zMin > building.z - building.w / 2 && opening.zMax < building.z + building.w / 2);
+  }
+  for (const { building, shop } of entries.filter((entry) => !entry.shop!.walkIn)) {
+    assert.equal(openings.get(building), undefined, `${shop!.style.kind} is shuttered and stays shuttered`);
+  }
+
+  const faceX = (b: { x: number; d: number }) => b.x + (b.x > 0 ? -b.d / 2 : b.d / 2);
+  for (const { building, shop } of walkIn.slice(0, 12)) {
+    const opening = openings.get(building)!;
+    const cut = buildBuildingGeometry([{ ...building, opening }], 2.4, 3.2);
+    const solid = buildBuildingGeometry([building], 2.4, 3.2);
+    const plane = faceX(building);
+    const doorZ = (opening.zMin + opening.zMax) / 2;
+    const solidFaces = triangles(solid.walls);
+    assert.ok(covers(solidFaces, plane, doorZ, 1.2), "the wall was solid before the cut");
+    const cutFaces = triangles(cut.walls);
+    assert.equal(covers(cutFaces, plane, doorZ, 1.2), false, "the doorway is still bricked up");
+    // Standing in the doorway you can still walk in, and the head is above you.
+    assert.equal(covers(cutFaces, plane, doorZ - 0.55, 0.9), false);
+    assert.equal(covers(cutFaces, plane, doorZ + 0.55, 0.9), false);
+    assert.ok(covers(cutFaces, plane, doorZ, opening.height + 0.35), "nothing tops the doorway off");
+    // The rest of the street face is still there, both sides of the door.
+    assert.ok(covers(cutFaces, plane, opening.zMin - 0.6, 1.2), "the pier left of the door went missing");
+    assert.ok(covers(cutFaces, plane, opening.zMax + 0.6, 1.2), "the pier right of the door went missing");
+    assert.ok(opening.zMin - 0.6 > building.z - building.w / 2);
+    assert.ok(opening.zMax + 0.6 < building.z + building.w / 2);
+    void shop;
+    solid.walls.dispose(); solid.roofs.dispose(); cut.walls.dispose(); cut.roofs.dispose();
   }
 });

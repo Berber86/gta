@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { buildBuildingGeometry, buildingTint } from "./buildingGeometry";
 import { ArchitectureDetails } from "./architecture/ArchitectureDetails";
 import { Storefronts } from "./storefronts/Storefronts";
+import { walkInOpenings, type WallOpening } from "./storefronts/layout";
 import { RoadWear } from "./roadSurface/RoadWear";
 import { Manholes } from "./roadSurface/Manholes";
 import { groupBySection } from "./performance/sections";
@@ -532,6 +533,10 @@ function Buildings({ scope }: { scope: WorldScope }) {
     [scope, zStart, zEnd, halfW],
   );
 
+  // Shops you can walk into get their doorway cut through the masonry too, so
+  // stepping in is passing a real opening rather than a shopfront painted on.
+  const openings = useMemo(() => walkInOpenings(data), [data]);
+
   const groups = useMemo(() => {
     const byV: Record<number, B[]> = {};
     data.forEach((b) => (byV[b.v] ||= []).push(b));
@@ -544,7 +549,7 @@ function Buildings({ scope }: { scope: WorldScope }) {
       <ArchitectureDetails buildings={data} />
       <Storefronts buildings={data} />
       {Object.entries(groups).map(([v, list]) => (
-        <BuildingGroup key={v} variant={+v} list={list} />
+        <BuildingGroup key={v} variant={+v} list={list} openings={openings} />
       ))}
     </>
   );
@@ -874,7 +879,15 @@ function FacadeDressing({ list, high }: { list: B[]; high: boolean }) {
   </>;
 }
 
-function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
+function BuildingGroup({
+  variant,
+  list,
+  openings,
+}: {
+  variant: number;
+  list: B[];
+  openings: Map<B, WallOpening>;
+}) {
   const quality = useQuality();
   const gl = useThree((state) => state.gl);
   const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
@@ -917,9 +930,13 @@ function BuildingGroup({ variant, list }: { variant: number; list: B[] }) {
     return [...sections.entries()].map(([key, buildings]) => ({
       key,
       z: roadSectionZ(key, 100, Z_START),
-      ...buildBuildingGeometry(buildings, f.tileW, f.tileH),
+      ...buildBuildingGeometry(
+        buildings.map((b) => (openings.has(b) ? { ...b, opening: openings.get(b) } : b)),
+        f.tileW,
+        f.tileH,
+      ),
     }));
-  }, [f, list]);
+  }, [f, list, openings]);
   return (
     <>
       <BuildingDetails list={list} variant={variant} high={quality.tier === "high"} />

@@ -458,6 +458,27 @@ export interface StoreBatches {
   count: number;
 }
 
+/**
+ * Doorways for the shops you can walk into, in world z, so the building wall can
+ * be cut open instead of the shop sitting behind a solid brick face.
+ */
+export interface WallOpening {
+  zMin: number;
+  zMax: number;
+  height: number;
+}
+
+export function walkInOpenings<T extends BuildingInput>(buildings: readonly T[]): Map<T, WallOpening> {
+  const openings = new Map<T, WallOpening>();
+  for (const building of buildings) {
+    if (!streetFacingWall(building)) continue;
+    const shop = createStorefront(building);
+    if (!shop || !shop.walkIn) continue;
+    openings.set(building, { zMin: shop.doorZ - 0.72, zMax: shop.doorZ + 0.72, height: 2.72 });
+  }
+  return openings;
+}
+
 /** Batch by material and district rather than allocating a mesh for every frame. */
 export function batchStorefronts(buildings: readonly BuildingInput[], sectionSize = 100): StoreBatches {
   if (!Number.isFinite(sectionSize) || sectionSize <= 0) throw new Error("Section size must be positive");

@@ -56,7 +56,7 @@ function InteriorSection({
             roughness={0.82}
             metalness={0}
             emissive="#3a2f24"
-            emissiveIntensity={0.05 + emission * 0.35}
+            emissiveIntensity={0.12 + emission * 0.35}
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -69,7 +69,7 @@ function InteriorSection({
             roughness={0.94}
             metalness={0}
             emissive="#3a3226"
-            emissiveIntensity={0.04 + emission * 0.3}
+            emissiveIntensity={0.1 + emission * 0.3}
             side={THREE.DoubleSide}
           />
         </mesh>

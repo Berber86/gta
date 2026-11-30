@@ -12,6 +12,9 @@ import type { InteriorRoom } from "./interior";
 const FLOOR_TILE = 1.3;
 const WALL_TILE = 1.6;
 
+/** Where the shopfront head starts, and how far it sits back from the glazing. */
+const SHOPFIT = { head: 2.72, headInset: 0.05 } as const;
+
 interface Marked {
   geometry: THREE.BufferGeometry;
   colour: [number, number, number];
@@ -73,17 +76,32 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     ceiling.translate(centerX, floorY + height, centerZ);
     walls.push(tinted(ceiling, rgb(room.wallTint)).geometry);
 
-    // Back wall, then the two side walls.
+    // The room runs from the frontage (u = 0, at the building's street face)
+    // back into the building, so the solid wall belongs at the far end; the
+    // frontage end is the shop window. Every panel faces into the room, or you
+    // see straight through it.
     const back = plane(width, height, width / WALL_TILE, height / WALL_TILE);
-    back.rotateY(Math.PI / 2);
-    back.translate(centerX + room.direction * (depth / 2), floorY + height / 2, centerZ);
+    back.rotateY(room.direction * Math.PI / 2);
+    back.translate(centerX - room.direction * (depth / 2), floorY + height / 2, centerZ);
     walls.push(tinted(back, rgb(room.wallTint)).geometry);
 
     for (const side of [-1, 1]) {
       const wall = plane(depth, height, depth / WALL_TILE, height / WALL_TILE);
+      if (side > 0) wall.rotateY(Math.PI);
       wall.translate(centerX, floorY + height / 2, centerZ + side * width / 2);
       walls.push(tinted(wall, rgb(room.wallTint)).geometry);
     }
+
+    // Head over the shopfront: the fascia band stopping short of the ceiling
+    // would otherwise leave the room open along the top of the window.
+    const head = plane(width, height - SHOPFIT.head, width / WALL_TILE, (height - SHOPFIT.head) / WALL_TILE);
+    head.rotateY(-room.direction * Math.PI / 2);
+    head.translate(
+      centerX + room.direction * (depth / 2 - SHOPFIT.headInset),
+      floorY + SHOPFIT.head + (height - SHOPFIT.head) / 2,
+      centerZ,
+    );
+    walls.push(tinted(head, rgb(room.wallTint)).geometry);
 
     // Skirting, so the wall meets the floor on a line instead of a seam.
     for (const [size, translate] of [
