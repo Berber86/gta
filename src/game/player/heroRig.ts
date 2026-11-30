@@ -14,6 +14,11 @@ import {
   createHeroTankTopParts,
   createHeroThighGeometry,
   createHeroUpperArmGeometry,
+  createEyebrowGeometry,
+  createHeroStubbleGeometry,
+  createHeroHairLockGeometry,
+  createHeroLipGlossGeometry,
+  createHeroForearmVeinGeometry,
   createShortsBeltParts,
   createSneakerParts,
   createWristAccessoryParts,
@@ -99,10 +104,10 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
 
   // PBR Materials (roughness=1.0 multiplies roughnessMap so dry matte skin ~0.82 never shines like plastic!)
   const headSkinMat = makePbr({
-    color: textures ? "#ffffff" : "#d9a280",
+    color: textures ? "#ffffff" : "#c9a07c",
     map: textures?.head.map ?? null,
     bumpMap: textures?.head.bumpMap ?? null,
-    bumpScale: 0.0018,
+    bumpScale: 0.0032,
     roughnessMap: textures?.head.roughnessMap ?? null,
     roughness: textures ? 1.0 : 0.82,
     metalness: 0,
@@ -110,13 +115,13 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     sheen: 0.24,
     sheenRoughness: 0.78,
     sheenColor: new THREE.Color("#ffd4c4"),
-    envMapIntensity: 0.22,
+    envMapIntensity: 0.10,
   });
   headSkinMat.userData.skinSss = true;
   applyHeroSkinSssShader(headSkinMat as THREE.MeshStandardMaterial);
 
   const bodySkinMat = makePbr({
-    color: textures ? "#ffffff" : "#d69d7b",
+    color: textures ? "#ffffff" : "#c49a78",
     map: textures?.bodySkin.map ?? null,
     bumpMap: textures?.bodySkin.bumpMap ?? null,
     bumpScale: 0.0016,
@@ -126,7 +131,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     sheen: 0.22,
     sheenRoughness: 0.80,
     sheenColor: new THREE.Color("#ffd4c4"),
-    envMapIntensity: 0.22,
+    envMapIntensity: 0.10,
   });
   bodySkinMat.userData.skinSss = true;
   applyHeroSkinSssShader(bodySkinMat as THREE.MeshStandardMaterial);
@@ -183,7 +188,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     color: textures ? "#ffffff" : "#d4ccbe",
     map: textures?.tank.map ?? null,
     bumpMap: textures?.tank.bumpMap ?? null,
-    bumpScale: 0.0042,
+    bumpScale: 0.0018,
     roughnessMap: textures?.tank.roughnessMap ?? null,
     roughness: 0.94,
     metalness: 0,
@@ -357,6 +362,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   chest.add(markMicro(new THREE.Mesh(trackGeo(tankParts.leftStrap), tankTrimMat)));
   chest.add(markMicro(new THREE.Mesh(trackGeo(tankParts.rightStrap), tankTrimMat)));
   chest.add(markMicro(new THREE.Mesh(trackGeo(tankParts.neckTrim), tankTrimMat)));
+  chest.add(markMicro(new THREE.Mesh(trackGeo(tankParts.hemRoll), tankTrimMat)));
 
   const necklace = markMicro(new THREE.Mesh(trackGeo(createHeroNecklaceGeometry()), chainMat));
   chest.add(necklace);
@@ -368,6 +374,35 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
 
   head.add(new THREE.Mesh(trackGeo(createHeroHeadGeometry()), headSkinMat));
   head.add(new THREE.Mesh(trackGeo(createHeroHairGeometry()), hairMat));
+
+  const browL = markMicro(new THREE.Mesh(trackGeo(createEyebrowGeometry(1)), hairMat));
+  browL.position.set(0, 0.026, 0.094);
+  head.add(browL);
+  const browR = markMicro(new THREE.Mesh(trackGeo(createEyebrowGeometry(-1)), hairMat));
+  browR.position.set(0, 0.026, 0.094);
+  head.add(browR);
+
+  const stubbleMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: "#2a221c",
+      roughness: 0.92,
+      metalness: 0,
+      envMapIntensity: 0.15,
+    }),
+  );
+  head.add(markMicro(new THREE.Mesh(trackGeo(createHeroStubbleGeometry()), stubbleMat)));
+  head.add(markMicro(new THREE.Mesh(trackGeo(createHeroHairLockGeometry(1)), hairMat)));
+  head.add(markMicro(new THREE.Mesh(trackGeo(createHeroHairLockGeometry(-1)), hairMat)));
+
+  const lipMat = makePbr({
+    color: "#9a645c",
+    roughness: 0.34,
+    metalness: 0,
+    clearcoat: 0.42,
+    clearcoatRoughness: 0.22,
+    envMapIntensity: 0.35,
+  });
+  head.add(markMicro(new THREE.Mesh(trackGeo(createHeroLipGlossGeometry()), lipMat)));
 
   // Convergent forward-facing eyeballs (+Z pole) recessed smoothly under relaxed upper eyelids
   const eyeGeo = trackGeo(buildHeroEyeGeometry());
@@ -381,8 +416,17 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   eyeballR.rotation.set(-0.04, 0.042, 0);
   head.add(eyeballR);
 
+  const catchMat = trackMat(new THREE.MeshStandardMaterial({ color: "#fff6ea", roughness: 0.08, metalness: 0, emissive: "#fff4e4", emissiveIntensity: 0.65 }));
+  const catchGeo = trackGeo(new THREE.SphereGeometry(0.0017, 6, 6));
+  const catchL = markMicro(new THREE.Mesh(catchGeo, catchMat));
+  catchL.position.set(HERO_EYE_CENTER.x - 0.004, HERO_EYE_CENTER.y + 0.0035, HERO_EYE_CENTER.z + 0.0122);
+  head.add(catchL);
+  const catchR = markMicro(new THREE.Mesh(catchGeo, catchMat));
+  catchR.position.set(-HERO_EYE_CENTER.x - 0.004, HERO_EYE_CENTER.y + 0.0035, HERO_EYE_CENTER.z + 0.0122);
+  head.add(catchR);
+
   // Thin hooded upper eyelids softly draping upper 25% of iris at rest for confident relaxed gaze
-  const lidGeo = trackGeo(new THREE.SphereGeometry(0.0119, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.40));
+  const lidGeo = trackGeo(new THREE.SphereGeometry(0.0132, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.38));
   const eyelidL = markMicro(new THREE.Mesh(lidGeo, eyelidSkinMat));
   eyelidL.position.set(HERO_EYE_CENTER.x, HERO_EYE_CENTER.y + 0.0004, HERO_EYE_CENTER.z + 0.0010);
   eyelidL.rotation.x = 0.22;
@@ -412,6 +456,15 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     shoulder.add(elbow);
 
     elbow.add(new THREE.Mesh(trackGeo(createHeroForearmGeometry(side)), bodySkinMat));
+    const veinMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: "#7a6a78",
+        roughness: 0.55,
+        metalness: 0,
+        envMapIntensity: 0.12,
+      }),
+    );
+    elbow.add(markMicro(new THREE.Mesh(trackGeo(createHeroForearmVeinGeometry(side)), veinMat)));
 
     const wrist = new THREE.Group();
     wrist.position.set(0, -p.forearmLength, 0);

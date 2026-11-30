@@ -302,12 +302,12 @@ function evalSculpt(parts: SdfOp[], bound: (p: THREE.Vector3) => number) {
 }
 
 /** Canonical eye centers in local head coordinates (+Z front). */
-export const HERO_EYE_CENTER = V3(0.0298, 0.0046, 0.0802);
-export const HERO_EYE_RADIUS = 0.0110;
+export const HERO_EYE_CENTER = V3(0.0312, 0.0062, 0.0868);
+export const HERO_EYE_RADIUS = 0.0124;
 
 const HEAD_OUTER = (p: THREE.Vector3) =>
   Math.min(
-    sdEllipsoid(p, V3(0, 0.002, 0.006), V3(0.095, 0.122, 0.122)),
+    sdEllipsoid(p, V3(0, 0.002, 0.012), V3(0.098, 0.124, 0.142)),
     sdCapsule(p, V3(0, -0.056, -0.012), V3(0, -0.155, -0.002), 0.064),
   );
 
@@ -327,27 +327,39 @@ const HEAD_PARTS: SdfOp[] = (() => {
     add((p) => sdEllipsoid(p, V3(0, -0.054, 0.058), V3(0.042, 0.029, 0.040)), 0.020),
     add((p) => sdEllipsoid(p, V3(0, -0.052, 0.074), V3(0.031, 0.019, 0.026)), 0.014),
     add((p) => sdEllipsoid(p, V3(0, -0.083, 0.068), V3(0.025, 0.018, 0.024)), 0.012),
-    // Deep orbital eye sockets
-    cut((p) => sdEllipsoid(p, V3(HERO_EYE_CENTER.x, 0.004, 0.0915), V3(0.0175, 0.0138, 0.0155)), 0.008, true),
+    // Deep orbital eye sockets that actually read in 3/4 view (not painted-on dots)
+    cut((p) => sdEllipsoid(p, V3(HERO_EYE_CENTER.x, 0.006, 0.098), V3(0.0205, 0.0165, 0.0200)), 0.006, true),
     // Confident straight masculine supraorbital brow ridge (relaxed, non-sad angle)
-    add((p) => sdCapsule(p, V3(0, 0.022, 0.090), V3(0.044, 0.0225, 0.078), 0.0086), 0.009, true),
+    add((p) => sdCapsule(p, V3(0, 0.026, 0.098), V3(0.046, 0.025, 0.084), 0.0108), 0.008, true),
     cut((p) => sdEllipsoid(p, V3(0.073, 0.022, 0.038), V3(0.010, 0.020, 0.022)), 0.010, true),
-    // Crisp open almond-shaped eyelid aperture (~4.2mm grid picks up natural lid rim without pinholes)
-    add((p) => sdSphere(p, HERO_EYE_CENTER, 0.0124), 0.0038, true),
-    cut((p) => sdEllipsoid(p, V3(HERO_EYE_CENTER.x, HERO_EYE_CENTER.y, 0.0914), V3(0.0128, 0.0052, 0.0138)), 0.0024, true),
-    add((p) => sdCapsule(p, V3(HERO_EYE_CENTER.x - 0.010, HERO_EYE_CENTER.y + 0.0050, 0.0895), V3(HERO_EYE_CENTER.x + 0.010, HERO_EYE_CENTER.y + 0.0046, 0.0875), 0.0022), 0.0032, true),
-    // Clean straight dorsal nose bridge, compact tip, subtle alae & real carved nostrils
-    add((p) => sdTaper(p, V3(0, 0.014, 0.091), V3(0, -0.024, 0.105), 0.0076, 0.0072), 0.0075),
-    add((p) => sdSphere(p, V3(0, -0.029, 0.105), 0.0084), 0.0055),
-    add((p) => sdSphere(p, V3(0.0096, -0.033, 0.0975), 0.0058), 0.0048, true),
-    cut((p) => sdEllipsoid(p, V3(0.0058, -0.038, 0.100), V3(0.0028, 0.0020, 0.0036)), 0.0018, true),
-    // Clean wide-enough masculine lips + crisp recessed mouth parting crease (never puckered!)
-    add((p) => sdCapsule(p, V3(0, -0.0505, 0.0942), V3(0.0225, -0.0535, 0.0852), 0.0042), 0.0028, true),
-    add((p) => sdCapsule(p, V3(0, -0.0592, 0.0928), V3(0.0195, -0.0575, 0.0846), 0.0046), 0.0028, true),
-    cut((p) => sdCapsule(p, V3(0, -0.0548, 0.0946), V3(0.0235, -0.0550, 0.0850), 0.0018), 0.0014, true),
-    // Ears with concha depression
+    // Crisp open almond-shaped eyelid aperture so iris is visible at conversation distance
+    add((p) => sdSphere(p, HERO_EYE_CENTER, 0.0136), 0.0032, true),
+    cut((p) => sdEllipsoid(p, V3(HERO_EYE_CENTER.x, HERO_EYE_CENTER.y, 0.0988), V3(0.0142, 0.0058, 0.0155)), 0.0020, true),
+    add((p) => sdCapsule(p, V3(HERO_EYE_CENTER.x - 0.011, HERO_EYE_CENTER.y + 0.0056, 0.0965), V3(HERO_EYE_CENTER.x + 0.011, HERO_EYE_CENTER.y + 0.0050, 0.0940), 0.0026), 0.0028, true),
+    // Projected dorsal nose: ~2.5 cm of bridge/tip in front of the midface so the profile is not an egg
+    add((p) => sdTaper(p, V3(0, 0.018, 0.092), V3(0, -0.030, 0.122), 0.0092, 0.0084), 0.0060),
+    add((p) => sdSphere(p, V3(0, -0.034, 0.126), 0.0110), 0.0046),
+    add((p) => sdSphere(p, V3(0.0124, -0.038, 0.116), 0.0076), 0.0040, true),
+    cut((p) => sdEllipsoid(p, V3(0.0064, -0.044, 0.122), V3(0.0034, 0.0024, 0.0044)), 0.0016, true),
+    // Full masculine lips with a real mouth crease (readable at 2 m, never a painted line)
+    add((p) => sdCapsule(p, V3(0, -0.0520, 0.1025), V3(0.0245, -0.0550, 0.0920), 0.0060), 0.0024, true),
+    add((p) => sdCapsule(p, V3(0, -0.0625, 0.1010), V3(0.0215, -0.0600, 0.0910), 0.0064), 0.0024, true),
+    cut((p) => sdCapsule(p, V3(0, -0.0572, 0.1040), V3(0.0250, -0.0574, 0.0925), 0.0022), 0.0012, true),
+    // Philtrum groove between septum and cupid's bow — the landmark that stops a face reading as a mask
+    cut((p) => sdCapsule(p, V3(0, -0.040, 0.124), V3(0, -0.050, 0.108), 0.0017), 0.0012),
+    // Nasolabial fold from ala to mouth corner (adult face, catches sunset light)
+    cut((p) => sdCapsule(p, V3(0.015, -0.040, 0.114), V3(0.030, -0.058, 0.092), 0.0026), 0.0018, true),
+    // Tear trough / lower-lid bag so the orbit has weight under the eye
+    add((p) => sdEllipsoid(p, V3(0.030, -0.006, 0.096), V3(0.013, 0.0055, 0.0075)), 0.0036, true),
+    cut((p) => sdCapsule(p, V3(0.022, -0.002, 0.100), V3(0.038, -0.014, 0.090), 0.0024), 0.0020, true),
+    // Masseter bulge — a jaw that can chew, not a chin glued to a sphere
+    add((p) => sdEllipsoid(p, V3(0.060, -0.050, 0.024), V3(0.018, 0.030, 0.026)), 0.014, true),
+    // Mental crease under the lower lip
+    cut((p) => sdCapsule(p, V3(0, -0.072, 0.096), V3(0.012, -0.074, 0.090), 0.0018), 0.0014, true),
+    // Ears with concha depression and a hanging lobe
     add((p) => sdEllipsoid(p, V3(0.075, -0.012, -0.010), V3(0.012, 0.028, 0.0185)), 0.005, true),
     cut((p) => sdEllipsoid(p, V3(0.082, -0.014, -0.004), V3(0.006, 0.015, 0.0098)), 0.0024, true),
+    add((p) => sdSphere(p, V3(0.074, -0.036, -0.008), 0.0084), 0.004, true),
     // Neck matching cylindrical chest transition smoothly
     add((p) => sdTaper(p, V3(0, -0.064, -0.009), V3(0, -0.155, -0.001), 0.058, 0.057), 0.018),
     add((p) => sdSphere(p, V3(0, -0.118, 0.032), 0.0072), 0.010),
@@ -374,9 +386,9 @@ export function shrinkWrapToSkull(p: THREE.Vector3, clearance: number): void {
  * High-precision warped-grid SDF male head (~4.2mm resolution across facial landmarks, ~7.8k tris total within mobile budget).
  */
 export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
-  const xs = buildWarpedAxis(-0.094, 0.094, -0.041, 0.041, 0.0042, 0.0150);
-  const ys = buildWarpedAxis(-0.146, 0.120, -0.068, 0.025, 0.0042, 0.0155);
-  const zs = buildWarpedAxis(-0.118, 0.120, 0.066, 0.114, 0.0043, 0.0155);
+  const xs = buildWarpedAxis(-0.096, 0.096, -0.044, 0.044, 0.0042, 0.0150);
+  const ys = buildWarpedAxis(-0.146, 0.120, -0.072, 0.030, 0.0040, 0.0155);
+  const zs = buildWarpedAxis(-0.118, 0.146, 0.070, 0.134, 0.0040, 0.0155);
   const geo = surfaceNetsWarped(evalHeroHeadSdf, xs, ys, zs);
 
   const toLin = (srgb: number) => Math.pow(Math.max(0.02, Math.min(1.0, srgb)), 2.2);
@@ -409,23 +421,23 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
     sb *= 1 - 0.14 * warm;
 
     // Natural masculine muted lip color (never lipstick red) + crisp dark lip parting line
-    const mouthSpan = 1 - sm(ax, 0.018, 0.027);
+    const mouthSpan = 1 - sm(ax, 0.022, 0.032);
     const lips =
       Math.max(
-        gauss(p.y + 0.0505, 0.0038) * mouthSpan,
-        gauss(p.y + 0.0590, 0.0042) * (1 - sm(ax, 0.015, 0.024)),
-      ) * sm(p.z, 0.076, 0.090);
-    const mouthLine = gauss(p.y + 0.0548, 0.0017) * mouthSpan * sm(p.z, 0.078, 0.091);
-    const underLip = gauss(p.y + 0.067, 0.0032) * (1 - sm(ax, 0.009, 0.018)) * sm(p.z, 0.078, 0.090);
-    sr *= 1 - 0.05 * lips;
-    sg *= 1 - 0.18 * lips;
-    sb *= 1 - 0.19 * lips;
-    sr *= 1 - 0.56 * mouthLine;
-    sg *= 1 - 0.62 * mouthLine;
-    sb *= 1 - 0.62 * mouthLine;
-    sr *= 1 - 0.16 * underLip;
-    sg *= 1 - 0.18 * underLip;
-    sb *= 1 - 0.18 * underLip;
+        gauss(p.y + 0.0520, 0.0046) * mouthSpan,
+        gauss(p.y + 0.0620, 0.0050) * (1 - sm(ax, 0.018, 0.028)),
+      ) * sm(p.z, 0.086, 0.108);
+    const mouthLine = gauss(p.y + 0.0572, 0.0018) * mouthSpan * sm(p.z, 0.090, 0.112);
+    const underLip = gauss(p.y + 0.070, 0.0036) * (1 - sm(ax, 0.010, 0.020)) * sm(p.z, 0.086, 0.108);
+    sr *= 1 - 0.08 * lips;
+    sg *= 1 - 0.28 * lips;
+    sb *= 1 - 0.30 * lips;
+    sr *= 1 - 0.70 * mouthLine;
+    sg *= 1 - 0.76 * mouthLine;
+    sb *= 1 - 0.76 * mouthLine;
+    sr *= 1 - 0.22 * underLip;
+    sg *= 1 - 0.24 * underLip;
+    sb *= 1 - 0.24 * underLip;
 
     // Even masculine 3-day stubble across jaw, chin, cheeks & upper lip
     const beardTop = ax > 0.044 ? -0.012 : -0.036 + 0.018 * sm(ax, 0.018, 0.044);
@@ -438,27 +450,27 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
       chinCut *
       (1 - lips * 0.96) *
       (0.55 + 0.45 * fine);
-    sr *= 1 - 0.42 * beard;
-    sg *= 1 - 0.46 * beard;
-    sb *= 1 - 0.46 * beard;
+    sr *= 1 - 0.62 * beard;
+    sg *= 1 - 0.66 * beard;
+    sb *= 1 - 0.66 * beard;
 
     // Crisp confident masculine eyebrows sitting straight over supraorbital ridge
-    const browY = 0.0218 + 0.0014 * sm(ax, 0.016, 0.038) - 0.0012 * sm(ax, 0.040, 0.050);
+    const browY = 0.0255 + 0.0016 * sm(ax, 0.016, 0.038) - 0.0012 * sm(ax, 0.040, 0.052);
     const brow =
-      gauss(p.y - browY, 0.0034) *
+      gauss(p.y - browY, 0.0040) *
       sm(ax, 0.006, 0.012) *
-      (1 - sm(ax, 0.044, 0.052)) *
-      sm(p.z, 0.066, 0.084) *
+      (1 - sm(ax, 0.046, 0.056)) *
+      sm(p.z, 0.072, 0.096) *
       (0.75 + 0.25 * n);
-    const bk = 1 - 0.88 * brow;
+    const bk = 1 - 0.92 * brow;
     sr *= bk;
     sg *= bk;
     sb *= bk;
 
     // Deep orbital & upper-lash shadow framing the almond eye
-    const lidShade = gauss(ax - HERO_EYE_CENTER.x, 0.0135) * gauss(p.y - HERO_EYE_CENTER.y - 0.001, 0.0052) * sm(p.z, 0.080, 0.091);
-    const orbitAO = 0.26 * gauss(ax - HERO_EYE_CENTER.x, 0.020) * gauss(p.y - HERO_EYE_CENTER.y, 0.012) * sm(p.z, 0.072, 0.088);
-    const lk = 1 - Math.min(0.62, 0.52 * lidShade + orbitAO);
+    const lidShade = gauss(ax - HERO_EYE_CENTER.x, 0.0145) * gauss(p.y - HERO_EYE_CENTER.y - 0.001, 0.0056) * sm(p.z, 0.086, 0.104);
+    const orbitAO = 0.34 * gauss(ax - HERO_EYE_CENTER.x, 0.022) * gauss(p.y - HERO_EYE_CENTER.y, 0.013) * sm(p.z, 0.078, 0.098);
+    const lk = 1 - Math.min(0.70, 0.58 * lidShade + orbitAO);
     sr *= lk;
     sg *= lk;
     sb *= lk;
@@ -480,6 +492,28 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
     sg *= 1 - chinAO;
     sb *= 1 - chinAO;
 
+    // Nasolabial crease shading — the fold that makes an adult face in raking light
+    const naso =
+      gauss(ax - 0.024, 0.011) *
+      sm(p.y + 0.058, 0.0, 0.022) *
+      (1 - sm(p.y + 0.036, 0.0, 0.010)) *
+      sm(p.z, 0.082, 0.112);
+    sr *= 1 - 0.34 * naso;
+    sg *= 1 - 0.36 * naso;
+    sb *= 1 - 0.36 * naso;
+
+    // Philtrum darkening
+    const phil = gauss(ax, 0.0045) * gauss(p.y + 0.045, 0.008) * sm(p.z, 0.100, 0.124);
+    sr *= 1 - 0.18 * phil;
+    sg *= 1 - 0.20 * phil;
+    sb *= 1 - 0.20 * phil;
+
+    // Pore grain baked into vertex colour so close-ups don't look like vinyl
+    const pore = 0.045 * (fine - 0.5);
+    sr = Math.max(0.04, sr + pore);
+    sg = Math.max(0.04, sg + pore * 0.9);
+    sb = Math.max(0.04, sb + pore * 0.8);
+
     col[i * 3] = toLin(sr);
     col[i * 3 + 1] = toLin(sg);
     col[i * 3 + 2] = toLin(sb);
@@ -499,8 +533,8 @@ export function buildHeroEyeGeometry(): THREE.BufferGeometry {
  * Clean tapered nape buzz-cut band strictly underneath the rear cap rim.
  */
 export function buildSculptedHeroHairGeometry(): THREE.BufferGeometry {
-  const rows = 5;
-  const segs = 18;
+  const rows = 7;
+  const segs = 22;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
@@ -508,14 +542,17 @@ export function buildSculptedHeroHairGeometry(): THREE.BufferGeometry {
 
   for (let r = 0; r < rows; r++) {
     const v = r / (rows - 1);
-    const phi = THREE.MathUtils.lerp(-0.34, 0.28, v);
+    const phi = THREE.MathUtils.lerp(-0.46, 0.42, v);
     const lat = Math.cos(phi);
-    const yBase = 0.020 + Math.sin(phi) * 0.082;
+    const yBase = 0.016 + Math.sin(phi) * 0.090;
     for (let c = 0; c <= segs; c++) {
       const u = c / segs;
-      const theta = THREE.MathUtils.lerp(-Math.PI * 0.78, -Math.PI * 0.22, u);
-      tmp.set(0.074 * lat * Math.cos(theta), yBase, -0.012 + 0.095 * lat * Math.sin(theta));
-      shrinkWrapToSkull(tmp, 0.0007);
+      // Nape through both temples (never the face): theta stays on the back hemisphere
+      const theta = THREE.MathUtils.lerp(-Math.PI * 0.96, -Math.PI * 0.04, u);
+      const side = Math.min(Math.abs(theta + Math.PI * 0.5), Math.PI) / (Math.PI * 0.46);
+      const sideburn = side > 0.72 && phi < 0.22 ? 0.007 : 0;
+      tmp.set(0.078 * lat * Math.cos(theta), yBase - sideburn * 0.45, -0.008 + 0.100 * lat * Math.sin(theta));
+      shrinkWrapToSkull(tmp, 0.0038 + sideburn);
       positions.push(tmp.x, tmp.y, tmp.z);
       uvs.push(u, v);
     }

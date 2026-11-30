@@ -251,36 +251,37 @@ export function createNpcHeadGeometry(feminine: boolean): THREE.BufferGeometry {
 
         const chinMul = feminine ? 0.78 : 1.12;
         const jawMul = feminine ? 0.55 : 1.15;
-        const browMul = feminine ? 0.62 : 1.15;
+        const browMul = feminine ? 0.62 : 1.18;
         const cheekMul = feminine ? 1.24 : 0.92;
-        const lipMul = feminine ? 1.20 : 0.96;
+        const lipMul = feminine ? 1.22 : 1.00;
 
         // Chin & mandibular gonial angle
         const jawT = gaussian(t, 0.23, 0.12);
-        const chinForward = gaussian(t, 0.18, 0.060) * gaussian(dFront, 0, feminine ? 0.22 : 0.30) * 0.016 * chinMul;
-        const jawAngle = jawT * gaussian(absF, 0.92, 0.26) * 0.011 * jawMul;
+        const chinForward = gaussian(t, 0.18, 0.060) * gaussian(dFront, 0, feminine ? 0.22 : 0.30) * 0.022 * chinMul;
+        const jawAngle = jawT * gaussian(absF, 0.92, 0.26) * 0.016 * jawMul;
 
         // Cupid's bow upper lip, full lower lip, crisp mouth parting crease & philtrum
         const cupidDip = 1 - gaussian(dFront, 0, 0.045) * 0.22;
-        const upperLip = gaussian(t, 0.332, 0.020) * gaussian(dFront, 0, 0.18) * 0.0092 * lipMul * cupidDip;
-        const lowerLip = gaussian(t, 0.287, 0.021) * gaussian(dFront, 0, 0.16) * 0.0088 * lipMul;
-        const mouthCrease = -gaussian(t, 0.310, 0.009) * gaussian(dFront, 0, 0.18) * 0.0068;
-        const philtrum = -gaussian(t, 0.365, 0.022) * gaussian(dFront, 0, 0.045) * 0.0032;
+        const upperLip = gaussian(t, 0.332, 0.020) * gaussian(dFront, 0, 0.18) * 0.0160 * lipMul * cupidDip;
+        const lowerLip = gaussian(t, 0.287, 0.021) * gaussian(dFront, 0, 0.16) * 0.0155 * lipMul;
+        const mouthCrease = -gaussian(t, 0.310, 0.009) * gaussian(dFront, 0, 0.18) * 0.0105;
+        const philtrum = -gaussian(t, 0.365, 0.022) * gaussian(dFront, 0, 0.045) * 0.0065;
+        const nasolabial = -gaussian(t, 0.355, 0.045) * gaussian(absF, 0.22, 0.10) * 0.010;
 
         // Malar cheekbones & smooth infraorbital fullness (eliminates sunken under-eye hollows)
-        const cheek = gaussian(t, 0.46, 0.095) * gaussian(absF, 0.44, 0.30) * 0.0110 * cheekMul;
-        const cheekFull = gaussian(t, 0.42, 0.11) * gaussian(absF, 0.28, 0.24) * 0.0075;
+        const cheek = gaussian(t, 0.46, 0.095) * gaussian(absF, 0.44, 0.30) * 0.0160 * cheekMul;
+        const cheekFull = gaussian(t, 0.42, 0.11) * gaussian(absF, 0.28, 0.24) * 0.0110;
 
-        // Sculpted nasal bridge, nasal tip, alar wings & subtle brow glabella
-        const noseBridge = gaussian(t, 0.495, 0.095) * gaussian(dFront, 0, 0.132) * (feminine ? 0.0155 : 0.0185);
-        const noseTip = gaussian(t, 0.415, 0.038) * gaussian(dFront, 0, 0.115) * (feminine ? 0.0135 : 0.0155);
-        const noseWings = gaussian(t, 0.400, 0.026) * gaussian(absF, 0.145, 0.064) * (feminine ? 0.0058 : 0.0074);
+        // Projected nasal bridge/tip — must read as a nose at conversation distance, not a painted bump
+        const noseBridge = gaussian(t, 0.495, 0.095) * gaussian(dFront, 0, 0.132) * (feminine ? 0.026 : 0.032);
+        const noseTip = gaussian(t, 0.415, 0.038) * gaussian(dFront, 0, 0.115) * (feminine ? 0.024 : 0.030);
+        const noseWings = gaussian(t, 0.400, 0.026) * gaussian(absF, 0.145, 0.064) * (feminine ? 0.010 : 0.013);
 
-        // Soft orbital eye sockets
-        const eyeSocket = -gaussian(t, 0.545, 0.048) * gaussian(absF, 0.325, 0.155) * 0.0145;
+        // Orbital eye sockets deep enough that 3D eyes sit in them instead of inside the skull
+        const eyeSocket = -gaussian(t, 0.545, 0.052) * gaussian(absF, 0.325, 0.155) * 0.022;
 
         // Supraorbital brow ridge
-        const browRidge = gaussian(t, 0.625, 0.040) * gaussian(dFront, 0, 0.50) * 0.011 * browMul;
+        const browRidge = gaussian(t, 0.625, 0.040) * gaussian(dFront, 0, 0.50) * 0.016 * browMul;
 
         // Temple contour
         const temple = -gaussian(t, 0.62, 0.11) * gaussian(absF, 1.15, 0.28) * 0.0055;
@@ -292,6 +293,7 @@ export function createNpcHeadGeometry(feminine: boolean): THREE.BufferGeometry {
           lowerLip +
           mouthCrease +
           philtrum +
+          nasolabial +
           cheek +
           cheekFull +
           noseBridge +
@@ -307,7 +309,55 @@ export function createNpcHeadGeometry(feminine: boolean): THREE.BufferGeometry {
     });
   }
 
-  return npcLoftRings(rings, radial, true, true);
+  const geo = npcLoftRings(rings, radial, true, true);
+  paintNpcHeadVertexColors(geo, feminine);
+  return geo;
+}
+
+/** Baked facial shading so a head still reads as a face when the albedo atlas is missing. */
+function paintNpcHeadVertexColors(geo: THREE.BufferGeometry, feminine: boolean): void {
+  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  const toLin = (s: number) => Math.pow(Math.max(0.04, Math.min(1, s)), 2.2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const ax = Math.abs(x);
+    const front = Math.max(0, Math.min(1, (z - 0.04) / 0.06));
+    let r = 1;
+    let g = 1;
+    let b = 1;
+    const g2 = (v: number, s: number) => Math.exp(-Math.pow(v / s, 2));
+    const lips = g2(y + 0.036, 0.012) * g2(ax, 0.028) * front;
+    r *= 1 - 0.08 * lips;
+    g *= 1 - (feminine ? 0.32 : 0.22) * lips;
+    b *= 1 - (feminine ? 0.30 : 0.22) * lips;
+    const mouth = g2(y + 0.038, 0.004) * g2(ax, 0.026) * front;
+    r *= 1 - 0.55 * mouth;
+    g *= 1 - 0.60 * mouth;
+    b *= 1 - 0.60 * mouth;
+    const brow = g2(y - 0.028, 0.006) * g2(ax - 0.028, 0.018) * front;
+    const bk = 1 - 0.72 * brow;
+    r *= bk;
+    g *= bk;
+    b *= bk;
+    const orbit = g2(ax - 0.03, 0.02) * g2(y - 0.012, 0.014) * front;
+    r *= 1 - 0.28 * orbit;
+    g *= 1 - 0.30 * orbit;
+    b *= 1 - 0.30 * orbit;
+    const naso = g2(ax - 0.024, 0.012) * g2(y + 0.042, 0.016) * front;
+    r *= 1 - 0.22 * naso;
+    g *= 1 - 0.24 * naso;
+    b *= 1 - 0.24 * naso;
+    const noseWarm = g2(ax, 0.012) * g2(y + 0.01, 0.03) * front;
+    g *= 1 - 0.08 * noseWarm;
+    b *= 1 - 0.10 * noseWarm;
+    col[i * 3] = toLin(r);
+    col[i * 3 + 1] = toLin(g);
+    col[i * 3 + 2] = toLin(b);
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
 }
 
 /** Multi-contour external ear (helix + concha + lobe). */
@@ -356,21 +406,21 @@ export function createNpcEyeGeometries(): {
   lowerLid: THREE.BufferGeometry;
   lashRim: THREE.BufferGeometry;
 } {
-  const sclera = new THREE.SphereGeometry(0.0110, 16, 12);
+  const sclera = new THREE.SphereGeometry(0.0128, 16, 12);
 
   // Convex 3D iris disc facing +Z sitting cleanly on front pole of sclera
-  const iris = new THREE.CircleGeometry(0.0054, 18);
-  iris.translate(0, 0, 0.0108);
+  const iris = new THREE.CircleGeometry(0.0068, 18);
+  iris.translate(0, 0, 0.0124);
 
-  const pupil = new THREE.CircleGeometry(0.0024, 14);
-  pupil.translate(0, 0, 0.0110);
+  const pupil = new THREE.CircleGeometry(0.0028, 14);
+  pupil.translate(0, 0, 0.0126);
 
   // Specular wet cornea cap catching reflections
-  const cornea = new THREE.SphereGeometry(0.0114, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.36);
+  const cornea = new THREE.SphereGeometry(0.0132, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.36);
   cornea.rotateX(Math.PI * 0.5);
 
-  const upperLid = new THREE.SphereGeometry(0.0121, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.40);
-  const lowerLid = new THREE.SphereGeometry(0.0118, 12, 6, 0, Math.PI * 2, Math.PI * 0.65, Math.PI * 0.35);
+  const upperLid = new THREE.SphereGeometry(0.0138, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.36);
+  const lowerLid = new THREE.SphereGeometry(0.0134, 12, 6, 0, Math.PI * 2, Math.PI * 0.68, Math.PI * 0.32);
 
   // Dark upper eyelash arc along eyelid lower rim
   const lashCurve = new THREE.CatmullRomCurve3([
@@ -443,7 +493,26 @@ export function createNpcHairParts(
   const frontAngle = Math.PI * 0.5;
 
   if (hairKind === "bald") {
-    return { crown: null, ponytail: null, capCrown: null, capVisor: null, capStrap: null };
+    // Short buzz shell — a bare lofted skull reads as a billiard ball at 2 m.
+    const buzzRings: NpcLoftRing[] = [];
+    for (let i = 0; i < 8; i++) {
+      const t = i / 7;
+      const phi = THREE.MathUtils.lerp(-0.16, Math.PI * 0.48, t);
+      const lat = Math.max(0.10, Math.cos(phi));
+      buzzRings.push({
+        y: Math.sin(phi) * (ryH * 1.025) + 0.002,
+        cz: -0.004,
+        rx: rxH * 1.04 * lat,
+        rz: rzH * 1.035 * lat,
+      });
+    }
+    return {
+      crown: npcLoftRings(buzzRings, 24, false, true),
+      ponytail: null,
+      capCrown: null,
+      capVisor: null,
+      capStrap: null,
+    };
   }
 
   if (hairKind === "cap") {
@@ -954,7 +1023,7 @@ export function createNpcTorsoGarments(
           z *= 1 - topT * 0.07;
         }
         // Subtle cloth folds
-        const fold = Math.sin(theta * 6 + v * 3) * 0.0028 * (1 - v * 0.4);
+        const fold = Math.sin(theta * 5.2 + v * 3.4) * 0.0085 * (1 - v * 0.35);
         const l = Math.max(0.05, Math.hypot(x, z));
         x += (x / l) * fold;
         z += (z / l) * fold;
@@ -1618,7 +1687,9 @@ export function createNpcHandParts(side: -1 | 1, feminine: boolean): {
       8,
       7,
     );
-    fingerGeos.push(f);
+    const nail = new THREE.BoxGeometry(spec.r * 1.2, 0.0036 * s, spec.r * 0.8);
+    nail.translate(-side * 0.011, -spec.len + 0.005 * s, spec.zOff * 0.96);
+    fingerGeos.push(f, nail);
   }
   const fingers = mergeNpcGeometries(fingerGeos);
   for (const g of fingerGeos) g.dispose();

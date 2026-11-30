@@ -68,10 +68,12 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
         const y = pos.getY(i);
         const z = pos.getZ(i);
         // Sculpt subtle anatomical cranial taper, jawline, chin & nasal bridge (+Z forward)
-        const jawTaper = y < 0 ? 1 + y * 0.16 : 1;
-        const chin = z > 0.45 && y < -0.25 && y > -0.82 ? 0.10 * (1 - Math.abs(x) * 2.2) : 0;
-        const nose = z > 0.72 && Math.abs(x) < 0.22 && y > -0.22 && y < 0.25 ? 0.14 * (1 - Math.abs(x) / 0.22) : 0;
-        pos.setXYZ(i, x * 0.85 * jawTaper, y * 1.08, z * 0.96 + Math.max(0, chin) + Math.max(0, nose));
+        const jawTaper = y < 0 ? 1 + y * 0.18 : 1;
+        const yaw = Math.atan2(x, Math.max(0.05, z));
+        const chin = z > 0.15 && y < -0.18 ? 0.14 * Math.exp(-(yaw * yaw) / 0.35) * Math.exp(-((y + 0.45) * (y + 0.45)) / 0.18) : 0;
+        const nose = z > 0.2 ? 0.42 * Math.exp(-(yaw * yaw) / 0.16) * Math.exp(-(y * y) / 0.10) : 0;
+        const brow = z > 0.2 && y > 0.08 ? 0.07 * Math.exp(-(yaw * yaw) / 0.28) * Math.exp(-((y - 0.22) * (y - 0.22)) / 0.06) : 0;
+        pos.setXYZ(i, x * 0.84 * jawTaper, y * 1.08, z * 0.92 + chin + nose + brow);
       }
       geometry.computeVertexNormals();
       return geometry;
@@ -222,7 +224,7 @@ export function wearsPart(appearance: Appearance, part: BodyPart, enabled: Set<B
   if (!enabled.has(part)) return false;
   if (part === "bag") return appearance.bag !== "none";
   if (part === "coat") return appearance.hasCoat;
-  if (part === "hair") return appearance.hairStyle !== "bald";
+  if (part === "hair") return true;
   return true;
 }
 
@@ -261,11 +263,15 @@ export function pedestrianMatrices(
   // Head, turned and tilted on the neck.
   const headCentre = { x: spine.head.x, y: spine.head.y, z: spine.head.z };
   emit("head", sphere(headCentre, spine.headRadius, pose.headYaw));
-  if (appearance.hairStyle !== "bald") {
-    const cap = appearance.hairStyle === "crop" ? 1.02 : appearance.hairStyle === "bob" ? 1.09 : 1.05;
+  {
+    const cap =
+      appearance.hairStyle === "bald" ? 1.025
+        : appearance.hairStyle === "crop" ? 1.05
+          : appearance.hairStyle === "bob" ? 1.10
+            : 1.06;
     quaternion.setFromAxisAngle(up, pose.headYaw);
-    centre.set(headCentre.x, headCentre.y + spine.headRadius * 0.1, headCentre.z - spine.headRadius * 0.04);
-    size.set(spine.headRadius * cap, spine.headRadius * cap * 0.94, spine.headRadius * cap);
+    centre.set(headCentre.x, headCentre.y + spine.headRadius * 0.12, headCentre.z - spine.headRadius * 0.05);
+    size.set(spine.headRadius * cap, spine.headRadius * cap * 0.92, spine.headRadius * cap);
     emit("hair", local.compose(centre, quaternion, size));
   }
 

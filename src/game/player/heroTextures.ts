@@ -46,32 +46,59 @@ function toTexture(canvas: HTMLCanvasElement, color: boolean, repeat = 1): THREE
 }
 
 function createHeadSkinTextures(): TextureTriplet {
-  const w = 512;
-  const h = 512;
+  const w = 1024;
+  const h = 1024;
   const [albedoC, aCtx] = makeCanvas(w, h);
-  const [bumpC, bCtx] = makeCanvas(512, 512);
-  const [roughC, rCtx] = makeCanvas(512, 512);
+  const [bumpC, bCtx] = makeCanvas(1024, 1024);
+  const [roughC, rCtx] = makeCanvas(1024, 1024);
   const rng = makePrng(7319);
 
-  // Neutral warm tan skin carrier (facial features & stubble are painted cleanly into SDF vertex colors)
-  aCtx.fillStyle = "#d9a280";
+  // Olive-tan carrier; T-zone slightly warmer, jaw cooler so the skull isn't one fill
+  const skin = aCtx.createLinearGradient(0, 0, 0, h);
+  skin.addColorStop(0.0, "#c4a07e");
+  skin.addColorStop(0.42, "#c9a47f");
+  skin.addColorStop(0.70, "#c29a76");
+  skin.addColorStop(1.0, "#b89070");
+  aCtx.fillStyle = skin;
   aCtx.fillRect(0, 0, w, h);
 
   bCtx.fillStyle = "#808080";
-  bCtx.fillRect(0, 0, 512, 512);
-  // Matte dry human skin roughness (~0.82 so roughness: 1.0 never renders plastic/greasy!)
-  rCtx.fillStyle = "#d0d0d0";
-  rCtx.fillRect(0, 0, 512, 512);
+  bCtx.fillRect(0, 0, 1024, 1024);
+  rCtx.fillStyle = "#d4d4d4";
+  rCtx.fillRect(0, 0, 1024, 1024);
 
-  for (let i = 0; i < 12000; i++) {
-    const px = rng() * 512;
-    const py = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,222,196,0.035)" : "rgba(130,74,50,0.04)";
-    aCtx.fillRect(px, py, 2, 2);
-    const tone = rng() > 0.5 ? 118 : 138;
+  // Oily T-zone (forehead / nose / chin) — darker roughness = glossier
+  const tzone = rCtx.createRadialGradient(w * 0.5, h * 0.42, 20, w * 0.5, h * 0.48, w * 0.28);
+  tzone.addColorStop(0, "rgba(70,70,70,0.55)");
+  tzone.addColorStop(1, "rgba(70,70,70,0)");
+  rCtx.fillStyle = tzone;
+  rCtx.fillRect(0, 0, 1024, 1024);
+
+  // Pores + melanin grain
+  for (let i = 0; i < 28000; i++) {
+    const px = rng() * 1024;
+    const py = rng() * 1024;
+    const warm = rng() > 0.55;
+    aCtx.fillStyle = warm ? "rgba(255,220,190,0.05)" : "rgba(110,62,40,0.055)";
+    aCtx.fillRect(px, py, 1.2, 1.2);
+    const tone = warm ? 142 : 110;
     bCtx.fillStyle = `rgb(${tone},${tone},${tone})`;
-    bCtx.fillRect(px, py, 1.3, 1.3);
+    bCtx.fillRect(px, py, 1.1, 1.1);
   }
+
+  // Freckles across the midface UV band
+  for (let i = 0; i < 220; i++) {
+    const px = 280 + rng() * 460;
+    const py = 280 + rng() * 280;
+    aCtx.fillStyle = `rgba(120,70,48,${0.12 + rng() * 0.18})`;
+    aCtx.beginPath();
+    aCtx.arc(px, py, 0.8 + rng() * 1.4, 0, Math.PI * 2);
+    aCtx.fill();
+  }
+
+  // Lip band: slightly glossier (darker roughness) and cooler albedo
+  rCtx.fillStyle = "rgba(48,48,48,0.45)";
+  rCtx.fillRect(0, h * 0.62, w, h * 0.06);
 
   return {
     map: toTexture(albedoC, true),
@@ -87,9 +114,9 @@ function createBodySkinTextures(): TextureTriplet {
   const rng = makePrng(9021);
 
   const grad = aCtx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, "#cf9573");
-  grad.addColorStop(0.5, "#d89f7d");
-  grad.addColorStop(1.0, "#cb906e");
+  grad.addColorStop(0.0, "#c49674");
+  grad.addColorStop(0.5, "#cba17d");
+  grad.addColorStop(1.0, "#be8f6e");
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, 512, 512);
 
@@ -201,47 +228,59 @@ function createTankTextures(): TextureTriplet {
   const [roughC, rCtx] = makeCanvas(512, 512);
   const rng = makePrng(5510);
 
-  // Relaxed stone-oatmeal cotton jersey matching Jason reference (#d8d1c4)
+  // Worn stone-oatmeal jersey — dirtier, greyer, like a tank that's been lived in
   const grad = aCtx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, "#dcd5c8");
-  grad.addColorStop(0.48, "#d4ccbe");
-  grad.addColorStop(1.0, "#c9c0b0");
+  grad.addColorStop(0.0, "#d4cdc0");
+  grad.addColorStop(0.48, "#c9c1b3");
+  grad.addColorStop(1.0, "#b7ae9e");
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, 512, 512);
 
-  // Subtle fine 1x1 cotton knit rib texture (soft organic jersey, never harsh stripes)
+  // Organic heather jersey — fine grain only. A regular 4 px rib read as a
+  // mannequin cage on camera, so the knit is noise, not a grid.
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 512, 512);
-  rCtx.fillStyle = "#e6e6e6"; // ~0.90 matte cotton roughness
+  rCtx.fillStyle = "#e8e8e8";
   rCtx.fillRect(0, 0, 512, 512);
 
-  for (let x = 0; x < 512; x += 4) {
-    const shade = x % 8 === 0 ? "rgba(255,255,255,0.022)" : "rgba(95,88,75,0.024)";
-    aCtx.fillStyle = shade;
-    aCtx.fillRect(x, 0, 2, 512);
-
-    bCtx.fillStyle = x % 8 === 0 ? "#8c8c8c" : "#757575";
-    bCtx.fillRect(x, 0, 2, 512);
-
-    rCtx.fillStyle = x % 8 === 0 ? "#dcdcdc" : "#ececec";
-    rCtx.fillRect(x, 0, 2, 512);
-  }
-
-  // Subtle cotton heather grain + soft horizontal crease texture
-  for (let crease = 0; crease < 5; crease++) {
-    const cy = 120 + crease * 78;
-    const foldG = aCtx.createLinearGradient(0, cy - 16, 0, cy + 16);
-    foldG.addColorStop(0, "rgba(105,96,82,0)");
-    foldG.addColorStop(0.5, "rgba(105,96,82,0.08)");
-    foldG.addColorStop(1, "rgba(105,96,82,0)");
-    aCtx.fillStyle = foldG;
-    aCtx.fillRect(0, cy - 16, 512, 32);
-  }
-  for (let i = 0; i < 9000; i++) {
+  for (let i = 0; i < 18000; i++) {
     const x = rng() * 512;
     const y = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,252,244,0.055)" : "rgba(108,98,84,0.055)";
-    aCtx.fillRect(x, y, 2, 2);
+    const warm = rng() > 0.5;
+    aCtx.fillStyle = warm ? "rgba(255,250,240,0.07)" : "rgba(96,88,74,0.07)";
+    aCtx.fillRect(x, y, 1.6 + rng(), 1.4 + rng());
+    const bv = warm ? 138 : 118;
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(x, y, 1.4, 1.4);
+  }
+
+  // Irregular gravity folds (not parallel stripes)
+  for (let crease = 0; crease < 7; crease++) {
+    const cy = 70 + crease * 62 + rng() * 18;
+    const amp = 10 + rng() * 14;
+    aCtx.beginPath();
+    aCtx.moveTo(0, cy);
+    for (let x = 0; x <= 512; x += 16) {
+      aCtx.lineTo(x, cy + Math.sin(x * 0.035 + crease) * amp);
+    }
+    aCtx.strokeStyle = `rgba(92,82,68,${0.10 + rng() * 0.08})`;
+    aCtx.lineWidth = 6 + rng() * 5;
+    aCtx.stroke();
+  }
+
+  // Sweat / dirt stains under arms and down the sternum (GTA tank is never laundry-fresh)
+  for (const [ux, uy, rx, ry, a] of [
+    [0.18, 0.28, 70, 90, 0.16],
+    [0.82, 0.28, 70, 90, 0.16],
+    [0.50, 0.42, 50, 110, 0.12],
+    [0.36, 0.72, 80, 50, 0.10],
+    [0.62, 0.78, 70, 40, 0.09],
+  ] as const) {
+    const g = aCtx.createRadialGradient(ux * 512, uy * 512, 4, ux * 512, uy * 512, rx);
+    g.addColorStop(0, `rgba(92,78,58,${a})`);
+    g.addColorStop(1, "rgba(92,78,58,0)");
+    aCtx.fillStyle = g;
+    aCtx.fillRect(ux * 512 - rx, uy * 512 - ry, rx * 2, ry * 2);
   }
 
   // Double-needle stitched bottom hem line

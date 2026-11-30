@@ -98,7 +98,9 @@ export function resolveNpcProfile(person: Pedestrian): NpcProfile {
     hairKind = (h % 4) === 0 ? "cap" : "crop";
   } else if (feminine && hairRaw === "bald") {
     hairKind = (h % 2) === 0 ? "bob" : "ponytail";
-  } else if (!feminine && (hairRaw === "bald" || hairRaw === "crop") && (h % 5) === 0) {
+  } else if (!feminine && hairRaw === "bald") {
+    hairKind = (h % 4) === 0 ? "cap" : "crop";
+  } else if (!feminine && hairRaw === "crop" && (h % 5) === 0) {
     hairKind = "cap";
   }
 

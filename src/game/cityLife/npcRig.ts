@@ -4,6 +4,7 @@ import { computeNpcPose, type NpcPose } from "./npcPose.ts";
 import { NPC_BASE, resolveNpcProfile, type NpcProfile } from "./npcProportions.ts";
 import type { NpcTextureAtlas } from "./npcTextures.ts";
 import type { Pedestrian } from "./pedestrians.ts";
+import { applyHeroSkinSssShader } from "../player/heroShaders.ts";
 
 export interface NpcRig {
   root: THREE.Group;
@@ -88,32 +89,35 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
   root.name = "NpcRig";
 
   const faceMat = mat({
-    color: 0xd8a080,
+    color: 0xc9a07c,
     map: atlas?.faceClean ?? null,
     bumpMap: atlas?.skinBump ?? null,
-    bumpScale: 0.0022,
+    bumpScale: 0.0016,
     roughnessMap: atlas?.skinRoughness ?? null,
-    roughness: 0.64,
+    roughness: 0.78,
     metalness: 0.0,
-    clearcoat: 0.04,
-    clearcoatRoughness: 0.58,
-    sheen: 0.24,
-    sheenRoughness: 0.72,
-    sheenColor: new THREE.Color(0xffb49a),
+    vertexColors: true,
+    clearcoat: 0.02,
+    clearcoatRoughness: 0.70,
+    sheen: 0.18,
+    sheenRoughness: 0.80,
+    sheenColor: new THREE.Color(0xffc4b0),
   });
+  applyHeroSkinSssShader(faceMat as THREE.MeshStandardMaterial);
 
   const bodySkinMat = mat({
-    color: 0xd8a080,
+    color: 0xc9a07c,
     bumpMap: atlas?.skinBump ?? null,
-    bumpScale: 0.0018,
+    bumpScale: 0.0014,
     roughnessMap: atlas?.skinRoughness ?? null,
-    roughness: 0.62,
+    roughness: 0.78,
     metalness: 0.0,
-    clearcoat: 0.04,
-    sheen: 0.22,
-    sheenRoughness: 0.72,
-    sheenColor: new THREE.Color(0xffb49a),
+    clearcoat: 0.02,
+    sheen: 0.16,
+    sheenRoughness: 0.80,
+    sheenColor: new THREE.Color(0xffc4b0),
   });
+  applyHeroSkinSssShader(bodySkinMat as THREE.MeshStandardMaterial);
 
   const scleraMat = mat({
     color: 0xe6e2dc,
@@ -132,11 +136,11 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
   const pupilMat = mat({ color: 0x09090b, roughness: 0.08 });
   const corneaMat = mat({
     color: 0xffffff,
-    roughness: 0.03,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    roughness: 0.12,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.18,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.10,
   });
 
   const hairMat = mat({
@@ -433,8 +437,8 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
 
   const buildEye = (side: -1 | 1): EyeRig => {
     const group = new THREE.Group();
-    group.position.set(side * 0.0275, 0.0115, 0.079);
-    group.rotation.y = side * 0.08;
+    group.position.set(side * 0.0300, 0.0100, 0.090);
+    group.rotation.y = side * 0.06;
     headGroup.add(group);
 
     const sclera = makeMesh(geo.eyes.sclera, scleraMat, false);
@@ -494,8 +498,8 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     const hairS = hairMat as THREE.MeshStandardMaterial;
     const jacketS = jacketMat as THREE.MeshStandardMaterial;
     const shoeS = shoeUpperMat as THREE.MeshStandardMaterial;
-    faceS.roughness = wet ? 0.36 : 0.64;
-    bodyS.roughness = wet ? 0.34 : 0.62;
+    faceS.roughness = wet ? 0.50 : 0.78;
+    bodyS.roughness = wet ? 0.48 : 0.78;
     hairS.roughness = wet ? 0.26 : 0.48;
     jacketS.roughness = wet ? 0.34 : 0.64;
     shoeS.roughness = wet ? 0.22 : 0.42;
@@ -667,9 +671,9 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     eyebrowLMesh.geometry = p.feminine ? geo.eyebrowFemaleL : geo.eyebrowMaleL;
     eyebrowRMesh.geometry = p.feminine ? geo.eyebrowFemaleR : geo.eyebrowMaleR;
 
-    const eyeX = p.feminine ? 0.0268 : 0.0282;
-    leftEye.group.position.x = eyeX;
-    rightEye.group.position.x = -eyeX;
+    const eyeX = p.feminine ? 0.0288 : 0.0305;
+    leftEye.group.position.set(eyeX, 0.010, 0.090);
+    rightEye.group.position.set(-eyeX, 0.010, 0.090);
     leftArm.upper.position.x = (p.feminine ? 0.89 : 1.0) * NPC_BASE.shoulderHalfSpan;
     rightArm.upper.position.x = -(p.feminine ? 0.89 : 1.0) * NPC_BASE.shoulderHalfSpan;
     leftEye.lashRim.visible = p.feminine;

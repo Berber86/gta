@@ -45,9 +45,9 @@ export function paintFace(ctx: CanvasRenderingContext2D, width: number, height: 
 
     // Eye: a dark almond with a lighter iris. That is already legible at 20 m and
     // all that is needed at two.
-    ctx.fillStyle = "#4a4038";
+    ctx.fillStyle = "#2a2420";
     ctx.beginPath();
-    ctx.ellipse(x, eyeY, eyeWidth, eyeHeight, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, eyeY, eyeWidth * 1.15, eyeHeight * 1.2, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#6d5f52";
     ctx.beginPath();
@@ -59,8 +59,8 @@ export function paintFace(ctx: CanvasRenderingContext2D, width: number, height: 
     ctx.fill();
 
     // Brow: angled inwards, which is most of what makes a face look alive.
-    ctx.strokeStyle = "rgba(86,72,62,0.45)";
-    ctx.lineWidth = Math.max(2, h * 0.013);
+    ctx.strokeStyle = "rgba(52,40,34,0.72)";
+    ctx.lineWidth = Math.max(3, h * 0.018);
     ctx.beginPath();
     ctx.moveTo(x - eyeWidth * 1.7, eyeY - h * 0.038 + side * h * 0.003);
     ctx.lineTo(x + eyeWidth * 1.5, eyeY - h * 0.045 - side * h * 0.003);

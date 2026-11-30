@@ -18,6 +18,10 @@ import {
   createHeroTankTopParts,
   createHeroThighGeometry,
   createHeroUpperArmGeometry,
+  createHeroStubbleGeometry,
+  createHeroHairLockGeometry,
+  createHeroLipGlossGeometry,
+  createHeroForearmVeinGeometry,
   createShortsBeltParts,
   createSneakerParts,
   createWristAccessoryParts,
@@ -79,6 +83,11 @@ test("hero procedural geometry builders generate valid watertight attributes", (
     ["tank.leftStrap", tank.leftStrap],
     ["tank.rightStrap", tank.rightStrap],
     ["tank.neckTrim", tank.neckTrim],
+    ["tank.hemRoll", tank.hemRoll],
+    ["stubble", createHeroStubbleGeometry()],
+    ["hairLock", createHeroHairLockGeometry(1)],
+    ["lipGloss", createHeroLipGlossGeometry()],
+    ["forearmVein", createHeroForearmVeinGeometry(1)],
     ["necklace", createHeroNecklaceGeometry()],
     ["upperArm", createHeroUpperArmGeometry(1)],
     ["forearm", createHeroForearmGeometry(1)],
@@ -128,8 +137,8 @@ test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain
     triangleCount += idx ? idx.count / 3 : pos.count / 3;
   });
 
-  assert.ok(meshCount >= 35, `expected rich multi-part mesh hierarchy (got ${meshCount})`);
-  assert.ok(triangleCount <= 25000, `triangle budget mobile-friendly (got ${triangleCount})`);
+  assert.ok(meshCount >= 40, `expected rich multi-part mesh hierarchy (got ${meshCount})`);
+  assert.ok(triangleCount <= 36000, `triangle budget mobile-friendly (got ${triangleCount})`);
 
   // Rain wetness toggle & relaxed natural blink pose update cleanly
   rig.setRain(true);
@@ -160,6 +169,7 @@ test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain
   tank.leftStrap.dispose();
   tank.rightStrap.dispose();
   tank.neckTrim.dispose();
+  tank.hemRoll.dispose();
   skin.dispose();
 
   rig.dispose();

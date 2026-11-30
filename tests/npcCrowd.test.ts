@@ -243,13 +243,16 @@ test("createNpcRig lightweight mode eliminates MeshPhysicalMaterial and shadow d
   lite.dispose();
 });
 
-test("createNpcRig keeps eyes recessed behind orbital plane without bright glare", () => {
+test("createNpcRig keeps eyes seated in the sockets where the iris is visible", () => {
   const rig = createNpcRig(null);
   let eyeGroups = 0;
   rig.root.traverse((obj) => {
-    if (obj.children.length >= 6 && Math.abs(obj.position.x) > 0.02 && obj.position.z > 0.07) {
+    if (obj.children.length >= 6 && Math.abs(obj.position.x) > 0.02 && obj.position.z > 0.08) {
       eyeGroups++;
-      assert.ok(obj.position.z <= 0.08, `eye group z (${obj.position.z}) stays naturally recessed`);
+      assert.ok(
+        obj.position.z >= 0.086 && obj.position.z <= 0.098,
+        `eye group z (${obj.position.z}) sits in the socket, not inside the skull`,
+      );
     }
   });
   assert.equal(eyeGroups, 2);

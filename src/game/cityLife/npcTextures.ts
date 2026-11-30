@@ -81,18 +81,25 @@ function buildFaceDetailTexture(withStubble: boolean): THREE.CanvasTexture {
     ctx.fillRect((ux - r) * w, (vy - r) * h, r * 2 * w, r * 2 * h);
   }
 
-  // Eye socket ambient shading & lash rim
+  // Eye socket ambient shading, lash rim and a painted brow so the face reads without 3D lights
   for (const ux of [0.4475, 0.5525]) {
     const ex = ux * w;
     const ey = 0.46 * h;
-    const sock = ctx.createRadialGradient(ex, ey, 4, ex, ey, 38);
-    sock.addColorStop(0, "rgba(120,104,96,0.30)");
-    sock.addColorStop(0.65, "rgba(148,132,124,0.14)");
-    sock.addColorStop(1, "rgba(148,132,124,0)");
+    const sock = ctx.createRadialGradient(ex, ey, 4, ex, ey, 42);
+    sock.addColorStop(0, "rgba(90,74,68,0.42)");
+    sock.addColorStop(0.65, "rgba(120,100,92,0.18)");
+    sock.addColorStop(1, "rgba(120,100,92,0)");
     ctx.fillStyle = sock;
     ctx.beginPath();
-    ctx.ellipse(ex, ey, 38, 22, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey, 42, 24, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.strokeStyle = "rgba(48,36,30,0.72)";
+    ctx.lineWidth = 5.5;
+    ctx.beginPath();
+    ctx.moveTo(ex - 28, ey - 22);
+    ctx.quadraticCurveTo(ex, ey - 30, ex + 26, ey - 20);
+    ctx.stroke();
   }
 
   // Nostril crevice shadow
@@ -104,7 +111,7 @@ function buildFaceDetailTexture(withStubble: boolean): THREE.CanvasTexture {
   }
 
   // Lips (soft natural multiply shade + crisp lip parting crease)
-  ctx.fillStyle = "rgba(205,142,138,0.68)";
+  ctx.fillStyle = "rgba(168,96,92,0.78)";
   ctx.beginPath();
   ctx.moveTo(w * 0.464, h * 0.692);
   ctx.quadraticCurveTo(w * 0.486, h * 0.672, w * 0.500, h * 0.680);
@@ -215,15 +222,15 @@ function buildFabricMaps(kind: "cotton" | "denim" | "suit" | "leather"): NpcMate
   rCtx.fillRect(0, 0, 512, 512);
 
   if (kind === "cotton") {
-    for (let x = 0; x < 512; x += 4) {
-      aCtx.fillStyle = x % 8 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)";
-      aCtx.fillRect(x, 0, 2, 512);
-      bCtx.fillStyle = x % 8 === 0 ? "#969696" : "#6c6c6c";
-      bCtx.fillRect(x, 0, 2, 512);
-    }
-    for (let i = 0; i < 6500; i++) {
-      aCtx.fillStyle = rng() > 0.5 ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)";
-      aCtx.fillRect(rng() * 512, rng() * 512, 2, 2);
+    for (let i = 0; i < 14000; i++) {
+      const x = rng() * 512;
+      const y = rng() * 512;
+      const light = rng() > 0.5;
+      aCtx.fillStyle = light ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.05)";
+      aCtx.fillRect(x, y, 1.6, 1.6);
+      const bv = light ? 140 : 116;
+      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bCtx.fillRect(x, y, 1.4, 1.4);
     }
   } else if (kind === "denim") {
     for (let i = -512; i < 1024; i += 6) {

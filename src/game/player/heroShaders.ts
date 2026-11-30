@@ -6,7 +6,7 @@ import * as THREE from "three";
  */
 export function applyHeroSkinSssShader(mat: THREE.MeshStandardMaterial): void {
   mat.userData.skinSss = true;
-  mat.customProgramCacheKey = () => "hero-skin-sss-r183-v1";
+  mat.customProgramCacheKey = () => "hero-skin-sss-r183-v2";
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -15,10 +15,10 @@ export function applyHeroSkinSssShader(mat: THREE.MeshStandardMaterial): void {
       )
       .replace(
         "reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );",
-        `float heroWrap = clamp( ( rawHeroNL + 0.36 ) / 1.36, 0.0, 1.0 );
-\tfloat heroSss = smoothstep( -0.18, 0.48, rawHeroNL );
-\tvec3 heroWrapTint = mix( vec3( 1.0, 0.44, 0.30 ), vec3( 1.0 ), heroSss ) * heroWrap * directLight.color;
-\treflectedLight.directDiffuse += ( heroWrapTint * 0.46 + irradiance * 0.58 ) * diffuseBRDF * ( 1.0 - F );`,
+        `float heroWrap = clamp( ( rawHeroNL + 0.48 ) / 1.48, 0.0, 1.0 );
+	float heroSss = smoothstep( -0.28, 0.42, rawHeroNL );
+	vec3 heroWrapTint = mix( vec3( 0.92, 0.42, 0.32 ), vec3( 1.0 ), heroSss ) * heroWrap * directLight.color;
+	reflectedLight.directDiffuse += ( heroWrapTint * 0.62 + irradiance * 0.46 ) * diffuseBRDF * ( 1.0 - F );`,
       );
   };
 }
