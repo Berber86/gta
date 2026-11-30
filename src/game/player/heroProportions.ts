@@ -35,7 +35,10 @@ export const HERO_PROPORTIONS: HeroProportions = {
   waistY: 1.080,
   chestY: 1.315,
   shoulderY: 1.446,
-  shoulderHalfSpan: 0.180,
+  // A centimetre and a half wider at the shoulders: with the waist above, the
+  // shoulder-to-hip ratio comes to 1.8, which is the line the tests hold the
+  // figure to and the reference's character actually has.
+  shoulderHalfSpan: 0.195,
   neckBaseY: 1.512,
   headCenterY: 1.648,
   headRadiusX: 0.088,

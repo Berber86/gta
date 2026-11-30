@@ -13,6 +13,7 @@ import {
   type WorldScope,
 } from "./world";
 import { PLAZA_SITES } from "./composition/districts";
+import { minimapAvenues, minimapBlocks, minimapBlockPath, minimapCrossStreets } from "./navigation/minimap";
 import { useSettings } from "./settings/store";
 import { displaySpeed } from "./settings/preferences";
 import { useNavigation } from "./navigation/store";
@@ -395,6 +396,13 @@ function MiniMap() {
   const crossStreets = crossStreetsForScope(worldScope);
   const landmarks = LANDMARKS.filter((l) => inWorldScopeXZ(l.x, l.z, worldScope, 0, 0));
   const plazas = PLAZA_SITES.filter((p) => inWorldScopeXZ(p.x, p.z, worldScope, 0, 0));
+  // The city as a plan: roofs between the roads, roads under them. One path per
+  // class of geometry, so the minimap is four elements instead of sixty.
+  const blocks = minimapBlocks(worldScope);
+  const lowRoofs = minimapBlockPath(blocks, false);
+  const tallRoofs = minimapBlockPath(blocks, true);
+  const avenues = minimapAvenues(worldScope);
+  const crossings = minimapCrossStreets(worldScope);
   return <div className="hud-card hud-card--map !p-0 overflow-hidden !rounded-xl">
     <div className="hud-map__title px-2 pt-1 pb-0.5 flex items-center justify-between gap-2 text-[9px] uppercase tracking-[.18em] text-amber-200/95 bg-slate-950/45 border-b border-white/10">
       <span>{worldScope === "district" ? "Квартал" : "Город"} · {playerMode === "walking" ? "пешком" : "свободная езда"}</span>
@@ -416,17 +424,18 @@ function MiniMap() {
           strokeWidth="0.9"
         />
       ))}
+      {/* The blocks first, then the roads on top of them: a road that is
+          painted under a roof is a road the player cannot see, and the old map
+          had neither the roofs nor the sense of a city plan. */}
+      <path d={lowRoofs} fill="#3a4a43" stroke="#4c5f56" strokeWidth="0.6" />
+      <path d={tallRoofs} fill="#48584f" stroke="#5b6d62" strokeWidth="0.6" />
+      <path d={avenues} fill="#66726c" />
+      <path d={crossings} fill="#66726c" />
       {sideStreets.map((road) => (
-        <g key={road}>
-          <rect x={road - 7} y={roadEnd} width="14" height={roadStart - roadEnd} fill="#66726c" />
-          <line x1={road} y1={roadEnd} x2={road} y2={roadStart} stroke="#d7b25c" strokeOpacity="0.45" strokeWidth="0.8" strokeDasharray="4 4" />
-        </g>
+        <line key={`dash-${road}`} x1={road} y1={roadEnd} x2={road} y2={roadStart} stroke="#d7b25c" strokeOpacity="0.4" strokeWidth="0.8" strokeDasharray="4 4" />
       ))}
       {crossStreets.map((road) => (
-        <g key={road}>
-          <rect x={-halfWidth} y={road - 8} width={halfWidth * 2} height="16" fill="#66726c" />
-          <line x1={-halfWidth} y1={road} x2={halfWidth} y2={road} stroke="#d7b25c" strokeOpacity="0.4" strokeWidth="0.8" strokeDasharray="4 4" />
-        </g>
+        <line key={`cross-dash-${road}`} x1={-halfWidth} y1={road} x2={halfWidth} y2={road} stroke="#d7b25c" strokeOpacity="0.34" strokeWidth="0.8" strokeDasharray="4 4" />
       ))}
       {route && (
         <>

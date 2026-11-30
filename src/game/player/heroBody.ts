@@ -77,20 +77,25 @@ const BACK = -Math.PI * 0.5;
  * ribcage), then the waist narrows and the pelvis widens again.
  */
 const TORSO_PROFILE: readonly ProfileRow[] = [
+  // Ribcage down to the waist, then the pelvis. The waist lost 4 cm of breadth
+  // and the ribcage kept its own: from behind, the old figure was a tube with
+  // shoulders on top and a belt around the middle, and the reference's
+  // character is narrow-waisted enough that the silhouette alone reads as
+  // "athletic". The V is a ratio, not a size.
   [0.840, 0.138, 0.098, 0.004],
   [0.900, 0.150, 0.104, 0.004],
   [0.950, 0.154, 0.106, 0.004],
-  [1.000, 0.152, 0.104, 0.004],
-  [1.050, 0.147, 0.100, 0.000],
-  [1.090, 0.144, 0.098, -0.002],
-  [1.140, 0.147, 0.100, -0.002],
-  [1.190, 0.152, 0.103, -0.001],
+  [1.000, 0.146, 0.100, 0.004],
+  [1.050, 0.136, 0.094, 0.000],
+  [1.090, 0.128, 0.089, -0.002],
+  [1.140, 0.133, 0.093, -0.002],
+  [1.190, 0.146, 0.100, -0.001],
   [1.240, 0.158, 0.107, 0.001],
-  [1.290, 0.162, 0.110, 0.002],
-  [1.330, 0.164, 0.111, 0.002],
-  [1.370, 0.163, 0.108, 0.001],
-  [1.400, 0.157, 0.102, 0.000],
-  [1.425, 0.152, 0.096, -0.003],
+  [1.290, 0.166, 0.112, 0.002],
+  [1.330, 0.170, 0.114, 0.002],
+  [1.370, 0.168, 0.110, 0.001],
+  [1.400, 0.160, 0.103, 0.000],
+  [1.425, 0.153, 0.096, -0.003],
   [1.446, 0.144, 0.090, -0.004],
   [1.465, 0.132, 0.083, -0.005],
   [1.488, 0.114, 0.076, -0.006],
@@ -113,7 +118,7 @@ function torsoRelief(y: number, theta: number): number {
   // chest read as a chest in flat light.
   const pecCrease = -gaussian(front, 0.30, 0.28) * gaussian(y, 1.300, 0.020) * 0.007;
   // Lats flare towards the back flank below the armpit.
-  const lats = gaussian(flank, 0.55, 0.34) * gaussian(y, 1.270, 0.085) * 0.008;
+  const lats = gaussian(flank, 0.55, 0.34) * gaussian(y, 1.270, 0.085) * 0.011;
   // Spine channel and shoulder blades.
   const spine = -gaussian(back, 0, 0.14) * gaussian(y, 1.250, 0.130) * 0.007;
   const blades = gaussian(back, 0.62, 0.26) * gaussian(y, 1.315, 0.055) * 0.006;

@@ -151,10 +151,18 @@ test("the pastry case holds a mix, not five of one thing", () => {
 });
 
 test("props cost triangles like props, not like the room", () => {
+  // Goods and fittings are budgeted separately. Ten of every pastry on the
+  // shelf is a shop's stock; one café stool is a piece of furniture the plan
+  // places three of, and a chair with a back costs more than a bun by nature.
+  // Both still have to stay in their own class: a prop that reads as a prop is
+  // a few hundred triangles, never the thousands a properly modelled chair has.
+  const goods = new Set(["apple", "bucket", "cabbage", "plate", "jar", "croissant", "baguette", "danish", "cake", "muffin", "mug", "tumbler", "bowl", "loaf"]);
   let propTriangles = 0;
   for (const shape of PROP_SHAPES) {
     const geometry = PROPS[shape]();
-    propTriangles += (geometry.getIndex()!.count / 3) * 10;
+    const triangles = geometry.getIndex()!.count / 3;
+    if (goods.has(shape)) propTriangles += triangles * 10;
+    else assert.ok(triangles <= 400, `${shape} is ${triangles} triangles, which is furniture, not a fitting`);
     geometry.dispose();
   }
   assert.ok(propTriangles < 30000, `ten of every prop would cost ${propTriangles} triangles`);

@@ -17,6 +17,12 @@ export type InteriorShape =
   | "box"
   | "sphere"
   | "cylinder"
+  | "bulb"
+  | "pendantShade"
+  | "pendantCollar"
+  | "cafeStool"
+  | "cafeTable"
+  | "cafeChair"
   | "croissant"
   | "baguette"
   | "danish"
@@ -239,14 +245,20 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     deep = 0.36,
   ) => {
     const board = 0.045;
-    // Back panel against the wall side of the unit, ends capping both flanks.
+    // A shelf unit is a frame, not a block: a back panel standing on the floor
+    // at the *wall* end of the unit, two end cheeks flanking it, and the planks
+    // spanning between them. The back panel used to be a full-height sheet the
+    // depth of the unit at its wall end, which is a wall, not a back: the stock
+    // stood in front of it and the unit read as a solid cabinet with a few
+    // coloured boxes stuck on the front. At `deep / 2` it closes the back of
+    // the frame and leaves the whole depth of the planks open to the room.
     place("box", u + deep / 2 - board / 2, floorY + height / 2, v, board, height, across, tint);
     for (const side of [-1, 1]) {
       place("box", u, floorY + height / 2, v + side * (across / 2 - board / 2), deep, height, board, tint, { solid: true });
     }
     for (let i = 0; i <= planks; i++) {
       const y = floorY + 0.1 + (i * (height - 0.16)) / planks;
-      place("box", u - 0.01, y, v, deep, board, across - board * 2, tint);
+      place("box", u, y, v, deep, board, across - board * 2, tint);
     }
   };
   /** Height of the top of a shelf plank, counting from the first one. */
@@ -285,12 +297,16 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     stand("box", depth - 1.35, -halfW + run / 2 + 1.0, 0.62, 1.04, run, "#6a4a34", { solid: true });
     stand("box", depth - 1.35, -halfW + 1.45, 0.48, 0.42, 0.54, "#3b3f42"); // espresso machine
     for (let i = 0; i < 3; i++) stand("cylinder", depth - 1.35, -halfW + 2.1 + i * 0.24, 0.1, 0.14, 0.1, "#e6e1d4");
-    for (const v of [halfW - 1.6, halfW - 3.7]) {
-      stand("cylinder", 1.75, v, 0.12, 0.92, 0.12, "#2f3234");
-      place("cylinder", 1.75, floorY + 0.95, v, 0.74, 0.05, 0.74, "#7d5f42", { solid: true });
-      for (const du of [-0.66, 0.66]) {
-        stand("cylinder", 1.75 + du, v, 0.34, 0.46, 0.34, "#4a3a2c", { solid: true });
-      }
+    // Window seats: a pedestal table with two chairs on the street side and a
+    // chair against the wall. These used to be a 12 cm pole with a floating
+    // disc on it and two 34 cm barrels to sit on, which from any angle read as
+    // a lollipop and a pair of paint tins - the single most "low-poly asset
+    // pack" thing in the room. A table has a foot, a chair has a back.
+    for (const [v, away] of [[halfW - 1.6, -1], [halfW - 3.7, 1]] as const) {
+      stand("cafeTable", 1.72, v, 0.76, 0.74, 0.76, "#7d5f42", { solid: true });
+      // One chair in from the frontage, one on the wall side, facing the table.
+      stand("cafeChair", 1.72, v + away * 0.66, 0.5, 0.92, 0.54, "#4a3a2c", { solid: true, yaw: away > 0 ? 0 : Math.PI });
+      stand("cafeChair", 1.12, v - away * 0.12, 0.5, 0.92, 0.54, "#4a3a2c", { solid: true, yaw: Math.PI / 2 });
     }
     // A chalkboard reads as a hole in the wall; keep it slate grey so the menu
     // still reads once the shop lights are on.
@@ -453,7 +469,12 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     stand("box", 0.6, v, 0.46, 0.62, 1.05, "#6a5741", { solid: true });
     const top = floorY + 0.62;
     if (kind === "cafe") {
-      for (let i = 0; i < 3; i++) place("sphere", 0.6, top + 0.13, v - 0.32 + i * 0.32, 0.24, 0.26, 0.24, "#d8b070");
+      // Bakes on a plinth, not three spheres: a croissant is a swept tube and a
+      // danish is a folded square, and the window bay is the one place in the
+      // shop you always see from the pavement.
+      place("croissant", 0.6, top + 0.07, v - 0.3, 0.22, 0.1, 0.14, "#c08a4a");
+      place("danish", 0.6, top + 0.06, v, 0.16, 0.09, 0.16, "#d9a45c");
+      place("muffin", 0.6, top + 0.08, v + 0.3, 0.14, 0.12, 0.14, "#a9713c");
     } else if (kind === "market") {
       for (let i = 0; i < 5; i++) place("sphere", 0.6, top + 0.1, v - 0.36 + i * 0.18, 0.18, 0.16, 0.18, PRODUCE[i % PRODUCE.length]);
     } else if (kind === "books") {

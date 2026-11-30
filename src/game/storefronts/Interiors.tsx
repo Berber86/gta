@@ -6,15 +6,29 @@ import { INTERIOR_RANGE as interiorRange, INTERIOR_SHELL_RANGE as shellRange } f
 import { focusPosition } from "../store";
 import { useSettings } from "../settings/store";
 import { surfaceLighting } from "../graphics/surfaceLighting";
+import { FINISH_MATERIALS, shopLampResponse, shopSpillResponse, type InteriorFinish } from "./interiorLighting";
 import type { InteriorRoom } from "./interior";
 import { buildSection } from "./interiorGeometry";
 import type { InteriorBatch } from "./layout";
+import type { SurfaceRelief } from "./surfaceRelief";
 
 /**
  * The rooms behind the shopfronts, drawn from the merged section geometry: a
  * block of shops you can walk into costs four draw calls instead of four
  * hundred.
  */
+
+/** Every furniture mesh a section can carry, with the material it is drawn in. */
+const FURNITURE_MESHES: ReadonlyArray<{
+  finish: InteriorFinish;
+  key: "fixtures" | "fixturesWood" | "fixturesMetal" | "fixturesStone" | "fixturesPorcelain";
+}> = [
+  { finish: "matte", key: "fixtures" },
+  { finish: "wood", key: "fixturesWood" },
+  { finish: "metal", key: "fixturesMetal" },
+  { finish: "stone", key: "fixturesStone" },
+  { finish: "porcelain", key: "fixturesPorcelain" },
+];
 
 /** A room is only visible through its own glass, and only from close by. */
 const INTERIOR_RANGE = interiorRange;
@@ -30,6 +44,8 @@ function InteriorSection({
   sectionSize,
   floorTexture,
   plasterTexture,
+  floorRelief,
+  plasterRelief,
   boardTexture,
   emission,
 }: {
@@ -37,6 +53,8 @@ function InteriorSection({
   sectionSize: number;
   floorTexture: THREE.Texture;
   plasterTexture: THREE.Texture;
+  floorRelief: SurfaceRelief;
+  plasterRelief: SurfaceRelief;
   boardTexture: THREE.Texture;
   emission: number;
 }) {
@@ -71,14 +89,24 @@ function InteriorSection({
         <mesh geometry={geometry.floors} receiveShadow>
           <meshStandardMaterial
             map={floorTexture}
+            // The boards have a joint to catch the light and a varnish that is
+            // duller in the worn strip down the middle of the room.
+            bumpMap={floorRelief.bump}
+            bumpScale={2.4}
+            roughnessMap={floorRelief.roughness}
             vertexColors
-            roughness={0.82}
+            roughness={1}
             metalness={0}
+            // A room is not lit by the sky. The scene's environment map is the
+            // outdoors, and with no occlusion inside a shop it flooded every
+            // interior surface with the same blue-orange wash the street gets;
+            // the room's own light is the baked vertex colour and its lamp.
+            envMapIntensity={0.22}
             emissive="#4a3c2c"
             // A shop is brighter than the street it faces, and from the
             // pavement the glass is the only light the room gets: at the old
             // 0.12 the room behind a window was a black rectangle.
-            emissiveIntensity={0.26 + emission * 0.35}
+            emissiveIntensity={0.18 + emission * 0.22}
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -87,11 +115,18 @@ function InteriorSection({
         <mesh geometry={geometry.walls} receiveShadow>
           <meshStandardMaterial
             map={plasterTexture}
+            // Trowel work, so the wall has swells a few tenths of a millimetre
+            // high: the point is not to see them, it is to stop the wall from
+            // being the same value at every pixel.
+            bumpMap={plasterRelief.bump}
+            bumpScale={1.2}
+            roughnessMap={plasterRelief.roughness}
             vertexColors
-            roughness={0.94}
+            roughness={1}
             metalness={0}
+            envMapIntensity={0.16}
             emissive="#4a4030"
-            emissiveIntensity={0.24 + emission * 0.3}
+            emissiveIntensity={0.16 + emission * 0.2}
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -102,11 +137,23 @@ function InteriorSection({
           <meshBasicMaterial vertexColors transparent opacity={0.42} depthWrite={false} />
         </mesh>
       ) : null}
-      {geometry.fixtures ? (
-        <mesh geometry={geometry.fixtures} receiveShadow>
-          <meshStandardMaterial vertexColors roughness={0.72} metalness={0.06} side={THREE.DoubleSide} />
-        </mesh>
-      ) : null}
+      {FURNITURE_MESHES.map(({ finish, key }) => {
+        const furniture = geometry[key];
+        if (!furniture) return null;
+        return (
+          <mesh key={key} geometry={furniture} receiveShadow>
+            <meshStandardMaterial
+              vertexColors
+              roughness={FINISH_MATERIALS[finish].roughness}
+              metalness={FINISH_MATERIALS[finish].metalness}
+              // Metal needs the room's own reflection to look like metal; the
+              // matte pieces would only pick up a grey film from it.
+              envMapIntensity={finish === "metal" ? 0.6 : finish === "porcelain" ? 0.4 : 0.18}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        );
+      })}
       {geometry.boards ? (
         <mesh geometry={geometry.boards} renderOrder={1}>
           <meshStandardMaterial
@@ -131,7 +178,7 @@ function InteriorSection({
             opacity={0.22}
             depthWrite={false}
             side={THREE.DoubleSide}
-            envMapIntensity={1.4}
+            envMapIntensity={0.9}
           />
         </mesh>
       ) : null}
@@ -140,20 +187,26 @@ function InteriorSection({
           <meshBasicMaterial
             vertexColors
             transparent
-            opacity={0.55 + emission * 0.3}
+            opacity={0.34 + emission * 0.18}
             depthWrite={false}
             blending={THREE.AdditiveBlending}
-            toneMapped={false}
           />
         </mesh>
       ) : null}
       {geometry.lamps ? (
+        // The bulb is the one thing in the room that is allowed to be brighter
+        // than white — but at 0.6 + emission * 3.2 with tone mapping switched
+        // off it was eight times white at night, and the bloom turned every
+        // pendant into a white tube down the middle of the shot. Kept inside
+        // the tone mapper and driven a little past 1, it reads as a filament
+        // with a hot centre and a warm edge, the way the reference's do.
         <mesh geometry={geometry.lamps}>
           <meshStandardMaterial
-            color="#ffe3b4"
-            emissive="#ffbe6e"
-            emissiveIntensity={0.6 + emission * 3.2}
-            toneMapped={false}
+            color="#ffe8c4"
+            emissive="#ffc487"
+            emissiveIntensity={1.15 + emission * 1.5}
+            roughness={0.35}
+            toneMapped
           />
         </mesh>
       ) : null}
@@ -170,12 +223,16 @@ export function Interiors({
   batches,
   floorTexture,
   plasterTexture,
+  floorRelief,
+  plasterRelief,
   boardTexture,
   sectionSize,
 }: {
   batches: readonly InteriorBatch[];
   floorTexture: THREE.Texture;
   plasterTexture: THREE.Texture;
+  floorRelief: SurfaceRelief;
+  plasterRelief: SurfaceRelief;
   boardTexture: THREE.Texture;
   sectionSize: number;
 }) {
@@ -191,6 +248,8 @@ export function Interiors({
         sectionSize={sectionSize}
         floorTexture={floorTexture}
         plasterTexture={plasterTexture}
+        floorRelief={floorRelief}
+        plasterRelief={plasterRelief}
         boardTexture={boardTexture}
         emission={emission}
       />
@@ -201,6 +260,12 @@ export function Interiors({
 /**
  * One lamp that follows the player into whichever shop they are standing in, so
  * a room is lit from inside without paying for a light per shop.
+ *
+ * The room is already lit: the pendants, the window and the street's bounce are
+ * baked into the section's vertex colours, and the pendants themselves are drawn
+ * as bulbs. This light is the extra that keeps the bar and the player's own body
+ * from reading flat when they are standing inside it, and the numbers it runs on
+ * live in `shopLampResponse` so the balance can be tested without a renderer.
  */
 export function ShopInteriorLight({ rooms }: { rooms: readonly InteriorRoom[] }) {
   const light = useRef<THREE.PointLight>(null);
@@ -234,15 +299,73 @@ export function ShopInteriorLight({ rooms }: { rooms: readonly InteriorRoom[] })
       lamp.intensity = 0;
       return;
     }
-    // Hung over the counter rather than the middle of the room: that is where
-    // the work happens, and it is what the street sees through the window.
+    const response = shopLampResponse(emission);
+    lamp.color.set(response.colour);
+    lamp.distance = response.distance;
+    // Hung under the ceiling, a little behind the middle of the room. Moved
+    // forward from the counter: a bulb sitting over the bar's stone top lit a
+    // band of it to white and left the room in front of it untouched.
     lamp.position.set(
-      best.centerX - best.direction * best.depth * 0.18,
-      best.floorY + best.height - 0.62,
+      best.centerX - best.direction * best.depth * 0.08,
+      best.floorY + best.height - 0.55,
       best.centerZ,
     );
-    lamp.intensity = 28 + emission * 34;
+    // A candle's worth of light in the room, not a searchlight. See
+    // shopLampResponse: at 1 m this is about 1.2 times the sun outside.
+    lamp.intensity = response.intensity;
   });
 
-  return <pointLight ref={light} color="#ffd7a3" intensity={0} distance={10} decay={2} />;
+  return <pointLight ref={light} color="#ffe6c8" intensity={0} distance={7.5} decay={2} />;
+}
+
+/**
+ * The pool of light a walk-in shop throws onto the pavement in front of its own
+ * doorway. One light, the nearest open shop, so a lit room reads from the
+ * street without a light per frontage.
+ */
+export function ShopSpillLight({ rooms }: { rooms: readonly InteriorRoom[] }) {
+  const light = useRef<THREE.PointLight>(null);
+  const time = useSettings((state) => state.preferences.timeOfDay);
+  const weather = useSettings((state) => state.preferences.weather);
+  const emission = surfaceLighting(time, weather).shopEmission;
+  const response = useMemo(() => shopSpillResponse(emission), [emission]);
+  const timer = useRef(0);
+
+  useFrame((_, delta) => {
+    const lamp = light.current;
+    if (!lamp) return;
+    timer.current += delta;
+    if (timer.current < 0.25) return;
+    timer.current = 0;
+    const focus = focusPosition();
+    let best: InteriorRoom | null = null;
+    let bestDistance = Infinity;
+    for (const room of rooms) {
+      // The shop whose door the player is standing in front of, from either
+      // side of the pavement.
+      const dx = Math.abs(focus.x - room.centerX);
+      const dz = Math.abs(focus.z - room.centerZ);
+      if (dx > room.depth / 2 + 6 || dz > room.width / 2 + 3) continue;
+      const distance = dx * dx + dz * dz;
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        best = room;
+      }
+    }
+    if (!best) {
+      lamp.intensity = 0;
+      return;
+    }
+    // Just outside the glass, a metre up: the doorway's own light.
+    lamp.position.set(
+      best.centerX + best.direction * (best.depth / 2 + 1.1),
+      best.floorY + 1.0,
+      best.centerZ,
+    );
+    lamp.intensity = response.intensity;
+    lamp.distance = response.distance;
+    lamp.color.set(response.colour);
+  });
+
+  return <pointLight ref={light} color={response.colour} intensity={0} distance={response.distance} decay={2} />;
 }

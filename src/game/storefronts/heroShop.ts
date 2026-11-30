@@ -249,9 +249,14 @@ export function dressHeroShop(shop: Storefront): Storefront {
   const barTop = counterTop + 0.07;
   // The counter front: vertical boards in two tones with a brass foot rail on
   // standoffs, the way a bar is built rather than cut from one slab.
+  const PLANK_TONES = ["#8a6743", "#87633f", "#8d6a46", "#83603d"];
   for (let i = 0; i < 14; i++) {
     const v = -4.0 + 0.12 + i * 0.24;
-    place("box", counterU - 0.355, floorY + 0.55, v, 0.02, 0.86, 0.225, i % 2 ? "#8a6743" : "#7b5b3c");
+    // One tone per board, drawn from a narrow range: the old two-tone
+    // alternation turned the front of the bar into a vertical barcode. The
+    // shadow line between the boards does the work the colour was doing.
+    place("box", counterU - 0.355, floorY + 0.55, v, 0.02, 0.86, 0.225, PLANK_TONES[i % PLANK_TONES.length]);
+    place("box", counterU - 0.366, floorY + 0.55, v + 0.113, 0.012, 0.86, 0.014, "#4a3a2c");
   }
   place("box", counterU - 0.355, floorY + 0.115, -2.4, 0.03, 0.14, 3.3, "#4a3a2c");
   // A foot rail is a bar, not a post: the fixtures pivot about the vertical, so
@@ -408,8 +413,10 @@ export function dressHeroShop(shop: Storefront): Storefront {
   const doorV = doorZ - centerZ;
   for (const v of [-3.7, -1.5, -0.3]) {
     if (Math.abs(v - doorV) < 0.8) continue;
-    stand("cylinder", 2.35, v, 0.07, 0.66, 0.07, "#2f3234", { solid: true });
-    place("cylinder", 2.35, floorY + 0.70, v, 0.34, 0.07, 0.34, "#7d5f42", { solid: true });
+    // A bentwood stool: four splayed legs and a ring brace, not a post with a
+    // plate on it. The seat lands at 0.72 m, which is where a person's knee is
+    // when they are leaning on a 1.1 m bar.
+    stand("cafeStool", 2.35, v, 0.42, 0.74, 0.42, "#8a6544", { solid: true });
   }
   // Odds and ends on the bar: a tip jar with coins in it, napkins in a holder
   // and the card reader, which is what a counter looks like when it is worked.
@@ -501,9 +508,11 @@ export function dressHeroShop(shop: Storefront): Storefront {
   // a stem in a bottle on the other. Empty tables read as a shop that is shut.
   // The tables are found rather than assumed, because the generator puts one on
   // one side of the frontage and stools on the other.
+  // The table is a pedestal prop now, not a disc on a pole, so it is found by
+  // its own shape and set at the height of its top rather than the height of
+  // the old floating disc.
   for (const table of shop.interior.fixtures) {
-    if (table.shape !== "cylinder" || table.width < 0.6 || table.height > 0.08) continue;
-    if (Math.abs(table.y - (floorY + 0.95)) > 0.12) continue;
+    if (table.shape !== "cafeTable") continue;
     const u = (wallX - table.x) * direction;
     const v = table.z - centerZ;
     const top = table.y + table.height / 2;

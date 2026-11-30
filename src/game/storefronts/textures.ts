@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { SHOP_SIGNS, SHOP_STYLES, type ShopKind, type ShopStyle } from "./layout";
 import { BOARD_ATLAS, BOARD_KINDS, boardRect, type BoardKind } from "./boards";
 import { Random } from "../graphics/random";
+import { surfaceRelief, type SurfaceRelief } from "./surfaceRelief";
 
 interface Surface {
   canvas: HTMLCanvasElement;
@@ -820,6 +821,13 @@ export function createStoreTextures(): {
   /** Shop interiors: boards underfoot and plaster on the walls. */
   floor: THREE.CanvasTexture;
   plaster: THREE.CanvasTexture;
+  /**
+   * Relief for those two: the boards' joints and the trowel's swells, with a
+   * roughness map so the hollows stay dull. Without them a wall is one flat
+   * colour and the room reads as a render whatever the lighting does.
+   */
+  floorRelief: SurfaceRelief;
+  plasterRelief: SurfaceRelief;
   /** Chalk menus, hanging signs and price cards, in one atlas. */
   boards: THREE.CanvasTexture;
   /** The hand-drawn fascia of the dressed café. */
@@ -862,6 +870,8 @@ export function createStoreTextures(): {
     paintShutter("#5f6660", "#2f7fa8", 1307),
     paintShutter("#6a5c52", "#d8a13a", 1409),
   ];
+  const floor = paintShopFloor();
+  const plaster = paintShopPlaster();
   return {
     windows,
     signs,
@@ -869,8 +879,12 @@ export function createStoreTextures(): {
     valances,
     shutters,
     spill: paintShopSpill(),
-    floor: paintShopFloor(),
-    plaster: paintShopPlaster(),
+    floor,
+    plaster,
+    // Plaster is trowelled: shallow swells, dull in the hollows. The boards
+    // are sanded and varnished: a deeper joint, a polish on the face.
+    floorRelief: surfaceRelief(floor.image as HTMLCanvasElement, { grain: 34, base: 0.72, depth: 0.5 }),
+    plasterRelief: surfaceRelief(plaster.image as HTMLCanvasElement, { grain: 26, base: 0.9, depth: 0.34 }),
     boards: paintShopBoards(),
     heroSign: paintHeroSign(),
     heroAwning: paintHeroAwning(),

@@ -447,6 +447,12 @@ export const PROPS = {
   tumbler,
   bowl,
   loaf,
+  bulb,
+  pendantShade,
+  pendantCollar,
+  cafeStool,
+  cafeTable,
+  cafeChair,
 } as const;
 
 export type PropShape = keyof typeof PROPS;
@@ -472,3 +478,243 @@ export function propGeometry(shape: string): THREE.BufferGeometry | null {
 
 /** The names a fixture may carry, for the tests and the plan. */
 export const PROP_SHAPES = Object.keys(PROPS) as PropShape[];
+
+/**
+ * A filament bulb: the pear-shaped envelope of a retrofit lamp, with the glass
+ * narrowing into the neck rather than a ball on a stick.
+ *
+ * The café hangs bare bulbs behind the glass, and the old sphere drawn at
+ * radius 0.095 in place of one read as a lit marble: the pendant, the cord and
+ * the bulb had no relationship, so from the floor the shop looked papered with
+ * white pills. A shape that narrows at the top is what the eye recognises as a
+ * lamp even when it is 4 cm across and blown out by the bloom.
+ */
+export function bulb(): THREE.BufferGeometry {
+  const profile: Array<[number, number]> = [];
+  const steps = 8;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    // A pear: a fat lower bowl pulled out into a narrow neck at the top.
+    const width = t < 0.62
+      ? Math.sin((t / 0.62) * Math.PI * 0.5) * 0.5
+      : 0.5 * Math.pow(1 - (t - 0.62) / 0.38, 0.62);
+    profile.push([Math.max(0.02, width), -0.5 + t]);
+  }
+  return unit(lathe(profile, 8));
+}
+
+/**
+ * A brass pendant shade: a shallow dome with a lip, open at the bottom, which
+ * is the shape every café on a boulevard hangs over its bar.
+ *
+ * The room's own pendants were a cone drawn from a point: from underneath it
+ * was a black disc, and from the side a triangle. A dome with a rolled lip has
+ * a read from every seat in the room, and the light leaves it downwards where
+ * the bulb is instead of out of the sides of a cone.
+ */
+export function pendantShade(): THREE.BufferGeometry {
+  const profile: Array<[number, number]> = [];
+  // The lip first, then the dome up to the neck: a profile of revolution from
+  // the widest point inwards, so the underside is a surface like any other.
+  const steps = 6;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const radius = 0.5 - 0.38 * Math.pow(t, 0.85);
+    profile.push([radius, -0.36 + 0.72 * t]);
+  }
+  // Turn the lip out and close it: a shade has a rolled edge, not a cut one.
+  profile.push([0.5, -0.4]);
+  profile.push([0.44, -0.37]);
+  return unit(lathe(profile, 12));
+}
+
+/**
+ * The base of a pendant's bulb holder, screwed onto the shade's neck: a brass
+ * collar with a knurled ring. Small, and it is what turns a shade floating on a
+ * cord into something screwed together.
+ */
+export function pendantCollar(): THREE.BufferGeometry {
+  return unit(
+    lathe(
+      [
+        [0.0, -0.5],
+        [0.3, -0.5],
+        [0.34, -0.34],
+        [0.26, -0.2],
+        [0.26, 0.3],
+        [0.3, 0.42],
+        [0.0, 0.5],
+      ],
+      8,
+    ),
+  );
+}
+
+/**
+ * A bentwood café stool: a round seat on four splayed legs with a ring brace.
+ *
+ * The bar stools were a 7 cm post and a 34 cm disc, which at any distance is a
+ * paint tin with the lid off. A stool is recognisable by its legs: four thin
+ * ones that splay out from the seat to the floor, a ring tying them together
+ * at ankle height, and a seat with a bit of thickness to it.
+ */
+export function cafeStool(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const seat = lathe(
+    [
+      [0.0, -0.5],
+      [0.46, -0.5],
+      [0.5, -0.34],
+      [0.5, 0.46],
+      [0.46, 0.5],
+      [0.0, 0.48],
+    ],
+    12,
+  );
+  seat.scale(1, 0.075, 1);
+  seat.translate(0, 0.46, 0);
+  parts.push(seat);
+  // Four legs, splaying outwards as they reach the floor.
+  for (let i = 0; i < 4; i++) {
+    const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const leg = new THREE.CylinderGeometry(0.021, 0.026, 0.86, 5, 1, true);
+    // Lean the leg out: the top stays under the seat, the foot travels.
+    leg.rotateZ(Math.sin(angle) * 0.16);
+    leg.rotateX(-Math.cos(angle) * 0.16);
+    leg.translate(Math.sin(angle) * 0.1, -0.06, Math.cos(angle) * 0.1);
+    parts.push(leg);
+  }
+  // A ring brace around the ankles, drawn as a torus flattened to the floor.
+  const ring = new THREE.TorusGeometry(0.3, 0.014, 3, 10);
+  ring.rotateX(Math.PI / 2);
+  ring.scale(1, 0.6, 1);
+  ring.translate(0, -0.27, 0);
+  parts.push(ring);
+  const merged = mergeBuffer(parts);
+  for (const part of parts) part.dispose();
+  return unit(merged);
+}
+
+/**
+ * A café table: a round top on a cast-iron column with a foot that spreads.
+ *
+ * The tables in the room were a 74 cm disc floating on a 12 cm pole with no
+ * foot at all, so the legs met the floor in a point and the whole thing read as
+ * a lollipop. A pedestal table has a base the width of your foot and a column
+ * that flares into it.
+ */
+export function cafeTable(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const top = lathe(
+    [
+      [0.0, -0.5],
+      [0.48, -0.5],
+      [0.5, -0.4],
+      [0.5, 0.44],
+      [0.46, 0.5],
+      [0.0, 0.46],
+    ],
+    14,
+  );
+  top.scale(1, 0.07, 1);
+  top.translate(0, 0.47, 0);
+  parts.push(top);
+  // The column tapers into the foot instead of meeting it on a step.
+  const column = lathe(
+    [
+      [0.0, -0.5],
+      [0.2, -0.5],
+      [0.14, -0.42],
+      [0.055, 0.1],
+      [0.05, 0.5],
+      [0.0, 0.5],
+    ],
+    12,
+  );
+  column.scale(1, 0.9, 1);
+  column.translate(0, 0.03, 0);
+  parts.push(column);
+  const foot = lathe(
+    [
+      [0.0, -0.5],
+      [0.26, -0.5],
+      [0.26, -0.34],
+      [0.1, -0.2],
+      [0.0, -0.18],
+    ],
+    10,
+  );
+  foot.scale(1, 0.16, 1);
+  foot.translate(0, -0.42, 0);
+  parts.push(foot);
+  const merged = mergeBuffer(parts);
+  for (const part of parts) part.dispose();
+  return unit(merged);
+}
+
+/**
+ * A café chair: a seat, four legs and a back with two uprights and a slat.
+ *
+ * A room of stools and tables is a bar; a café has chairs at the window, and
+ * the back is the part that says so. Drawn as one prop so the plan can place it
+ * like any other piece of furniture.
+ */
+export function cafeChair(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const seat = new THREE.BoxGeometry(0.46, 0.05, 0.44);
+  seat.translate(0, 0.0, 0);
+  parts.push(seat);
+  for (const [x, z] of [[-0.19, -0.18], [0.19, -0.18], [-0.19, 0.18], [0.19, 0.18]] as const) {
+    const leg = new THREE.CylinderGeometry(0.018, 0.022, 0.45, 5, 1, true);
+    leg.rotateZ(x * 0.05);
+    leg.translate(x, -0.25, z);
+    parts.push(leg);
+  }
+  // Back: two uprights leaning back a little, a top rail and a slat.
+  for (const x of [-0.19, 0.19]) {
+    const upright = new THREE.CylinderGeometry(0.017, 0.02, 0.5, 5, 1, true);
+    upright.rotateX(-0.1);
+    upright.translate(x, 0.26, -0.24);
+    parts.push(upright);
+  }
+  const rail = new THREE.BoxGeometry(0.44, 0.07, 0.03);
+  rail.rotateX(-0.1);
+  rail.translate(0, 0.46, -0.27);
+  parts.push(rail);
+  const slat = new THREE.BoxGeometry(0.4, 0.11, 0.02);
+  slat.rotateX(-0.1);
+  slat.translate(0, 0.28, -0.255);
+  parts.push(slat);
+  const merged = mergeBuffer(parts);
+  for (const part of parts) part.dispose();
+  return unit(merged);
+}
+
+/** Merge a list of plain geometries into one indexed mesh, for a compound prop. */
+function mergeBuffer(list: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (const part of list) {
+    const geometry = part.index ? part : part.toNonIndexed();
+    const position = geometry.getAttribute("position");
+    const uv = geometry.getAttribute("uv");
+    const offset = positions.length / 3;
+    for (let v = 0; v < position.count; v++) {
+      positions.push(position.getX(v), position.getY(v), position.getZ(v));
+      uvs.push(uv ? uv.getX(v) : 0, uv ? uv.getY(v) : 0);
+    }
+    const index = geometry.getIndex();
+    if (index) {
+      for (let i = 0; i < index.count; i++) indices.push(index.getX(i) + offset);
+    } else {
+      for (let i = 0; i < position.count; i++) indices.push(i + offset);
+    }
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  merged.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  merged.setIndex(indices);
+  merged.computeVertexNormals();
+  return merged;
+}

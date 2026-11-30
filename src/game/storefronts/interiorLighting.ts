@@ -100,54 +100,64 @@ export interface LightPreset {
   litStrength: number;
 }
 
+/**
+ * Filaments are warm, but a room lit by four of them is not a room lit by a
+ * sodium lamp. The first pass at these presets used a filament of 1.0/0.78/0.50
+ * and an ambient of 1.0/0.93/0.82 on top of it, and the two added: measured
+ * against the reference interior, the plaster came out at R/B = 3.2 where the
+ * same plaster in the reference sits at 1.6, and half the highlights in the
+ * room were clipped. The saturation now comes from a *slightly* warm filament
+ * against a *neutral* ambient, which is how a real window-lit café looks: warm
+ * where a bulb is close, neutral where the glass wins.
+ */
 export const LIGHT_PRESETS: Record<ShopKind, LightPreset> = {
   cafe: {
-    filament: [1.0, 0.78, 0.50],
-    lampStrength: 0.78,
-    ambient: [1.0, 0.93, 0.82],
-    daylight: [0.80, 0.89, 1.0],
-    daylightStrength: 0.58,
-    litStrength: 0.36,
+    filament: [1.0, 0.86, 0.66],
+    lampStrength: 0.52,
+    ambient: [1.0, 0.98, 0.94],
+    daylight: [0.82, 0.90, 1.0],
+    daylightStrength: 0.5,
+    litStrength: 0.22,
   },
   diner: {
-    filament: [1.0, 0.82, 0.58],
-    lampStrength: 0.82,
-    ambient: [1.0, 0.95, 0.87],
-    daylight: [0.84, 0.90, 1.0],
-    daylightStrength: 0.52,
-    litStrength: 0.4,
-  },
-  market: {
-    filament: [1.0, 0.90, 0.74],
-    lampStrength: 0.66,
-    ambient: [1.02, 0.99, 0.93],
-    daylight: [0.88, 0.93, 1.0],
-    daylightStrength: 0.68,
-    litStrength: 0.3,
-  },
-  books: {
-    filament: [1.0, 0.76, 0.52],
-    lampStrength: 0.7,
-    ambient: [0.94, 0.88, 0.78],
-    daylight: [0.82, 0.88, 0.96],
-    daylightStrength: 0.44,
-    litStrength: 0.26,
-  },
-  florist: {
-    filament: [0.98, 0.90, 0.74],
-    lampStrength: 0.5,
-    ambient: [0.92, 0.97, 0.94],
-    daylight: [0.86, 0.95, 1.0],
-    daylightStrength: 0.92,
+    filament: [1.0, 0.88, 0.72],
+    lampStrength: 0.54,
+    ambient: [1.0, 0.99, 0.96],
+    daylight: [0.86, 0.91, 1.0],
+    daylightStrength: 0.46,
     litStrength: 0.24,
   },
+  market: {
+    filament: [1.0, 0.93, 0.82],
+    lampStrength: 0.44,
+    ambient: [1.0, 1.0, 0.98],
+    daylight: [0.90, 0.94, 1.0],
+    daylightStrength: 0.6,
+    litStrength: 0.18,
+  },
+  books: {
+    filament: [1.0, 0.86, 0.7],
+    lampStrength: 0.46,
+    ambient: [0.98, 0.95, 0.9],
+    daylight: [0.84, 0.89, 0.97],
+    daylightStrength: 0.38,
+    litStrength: 0.16,
+  },
+  florist: {
+    filament: [0.99, 0.93, 0.82],
+    lampStrength: 0.34,
+    ambient: [0.95, 0.99, 0.98],
+    daylight: [0.88, 0.96, 1.0],
+    daylightStrength: 0.84,
+    litStrength: 0.14,
+  },
   tailor: {
-    filament: [1.0, 0.84, 0.62],
-    lampStrength: 0.74,
-    ambient: [0.96, 0.92, 0.86],
-    daylight: [0.84, 0.90, 0.98],
-    daylightStrength: 0.5,
-    litStrength: 0.32,
+    filament: [1.0, 0.89, 0.74],
+    lampStrength: 0.5,
+    ambient: [0.99, 0.97, 0.94],
+    daylight: [0.86, 0.91, 0.99],
+    daylightStrength: 0.44,
+    litStrength: 0.2,
   },
 };
 
@@ -157,8 +167,14 @@ export function presetFor(room: InteriorRoom): LightPreset {
 }
 
 /** Below this clamp a surface is black, above it the colour washes out. */
-const MIN_SHADE = 0.5;
-const MAX_SHADE = 1.55;
+const MIN_SHADE = 0.42;
+/**
+ * The old clamp was 1.55, and a lit wall against a lamp could reach it: the
+ * vertex colour multiplied the plaster texture by more than one, which is a
+ * pixel that can no longer hold its hue. Clamping at 1.18 keeps the brightest
+ * corner of a room inside the range the tone mapper was set up for.
+ */
+export const MAX_SHADE = 1.18;
 
 /** How far a light reaches when the room does not say otherwise. */
 const LAMP_RANGE = 4.6;
@@ -194,9 +210,17 @@ export function falloff(distance: number, range: number): number {
   return t * t;
 }
 
-/** Monotone falloff for occlusion: no shade right under, full shade at a wall. */
+/**
+ * Monotone falloff for occlusion: no shade right under, full shade at a wall.
+ *
+ * The lift off the floor used to stop at 0.78, so the one surface in the room
+ * with no baked occlusion at all was still darkened by a fifth, and every wall
+ * met every floor and ceiling in the same hard band. Going down to 0.62 and
+ * easing the rise over a longer reach gives the rooms the soft gradient the
+ * reference has, from a bright ceiling into a floor that sits in its own shade.
+ */
 export function roomTerm(distance: number, reach = 1.15): number {
-  return 0.78 + 0.22 * smoothstep(0, reach, Math.max(0, distance));
+  return 0.62 + 0.38 * smoothstep(0, reach * 1.15, Math.max(0, distance));
 }
 
 const hexCache = new Map<string, [number, number, number]>();
@@ -287,10 +311,18 @@ export function buildHeightField(room: InteriorRoom): HeightField {
     if (piece.y - piece.height / 2 > room.floorY + FIELD_MAX_BOTTOM) continue;
     const top = piece.y + piece.height / 2 - room.floorY;
     if (top < FIELD_MIN_HEIGHT) continue;
-    const c0 = Math.max(0, toCol(piece.x + piece.width / 2));
-    const c1 = Math.min(cols - 1, toCol(piece.x - piece.width / 2));
-    const r0 = Math.max(0, toRow(piece.z - piece.depth / 2));
-    const r1 = Math.min(rows - 1, toRow(piece.z + piece.depth / 2));
+    // The grid's x axis runs in from the frontage, and `direction` flips which
+    // world x that is: for a shop facing the other way the two edges come out
+    // the other way round. Taking them in the order they arrive left the loop
+    // with a first cell past its last one, so *every* room on the far side of
+    // the boulevard baked with an empty height field -- no furniture shade at
+    // all, and a floor as bright under the counter as in front of it.
+    const edgeA = Math.max(0, Math.min(cols - 1, toCol(piece.x + piece.width / 2)));
+    const edgeB = Math.max(0, Math.min(cols - 1, toCol(piece.x - piece.width / 2)));
+    const c0 = Math.min(edgeA, edgeB);
+    const c1 = Math.max(edgeA, edgeB);
+    const r0 = Math.max(0, Math.min(rows - 1, toRow(piece.z - piece.depth / 2)));
+    const r1 = Math.max(0, Math.min(rows - 1, toRow(piece.z + piece.depth / 2)));
     for (let row = r0; row <= r1; row++) {
       for (let col = c0; col <= c1; col++) {
         const index = row * cols + col;
@@ -467,4 +499,180 @@ export function lightingSummary(room: InteriorRoom): string {
 export function lightColours(room: InteriorRoom): { lamp: [number, number, number]; window: [number, number, number] } {
   const preset = presetFor(room);
   return { lamp: preset.filament, window: preset.daylight };
+}
+
+/**
+ * The one real light that follows the player into a shop, as numbers rather
+ * than as a React component, so a test can hold it to the baked lighting.
+ *
+ * The room's shading is already baked into the vertex colours: the pendants,
+ * the window and the street's bounce are all in there. This light exists only
+ * to keep the counter and the player from being perfectly flat when they stand
+ * inside, so it has to *add* to the bake without lifting the room past it.
+ *
+ * It used to be intensity 28 + emission * 34 at a distance of 10 m, hung 0.62 m
+ * under the ceiling over the middle of the room. At the café's bar top, 1.4 m
+ * from the bulb, that is an irradiance of ~11 — several times what the sun
+ * gives the pavement outside, which is why the machine, the cups and the
+ * barista's apron were all clipped to white and the plaster went orange. The
+ * numbers below put ~1.2 at the surface directly under the light, which reads
+ * as a lamp in the room instead of a flashgun.
+ */
+export interface ShopLampResponse {
+  /** Point-light intensity in three's physical units (candela). */
+  intensity: number;
+  /** Where the light stops reaching, in metres. */
+  distance: number;
+  /** Its colour; a shade warmer than the baked ambient, never amber. */
+  colour: string;
+}
+
+export function shopLampResponse(emission: number): ShopLampResponse {
+  const level = Math.min(1, Math.max(0, emission));
+  return {
+    intensity: 3.2 + level * 3.4,
+    distance: 7.5,
+    // #ffd7a3 was 255/215/163, an amber that pushed every lit surface towards
+    // orange on its own. #ffe6c8 keeps the warmth and loses the cast.
+    colour: "#ffe6c8",
+  };
+}
+
+/**
+ * What a piece is made of.
+ *
+ * Every piece in a shop used to go into one merged mesh with one material —
+ * roughness 0.72, metalness 0.06 — which is the average of a brass tap, a
+ * marble top, a stoneware cup and painted timber, and looks like none of them.
+ * The espresso machine came out as a white plastic crate: at metalness 0.06 the
+ * environment barely registers and the light from the room's one lamp wraps it
+ * evenly, so a brushed-steel body reads exactly like a melamine box.
+ *
+ * The room is still four draw calls, not forty: the pieces are merged per
+ * finish instead of all together, and a trade that has no brass in it does not
+ * pay for a brass mesh at all.
+ */
+export type InteriorFinish = "matte" | "wood" | "metal" | "stone" | "porcelain";
+
+/**
+ * The tint a piece was planned with, mapped to what it is made of.
+ *
+ * The plans describe goods by colour, not by substance, so this table is the
+ * one place that knows a cup is glazed and a foot rail is brass. Anything not
+ * listed is painted matte, which is the safe default: a wrong finish is obvious
+ * on a brass rail and invisible on a paper bag.
+ */
+export const FINISH_BY_TINT: Record<string, InteriorFinish> = {
+  // Brass: rails, brackets, lamps, cake stands, taps.
+  "#b08c50": "metal",
+  "#c8a24a": "metal",
+  "#8a6a3d": "metal",
+  "#c9a05e": "metal",
+  "#c4a26a": "metal",
+  // Steel and dark metal: the machine, the grinder, the till, the stools.
+  "#b3b9bd": "metal",
+  "#9aa1a6": "metal",
+  "#8d9499": "metal",
+  "#d9dcdd": "metal",
+  "#c9ced1": "metal",
+  "#8f9aa3": "metal",
+  "#2b3033": "metal",
+  "#3b4145": "metal",
+  "#20242a": "metal",
+  "#2f3234": "metal",
+  "#24282b": "metal",
+  "#3a3f43": "metal",
+  "#8a9096": "metal",
+  "#3b3f42": "metal",
+  // Stone: the bar top and the window plinths.
+  "#c9c0ae": "stone",
+  "#cabfa9": "stone",
+  "#cbb083": "stone",
+  // Glazed porcelain and glassware that is not drawn as glazing: cups,
+  // saucers, jugs, plates, jars, the stacks of takeaway lids.
+  "#e6e1d4": "porcelain",
+  "#efe9db": "porcelain",
+  "#f2ece0": "porcelain",
+  "#f0ebe0": "porcelain",
+  "#e9e2ce": "porcelain",
+  "#e3d9c2": "porcelain",
+  "#f4ede0": "porcelain",
+  "#e6dfcd": "porcelain",
+  "#e4dccb": "porcelain",
+  "#cfc6ae": "porcelain",
+  "#c9b48a": "porcelain",
+  // Timber: counters, shelves, tabletops, seats, crate work.
+  "#6a4a34": "wood",
+  "#8a6743": "wood",
+  "#7b5b3c": "wood",
+  "#8a6f52": "wood",
+  "#a07a4a": "wood",
+  "#7d5f42": "wood",
+  "#6a5741": "wood",
+  "#5a4b3c": "wood",
+  "#8a5a3f": "wood",
+  "#4a3527": "wood",
+  "#4a3a2c": "wood",
+  "#8a6234": "wood",
+  "#a0773f": "wood",
+  "#5f4e3e": "wood",
+  "#6b5238": "wood",
+  "#6d5a44": "wood",
+  "#6c4f36": "wood",
+  "#5a4029": "wood",
+  "#6f6a62": "wood",
+  "#584434": "wood",
+  "#8f6a46": "wood",
+  "#8d8579": "wood",
+  "#6d5a44 ": "wood",
+};
+
+/** The finish a piece in a room is drawn with. */
+export function finishForTint(tint: string): InteriorFinish {
+  return FINISH_BY_TINT[tint] ?? "matte";
+}
+
+/** Material parameters per finish, so the meshes and their look stay together. */
+export const FINISH_MATERIALS: Record<InteriorFinish, { roughness: number; metalness: number }> = {
+  // Painted plaster, paper bags, cloth, chalkboard frames: nearly diffuse.
+  matte: { roughness: 0.88, metalness: 0 },
+  // Varnished timber: a soft sheen along the grain, no metal.
+  wood: { roughness: 0.6, metalness: 0 },
+  // Brass and brushed steel.
+  metal: { roughness: 0.3, metalness: 0.82 },
+  // Honed stone: smooth, still a dielectric.
+  stone: { roughness: 0.42, metalness: 0 },
+  // Glazed porcelain and glassware: the shiniest thing in the room.
+  porcelain: { roughness: 0.2, metalness: 0.04 },
+};
+
+/**
+ * The light a walk-in shop throws into the street.
+ *
+ * The street's own light rig is the sun and a hemisphere, and neither knows
+ * anything about a room behind a pane: a café you can walk into was as dark on
+ * the pavement as a shuttered bay, so the one thing the reference's screenshot
+ * does — a pool of warm light on the paving in front of an open door — did not
+ * happen anywhere in the city. This is the spill, in numbers, so the amount it
+ * throws follows the same emissive clock the interiors do.
+ *
+ * A point light at the opening, a metre above the pavement, is enough: with the
+ * room's glass and its own bake already there, the light's job is only to put a
+ * warm edge on the sill, the door plate and the pavement in front of them.
+ */
+export interface ShopSpillResponse {
+  intensity: number;
+  distance: number;
+  colour: string;
+}
+
+export function shopSpillResponse(emission: number): ShopSpillResponse {
+  const level = Math.min(1, Math.max(0, emission));
+  return {
+    // Daylight already spills; at night the room is the only light on the
+    // pavement, so it climbs with the emissive clock but never to a floodlight.
+    intensity: 2.2 + level * 9,
+    distance: 6.5,
+    colour: "#ffd9a8",
+  };
 }

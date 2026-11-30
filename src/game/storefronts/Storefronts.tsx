@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { BuildingInput } from "../architecture/design";
 import { batchStorefronts, SHOP_STYLES, type ForecourtBatch, type LightPoolBatch, type ShopMaterial, type StoreBoxBatch, type StorePanelBatch } from "./layout";
-import { Interiors, ShopInteriorLight } from "./Interiors";
+import { Interiors, ShopInteriorLight, ShopSpillLight } from "./Interiors";
 import { createStoreTextures } from "./textures";
 import { stoneStuccoTexture } from "../textures";
 import { surfaceLighting } from "../graphics/surfaceLighting";
@@ -362,10 +362,13 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
           batches={batches.interiors}
           floorTexture={textures.floor}
           plasterTexture={textures.plaster}
+          floorRelief={textures.floorRelief}
+          plasterRelief={textures.plasterRelief}
           boardTexture={textures.boards}
           sectionSize={interiorSectionSize}
         />
         <ShopInteriorLight rooms={batches.interiors.flatMap((batch) => batch.rooms)} />
+        <ShopSpillLight rooms={batches.interiors.flatMap((batch) => batch.rooms)} />
       </>
     ) : null}
     {batches.props.map((batch) => (

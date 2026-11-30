@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { boardPlane } from "./boards.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { bakeShading, lightingFor } from "./interiorLighting.ts";
+import { bakeShading, finishForTint, lightingFor, type InteriorFinish } from "./interiorLighting.ts";
 import { propGeometry } from "./props.ts";
 import type { InteriorRoom } from "./interior";
 
@@ -61,7 +61,16 @@ function rgb(hex: string): [number, number, number] {
 export function buildSection(rooms: readonly InteriorRoom[]): {
   floors: THREE.BufferGeometry | null;
   walls: THREE.BufferGeometry | null;
+  /**
+   * Furniture, merged per material: painted, timber, metal, stone, porcelain.
+   * `fixtures` is the painted matte pieces (plaster, paper, cloth), and each
+   * other finish has its own mesh, null when the section has none of it.
+   */
   fixtures: THREE.BufferGeometry | null;
+  fixturesWood: THREE.BufferGeometry | null;
+  fixturesMetal: THREE.BufferGeometry | null;
+  fixturesStone: THREE.BufferGeometry | null;
+  fixturesPorcelain: THREE.BufferGeometry | null;
   lamps: THREE.BufferGeometry | null;
   /** Panes, drawn after the solids as one transparent piece. */
   glazing: THREE.BufferGeometry | null;
@@ -74,7 +83,15 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
 } {
   const floors: THREE.BufferGeometry[] = [];
   const walls: THREE.BufferGeometry[] = [];
-  const fixtures: THREE.BufferGeometry[] = [];
+  // One list per finish, so a brass foot rail is drawn as brass and a paper bag
+  // is not. The merge at the end puts each list into its own mesh.
+  const finishes: Record<InteriorFinish, THREE.BufferGeometry[]> = {
+    matte: [],
+    wood: [],
+    metal: [],
+    stone: [],
+    porcelain: [],
+  };
   const lamps: THREE.BufferGeometry[] = [];
   const glazing: THREE.BufferGeometry[] = [];
   const glow: THREE.BufferGeometry[] = [];
@@ -152,7 +169,7 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     ] as const) {
       const board = new THREE.BoxGeometry(size.x, size.y, size.z);
       board.translate(translate.x, translate.y, translate.z);
-      fixtures.push(shaded(tinted(board, [0.09, 0.075, 0.06])));
+      finishes.wood.push(shaded(tinted(board, [0.09, 0.075, 0.06])));
     }
 
     // Contact shadow: a dark patch on the boards under anything standing on
@@ -186,10 +203,15 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       geometry.applyMatrix4(matrix);
       // A piece marked lit is light, not paint: it goes to its own additive
       // mesh so a neon sign or a bulb actually glows in a dark room.
-      const list = piece.glass ? glazing : piece.lit ? glow : fixtures;
+      const list = piece.glass
+        ? glazing
+        : piece.lit
+          ? glow
+          : finishes[finishForTint(piece.tint)];
       // Glazing and anything lit are not shaded: one is transparent and the
-      // other is the light source itself.
-      list.push(list === fixtures ? shaded(tinted(geometry, rgb(piece.tint))) : tinted(geometry, rgb(piece.tint)).geometry);
+      // other is the light source itself. Furniture is shaded and sorted into
+      // the mesh of the material it is made of.
+      list.push(list === glazing || list === glow ? tinted(geometry, rgb(piece.tint)).geometry : shaded(tinted(geometry, rgb(piece.tint))));
       // The writing on a board is a quad in front of the slate, with its own
       // uvs into the board atlas; the slate itself is an ordinary fixture.
       if (piece.board) {
@@ -198,19 +220,58 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       }
     }
 
-    // Pendant lamps: a cord and a warm bulb.
+    // Pendant lamps.
+    //
+    // They were a 12 mm cord, an open cone and a 19 cm sphere of pure white:
+    // three unrelated pieces hung near each other. From the shop floor the
+    // sphere read as a lit marble, the cone as a black triangle, and the room
+    // was papered with white pills that the bloom then smeared into tubes.
+    // A real pendant is a cord into a brass collar into a dome, with the bulb
+    // sitting *inside* the dome and only the last few centimetres of it visible
+    // from below — which is why the reference's lamps read as lamps at any
+    // distance, and why the shade has to be a surface and not a silhouette.
     for (const lamp of room.lamps) {
-      const cord = new THREE.CylinderGeometry(0.012, 0.012, 0.55, 4);
-      cord.translate(lamp.x, lamp.y + 0.27, lamp.z);
-      fixtures.push(tinted(cord, [0.06, 0.05, 0.045]).geometry);
+      const ceiling = floorY + height;
+      const cordLength = Math.max(0.12, ceiling - (lamp.y + 0.32));
+      const cord = new THREE.CylinderGeometry(0.007, 0.007, cordLength, 4);
+      cord.translate(lamp.x, lamp.y + 0.32 + cordLength / 2, lamp.z);
+      finishes.matte.push(tinted(cord, [0.05, 0.045, 0.04]).geometry);
 
-      const shade = new THREE.ConeGeometry(0.22, 0.15, 12, 1, true);
-      shade.translate(lamp.x, lamp.y + 0.06, lamp.z);
-      fixtures.push(tinted(shade, rgb("#3a3128")).geometry);
+      // The rose where the cord leaves the ceiling, so it is not a line that
+      // stops in mid-air.
+      const rose = new THREE.CylinderGeometry(0.045, 0.052, 0.03, 10);
+      rose.translate(lamp.x, ceiling - 0.015, lamp.z);
+      finishes.matte.push(tinted(rose, [0.1, 0.09, 0.08]).geometry);
 
-      const bulb = new THREE.SphereGeometry(0.095, 8, 6);
-      bulb.translate(lamp.x, lamp.y, lamp.z);
-      lamps.push(tinted(bulb, [1, 1, 1]).geometry);
+      // Brass dome: open at the bottom, wide enough to read from across the
+      // room, with its lip rolled out.
+      const shade = propGeometry("pendantShade");
+      if (shade) {
+        const matrix = new THREE.Matrix4();
+        matrix.makeScale(0.30, 0.22, 0.30);
+        matrix.setPosition(lamp.x, lamp.y + 0.20, lamp.z);
+        shade.applyMatrix4(matrix);
+        finishes.metal.push(shaded(tinted(shade, rgb("#a8824a"))));
+      }
+      const collar = propGeometry("pendantCollar");
+      if (collar) {
+        const matrix = new THREE.Matrix4();
+        matrix.makeScale(0.055, 0.07, 0.055);
+        matrix.setPosition(lamp.x, lamp.y + 0.29, lamp.z);
+        collar.applyMatrix4(matrix);
+        finishes.metal.push(shaded(tinted(collar, rgb("#8a6a3a"))));
+      }
+
+      // The bulb: pear-shaped, sat inside the dome so the eye sees the glow at
+      // the mouth of the shade rather than a ball hanging under it.
+      const bulb = propGeometry("bulb");
+      if (bulb) {
+        const matrix = new THREE.Matrix4();
+        matrix.makeScale(0.075, 0.115, 0.075);
+        matrix.setPosition(lamp.x, lamp.y + 0.06, lamp.z);
+        bulb.applyMatrix4(matrix);
+        lamps.push(tinted(bulb, [1, 1, 1]).geometry);
+      }
     }
   }
 
@@ -218,13 +279,19 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
   const result = {
     floors: merge(floors),
     walls: merge(walls),
-    fixtures: merge(fixtures),
+    fixtures: merge(finishes.matte),
+    fixturesWood: merge(finishes.wood),
+    fixturesMetal: merge(finishes.metal),
+    fixturesStone: merge(finishes.stone),
+    fixturesPorcelain: merge(finishes.porcelain),
     lamps: merge(lamps),
     glazing: merge(glazing),
     glow: merge(glow),
     shadows: merge(shadows),
     boards: merge(boards),
   };
-  for (const list of [floors, walls, fixtures, lamps, glazing, glow, shadows, boards]) for (const geometry of list) geometry.dispose();
+  for (const list of [floors, walls, lamps, glazing, glow, shadows, boards, ...Object.values(finishes)]) {
+    for (const geometry of list) geometry.dispose();
+  }
   return result;
 }
