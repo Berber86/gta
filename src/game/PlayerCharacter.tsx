@@ -12,7 +12,8 @@ import { createHeroTextures } from "./player/heroTextures";
 import { createHeroRig } from "./player/heroRig";
 import { computeHeroPose } from "./player/heroPose";
 import { computeWalkIntent, walkInput, walkInputManager } from "./player/walkControls";
-import { canEnterVehicle, groundHeightAt, isWalkable, PLAYER_RADIUS, resolveWalkMove } from "./player/walkable";
+import { canEnterVehicle, groundHeightAt, isWalkable, PLAYER_RADIUS, resolveWalkMove, shopRoomAt } from "./player/walkable";
+import { clearAlongRay } from "./player/cameraRay";
 import type { WorldScope } from "./world";
 import {
   advanceStrideGait,
@@ -28,14 +29,18 @@ const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 
 function safeCameraDistance(px: number, pz: number, camYaw: number, horiz: number, scope: WorldScope): number {
-  const dirX = Math.sin(camYaw);
-  const dirZ = Math.cos(camYaw);
-  for (const frac of [1, 0.78, 0.56, 0.36]) {
-    const cx = px + dirX * horiz * frac;
-    const cz = pz + dirZ * horiz * frac;
-    if (isWalkable(cx, cz, 0.24, null, scope)) return horiz * frac;
-  }
-  return horiz * 0.32;
+  // March the boom instead of leaping across it: inside a shop a coarse probe
+  // jumped the wall and parked the camera in the street, looking in at the
+  // player through the brickwork.
+  return clearAlongRay(
+    px,
+    pz,
+    Math.sin(camYaw),
+    Math.cos(camYaw),
+    horiz,
+    (x, z) => !isWalkable(x, z, 0.24, null, scope),
+    { step: 0.24, margin: 0.3, minimum: Math.min(0.55, horiz) },
+  );
 }
 
 function createBoardingRingTexture(): THREE.CanvasTexture | null {
@@ -101,6 +106,7 @@ export function PlayerCharacter() {
     const walkingMode = st.phase === "playing" && st.playerMode === "walking";
 
     if (root.current) root.current.visible = walkingMode;
+    if (!walkingMode) st.setShopVisit(null);
     if (carRing.current) {
       carRing.current.visible = walkingMode;
       if (walkingMode) {
@@ -214,6 +220,9 @@ export function PlayerCharacter() {
       if (hudTimer.current >= 0.1 || canEnter !== st.canEnterCar) {
         hudTimer.current = 0;
         st.updateWalking(Math.round(actualSpeed * 3.6), player.x, player.z, player.heading, canEnter);
+        // Which shop is the player standing in, for the plaque over the HUD.
+        const room = shopRoomAt(player.x, player.z);
+        st.setShopVisit(room ? { name: room.name, subtitle: room.subtitle, kind: room.kind } : null);
       }
 
       // Third-person walking camera framed slightly above chest/head

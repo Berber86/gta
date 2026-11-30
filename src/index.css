@@ -532,6 +532,50 @@ input:focus-visible,
 }
 
 /* Route guidance and trip statistics */
+/* The name over the door: shown while the player is standing inside a shop. */
+.shop-plaque {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: calc(var(--hud-inset-bottom) + 104px);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 9px 20px 10px;
+  border: 1px solid rgba(205, 170, 112, .32);
+  border-radius: 10px;
+  background: linear-gradient(rgba(26, 21, 16, .9), rgba(12, 11, 9, .92));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .38), inset 0 1px rgba(255, 255, 255, .05);
+  color: #f2e7cf;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: shop-plaque-in .32s ease-out;
+}
+
+.shop-plaque__eyebrow {
+  color: #c9a97a;
+  font-size: 9px;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+}
+
+.shop-plaque__name {
+  font-size: 15px;
+  letter-spacing: .1em;
+}
+
+.shop-plaque__subtitle {
+  color: #cbc0aa;
+  font-size: 10px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+
+@keyframes shop-plaque-in {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
 .navigation-banner {
   position: absolute;
   z-index: 5;

@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
-import { createStorefront, walkInOpenings } from "../src/game/storefronts/layout.ts";
+import { createStorefront, shopName, walkInOpenings } from "../src/game/storefronts/layout.ts";
+import { shopRoomAt } from "../src/game/player/walkable.ts";
 import { buildBuildingGeometry } from "../src/game/buildingGeometry.ts";
 import { planInterior, SHOP_ROOM } from "../src/game/storefronts/interior.ts";
 import { buildSection } from "../src/game/storefronts/interiorGeometry.ts";
@@ -237,4 +238,25 @@ test("the masonry is cut open at every shop you can walk into", () => {
     void shop;
     solid.walls.dispose(); solid.roofs.dispose(); cut.walls.dispose(); cut.roofs.dispose();
   }
+});
+
+test("standing in a shop knows which shop it is, the pavement does not", () => {
+  for (const { shop } of walkIn.slice(0, 30)) {
+    const room = shop!.interior;
+    const inside = shopRoomAt(room.centerX, room.centerZ);
+    assert.ok(inside, `${shop!.style.kind} at ${room.centerX.toFixed(1)} was not recognised as a shop`);
+    assert.equal(inside.kind, shop!.style.kind);
+    assert.equal(inside.name, shopName(shop!).name);
+    assert.ok(inside.name.length > 2 && inside.subtitle.length > 2);
+
+    // Out on the pavement in front of the shop: no plaque.
+    const outsideX = shop!.wallX + shop!.direction * 1.6;
+    assert.equal(shopRoomAt(outsideX, shop!.doorZ), null, "the street is not a shop");
+    // Just short of the shopfront, still outside.
+    assert.equal(shopRoomAt(shop!.wallX + shop!.direction * 0.1, shop!.doorZ), null, "the threshold is not inside yet");
+    // One step in, past the frame.
+    assert.ok(shopRoomAt(shop!.wallX - shop!.direction * 0.4, shop!.doorZ), "a step through the door is inside");
+  }
+  assert.equal(shopRoomAt(Number.NaN, 0), null);
+  assert.equal(shopRoomAt(0, 0), null, "the middle of the avenue is not a shop");
 });

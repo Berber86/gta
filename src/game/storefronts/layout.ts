@@ -88,6 +88,13 @@ export function signIndexFor(seed: number, styleIndex: number): number {
   return h % variants;
 }
 
+/** The name on the fascia, which is what a shop is called on the street. */
+export function shopName(shop: Pick<Storefront, "style" | "styleIndex" | "signIndex">): { name: string; subtitle: string } {
+  const variants = SHOP_SIGNS[shop.styleIndex];
+  const sign = variants?.[shop.signIndex] ?? variants?.[0];
+  return sign ?? { name: shop.style.name, subtitle: shop.style.subtitle };
+}
+
 export interface StoreBox {
   x: number;
   y: number;

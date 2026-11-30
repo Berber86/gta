@@ -26,7 +26,7 @@ import { BUS_STOPS, streetPlanters, streetTrees } from "../composition/streetTre
 import { createStreetLights } from "../graphics/streetLights.ts";
 import { createUtilityPoles, createWarningSigns } from "../composition/utilityLines.ts";
 import { createSpeedSigns } from "../graphics/streetDetails.ts";
-import { createStorefront, type Storefront } from "../storefronts/layout.ts";
+import { createStorefront, shopName, type Storefront } from "../storefronts/layout.ts";
 
 export const PLAYER_RADIUS = 0.34;
 export const PLAYER_CAR_HALF_WIDTH = 1.08;
@@ -62,8 +62,17 @@ function box(cx: number, cz: number, halfX: number, halfZ: number, onlyScope?: W
 /** Clear width of a shop doorway: the gap the player has to fit through. */
 const SHOP_DOOR_WIDTH = 1.25;
 
+/** A shop footprint, plus what the fascia calls it, for the HUD. */
+export interface ShopRoom extends BoxObstacle {
+  name: string;
+  subtitle: string;
+  kind: string;
+  direction: -1 | 1;
+  wallX: number;
+}
+
 /** Footprints of the shops the player can walk into, for ground height. */
-const SHOP_ROOMS: BoxObstacle[] = [];
+const SHOP_ROOMS: ShopRoom[] = [];
 
 /**
  * A shop you can enter is not a solid block any more: its front room is cut out
@@ -124,6 +133,11 @@ function carveShopRoom(boxes: BoxObstacle[], b: ReturnType<typeof createBuilding
     maxX: Math.max(roomFarX, thresholdX),
     minZ: roomMinZ,
     maxZ: roomMaxZ,
+    name: shopName(shop).name,
+    subtitle: shopName(shop).subtitle,
+    kind: shop.style.kind,
+    direction: dir,
+    wallX: wall,
   });
 }
 
@@ -291,6 +305,22 @@ function circleIntersectsVehicle(cx: number, cz: number, radius: number, vehicle
 }
 
 /** True if the player can stand at (x, z) without colliding with city geometry. */
+/**
+ * Which shop the player is standing in, or null in the open air. Stepping into
+ * the doorway counts only once you are past the shopfront, so the plaque matches
+ * what you can see rather than flickering at the threshold.
+ */
+export function shopRoomAt(x: number, z: number): ShopRoom | null {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  for (const room of SHOP_ROOMS) {
+    if (x < room.minX || x > room.maxX || z < room.minZ || z > room.maxZ) continue;
+    // u grows inwards from the frontage: negative means still on the pavement.
+    if ((room.wallX - x) * room.direction < 0.25) continue;
+    return room;
+  }
+  return null;
+}
+
 export function isWalkable(
   x: number,
   z: number,

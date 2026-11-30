@@ -536,6 +536,22 @@ const WORLD_SCOPE_CHOICES: ReadonlyArray<{
   },
 ];
 
+/**
+ * The name over the door, once you are actually inside: the shopfronts are
+ * enterable, and a street of unlabelled rooms reads like a warehouse.
+ */
+function ShopPlaque() {
+  const visit = useGame((state) => state.shopVisit);
+  if (!visit) return null;
+  return (
+    <div className="shop-plaque" key={`${visit.name}|${visit.kind}`} aria-live="polite">
+      <span className="shop-plaque__eyebrow">ВЫ В МАГАЗИНЕ</span>
+      <span className="shop-plaque__name">{visit.name}</span>
+      <span className="shop-plaque__subtitle">{visit.subtitle}</span>
+    </div>
+  );
+}
+
 export function HUD() {
   useKeyboard();
   const soundOn = useSoundEnabled();
@@ -575,6 +591,7 @@ export function HUD() {
           <FpsCounter />
         </div>
         <NavigationBanner />
+        <ShopPlaque />
       </>}
 
       {/* touch controls: driving */}
