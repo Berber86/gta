@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useFrame } from "@react-three/fiber";
 import { SectionGroup, groupZ } from "../performance/Culling";
 import { focusPosition } from "../store";
 import { useSettings } from "../settings/store";
@@ -15,7 +15,13 @@ import type { InteriorBatch } from "./layout";
  * hundred.
  */
 
-/** One section of rooms, built the first time the camera comes near it. */
+/** Sections hold rooms up to half a kilometre down the boulevard. */
+const INTERIOR_RANGE = 1200;
+
+/** Build order, so nine sections do not tessellate on the same frame. */
+let sectionOrder = 0;
+
+/** One section of rooms, tessellated once and then kept. */
 function InteriorSection({
   batch,
   sectionSize,
@@ -30,13 +36,20 @@ function InteriorSection({
   emission: number;
 }) {
   const z = groupZ(batch.section, sectionSize);
-  const camera = useThree((state) => state.camera);
   const [geometry, setGeometry] = useState<ReturnType<typeof buildSection> | null>(null);
   const visible = useRef(false);
+  // Modulo the section count, so a remount never inherits a long delay.
+  const order = useRef(sectionOrder++ % 9);
+  const frames = useRef(0);
 
+  // The shopfront wall is cut open, so a room that is not built yet is a hole
+  // onto the void. Every section therefore gets built once, a couple of frames
+  // apart, rather than when the camera happens to come within range: the street
+  // is whole from the start and nothing pops in.
   useFrame(() => {
     if (geometry || visible.current) return;
-    if (Math.abs(camera.position.z - z) > 240) return;
+    frames.current += 1;
+    if (frames.current < order.current * 2) return;
     visible.current = true;
     setGeometry(buildSection(batch.rooms));
   });
@@ -45,9 +58,9 @@ function InteriorSection({
     for (const part of Object.values(geometry)) part?.dispose();
   }, [geometry]);
 
-  if (!geometry) return <SectionGroup z={z} range={260}>{null}</SectionGroup>;
+  if (!geometry) return <SectionGroup z={z} range={INTERIOR_RANGE}>{null}</SectionGroup>;
   return (
-    <SectionGroup z={z} range={260}>
+    <SectionGroup z={z} range={INTERIOR_RANGE}>
       {geometry.floors ? (
         <mesh geometry={geometry.floors} receiveShadow>
           <meshStandardMaterial

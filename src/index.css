@@ -532,48 +532,52 @@ input:focus-visible,
 }
 
 /* Route guidance and trip statistics */
-/* The name over the door: shown while the player is standing inside a shop. */
+/* The name over the door: a small brass-edged plate under the minimap, out of
+   the way of the player standing in the middle of the frame. It fades after a
+   few seconds and comes back when you walk into another shop. */
 .shop-plaque {
   position: absolute;
   z-index: 6;
-  left: 50%;
-  bottom: calc(var(--hud-inset-bottom) + 104px);
+  left: calc(var(--hud-inset-left) + 4px);
+  top: calc(var(--hud-inset-top) + 168px);
   display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 9px 20px 10px;
+  justify-items: start;
+  gap: 1px;
+  max-width: min(240px, 40vw);
+  padding: 8px 14px 9px;
   border: 1px solid rgba(205, 170, 112, .32);
-  border-radius: 10px;
+  border-left: 3px solid #c9a97a;
+  border-radius: 8px;
   background: linear-gradient(rgba(26, 21, 16, .9), rgba(12, 11, 9, .92));
-  box-shadow: 0 12px 28px rgba(0, 0, 0, .38), inset 0 1px rgba(255, 255, 255, .05);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .35);
   color: #f2e7cf;
   pointer-events: none;
-  transform: translateX(-50%);
   animation: shop-plaque-in .32s ease-out;
 }
 
 .shop-plaque__eyebrow {
   color: #c9a97a;
   font-size: 9px;
-  letter-spacing: .2em;
+  letter-spacing: .18em;
   text-transform: uppercase;
 }
 
 .shop-plaque__name {
-  font-size: 15px;
-  letter-spacing: .1em;
+  font-size: 14px;
+  letter-spacing: .08em;
+  line-height: 1.2;
 }
 
 .shop-plaque__subtitle {
   color: #cbc0aa;
-  font-size: 10px;
-  letter-spacing: .14em;
+  font-size: 9px;
+  letter-spacing: .12em;
   text-transform: uppercase;
 }
 
 @keyframes shop-plaque-in {
-  from { opacity: 0; transform: translate(-50%, 8px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  from { opacity: 0; transform: translateX(-8px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 .navigation-banner {

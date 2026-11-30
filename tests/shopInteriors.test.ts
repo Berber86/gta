@@ -206,9 +206,15 @@ test("the masonry is cut open at every shop you can walk into", () => {
   assert.equal(openings.size, walkIn.length, "only the open shops get a doorway");
   for (const { building, shop } of walkIn) {
     const opening = openings.get(building)!;
-    assert.ok(Math.abs((opening.zMin + opening.zMax) / 2 - shop!.doorZ) < 1e-9, "the door and the hole must agree");
-    assert.ok(opening.zMax - opening.zMin > 1.2, "the doorway is too narrow to walk through");
-    assert.ok(opening.height > 2.2 && opening.height < shop!.interior.height);
+    const room = shop!.interior;
+    // The hole is the shopfront bay, not a doorway: the glass stands proud of
+    // the wall, so anything narrower leaves the room hidden behind masonry.
+    assert.ok(Math.abs((opening.zMin + opening.zMax) / 2 - shop!.centerZ) < 1e-9, "the opening is not centred on the shop");
+    assert.ok(Math.abs(opening.zMax - opening.zMin - room.width) < 1e-9, "the opening should be the width of the room");
+    assert.ok(opening.zMax - opening.zMin > shop!.width * 0.55, "the shopfront is mostly still bricked up");
+    assert.ok(shop!.doorZ - 0.625 > opening.zMin && shop!.doorZ + 0.625 < opening.zMax, "the door is not inside the opening");
+    // Tall enough for the window head, low enough to leave the fascia on the wall.
+    assert.ok(opening.height > 2.8 && opening.height < shop!.interior.height + 0.4);
     assert.ok(opening.zMin > building.z - building.w / 2 && opening.zMax < building.z + building.w / 2);
   }
   for (const { building, shop } of entries.filter((entry) => !entry.shop!.walkIn)) {

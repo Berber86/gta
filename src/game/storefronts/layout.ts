@@ -470,8 +470,11 @@ export interface StoreBatches {
 }
 
 /**
- * Doorways for the shops you can walk into, in world z, so the building wall can
- * be cut open instead of the shop sitting behind a solid brick face.
+ * The opening a walk-in shop needs in the building's street wall, in world z:
+ * the whole shopfront bay, not just the doorway. The glass sits ~0.2 m proud of
+ * the wall, so a door-sized hole left the room hidden behind masonry and the
+ * vitrine showed a flat wall. Cut to the width of the room itself, so the reveal
+ * at either end is closed by the room's own side wall.
  */
 export interface WallOpening {
   zMin: number;
@@ -485,7 +488,13 @@ export function walkInOpenings<T extends BuildingInput>(buildings: readonly T[])
     if (!streetFacingWall(building)) continue;
     const shop = createStorefront(building);
     if (!shop || !shop.walkIn) continue;
-    openings.set(building, { zMin: shop.doorZ - 0.72, zMax: shop.doorZ + 0.72, height: 2.72 });
+    const room = shop.interior;
+    openings.set(building, {
+      zMin: shop.centerZ - room.width / 2,
+      zMax: shop.centerZ + room.width / 2,
+      // Up to the shopfront head; the room's own bulkhead (2.72) is just behind.
+      height: 2.95,
+    });
   }
   return openings;
 }
