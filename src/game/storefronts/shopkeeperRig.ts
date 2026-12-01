@@ -200,27 +200,27 @@ function createApronOverlay() {
 
   const neckLoop = loftRibbon(
     [
-      new THREE.Vector3(-0.085, 1.38 - NPC_BASE.chestY, 0.118),
-      new THREE.Vector3(-0.072, 1.46 - NPC_BASE.chestY, 0.03),
-      new THREE.Vector3(0.0, 1.475 - NPC_BASE.chestY, -0.075),
-      new THREE.Vector3(0.072, 1.46 - NPC_BASE.chestY, 0.03),
-      new THREE.Vector3(0.085, 1.38 - NPC_BASE.chestY, 0.118),
+      new THREE.Vector3(-0.068, 1.38 - NPC_BASE.chestY, 0.114),
+      new THREE.Vector3(-0.060, 1.456 - NPC_BASE.chestY, 0.026),
+      new THREE.Vector3(0.0, 1.470 - NPC_BASE.chestY, -0.068),
+      new THREE.Vector3(0.060, 1.456 - NPC_BASE.chestY, 0.026),
+      new THREE.Vector3(0.068, 1.38 - NPC_BASE.chestY, 0.114),
     ],
-    0.011,
+    0.010,
     0.004,
     18,
     4,
   );
   const frontBand = loftRibbon(
     [
-      new THREE.Vector3(-0.180, 1.065 - NPC_BASE.chestY, 0.03),
-      new THREE.Vector3(-0.108, 1.065 - NPC_BASE.chestY, 0.140),
-      new THREE.Vector3(0.0, 1.065 - NPC_BASE.chestY, 0.156),
-      new THREE.Vector3(0.108, 1.065 - NPC_BASE.chestY, 0.140),
-      new THREE.Vector3(0.180, 1.065 - NPC_BASE.chestY, 0.03),
+      new THREE.Vector3(-0.172, 1.065 - NPC_BASE.chestY, 0.03),
+      new THREE.Vector3(-0.105, 1.065 - NPC_BASE.chestY, 0.136),
+      new THREE.Vector3(0.0, 1.065 - NPC_BASE.chestY, 0.152),
+      new THREE.Vector3(0.105, 1.065 - NPC_BASE.chestY, 0.136),
+      new THREE.Vector3(0.172, 1.065 - NPC_BASE.chestY, 0.03),
     ],
-    0.012,
-    0.0045,
+    0.011,
+    0.0042,
     16,
     4,
   );
@@ -228,10 +228,10 @@ function createApronOverlay() {
   neckLoop.dispose();
   frontBand.dispose();
 
-  const ringL = new THREE.TorusGeometry(0.011, 0.0026, 6, 10);
-  ringL.translate(-0.085, 1.38 - NPC_BASE.chestY, 0.122);
-  const ringR = new THREE.TorusGeometry(0.011, 0.0026, 6, 10);
-  ringR.translate(0.085, 1.38 - NPC_BASE.chestY, 0.122);
+  const ringL = new THREE.TorusGeometry(0.010, 0.0024, 6, 10);
+  ringL.translate(-0.068, 1.38 - NPC_BASE.chestY, 0.118);
+  const ringR = new THREE.TorusGeometry(0.010, 0.0024, 6, 10);
+  ringR.translate(0.068, 1.38 - NPC_BASE.chestY, 0.118);
   const pen = new THREE.CylinderGeometry(0.0038, 0.0038, 0.055, 6);
   pen.rotateZ(-0.12);
   pen.translate(-0.072, 1.298 - NPC_BASE.chestY, 0.153);
@@ -588,6 +588,16 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
     strapsMesh.visible = hasApron;
     hardwareMesh.visible = hasApron;
     towelMesh.visible = spec.kind === "cafe" || spec.kind === "diner";
+
+    // Fit apron, straps, tape, and towel snugly to feminine vs masculine chest width
+    const sx = baseRig.isFeminine ? 0.87 : 1.0;
+    const sy = baseRig.isFeminine ? 0.96 : 1.0;
+    const sz = baseRig.isFeminine ? 0.88 : 1.0;
+    const py = baseRig.isFeminine ? 0.008 : 0.0;
+    for (const m of [apronMesh, strapsMesh, hardwareMesh, tapeMesh, towelMesh]) {
+      m.scale.set(sx, sy, sz);
+      m.position.y = py;
+    }
     if (apronColor) {
       apronMat.color.set(apronColor);
     } else if (spec.kind === "books") {

@@ -53,14 +53,31 @@ function createHeadSkinTextures(): TextureTriplet {
   const [roughC, rCtx] = makeCanvas(512, 512);
   const rng = makePrng(7319);
 
-  // Neutral warm tan skin carrier (facial features & stubble are painted cleanly into SDF vertex colors)
-  aCtx.fillStyle = "#d9a280";
+  // Warm sun-kissed athletic skin carrier with subtle subsurface warmth variation
+  const headGrad = aCtx.createLinearGradient(0, 0, 0, h);
+  headGrad.addColorStop(0.0, "#d7a07e");
+  headGrad.addColorStop(0.55, "#d8a17f");
+  headGrad.addColorStop(1.0, "#d49b79");
+  aCtx.fillStyle = headGrad;
   aCtx.fillRect(0, 0, w, h);
+
+  // Subtle epidermal pore warmth & olive-rose mottling so flat areas never look like plastic
+  for (let i = 0; i < 160; i++) {
+    const cx = rng() * w;
+    const cy = rng() * h;
+    const r = 10 + rng() * 28;
+    const g = aCtx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    const warm = rng() > 0.45;
+    g.addColorStop(0, warm ? "rgba(218,132,108,0.032)" : "rgba(148,96,68,0.028)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    aCtx.fillStyle = g;
+    aCtx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  }
 
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 512, 512);
-  // Matte dry human skin roughness (~0.82 so roughness: 1.0 never renders plastic/greasy!)
-  rCtx.fillStyle = "#d0d0d0";
+  // Matte dry human skin roughness (~0.85 so roughness: 1.0 never renders plastic/greasy!)
+  rCtx.fillStyle = "#d8d8d8";
   rCtx.fillRect(0, 0, 512, 512);
 
   for (let i = 0; i < 12000; i++) {
@@ -138,15 +155,15 @@ function createEyeballTexture(): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(w, h);
   const rng = makePrng(1402);
 
-  // Clean natural off-white sclera so eye corners read crisply inside almond eyelids
-  ctx.fillStyle = "#efeae4";
+  // Clean natural shaded off-white sclera (prevents harsh doll stare)
+  ctx.fillStyle = "#dbd4cb";
   ctx.fillRect(0, 0, w, h);
 
   // Subtle sclera limb shading & capillary warmth toward the back/corners
   const scleraShade = ctx.createLinearGradient(0, h * 0.18, 0, h);
-  scleraShade.addColorStop(0.0, "rgba(239,234,228,0)");
-  scleraShade.addColorStop(0.45, "rgba(182,154,144,0.12)");
-  scleraShade.addColorStop(1.0, "rgba(140,104,96,0.32)");
+  scleraShade.addColorStop(0.0, "rgba(219,212,203,0)");
+  scleraShade.addColorStop(0.42, "rgba(168,140,130,0.20)");
+  scleraShade.addColorStop(1.0, "rgba(122,90,82,0.42)");
   ctx.fillStyle = scleraShade;
   ctx.fillRect(0, h * 0.18, w, h * 0.82);
 
@@ -161,8 +178,8 @@ function createEyeballTexture(): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  // Iris band (0..0.28 * h from pole): crisp hazel-brown iris + amber inner ring + dark limbal ring
-  const irisRows = Math.round(h * 0.28);
+  // Iris band (0..0.33 * h from pole): crisp hazel-brown iris + amber inner ring + dark limbal ring
+  const irisRows = Math.round(h * 0.33);
   for (let y = 0; y <= irisRows; y++) {
     const t = y / irisRows;
     if (t < 0.35) {
@@ -385,19 +402,19 @@ function createSneakerTextures(): TextureTriplet {
   const [roughC, rCtx] = makeCanvas(512, 512);
   const rng = makePrng(4471);
 
-  // Chalk white tumbled leather with subtle slate/olive side quarter stripe
-  aCtx.fillStyle = "#ece9e1";
+  // Tailored charcoal-slate nubuck sneaker with warm sand-olive heel accent
+  aCtx.fillStyle = "#484d54";
   aCtx.fillRect(0, 0, 512, 512);
 
-  // Subtle dark olive-charcoal heel & collar accent band (top & rear UV)
-  aCtx.fillStyle = "#3f4638";
+  // Subtle warm olive-sand heel & collar accent band (top & rear UV)
+  aCtx.fillStyle = "#5a5f50";
   aCtx.fillRect(0, 0, 512, 72);
-  aCtx.fillStyle = "#626a58";
+  aCtx.fillStyle = "#363a40";
   aCtx.fillRect(0, 180, 512, 26);
 
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 512, 512);
-  rCtx.fillStyle = "#989898"; // tumbled leather semi-matte
+  rCtx.fillStyle = "#c8c8c8"; // matte nubuck suede
   rCtx.fillRect(0, 0, 512, 512);
 
   for (let i = 0; i < 6000; i++) {

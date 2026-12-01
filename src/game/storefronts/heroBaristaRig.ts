@@ -279,14 +279,14 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   });
   applyHeroSkinSssShader(skinMat as THREE.MeshStandardMaterial);
   const hairMat = makeMat({
-    color: 0x33241b,
+    color: 0x3b2a1f,
     map: atlas?.hair.map ?? null,
     bumpMap: atlas?.hair.bumpMap ?? null,
     bumpScale: 0.003,
     roughnessMap: atlas?.hair.roughnessMap ?? null,
-    roughness: 0.56,
+    roughness: 0.58,
   });
-  const beardMat = makeMat({ color: 0x2c1f17, roughness: 0.76 });
+  const beardMat = makeMat({ color: 0x3b2a1f, roughness: 0.80, vertexColors: true });
   const shirtMat = makeMat({
     color: 0xe6dfcd,
     map: atlas?.cotton.map ?? null,
@@ -349,7 +349,7 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   });
   const shoeMat = makeMat({ color: 0x24272a, roughness: 0.62, vertexColors: true });
   const soleMat = makeMat({ color: 0xded9cd, roughness: 0.75 });
-  const scleraMat = makeMat({ color: 0xebe6df, roughness: 0.28 });
+  const scleraMat = makeMat({ color: 0xd0c9bf, roughness: 0.34, vertexColors: true });
   const irisMat = makeMat({ color: 0x4c3726, map: atlas?.iris ?? null, roughness: 0.22 });
   const pupilMat = makeMat({ color: 0x09090b, roughness: 0.08 });
   const corneaMat = makeMat({
@@ -357,7 +357,7 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
     roughness: 0.04,
     clearcoat: 1.0,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.14,
   });
 
   const materials = [
@@ -413,7 +413,6 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   chest.add(head);
 
   head.add(makeMesh(geo.headMale, faceMat));
-  head.add(makeMesh(geo.beard, beardMat, false));
   head.add(makeMesh(earsGeo, skinMat, false));
   head.add(makeMesh(browsGeo, hairMat, false));
 
@@ -431,7 +430,7 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
     eye.add(makeMesh(geo.eyes.pupil, pupilMat, false));
     if (!lightweight) eye.add(makeMesh(geo.eyes.cornea, corneaMat, false));
     const upperLid = makeMesh(geo.eyes.upperLid, faceMat, false);
-    upperLid.rotation.x = 0.08;
+    upperLid.rotation.x = 0.24;
     eye.add(upperLid);
     const lowerLid = makeMesh(geo.eyes.lowerLid, faceMat, false);
     lowerLid.rotation.x = -0.10;
@@ -487,7 +486,7 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
 
     const cycle = elapsed % 3.8;
     const blink = cycle > 3.65 ? Math.sin(((cycle - 3.65) / 0.15) * Math.PI) : 0;
-    const lidRot = 0.14 + blink * 0.56;
+    const lidRot = 0.24 + blink * 0.65;
     eyelidL.rotation.x = lidRot;
     eyelidR.rotation.x = lidRot;
 

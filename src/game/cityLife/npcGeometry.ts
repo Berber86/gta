@@ -392,10 +392,16 @@ export function createNpcEyeGeometries(): {
   lashRim: THREE.BufferGeometry;
 } {
   const sclera = new THREE.SphereGeometry(0.0110, 16, 12);
+  applyNpcVertexShade(sclera, (p) => {
+    const front = Math.max(0, p.z / 0.0110);
+    const edgeShade = (1 - front) * 0.26;
+    const upperLidAO = Math.max(0, p.y / 0.0110) * 0.14;
+    return 1.0 - edgeShade - upperLidAO;
+  });
 
   // Curved spherical iris cap hugging the sclera pole cleanly from any viewing angle
   const irisR = 0.01112;
-  const irisTheta = 0.49;
+  const irisTheta = 0.56;
   const irisMaxXY = irisR * Math.sin(irisTheta);
   const iris = new THREE.SphereGeometry(irisR, 18, 10, 0, Math.PI * 2, 0, irisTheta);
   iris.rotateX(Math.PI * 0.5);
@@ -410,7 +416,7 @@ export function createNpcEyeGeometries(): {
   }
   irisUv.needsUpdate = true;
 
-  const pupil = new THREE.SphereGeometry(0.01122, 14, 8, 0, Math.PI * 2, 0, 0.22);
+  const pupil = new THREE.SphereGeometry(0.01122, 14, 8, 0, Math.PI * 2, 0, 0.25);
   pupil.rotateX(Math.PI * 0.5);
 
   // Specular wet cornea cap catching reflections
@@ -427,6 +433,7 @@ export function createNpcEyeGeometries(): {
     new THREE.Vector3(0.0105, 0.001, 0.0055),
   ]);
   const lashRim = new THREE.TubeGeometry(lashCurve, 10, 0.0009, 5, false);
+  applyNpcVertexShade(lashRim, () => 1.0);
 
   return { sclera, iris, pupil, cornea, upperLid, lowerLid, lashRim };
 }
@@ -441,34 +448,39 @@ export function createNpcBeardGeometry(): THREE.BufferGeometry {
 
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1);
-    // Hug the lower jawbone & chin cleanly below mouth without masking the lips/cheeks
-    const phi = THREE.MathUtils.lerp(-Math.PI * 0.44, -0.22, t);
-    const y = Math.sin(phi) * ryH - 0.002;
+    // Hug the lower jawbone & chin tightly below mouth without jutting out like a mask
+    const phi = THREE.MathUtils.lerp(-Math.PI * 0.43, -0.25, t);
+    const y = Math.sin(phi) * ryH - 0.001;
     const lat = Math.max(0.14, Math.cos(phi));
-    const cz = 0.009 * (1 - t * 0.5);
+    const cz = 0.007 * (1 - t * 0.5);
     rings.push({
       y,
       cz,
-      rx: rxH * lat * 0.90,
-      rz: rzH * lat * 0.96,
+      rx: rxH * lat * 0.85,
+      rz: rzH * lat * 0.90,
       deform: (theta, out) => {
         const dFront = Math.abs(angleDiff(theta, frontAngle));
         // Taper neatly behind jawline ears
-        if (dFront > 1.25) {
-          out.x *= 0.78;
+        if (dFront > 1.15) {
+          out.x *= 0.74;
           out.z -= 0.018;
         }
-        const chin = gaussian(t, 0.28, 0.26) * gaussian(dFront, 0, 0.26) * 0.013;
-        const jaw = gaussian(dFront, 0.85, 0.28) * 0.007;
+        const chin = gaussian(t, 0.26, 0.24) * gaussian(dFront, 0, 0.24) * 0.0065;
+        const jaw = gaussian(dFront, 0.82, 0.26) * 0.0040;
         // Keep mouth recess open cleanly below lower lip
-        const mouthClear = gaussian(t, 0.92, 0.20) * gaussian(dFront, 0, 0.32) * -0.016;
+        const mouthClear = gaussian(t, 0.90, 0.20) * gaussian(dFront, 0, 0.34) * -0.017;
         const len = Math.max(0.04, Math.hypot(out.x, out.z - cz));
-        out.x += (out.x / len) * (chin + jaw) * 0.55;
+        out.x += (out.x / len) * (chin + jaw) * 0.52;
         out.z += ((out.z - cz) / len) * (chin + jaw + mouthClear);
       },
     });
   }
-  return npcLoftRings(rings, 28, true, false);
+  const beard = npcLoftRings(rings, 28, true, false);
+  applyNpcVertexShade(beard, (p) => {
+    const topFade = Math.max(0, (p.y + 0.025) * 4.5);
+    return 1.0 - Math.min(0.24, topFade * 0.16);
+  });
+  return beard;
 }
 
 /**
@@ -902,15 +914,15 @@ export function createNpcNeckChestSkinGeometry(
     {
       y: NPC_BASE.neckBaseY + 0.014 - dy,
       cz: -0.002,
-      rx: feminine ? 0.053 : 0.062,
-      rz: feminine ? 0.052 : 0.060,
+      rx: feminine ? 0.057 : 0.066,
+      rz: feminine ? 0.055 : 0.063,
       deform: (theta, out) => {
         const dF = angleDiff(theta, frontAngleConst);
         out.z += gaussian(Math.abs(dF), 0.42, 0.22) * 0.004;
       },
     },
-    { y: NPC_BASE.headCenterY - 0.062 - dy, cz: 0.0, rx: feminine ? 0.049 : 0.056, rz: feminine ? 0.050 : 0.058 },
-    { y: topY, cz: 0.002, rx: feminine ? 0.048 : 0.054, rz: feminine ? 0.049 : 0.056 },
+    { y: NPC_BASE.headCenterY - 0.062 - dy, cz: 0.0, rx: feminine ? 0.053 : 0.060, rz: feminine ? 0.053 : 0.061 },
+    { y: topY, cz: 0.002, rx: feminine ? 0.051 : 0.057, rz: feminine ? 0.051 : 0.058 },
   ];
   const geo = npcLoftRings(rings, 26, true, true);
   applyNpcVertexShade(geo, (p) => {
@@ -1280,14 +1292,14 @@ export function createNpcTorsoGarments(
   const makeStrap = (side: -1 | 1) =>
     loftStrapAlongCurve(
       [
-        new THREE.Vector3(side * 0.088, NPC_BASE.shoulderY - 0.072 - dy, 0.086),
-        new THREE.Vector3(side * 0.086, NPC_BASE.shoulderY - 0.022 - dy, 0.068),
-        new THREE.Vector3(side * 0.084, NPC_BASE.shoulderY + 0.010 - dy, 0.020),
-        new THREE.Vector3(side * 0.084, NPC_BASE.shoulderY + 0.008 - dy, -0.026),
-        new THREE.Vector3(side * 0.088, NPC_BASE.shoulderY - 0.072 - dy, -0.076),
+        new THREE.Vector3(side * 0.072, NPC_BASE.shoulderY - 0.068 - dy, 0.078),
+        new THREE.Vector3(side * 0.070, NPC_BASE.shoulderY - 0.024 - dy, 0.056),
+        new THREE.Vector3(side * 0.068, NPC_BASE.shoulderY + 0.004 - dy, 0.015),
+        new THREE.Vector3(side * 0.068, NPC_BASE.shoulderY + 0.002 - dy, -0.024),
+        new THREE.Vector3(side * 0.072, NPC_BASE.shoulderY - 0.068 - dy, -0.068),
       ],
-      0.018,
-      0.0065,
+      0.016,
+      0.0055,
       14,
       8,
     );

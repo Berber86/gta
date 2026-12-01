@@ -27,13 +27,13 @@ const TRADE_WARDROBE: Record<ShopKind, TradeWardrobe> = {
   },
   florist: {
     shirts: ["#e9e2d2", "#dce3d6", "#d8c8b2"],
-    coats: ["#486244", "#5b6e4a", "#6b5a44", null],
+    coats: ["#486244", "#5b6e4a", "#6b5a44"],
     trousers: ["#49473e", "#3b4a56", "#5a4d3f"],
     shoes: ["#3e2f23", "#2b2926"],
   },
   market: {
     shirts: ["#dde2e6", "#e6dec8", "#cfd8d3"],
-    coats: ["#3d515e", "#4e5d49", "#5c4a39", null],
+    coats: ["#3d515e", "#4e5d49", "#5c4a39"],
     trousers: ["#323b46", "#3d3a36", "#4b453c"],
     shoes: ["#25282c", "#3b3026"],
   },
@@ -70,14 +70,16 @@ const SKINS = ["#e6b89c", "#d6a07e", "#c28661", "#9b6445", "#f0c8b0", "#b27652"]
 const HAIRS = ["#2a201b", "#453124", "#6b4c33", "#8a6d4b", "#201e1d", "#6d665f"] as const;
 const HAIR_STYLES = ["crop", "bob", "ponytail", "bald"] as const;
 
-/** Pick a deterministic shopkeeper id that avoids dark outdoor sunglasses indoors. */
-function indoorSafeId(baseId: number, requireOdd = false): number {
+/** Pick a deterministic shopkeeper id that avoids dark outdoor sunglasses indoors (and sleeveless tops under aprons). */
+function indoorSafeId(baseId: number, requireOdd = false, avoidBareShoulders = false): number {
   let id = baseId;
-  for (let step = 0; step < 32; step++) {
+  for (let step = 0; step < 64; step++) {
     const candidate = id + (requireOdd ? step * 2 : step);
     const h = (candidate * 2654435761) >>> 0;
     const eyewearRoll = (h >>> 4) % 12;
-    if (eyewearRoll >= 3) return candidate;
+    if (eyewearRoll < 3) continue;
+    if (avoidBareShoulders && h % 3 !== 0) continue;
+    return candidate;
   }
   return baseId;
 }
@@ -95,9 +97,10 @@ export function createShopkeeperPedestrian(spec: ShopkeeperSpec, index: number):
   const rawStyle = HAIR_STYLES[rng.integer(0, HAIR_STYLES.length)];
   const hairStyle = spec.kind === "tailor" && rawStyle === "bald" && rng.chance(0.5) ? "crop" : rawStyle;
 
-  // Tailors bias toward tailored blazer parity while keeping indoor eyewear off.
+  // Tailors bias toward tailored blazer parity while keeping indoor eyewear off;
+  // aproned trades wear sleeved collared layers rather than bare-shoulder tanks.
   const baseId = 900_000 + index * 13 + (spec.kind === "tailor" ? 1 : 0);
-  const id = indoorSafeId(baseId, spec.kind === "tailor");
+  const id = indoorSafeId(baseId, spec.kind === "tailor", TRADE_APRON_COLOR[spec.kind] !== null);
 
   return {
     id,

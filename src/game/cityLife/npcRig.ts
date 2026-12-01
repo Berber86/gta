@@ -132,10 +132,11 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
   applyHeroSkinSssShader(bodySkinMat as THREE.MeshStandardMaterial);
 
   const scleraMat = mat({
-    color: 0xe6e2dc,
-    roughness: 0.28,
-    clearcoat: 0.32,
-    clearcoatRoughness: 0.22,
+    color: 0xd0c9bf,
+    roughness: 0.34,
+    vertexColors: true,
+    clearcoat: 0.24,
+    clearcoatRoughness: 0.28,
   });
 
   const irisMat = mat({
@@ -152,7 +153,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     clearcoat: 1.0,
     clearcoatRoughness: 0.04,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.14,
   });
 
   const hairMat = mat({
@@ -169,9 +170,10 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
   });
 
   const beardMat = mat({
-    color: 0x221914,
-    roughness: 0.76,
-    sheen: 0.2,
+    color: 0x36281e,
+    roughness: 0.80,
+    vertexColors: true,
+    sheen: 0.16,
   });
 
   const shirtMat = mat({
@@ -755,7 +757,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
 
     headGroup.rotation.set(pose.headPitch, pose.headYaw, 0);
 
-    const lidRot = 0.08 + pose.blink * 1.10;
+    const lidRot = 0.21 + pose.blink * 0.98;
     leftEye.eyelid.rotation.x = lidRot;
     rightEye.eyelid.rotation.x = lidRot;
 

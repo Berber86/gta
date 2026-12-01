@@ -261,42 +261,42 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   );
 
   const sneakerUpperMat = makePbr({
-    color: textures ? "#ffffff" : "#ebe8e0",
+    color: textures ? "#ffffff" : "#484d54",
     map: textures?.sneaker.map ?? null,
     bumpMap: textures?.sneaker.bumpMap ?? null,
     bumpScale: 0.0032,
     roughnessMap: textures?.sneaker.roughnessMap ?? null,
-    roughness: 0.85,
+    roughness: 0.88,
     metalness: 0,
-    clearcoat: 0.14,
-    clearcoatRoughness: 0.45,
-    envMapIntensity: 0.55,
+    clearcoat: 0.06,
+    clearcoatRoughness: 0.55,
+    envMapIntensity: 0.42,
   });
 
   const midsoleMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: "#f2efe7",
-      roughness: 0.72,
+      color: "#ded8cc",
+      roughness: 0.78,
       metalness: 0,
-      envMapIntensity: 0.4,
+      envMapIntensity: 0.35,
     }),
   );
 
   const outsoleMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: "#383530",
+      color: "#2d2a26",
       roughness: 0.92,
       metalness: 0,
-      envMapIntensity: 0.3,
+      envMapIntensity: 0.28,
     }),
   );
 
   const lacesMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: "#f5f3ee",
-      roughness: 0.85,
+      color: "#31353b",
+      roughness: 0.88,
       metalness: 0,
-      envMapIntensity: 0.35,
+      envMapIntensity: 0.30,
     }),
   );
 
@@ -629,7 +629,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
 
       neck.rotation.set(pose.neckPitch, pose.neckYaw, 0);
       head.rotation.set(pose.headPitch, pose.headYaw, 0);
-      const lidAngle = THREE.MathUtils.lerp(0.24, 1.18, pose.blink);
+      const lidAngle = THREE.MathUtils.lerp(0.29, 1.18, pose.blink);
       eyelidL.rotation.x = lidAngle;
       eyelidR.rotation.x = lidAngle;
 

@@ -24,6 +24,7 @@ import {
 } from "../src/game/player/heroGeometry.ts";
 import { computeHeroPose } from "../src/game/player/heroPose.ts";
 import { createHeroRig } from "../src/game/player/heroRig.ts";
+import { applyHeroFabricSheenShader, applyHeroSkinSssShader } from "../src/game/player/heroShaders.ts";
 import { createHeroTextures } from "../src/game/player/heroTextures.ts";
 
 function assertValidGeometry(geo: THREE.BufferGeometry, name: string) {
@@ -270,4 +271,37 @@ test("createHeroRig lightweight mode replaces physical shaders with standard mat
 
   full.dispose();
   lite.dispose();
+});
+
+test("hero skin SSS and fabric sheen shaders inject valid GLSL into Three.js standard and physical shaders", () => {
+  for (const [label, Mat, baseFrag] of [
+    ["standard", THREE.MeshStandardMaterial, THREE.ShaderLib.standard.fragmentShader],
+    ["physical", THREE.MeshPhysicalMaterial, THREE.ShaderLib.physical.fragmentShader],
+  ] as const) {
+    const skin = new Mat({ color: 0xd9a280 });
+    applyHeroSkinSssShader(skin);
+    const skinShader = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: baseFrag,
+    };
+    skin.onBeforeCompile(skinShader as never, null as never);
+    assert.ok(skinShader.fragmentShader.includes("heroWrap"), `${label} skin shader injects heroWrap SSS`);
+    assert.ok(skinShader.fragmentShader.includes("heroSss"), `${label} skin shader injects heroSss tint`);
+    assert.ok(skinShader.fragmentShader.includes("heroSkinRim"), `${label} skin shader injects dermal rim`);
+    assert.equal(skinShader.fragmentShader.includes("#include <lights_physical_pars_fragment>"), false);
+    skin.dispose();
+
+    const fabric = new Mat({ color: 0x3b4048 });
+    applyHeroFabricSheenShader(fabric, 0x8a929e);
+    const fabricShader = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: baseFrag,
+    };
+    fabric.onBeforeCompile(fabricShader as never, null as never);
+    assert.ok(fabricShader.fragmentShader.includes("uFabricSheenTint"), `${label} fabric declares tint uniform`);
+    assert.ok(fabricShader.fragmentShader.includes("heroFabricRim"), `${label} fabric injects grazing rim`);
+    fabric.dispose();
+  }
 });

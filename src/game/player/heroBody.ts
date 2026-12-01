@@ -89,14 +89,14 @@ const TORSO_PROFILE: readonly ProfileRow[] = [
   [1.290, 0.162, 0.110, 0.002],
   [1.330, 0.164, 0.111, 0.002],
   [1.370, 0.163, 0.108, 0.001],
-  [1.400, 0.157, 0.102, 0.000],
-  [1.425, 0.152, 0.096, -0.003],
-  [1.446, 0.144, 0.090, -0.004],
-  [1.465, 0.132, 0.083, -0.005],
-  [1.488, 0.114, 0.076, -0.006],
-  [1.512, 0.088, 0.068, -0.005],
-  [1.540, 0.063, 0.059, -0.004],
-  [1.575, 0.048, 0.046, -0.003],
+  [1.400, 0.159, 0.104, 0.000],
+  [1.425, 0.155, 0.098, -0.003],
+  [1.446, 0.147, 0.092, -0.004],
+  [1.465, 0.135, 0.085, -0.005],
+  [1.488, 0.118, 0.078, -0.006],
+  [1.512, 0.094, 0.072, -0.005],
+  [1.540, 0.068, 0.062, -0.004],
+  [1.575, 0.056, 0.054, -0.003],
 ];
 
 /** Muscle relief layered on top of the profile table. */
@@ -187,13 +187,13 @@ function weldSeam(geometry: THREE.BufferGeometry, cols: number): void {
 
 /** Cloth sits a couple of centimetres proud of the skin and drapes straight. */
 const TANK_PROFILE: readonly ProfileRow[] = [
-  [0.885, 0.189, 0.131, 0.004],
-  [0.930, 0.184, 0.127, 0.004],
-  [0.980, 0.176, 0.121, 0.004],
-  [1.030, 0.168, 0.115, 0.004],
-  [1.080, 0.160, 0.110, 0.000],
-  [1.130, 0.161, 0.111, -0.001],
-  [1.180, 0.166, 0.115, 0.000],
+  [0.885, 0.170, 0.119, 0.004],
+  [0.930, 0.168, 0.118, 0.004],
+  [0.980, 0.165, 0.116, 0.004],
+  [1.030, 0.161, 0.112, 0.004],
+  [1.080, 0.156, 0.108, 0.000],
+  [1.130, 0.159, 0.110, -0.001],
+  [1.180, 0.164, 0.114, 0.000],
   [1.240, 0.172, 0.119, 0.002],
   [1.290, 0.176, 0.122, 0.003],
   [1.330, 0.178, 0.123, 0.003],
@@ -372,19 +372,19 @@ export function createUpperArmGeometry(side: -1 | 1): THREE.BufferGeometry {
   const len = P.upperArmLength;
   const rings: LoftRing[] = [];
   const rows: Array<[y: number, r: number, deltoid: number]> = [
-    [0.014, 0.018, 0],
-    [0.008, 0.036, 0.3],
-    [0.000, 0.049, 0.75],
-    [-0.012, 0.053, 1.0],
-    [-0.028, 0.054, 1.0],
-    [-0.048, 0.053, 0.9],
-    [-0.070, 0.049, 0.62],
-    [-0.100, 0.047, 0.34],
-    [-0.135, 0.045, 0.16],
-    [-0.175, 0.042, 0.06],
-    [-0.215, 0.038, 0],
-    [-0.255, 0.035, 0],
-    [-len, 0.032, 0],
+    [0.014, 0.020, 0],
+    [0.008, 0.040, 0.3],
+    [0.000, 0.055, 0.75],
+    [-0.012, 0.059, 1.0],
+    [-0.028, 0.060, 1.0],
+    [-0.048, 0.059, 0.9],
+    [-0.070, 0.055, 0.62],
+    [-0.100, 0.053, 0.34],
+    [-0.135, 0.050, 0.16],
+    [-0.175, 0.046, 0.06],
+    [-0.215, 0.042, 0],
+    [-0.255, 0.039, 0],
+    [-len, 0.036, 0],
   ];
   const radius = resampleTable(
     rows.map(([y, r]) => [y, r] as [number, number]),
@@ -428,20 +428,20 @@ export function createUpperArmGeometry(side: -1 | 1): THREE.BufferGeometry {
 export function createForearmGeometry(side: -1 | 1): THREE.BufferGeometry {
   const len = P.forearmLength;
   const rows: Array<[y: number, rx: number, rz: number]> = [
-    [0.086, 0.024, 0.025],
-    [0.062, 0.027, 0.028],
-    [0.040, 0.030, 0.031],
-    [0.026, 0.033, 0.034],
-    [0.014, 0.036, 0.038],
-    [-0.006, 0.039, 0.041],
-    [-0.030, 0.040, 0.041],
-    [-0.060, 0.038, 0.038],
-    [-0.095, 0.035, 0.034],
-    [-0.135, 0.031, 0.030],
-    [-0.175, 0.027, 0.026],
-    [-0.215, 0.024, 0.022],
-    [-0.245, 0.022, 0.019],
-    [-len, 0.021, 0.017],
+    [0.086, 0.027, 0.028],
+    [0.062, 0.031, 0.032],
+    [0.040, 0.034, 0.035],
+    [0.026, 0.037, 0.038],
+    [0.014, 0.040, 0.042],
+    [-0.006, 0.043, 0.045],
+    [-0.030, 0.044, 0.045],
+    [-0.060, 0.042, 0.042],
+    [-0.095, 0.038, 0.037],
+    [-0.135, 0.034, 0.033],
+    [-0.175, 0.030, 0.029],
+    [-0.215, 0.026, 0.024],
+    [-0.245, 0.024, 0.021],
+    [-len, 0.023, 0.019],
   ];
   const smooth = resampleTable(
     rows.map(([y, r]) => [y, r] as [number, number]),
@@ -580,13 +580,13 @@ export function createHandParts(side: -1 | 1): {
 export function createThighGeometry(): THREE.BufferGeometry {
   const rings: LoftRing[] = [];
   const rows: Array<[y: number, r: number]> = [
-    [-0.020, 0.081],
-    [-0.080, 0.083],
-    [-0.160, 0.079],
-    [-0.240, 0.073],
-    [-0.310, 0.067],
-    [-0.380, 0.061],
-    [-0.430, 0.057],
+    [-0.020, 0.087],
+    [-0.080, 0.089],
+    [-0.160, 0.085],
+    [-0.240, 0.079],
+    [-0.310, 0.072],
+    [-0.380, 0.066],
+    [-0.430, 0.061],
   ];
   for (const [y, r] of rows) {
     rings.push({
@@ -615,17 +615,17 @@ export function createThighGeometry(): THREE.BufferGeometry {
 export function createShinParts(): { skin: THREE.BufferGeometry; sock: THREE.BufferGeometry } {
   const len = P.shinLength;
   const rows: Array<[y: number, r: number]> = [
-    [0.032, 0.052],
-    [0.004, 0.052],
-    [-0.030, 0.051],
-    [-0.070, 0.049],
-    [-0.105, 0.048],
-    [-0.140, 0.045],
-    [-0.190, 0.041],
-    [-0.250, 0.036],
-    [-0.310, 0.032],
-    [-0.360, 0.030],
-    [-len, 0.029],
+    [0.032, 0.058],
+    [0.004, 0.058],
+    [-0.030, 0.057],
+    [-0.070, 0.055],
+    [-0.105, 0.054],
+    [-0.140, 0.051],
+    [-0.190, 0.046],
+    [-0.250, 0.040],
+    [-0.310, 0.036],
+    [-0.360, 0.034],
+    [-len, 0.033],
   ];
   const rings: LoftRing[] = rows.map(([y, r]) => ({
     y,
@@ -734,70 +734,70 @@ export function createSneakerParts(): {
   const groundY = -P.ankleY;
   // Foot length ~0.28 m: heel behind the ankle, toe box well ahead of it.
   const soleOutline: Array<[z: number, w: number]> = [
-    [-0.082, 0.026],
-    [-0.070, 0.038],
-    [-0.040, 0.046],
-    [0.000, 0.050],
-    [0.050, 0.052],
-    [0.100, 0.053],
-    [0.145, 0.050],
-    [0.180, 0.042],
-    [0.198, 0.030],
-    [0.205, 0.016],
+    [-0.074, 0.025],
+    [-0.062, 0.035],
+    [-0.035, 0.042],
+    [0.000, 0.045],
+    [0.045, 0.047],
+    [0.090, 0.047],
+    [0.128, 0.045],
+    [0.158, 0.038],
+    [0.174, 0.027],
+    [0.181, 0.015],
   ];
 
   const outsoleSections: ShoeSection[] = soleOutline.map(([z, w]) => ({
     z,
     width: w,
-    height: 0.026,
-    centerY: groundY + 0.013,
+    height: 0.022,
+    centerY: groundY + 0.011,
   }));
   const outsole = loftAlongZ(outsoleSections, 16, true, true);
 
   const midsoleSections: ShoeSection[] = soleOutline.map(([z, w]) => ({
     z,
-    width: w * 1.01,
-    height: 0.030,
-    centerY: groundY + 0.036,
+    width: w * 1.005,
+    height: 0.024,
+    centerY: groundY + 0.030,
   }));
   const midsole = loftAlongZ(midsoleSections, 16, true, true);
 
-  // Upper: a real shoe volume — high heel counter, low vamp, rounded toe box.
+  // Upper: compact athletic low-top court sneaker — sculpted heel counter, tapered vamp, neat toe box.
   const upperSections: ShoeSection[] = [
-    { z: -0.080, width: 0.026, height: 0.070, centerY: groundY + 0.076 },
-    { z: -0.068, width: 0.036, height: 0.086, centerY: groundY + 0.082 },
-    { z: -0.045, width: 0.043, height: 0.086, centerY: groundY + 0.076 },
-    { z: -0.015, width: 0.047, height: 0.072, centerY: groundY + 0.066 },
-    { z: 0.020, width: 0.049, height: 0.060, centerY: groundY + 0.060 },
-    { z: 0.060, width: 0.049, height: 0.052, centerY: groundY + 0.056 },
-    { z: 0.105, width: 0.048, height: 0.046, centerY: groundY + 0.053 },
-    { z: 0.150, width: 0.045, height: 0.042, centerY: groundY + 0.050 },
-    { z: 0.185, width: 0.038, height: 0.038, centerY: groundY + 0.047 },
-    { z: 0.203, width: 0.024, height: 0.032, centerY: groundY + 0.044 },
+    { z: -0.072, width: 0.025, height: 0.068, centerY: groundY + 0.070 },
+    { z: -0.060, width: 0.034, height: 0.082, centerY: groundY + 0.076 },
+    { z: -0.038, width: 0.040, height: 0.082, centerY: groundY + 0.070 },
+    { z: -0.012, width: 0.043, height: 0.068, centerY: groundY + 0.060 },
+    { z: 0.020, width: 0.045, height: 0.056, centerY: groundY + 0.054 },
+    { z: 0.056, width: 0.045, height: 0.048, centerY: groundY + 0.050 },
+    { z: 0.096, width: 0.044, height: 0.043, centerY: groundY + 0.047 },
+    { z: 0.134, width: 0.041, height: 0.039, centerY: groundY + 0.044 },
+    { z: 0.164, width: 0.034, height: 0.035, centerY: groundY + 0.041 },
+    { z: 0.179, width: 0.022, height: 0.029, centerY: groundY + 0.038 },
   ];
   const upperBody = loftAlongZ(upperSections, 16, true, true);
 
   // Collar/tongue: a raised padded rim around the ankle opening.
-  const collar = new THREE.TorusGeometry(0.040, 0.010, 6, 14);
+  const collar = new THREE.TorusGeometry(0.036, 0.009, 6, 14);
   collar.rotateX(Math.PI / 2.4);
   collar.scale(1.0, 1.0, 0.72);
-  collar.translate(0, groundY + 0.071, -0.012);
+  collar.translate(0, groundY + 0.065, -0.010);
 
-  const tongue = new THREE.BoxGeometry(0.040, 0.052, 0.014, 1, 1, 1);
+  const tongue = new THREE.BoxGeometry(0.036, 0.048, 0.012, 1, 1, 1);
   tongue.rotateX(-0.52);
-  tongue.translate(0, groundY + 0.083, 0.043);
+  tongue.translate(0, groundY + 0.077, 0.040);
 
-  const heelTab = new THREE.BoxGeometry(0.022, 0.026, 0.008);
+  const heelTab = new THREE.BoxGeometry(0.020, 0.024, 0.007);
   heelTab.rotateX(0.18);
-  heelTab.translate(0, groundY + 0.100, -0.072);
+  heelTab.translate(0, groundY + 0.092, -0.064);
 
   // Subtle sculpted side saddle/eyestay flaps hugging the midfoot
-  const saddleL = new THREE.BoxGeometry(0.008, 0.032, 0.072);
+  const saddleL = new THREE.BoxGeometry(0.007, 0.028, 0.064);
   saddleL.rotateZ(-0.18);
-  saddleL.translate(0.044, groundY + 0.062, 0.022);
-  const saddleR = new THREE.BoxGeometry(0.008, 0.032, 0.072);
+  saddleL.translate(0.040, groundY + 0.056, 0.020);
+  const saddleR = new THREE.BoxGeometry(0.007, 0.028, 0.064);
   saddleR.rotateZ(0.18);
-  saddleR.translate(-0.044, groundY + 0.062, 0.022);
+  saddleR.translate(-0.040, groundY + 0.056, 0.020);
 
   const upper = mergeGeometries([upperBody, collar, tongue, heelTab, saddleL, saddleR]);
   for (const g of [upperBody, collar, tongue, heelTab, saddleL, saddleR]) g.dispose();
@@ -806,10 +806,10 @@ export function createSneakerParts(): {
   const laceGeos: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 4; i++) {
     const t = i / 3;
-    const zPos = lerp(0.104, 0.050, t);
-    const yPos = groundY + lerp(0.058, 0.080, t);
+    const zPos = lerp(0.094, 0.046, t);
+    const yPos = groundY + lerp(0.052, 0.072, t);
     for (const s of [-1, 1]) {
-      const bar = new THREE.CylinderGeometry(0.0022, 0.0022, 0.046, 5);
+      const bar = new THREE.CylinderGeometry(0.0020, 0.0020, 0.040, 5);
       bar.rotateZ(Math.PI / 2);
       bar.rotateY(s * 0.42);
       bar.rotateX(-0.22);
