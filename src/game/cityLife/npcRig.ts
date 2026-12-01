@@ -21,6 +21,8 @@ import {
   type GarmentArchetype,
 } from "../characters/skinnedClothing.ts";
 import {
+  applyVertexTone,
+  loftCurveStrap,
   mergeSkinnedParts,
   recessedEyeOffset,
 } from "../characters/skinnedHeadAndBody.ts";
@@ -88,26 +90,26 @@ function buildEyewearPair(style: "aviators" | "wayfarers"): {
   const frameParts: THREE.BufferGeometry[] = [];
   const lensParts: THREE.BufferGeometry[] = [];
   const rX = style === "aviators" ? 0.0175 : 0.0165;
-  const rY = style === "aviators" ? 0.0155 : 0.0135;
+  const rY = style === "aviators" ? 0.0150 : 0.0132;
 
   for (const s of [-1, 1] as const) {
     const rim = new THREE.TorusGeometry(rX, 0.0020, 6, 16);
     rim.scale(1.0, rY / rX, 1.0);
-    rim.translate(s * 0.0265, 0.014, 0.098);
+    rim.translate(s * 0.029, 0.010, 0.094);
     frameParts.push(rim);
 
     const lens = new THREE.CircleGeometry(rX * 0.92, 14);
     lens.scale(1.0, rY / rX, 1.0);
-    lens.translate(s * 0.0265, 0.014, 0.0975);
+    lens.translate(s * 0.029, 0.010, 0.0935);
     lensParts.push(lens);
 
-    const temple = new THREE.BoxGeometry(0.0022, 0.0026, 0.088);
-    temple.translate(s * 0.044, 0.016, 0.052);
+    const temple = new THREE.BoxGeometry(0.0022, 0.0026, 0.092);
+    temple.translate(s * 0.047, 0.012, 0.046);
     frameParts.push(temple);
   }
 
-  const bridge = new THREE.BoxGeometry(0.018, 0.0028, 0.0028);
-  bridge.translate(0, 0.017, 0.098);
+  const bridge = new THREE.BoxGeometry(0.020, 0.0028, 0.0028);
+  bridge.translate(0, 0.013, 0.095);
   frameParts.push(bridge);
 
   const frame = mergeSkinnedParts(frameParts);
@@ -124,7 +126,7 @@ function buildGenderedBank(feminine: boolean): GenderedBank {
     wardrobes[a] = createSkinnedNpcWardrobe(m, a, feminine);
   }
   return {
-    core: buildCoreBodyGeometries(m, feminine),
+    core: buildCoreBodyGeometries(m, feminine, "sleeved"),
     sneakers: createSkinnedSneakers(m, feminine),
     wardrobes,
   };
@@ -134,19 +136,48 @@ function getSharedNpcBank(): SharedNpcBank {
   if (sharedBank) return sharedBank;
   const m = NPC_ADULT_METRICS;
 
-  // Sculpted jawline beard in head-local coordinates (centered at headCenterY = 0)
-  const jawGeo = new THREE.SphereGeometry(m.headRadiusX * 0.96, 16, 12, 0, Math.PI * 2, Math.PI * 0.48, Math.PI * 0.44);
-  jawGeo.scale(1.0, 1.06, 1.06);
-  jawGeo.translate(0, -0.014, 0.014);
+  // Contoured short jawline beard hugging chin & lower mandible
+  const jawGeo = new THREE.SphereGeometry(
+    m.headRadiusX * 0.88,
+    16,
+    10,
+    -Math.PI * 0.05,
+    Math.PI * 1.10,
+    Math.PI * 0.56,
+    Math.PI * 0.36,
+  );
+  jawGeo.scale(0.96, 1.08, 1.02);
+  jawGeo.translate(0, -0.006, 0.012);
 
-  const bagBody = new THREE.BoxGeometry(0.085, 0.24, 0.22);
-  bagBody.translate(0, -0.18, 0.01);
-  const handle = new THREE.TorusGeometry(0.068, 0.006, 6, 14, Math.PI);
-  handle.rotateY(Math.PI / 2);
-  handle.translate(0, -0.055, 0.01);
+  // Sculpted gusseted tote/messenger bag with arched stitched handle
+  const bagBody = new THREE.BoxGeometry(0.072, 0.225, 0.235, 2, 3, 3);
+  const bPos = bagBody.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < bPos.count; i++) {
+    const x = bPos.getX(i);
+    const y = bPos.getY(i);
+    const z = bPos.getZ(i);
+    const topT = (y + 0.1125) / 0.225;
+    bPos.setXYZ(i, x * (1.06 - topT * 0.26), y - 0.17, z * (1.02 - topT * 0.08));
+  }
+  bagBody.computeVertexNormals();
+  const handle = loftCurveStrap(
+    [
+      new THREE.Vector3(0, -0.062, -0.056),
+      new THREE.Vector3(0, -0.002, -0.026),
+      new THREE.Vector3(0, 0.004, 0.0),
+      new THREE.Vector3(0, -0.002, 0.026),
+      new THREE.Vector3(0, -0.062, 0.056),
+    ],
+    0.0055,
+    0.0040,
+    10,
+    6,
+    1.0,
+  );
   const toteBag = mergeSkinnedParts([bagBody, handle]);
   bagBody.dispose();
   handle.dispose();
+  applyVertexTone(toteBag, (p) => (p.y > -0.06 ? 0.84 : 0.96));
 
   sharedBank = {
     male: buildGenderedBank(false),
@@ -176,10 +207,6 @@ function makeMat(params: THREE.MeshPhysicalMaterialParameters, lightweight = fal
   return new THREE.MeshStandardMaterial(standard);
 }
 
-function shadeHex(hex: string, factor: number): THREE.Color {
-  return new THREE.Color(hex).multiplyScalar(factor);
-}
-
 export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptions = {}): NpcRig {
   const lightweight = options.lightweight ?? false;
   const m = NPC_ADULT_METRICS;
@@ -195,13 +222,13 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       color: 0xd49a77,
       map: atlas?.faceClean ?? null,
       normalMap: lightweight ? null : (atlas?.skinNormal ?? null),
-      normalScale: new THREE.Vector2(0.42, 0.42),
+      normalScale: new THREE.Vector2(0.24, 0.24),
       roughnessMap: atlas?.skinRoughness ?? null,
-      roughness: 0.78,
+      roughness: 0.74,
       metalness: 0.0,
       vertexColors: true,
-      sheen: 0.14,
-      sheenRoughness: 0.85,
+      sheen: 0.12,
+      sheenRoughness: 0.86,
       sheenColor: new THREE.Color(0xdf9f82),
     },
     lightweight,
@@ -212,12 +239,12 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     {
       color: 0xd49a77,
       normalMap: lightweight ? null : (atlas?.skinNormal ?? null),
-      normalScale: new THREE.Vector2(0.32, 0.32),
+      normalScale: new THREE.Vector2(0.22, 0.22),
       roughnessMap: atlas?.skinRoughness ?? null,
-      roughness: 0.80,
+      roughness: 0.76,
       metalness: 0.0,
       vertexColors: true,
-      sheen: 0.12,
+      sheen: 0.10,
       sheenRoughness: 0.86,
       sheenColor: new THREE.Color(0xdf9f82),
     },
@@ -230,11 +257,12 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       color: 0x2a1f18,
       map: atlas?.hair.map ?? null,
       bumpMap: atlas?.hair.bumpMap ?? null,
-      bumpScale: 0.0025,
+      bumpScale: 0.0022,
       roughnessMap: atlas?.hair.roughnessMap ?? null,
-      roughness: 0.56,
-      metalness: 0.04,
+      roughness: 0.68,
+      metalness: 0.03,
       vertexColors: true,
+      side: THREE.DoubleSide,
     },
     lightweight,
   ) as THREE.MeshStandardMaterial;
@@ -253,11 +281,11 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       color: 0xe5e0d5,
       map: atlas?.cotton.map ?? null,
       bumpMap: atlas?.cotton.bumpMap ?? null,
-      bumpScale: 0.0035,
+      bumpScale: 0.003,
       roughnessMap: atlas?.cotton.roughnessMap ?? null,
       roughness: 0.88,
       vertexColors: true,
-      sheen: 0.25,
+      sheen: 0.22,
       sheenRoughness: 0.86,
     },
     lightweight,
@@ -269,12 +297,13 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       color: 0x3b4858,
       map: atlas?.cotton.map ?? null,
       bumpMap: atlas?.cotton.bumpMap ?? null,
-      bumpScale: 0.0045,
+      bumpScale: 0.004,
       roughnessMap: atlas?.cotton.roughnessMap ?? null,
       roughness: 0.84,
       vertexColors: true,
-      sheen: 0.28,
+      sheen: 0.24,
       sheenRoughness: 0.84,
+      side: THREE.DoubleSide,
     },
     lightweight,
   ) as THREE.MeshStandardMaterial;
@@ -293,11 +322,11 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       color: 0x2f3844,
       map: atlas?.denim.map ?? null,
       bumpMap: atlas?.denim.bumpMap ?? null,
-      bumpScale: 0.005,
+      bumpScale: 0.0045,
       roughnessMap: atlas?.denim.roughnessMap ?? null,
       roughness: 0.88,
       vertexColors: true,
-      sheen: 0.22,
+      sheen: 0.20,
       sheenRoughness: 0.88,
     },
     lightweight,
@@ -310,6 +339,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       map: atlas?.cotton.map ?? null,
       roughness: 0.84,
       vertexColors: true,
+      side: THREE.DoubleSide,
     },
     lightweight,
   ) as THREE.MeshStandardMaterial;
@@ -319,6 +349,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       color: 0x3b281c,
       map: atlas?.leather.map ?? null,
       roughness: 0.50,
+      vertexColors: true,
     },
     lightweight,
   ) as THREE.MeshStandardMaterial;
@@ -332,16 +363,17 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     lightweight,
   ) as THREE.MeshStandardMaterial;
 
-  const soleMat = makeMat({ color: 0xdad6cd, roughness: 0.76 }, lightweight) as THREE.MeshStandardMaterial;
+  const soleMat = makeMat({ color: 0xe6e2d8, roughness: 0.76 }, lightweight) as THREE.MeshStandardMaterial;
   const metalMat = makeMat({ color: 0xcab078, metalness: 0.86, roughness: 0.28 }, lightweight) as THREE.MeshStandardMaterial;
 
   const eyeMat = makeMat(
     {
-      color: 0xe6dfd6,
+      color: 0xffffff,
       map: atlas?.iris ?? null,
-      roughness: 0.16,
-      clearcoat: 0.7,
+      roughness: 0.12,
+      clearcoat: 0.75,
       clearcoatRoughness: 0.08,
+      vertexColors: !atlas?.iris,
     },
     lightweight,
   ) as THREE.MeshStandardMaterial;
@@ -357,7 +389,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     },
     lightweight,
   ) as THREE.MeshStandardMaterial;
-  const bagMat = makeMat({ color: 0x9c8264, roughness: 0.82 }, lightweight) as THREE.MeshStandardMaterial;
+  const bagMat = makeMat({ color: 0x8e7256, roughness: 0.80, vertexColors: true }, lightweight) as THREE.MeshStandardMaterial;
 
   const allMaterials: THREE.Material[] = [
     faceMat,
@@ -381,9 +413,10 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
 
   const defWard = bank.male.wardrobes.bomber;
 
-  // Compact skinned body + wardrobe roster (~12 draw calls total)
   const headAndTorsoMesh = bindSkinnedMesh(bank.male.core.headAndTorso, faceMat, skelRig);
-  const armsAndLegsMesh = shareSkinnedMesh(bank.male.core.armsAndLegs, bodySkinMat, skelRig);
+  headAndTorsoMesh.name = "NpcHeadAndTorso";
+  const armsAndLegsMesh = shareSkinnedMesh(bank.male.core.armsAndLegsLongSleeve, bodySkinMat, skelRig);
+  armsAndLegsMesh.name = "NpcArmsAndLegs";
   const innerShirtMesh = shareSkinnedMesh(defWard.innerShirt!, shirtMat, skelRig);
   const outerGarmentMesh = shareSkinnedMesh(defWard.outerGarment, jacketMat, skelRig);
   const garmentTrimMesh = shareSkinnedMesh(defWard.trim ?? defWard.belt, trimMat, skelRig);
@@ -410,10 +443,9 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     shoeLacesMesh,
   );
 
-  // Head-local hair, ponytail, cap, beard, eyewear, recessed adult eyes/eyelids/brows
   const hairMesh = new THREE.Mesh(bank.male.core.hair.crop.crown!, hairMat);
   const ponytailGroup = new THREE.Group();
-  ponytailGroup.position.set(0, 0.018, -m.headRadiusZ * 1.02);
+  ponytailGroup.position.set(0, 0.018, -m.headRadiusZ * 0.96);
   const ponytailMesh = new THREE.Mesh(bank.female.core.hair.ponytail.ponytail!, hairMat);
   ponytailGroup.add(ponytailMesh);
 
@@ -444,11 +476,11 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
 
   const browL = new THREE.Mesh(bank.male.core.brow, hairMat);
   browL.position.set(eyePos.x + 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
-  browL.rotation.z = -0.05;
+  browL.rotation.z = -0.04;
   const browR = new THREE.Mesh(bank.male.core.brow, hairMat);
   browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
   browR.scale.x = -1;
-  browR.rotation.z = 0.05;
+  browR.rotation.z = 0.04;
 
   const glassesFrameMesh = new THREE.Mesh(bank.eyewear.aviators.frame, frameMat);
   const glassesLensMesh = new THREE.Mesh(bank.eyewear.aviators.lens, lensMat);
@@ -505,7 +537,6 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       updateHumanoidSkeletonMetrics(skelRig, m, fem);
       boundFeminine = fem;
       headAndTorsoMesh.geometry = gBank.core.headAndTorso;
-      armsAndLegsMesh.geometry = gBank.core.armsAndLegs;
       shoeUpperMesh.geometry = gBank.sneakers.upper;
       shoeSoleMesh.geometry = gBank.sneakers.sole;
       shoeLacesMesh.geometry = gBank.sneakers.laces;
@@ -520,9 +551,16 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       const browZ = ePos.z - (fem ? 0.005 : 0.0005);
       browL.position.set(ePos.x + 0.002, ePos.y + 0.015, browZ);
       browR.position.set(-ePos.x - 0.002, ePos.y + 0.015, browZ);
+      ponytailGroup.position.set(0, 0.018, -m.headRadiusZ * (fem ? 0.92 : 0.96));
     } else {
       resetHumanoidSkeletonPose(skelRig, m, fem);
     }
+
+    // Match limb skin coverage to sleeve length so sleeves & trousers NEVER clip bare skin
+    armsAndLegsMesh.geometry =
+      profile.archetype === "chic"
+        ? gBank.core.armsAndLegsShortSleeve
+        : gBank.core.armsAndLegsLongSleeve;
 
     outerGarmentMesh.geometry = ward.outerGarment;
     trousersMesh.geometry = ward.trousers;
@@ -547,11 +585,10 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       garmentHwMesh.visible = false;
     }
 
-    // Hair / Ponytail / Cap
     const hasCap = profile.hairKind === "cap";
     const hasHair = profile.hairKind !== "bald";
-    if (profile.hairKind !== "bald") {
-      const hSet = gBank.core.hair[profile.hairKind];
+    if (hasHair) {
+      const hSet = gBank.core.hair[profile.hairKind as Exclude<typeof profile.hairKind, "bald">];
       hairMesh.geometry = hSet.crown!;
       if (hSet.ponytail) {
         ponytailMesh.geometry = hSet.ponytail;
@@ -571,29 +608,38 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     capCrownMesh.visible = hasCap;
     capVisorMesh.visible = hasCap;
     capStrapMesh.visible = hasCap;
-    beardMesh.visible = profile.facialHair === "beard";
+
+    beardMesh.visible = !fem && profile.facialHair === "beard";
 
     if (profile.eyewear !== "none") {
-      glassesFrameMesh.geometry = bank.eyewear[profile.eyewear].frame;
-      glassesLensMesh.geometry = bank.eyewear[profile.eyewear].lens;
+      const ew = bank.eyewear[profile.eyewear];
+      glassesFrameMesh.geometry = ew.frame;
+      glassesLensMesh.geometry = ew.lens;
       glassesFrameMesh.visible = true;
       glassesLensMesh.visible = true;
     } else {
       glassesFrameMesh.visible = false;
       glassesLensMesh.visible = false;
     }
+
     toteMesh.visible = person.outfit.bag !== "none";
 
-    // Materials & palette
     faceMat.color.set(person.outfit.skin);
-    faceMat.map = profile.facialHair === "stubble" ? (atlas?.faceStubble ?? null) : (atlas?.faceClean ?? null);
-    faceMat.needsUpdate = true;
-    bodySkinMat.color.copy(shadeHex(person.outfit.skin, 0.99));
+    const targetFace = fem
+      ? (atlas?.faceFemale ?? null)
+      : profile.facialHair === "stubble" || profile.facialHair === "beard"
+        ? (atlas?.faceStubble ?? null)
+        : (atlas?.faceClean ?? null);
+    if (faceMat.map !== targetFace) {
+      faceMat.map = targetFace;
+      faceMat.needsUpdate = true;
+    }
+    bodySkinMat.color.set(person.outfit.skin).multiplyScalar(0.99);
     hairMat.color.set(person.outfit.hair);
-    beardMat.color.copy(shadeHex(person.outfit.hair, 0.94));
+    beardMat.color.set(person.outfit.hair).multiplyScalar(0.94);
     shirtMat.color.set(person.outfit.shirt);
     jacketMat.color.set(person.outfit.coat ?? person.outfit.shirt);
-    trimMat.color.copy(shadeHex(person.outfit.coat ?? person.outfit.shirt, 0.78));
+    trimMat.color.set(person.outfit.coat ?? person.outfit.shirt).multiplyScalar(0.78);
     trousersMat.color.set(person.outfit.trousers);
     shoeUpperMat.color.set(person.outfit.shoes);
     accentMat.color.set(profile.accentColor);
@@ -640,14 +686,13 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
   };
 
   const setRain = (rain: boolean): void => {
-    faceMat.roughness = rain ? 0.44 : 0.78;
-    bodySkinMat.roughness = rain ? 0.44 : 0.80;
-    hairMat.roughness = rain ? 0.34 : 0.56;
+    faceMat.roughness = rain ? 0.44 : 0.74;
+    bodySkinMat.roughness = rain ? 0.44 : 0.76;
+    hairMat.roughness = rain ? 0.42 : 0.68;
     jacketMat.roughness = rain ? 0.54 : 0.84;
     trousersMat.roughness = rain ? 0.56 : 0.88;
   };
 
-  // Keep skin strictly non-emissive so shop pendant lights sculpt facial planes naturally
   const setInteriorFill = (hex: number, intensity: number): void => {
     faceMat.emissive.setHex(0);
     faceMat.emissiveIntensity = 0;

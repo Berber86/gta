@@ -10,12 +10,17 @@ import {
   createUnifiedHeadNeckTorsoGeometry,
   loftCurveStrap,
   mergeSkinnedParts,
+  type ArmSkinCoverage,
   type HairStyleKind,
+  type LegSkinCoverage,
+  type TorsoGarmentFit,
 } from "./skinnedHeadAndBody.ts";
 
 export interface CoreBodyGeometries {
   headAndTorso: THREE.BufferGeometry;
   armsAndLegs: THREE.BufferGeometry;
+  armsAndLegsShortSleeve: THREE.BufferGeometry;
+  armsAndLegsLongSleeve: THREE.BufferGeometry;
   eyeball: THREE.BufferGeometry;
   upperLid: THREE.BufferGeometry;
   lowerLid: THREE.BufferGeometry;
@@ -23,21 +28,34 @@ export interface CoreBodyGeometries {
   hair: Record<Exclude<HairStyleKind, "bald">, ReturnType<typeof createLayeredHairGeometry>>;
 }
 
-export function buildCoreBodyGeometries(
+function buildLimbSet(
   m: HumanoidMetrics,
   feminine: boolean,
-): CoreBodyGeometries {
-  const headAndTorso = createUnifiedHeadNeckTorsoGeometry(m, feminine);
-
-  const armL = createSkinnedArmGeometry(m, 1, feminine);
-  const armR = createSkinnedArmGeometry(m, -1, feminine);
-  const legL = createSkinnedLegGeometry(m, 1, feminine);
-  const legR = createSkinnedLegGeometry(m, -1, feminine);
-  const armsAndLegs = mergeSkinnedParts([armL, armR, legL, legR]);
+  armCov: ArmSkinCoverage,
+  legCov: LegSkinCoverage,
+): THREE.BufferGeometry {
+  const armL = createSkinnedArmGeometry(m, 1, feminine, armCov);
+  const armR = createSkinnedArmGeometry(m, -1, feminine, armCov);
+  const legL = createSkinnedLegGeometry(m, 1, feminine, legCov);
+  const legR = createSkinnedLegGeometry(m, -1, feminine, legCov);
+  const merged = mergeSkinnedParts([armL, armR, legL, legR]);
   armL.dispose();
   armR.dispose();
   legL.dispose();
   legR.dispose();
+  return merged;
+}
+
+export function buildCoreBodyGeometries(
+  m: HumanoidMetrics,
+  feminine: boolean,
+  garmentFit: TorsoGarmentFit = "tank",
+): CoreBodyGeometries {
+  const headAndTorso = createUnifiedHeadNeckTorsoGeometry(m, feminine, true, garmentFit);
+
+  const armsAndLegs = buildLimbSet(m, feminine, "bare", "shorts");
+  const armsAndLegsShortSleeve = buildLimbSet(m, feminine, "shortSleeve", "trousers");
+  const armsAndLegsLongSleeve = buildLimbSet(m, feminine, "longSleeve", "trousers");
 
   const eyeball = createAdultEyeGeometry();
   const { upper: upperLid, lower: lowerLid } = createAdultEyelidGeometry();
@@ -46,16 +64,17 @@ export function buildCoreBodyGeometries(
   const brow = loftCurveStrap(
     [
       new THREE.Vector3(-0.015, -0.001, 0.001),
-      new THREE.Vector3(-0.003, 0.0032, 0.004),
-      new THREE.Vector3(0.010, 0.0022, 0.001),
-      new THREE.Vector3(0.018, -0.0015, -0.004),
+      new THREE.Vector3(-0.003, 0.0028, 0.0038),
+      new THREE.Vector3(0.010, 0.0018, 0.0008),
+      new THREE.Vector3(0.018, -0.0018, -0.0038),
     ],
-    0.0036,
-    0.0018,
+    0.0034,
+    0.0016,
     8,
     5,
+    0.65,
   );
-  applyVertexTone(brow, () => 0.90);
+  applyVertexTone(brow, () => 0.88);
 
   const hair = {
     crop: createLayeredHairGeometry(m, "crop", feminine),
@@ -67,6 +86,8 @@ export function buildCoreBodyGeometries(
   return {
     headAndTorso,
     armsAndLegs,
+    armsAndLegsShortSleeve,
+    armsAndLegsLongSleeve,
     eyeball,
     upperLid,
     lowerLid,

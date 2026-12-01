@@ -294,8 +294,13 @@ export function pedestrianMatrices(
   emit("abdomen", between(spine.waist, spine.chest, spine.waistWidth, spine.chestWidth * 0.86, 0.82, 0.62));
   // The chest tapers to a collar narrower than the skull: a barrel that stays
   // shoulder-wide all the way to the neck reads as a bucket with a head in it.
-  emit("chest", between(spine.chest, spine.neck, spine.chestWidth * 1.0, spine.headRadius * 0.78, 0.82, 0.62));
-  emit("neck", between(spine.neck, spine.head, spine.headRadius * 0.34, spine.headRadius * 0.38));
+  emit("chest", between(spine.chest, spine.neck, spine.chestWidth * 1.0, spine.headRadius * 0.86, 0.82, 0.64));
+  emit("neck", between(
+    { x: spine.neck.x, y: spine.neck.y, z: spine.neck.z - 0.014 },
+    { x: spine.head.x, y: spine.head.y, z: spine.head.z - 0.010 },
+    spine.headRadius * 0.56,
+    spine.headRadius * 0.54,
+  ));
 
   // Head, turned and tilted on the neck.
   const headCentre = { x: spine.head.x, y: spine.head.y, z: spine.head.z };

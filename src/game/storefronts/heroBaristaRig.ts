@@ -70,7 +70,7 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   const m = NPC_ADULT_METRICS;
   const skelRig = createHumanoidSkeleton(m, false);
 
-  const core = buildCoreBodyGeometries(m, false);
+  const core = buildCoreBodyGeometries(m, false, "sleeved");
   const wardrobe = createSkinnedNpcWardrobe(m, "bomber", false);
   const sneakers = createSkinnedSneakers(m, false);
   const apron = createSkinnedApronOverlay(m, false);
@@ -95,12 +95,12 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
     color: 0xd49674,
     map: atlas?.faceStubble ?? null,
     normalMap: lightweight ? null : (atlas?.skinNormal ?? null),
-    normalScale: new THREE.Vector2(0.42, 0.42),
+    normalScale: new THREE.Vector2(0.24, 0.24),
     roughnessMap: atlas?.skinRoughness ?? null,
-    roughness: 0.78,
+    roughness: 0.74,
     vertexColors: true,
-    sheen: 0.14,
-    sheenRoughness: 0.85,
+    sheen: 0.12,
+    sheenRoughness: 0.86,
     sheenColor: new THREE.Color(0xdf9f82),
   }) as THREE.MeshStandardMaterial;
   applyCharacterSkinShader(faceMat);
@@ -108,11 +108,11 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   const skinMat = makeMat({
     color: 0xd29472,
     normalMap: lightweight ? null : (atlas?.skinNormal ?? null),
-    normalScale: new THREE.Vector2(0.32, 0.32),
+    normalScale: new THREE.Vector2(0.22, 0.22),
     roughnessMap: atlas?.skinRoughness ?? null,
-    roughness: 0.80,
+    roughness: 0.76,
     vertexColors: true,
-    sheen: 0.12,
+    sheen: 0.10,
     sheenRoughness: 0.86,
     sheenColor: new THREE.Color(0xdf9f82),
   }) as THREE.MeshStandardMaterial;
@@ -122,35 +122,49 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
     color: 0x3b2a1f,
     map: atlas?.hair.map ?? null,
     bumpMap: atlas?.hair.bumpMap ?? null,
-    bumpScale: 0.0025,
+    bumpScale: 0.0022,
     roughnessMap: atlas?.hair.roughnessMap ?? null,
-    roughness: 0.56,
+    roughness: 0.68,
     vertexColors: true,
   }) as THREE.MeshStandardMaterial;
   applyCharacterHairShader(hairMat);
 
   const shirtMat = makeMat({
-    color: 0xe6dfcd,
+    color: 0xeae3d2,
+    map: atlas?.cotton.map ?? null,
+    bumpMap: atlas?.cotton.bumpMap ?? null,
+    bumpScale: 0.003,
+    roughnessMap: atlas?.cotton.roughnessMap ?? null,
+    roughness: 0.88,
+    vertexColors: true,
+    sheen: 0.22,
+    sheenRoughness: 0.86,
+  }) as THREE.MeshStandardMaterial;
+  applyCharacterFabricShader(shirtMat, 0xeee8d8);
+
+  const overshirtMat = makeMat({
+    color: 0x4b5848,
     map: atlas?.cotton.map ?? null,
     bumpMap: atlas?.cotton.bumpMap ?? null,
     bumpScale: 0.0035,
     roughnessMap: atlas?.cotton.roughnessMap ?? null,
-    roughness: 0.88,
+    roughness: 0.86,
     vertexColors: true,
-    sheen: 0.25,
+    sheen: 0.22,
     sheenRoughness: 0.86,
+    side: THREE.DoubleSide,
   }) as THREE.MeshStandardMaterial;
-  applyCharacterFabricShader(shirtMat, 0xe8e2d0);
+  applyCharacterFabricShader(overshirtMat, 0x73826e);
 
   const apronMat = makeMat({
     color: 0x2c4a3c,
     map: atlas?.cotton.map ?? null,
     bumpMap: atlas?.cotton.bumpMap ?? null,
-    bumpScale: 0.0045,
+    bumpScale: 0.004,
     roughnessMap: atlas?.cotton.roughnessMap ?? null,
     roughness: 0.84,
     vertexColors: true,
-    sheen: 0.25,
+    sheen: 0.22,
     sheenRoughness: 0.84,
     side: THREE.DoubleSide,
   }) as THREE.MeshStandardMaterial;
@@ -167,6 +181,8 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
     color: 0x2c4a3c,
     map: atlas?.cotton.map ?? null,
     roughness: 0.84,
+    vertexColors: true,
+    side: THREE.DoubleSide,
   }) as THREE.MeshStandardMaterial;
   applyCharacterFabricShader(capMat, 0x5c7c6c);
 
@@ -186,13 +202,14 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   const brassMat = makeMat({ color: 0xc8a258, metalness: 0.88, roughness: 0.26 }) as THREE.MeshStandardMaterial;
   const steelMat = makeMat({ color: 0xcfd6db, metalness: 0.90, roughness: 0.22 }) as THREE.MeshStandardMaterial;
   const shoeMat = makeMat({ color: 0x24272a, roughness: 0.62, vertexColors: true }) as THREE.MeshStandardMaterial;
-  const soleMat = makeMat({ color: 0xded9cd, roughness: 0.75 }) as THREE.MeshStandardMaterial;
+  const soleMat = makeMat({ color: 0xe6e2d8, roughness: 0.75 }) as THREE.MeshStandardMaterial;
   const eyeMat = makeMat({
-    color: 0xe6dfd6,
+    color: 0xffffff,
     map: atlas?.iris ?? null,
-    roughness: 0.16,
+    roughness: 0.12,
     clearcoat: 0.75,
     clearcoatRoughness: 0.08,
+    vertexColors: !atlas?.iris,
   }) as THREE.MeshStandardMaterial;
 
   const materials: THREE.Material[] = [
@@ -200,6 +217,7 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
     skinMat,
     hairMat,
     shirtMat,
+    overshirtMat,
     apronMat,
     towelMat,
     capMat,
@@ -213,27 +231,47 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   ];
 
   const root = new THREE.Group();
-  root.name = "HeroBarista";
+  root.name = "HeroBaristaRoot";
   root.add(skelRig.rootBone);
 
+  const headAndTorsoMesh = bindSkinnedMesh(core.headAndTorso, faceMat, skelRig);
+  // Long-sleeve limb skin so barista's jacket sleeves NEVER clip bare upper/forearm skin
+  const armsAndLegsMesh = shareSkinnedMesh(core.armsAndLegsLongSleeve, skinMat, skelRig);
+  const innerShirtMesh = shareSkinnedMesh(wardrobe.innerShirt!, shirtMat, skelRig);
+  const outerShirtMesh = shareSkinnedMesh(wardrobe.outerGarment, overshirtMat, skelRig);
+  const trousersMesh = shareSkinnedMesh(wardrobe.trousers, trouserMat, skelRig);
+  const beltMesh = shareSkinnedMesh(wardrobe.belt, leatherMat, skelRig);
+  const buckleMesh = shareSkinnedMesh(wardrobe.buckle, brassMat, skelRig);
+  const shoeUpperMesh = shareSkinnedMesh(sneakers.upper, shoeMat, skelRig);
+  const shoeSoleMesh = shareSkinnedMesh(sneakers.sole, soleMat, skelRig);
+  const shoeLacesMesh = shareSkinnedMesh(sneakers.laces, soleMat, skelRig);
+  const apronMesh = shareSkinnedMesh(apron.apron, apronMat, skelRig);
+  const apronStrapsMesh = shareSkinnedMesh(apron.straps, leatherMat, skelRig);
+  const apronHwMesh = shareSkinnedMesh(apron.hardware, brassMat, skelRig);
+  const apronTowelMesh = shareSkinnedMesh(apron.towel, towelMat, skelRig);
+
   root.add(
-    bindSkinnedMesh(core.headAndTorso, faceMat, skelRig),
-    shareSkinnedMesh(core.armsAndLegs, skinMat, skelRig),
-    shareSkinnedMesh(wardrobe.innerShirt ?? wardrobe.outerGarment, shirtMat, skelRig),
-    shareSkinnedMesh(wardrobe.trousers, trouserMat, skelRig),
-    shareSkinnedMesh(sneakers.upper, shoeMat, skelRig),
-    shareSkinnedMesh(sneakers.sole, soleMat, skelRig),
-    shareSkinnedMesh(apron.apron, apronMat, skelRig),
-    shareSkinnedMesh(apron.straps, leatherMat, skelRig),
-    shareSkinnedMesh(apron.hardware, brassMat, skelRig),
-    shareSkinnedMesh(apron.towel, towelMat, skelRig),
+    headAndTorsoMesh,
+    armsAndLegsMesh,
+    innerShirtMesh,
+    outerShirtMesh,
+    trousersMesh,
+    beltMesh,
+    buckleMesh,
+    shoeUpperMesh,
+    shoeSoleMesh,
+    shoeLacesMesh,
+    apronMesh,
+    apronStrapsMesh,
+    apronHwMesh,
+    apronTowelMesh,
   );
 
-  // Head-local hair, backwards cap, recessed adult eyes + eyelids + brows attached to skelRig.head
-  const hairMesh = new THREE.Mesh(core.hair.cap.crown!, hairMat);
-  const capCrownMesh = new THREE.Mesh(core.hair.cap.capCrown!, capMat);
-  const capVisorMesh = new THREE.Mesh(core.hair.cap.capVisor!, capMat);
-  const capStrapMesh = new THREE.Mesh(core.hair.cap.capStrap!, leatherMat);
+  const capHair = core.hair.cap;
+  const hairMesh = new THREE.Mesh(capHair.crown!, hairMat);
+  const capCrownMesh = new THREE.Mesh(capHair.capCrown!, capMat);
+  const capVisorMesh = new THREE.Mesh(capHair.capVisor!, capMat);
+  const capStrapMesh = new THREE.Mesh(capHair.capStrap!, leatherMat);
 
   const eyePos = recessedEyeOffset(m, false);
   const eyeL = new THREE.Mesh(core.eyeball, eyeMat);
@@ -243,8 +281,10 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
 
   const eyelidL = new THREE.Mesh(core.upperLid, faceMat);
   eyelidL.position.copy(eyeL.position);
+  eyelidL.rotation.x = 0.24;
   const eyelidR = new THREE.Mesh(core.upperLid, faceMat);
   eyelidR.position.copy(eyeR.position);
+  eyelidR.rotation.x = 0.24;
 
   const lowerLidL = new THREE.Mesh(core.lowerLid, faceMat);
   lowerLidL.position.copy(eyeL.position);
@@ -253,11 +293,11 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
 
   const browL = new THREE.Mesh(core.brow, hairMat);
   browL.position.set(eyePos.x + 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
-  browL.rotation.z = -0.05;
+  browL.rotation.z = -0.04;
   const browR = new THREE.Mesh(core.brow, hairMat);
   browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
   browR.scale.x = -1;
-  browR.rotation.z = 0.05;
+  browR.rotation.z = 0.04;
 
   skelRig.head.add(
     hairMesh,
@@ -337,6 +377,8 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   const dispose = () => {
     core.headAndTorso.dispose();
     core.armsAndLegs.dispose();
+    core.armsAndLegsShortSleeve.dispose();
+    core.armsAndLegsLongSleeve.dispose();
     core.eyeball.dispose();
     core.upperLid.dispose();
     core.lowerLid.dispose();

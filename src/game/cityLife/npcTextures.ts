@@ -13,6 +13,7 @@ export interface NpcMaterialMaps {
 
 export interface NpcTextureAtlas {
   faceClean: THREE.CanvasTexture;
+  faceFemale: THREE.CanvasTexture;
   faceStubble: THREE.CanvasTexture;
   skinNormal: THREE.CanvasTexture;
   skinBump: THREE.CanvasTexture;
@@ -62,19 +63,18 @@ function buildHairMaps(): NpcMaterialMaps {
   aCtx.fillRect(0, 0, 256, 256);
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 256, 256);
-  rCtx.fillStyle = "#7a7a7a";
+  rCtx.fillStyle = "#7e7e7e";
   rCtx.fillRect(0, 0, 256, 256);
 
-  // Fine longitudinal hair strands & silky roughness variation
   for (let i = 0; i < 420; i++) {
     const x = rng() * 256;
     const w = 0.9 + rng() * 1.6;
     const bright = rng() > 0.48;
-    aCtx.fillStyle = bright ? "rgba(255,255,255,0.16)" : "rgba(45,42,40,0.14)";
+    aCtx.fillStyle = bright ? "rgba(255,255,255,0.14)" : "rgba(45,42,40,0.13)";
     aCtx.fillRect(x, 0, w, 256);
-    bCtx.fillStyle = bright ? "#9c9c9c" : "#646464";
+    bCtx.fillStyle = bright ? "#9a9a9a" : "#666666";
     bCtx.fillRect(x, 0, w, 256);
-    rCtx.fillStyle = bright ? "#6c6c6c" : "#8c8c8c";
+    rCtx.fillStyle = bright ? "#6e6e6e" : "#8e8e8e";
     rCtx.fillRect(x, 0, w, 256);
   }
 
@@ -91,7 +91,6 @@ function buildFabricMaps(kind: "cotton" | "denim" | "suit" | "leather"): NpcMate
   const [rc, rCtx] = makeCanvas(512, 512);
   const rng = makePrng(kind.length * 1337 + kind.charCodeAt(0));
 
-  // White-neutral base so multiplying by outfit color retains rich fabric contrast without muddying dark shades
   aCtx.fillStyle = "#f4f4f4";
   aCtx.fillRect(0, 0, 512, 512);
   bCtx.fillStyle = "#808080";
@@ -101,18 +100,14 @@ function buildFabricMaps(kind: "cotton" | "denim" | "suit" | "leather"): NpcMate
 
   if (kind === "cotton") {
     for (let x = 0; x < 512; x += 4) {
-      aCtx.fillStyle = x % 8 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.05)";
+      aCtx.fillStyle = x % 8 === 0 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.045)";
       aCtx.fillRect(x, 0, 2, 512);
-      bCtx.fillStyle = x % 8 === 0 ? "#969696" : "#6c6c6c";
+      bCtx.fillStyle = x % 8 === 0 ? "#959595" : "#6d6d6d";
       bCtx.fillRect(x, 0, 2, 512);
-    }
-    for (let i = 0; i < 6500; i++) {
-      aCtx.fillStyle = rng() > 0.5 ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)";
-      aCtx.fillRect(rng() * 512, rng() * 512, 2, 2);
     }
   } else if (kind === "denim") {
     for (let i = -512; i < 1024; i += 6) {
-      aCtx.strokeStyle = "rgba(0,0,0,0.065)";
+      aCtx.strokeStyle = "rgba(0,0,0,0.06)";
       aCtx.lineWidth = 2;
       aCtx.beginPath();
       aCtx.moveTo(i, 0);
@@ -121,39 +116,30 @@ function buildFabricMaps(kind: "cotton" | "denim" | "suit" | "leather"): NpcMate
       bCtx.strokeStyle = i % 12 === 0 ? "#9a9a9a" : "#666666";
       bCtx.lineWidth = 2;
       bCtx.beginPath();
+      aCtx.moveTo(i, 0);
       bCtx.moveTo(i, 0);
       bCtx.lineTo(i + 512, 512);
       bCtx.stroke();
-    }
-    for (let i = 0; i < 7000; i++) {
-      aCtx.fillStyle = rng() > 0.5 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)";
-      aCtx.fillRect(rng() * 512, rng() * 512, 3, 2);
     }
   } else if (kind === "suit") {
     for (let y = 0; y < 512; y += 8) {
       for (let x = 0; x < 512; x += 8) {
         const alt = ((x + y) / 8) % 2 === 0;
-        aCtx.fillStyle = alt ? "rgba(255,255,255,0.045)" : "rgba(0,0,0,0.045)";
+        aCtx.fillStyle = alt ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)";
         aCtx.fillRect(x, y, 4, 8);
         bCtx.fillStyle = alt ? "#8e8e8e" : "#727272";
         bCtx.fillRect(x, y, 4, 8);
       }
     }
   } else {
-    // Pebbled leather grain
-    for (let i = 0; i < 5500; i++) {
+    for (let i = 0; i < 4500; i++) {
       const px = rng() * 512;
       const py = rng() * 512;
       const r = 1.4 + rng() * 1.4;
-      aCtx.fillStyle = rng() > 0.5 ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.05)";
+      aCtx.fillStyle = rng() > 0.5 ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.045)";
       aCtx.beginPath();
       aCtx.arc(px, py, r, 0, Math.PI * 2);
       aCtx.fill();
-      const bv = rng() > 0.5 ? 142 : 112;
-      bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
-      bCtx.beginPath();
-      bCtx.arc(px, py, r, 0, Math.PI * 2);
-      bCtx.fill();
     }
   }
 
@@ -176,14 +162,20 @@ export function getNpcTextureAtlas(): NpcTextureAtlas | null {
     stubble: false,
     seed: 2117,
   });
+  const faceFemale = createHeadAlbedoMap({
+    baseHex: "#ffffff",
+    feminine: true,
+    stubble: false,
+    seed: 3187,
+  });
   const faceStubble = createHeadAlbedoMap({
     baseHex: "#ffffff",
     feminine: false,
-    stubble: true,
+    stubble: 0.22,
     seed: 4199,
   });
   const { normalMap: skinNormal, roughnessMap: skinRoughness } = createSharedSkinReliefMaps();
-  const iris = createHumanEyeTexture("#644e39");
+  const iris = createHumanEyeTexture("#5a4431", 256);
   const hair = buildHairMaps();
   const cotton = buildFabricMaps("cotton");
   const denim = buildFabricMaps("denim");
@@ -198,6 +190,7 @@ export function getNpcTextureAtlas(): NpcTextureAtlas | null {
 
   cachedAtlas = {
     faceClean,
+    faceFemale,
     faceStubble,
     skinNormal,
     skinBump: skinNormal,
@@ -210,9 +203,8 @@ export function getNpcTextureAtlas(): NpcTextureAtlas | null {
     leather,
     dispose: () => {
       faceClean.dispose();
+      faceFemale.dispose();
       faceStubble.dispose();
-      skinNormal.dispose();
-      skinRoughness.dispose();
       iris.dispose();
       disposeMaps(hair);
       disposeMaps(cotton);

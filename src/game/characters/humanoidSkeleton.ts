@@ -44,52 +44,53 @@ export interface HumanoidMetrics {
 }
 
 /**
- * Canonical 8.0-heads adult athletic hero proportions (1.82 m):
- * compact sculpted head (~21.8 cm tall), broad V-taper shoulders, long athletic legs.
+ * Canonical 7.8-heads adult athletic hero proportions (1.82 m):
+ * scan-calibrated adult cranium (~16.8 cm wide, ~22.8 cm tall), muscular V-taper
+ * deltoids/pecs, compact cervical neck framed by trapezius, and athletic limbs.
  */
 export const HERO_ADULT_METRICS: HumanoidMetrics = {
   totalHeight: 1.82,
-  ankleY: 0.082,
-  kneeY: 0.510,
+  ankleY: 0.084,
+  kneeY: 0.514,
   hipY: 0.960,
-  hipHalfSpan: 0.094,
+  hipHalfSpan: 0.096,
   waistY: 1.115,
-  chestY: 1.335,
-  shoulderY: 1.468,
-  shoulderHalfSpan: 0.186,
-  neckBaseY: 1.542,
-  headCenterY: 1.692,
-  headRadiusX: 0.075,
-  headRadiusY: 0.106,
-  headRadiusZ: 0.094,
-  thighLength: 0.960 - 0.510,
-  shinLength: 0.510 - 0.082,
-  upperArmLength: 0.298,
-  forearmLength: 0.262,
+  chestY: 1.338,
+  shoulderY: 1.474,
+  shoulderHalfSpan: 0.192,
+  neckBaseY: 1.536,
+  headCenterY: 1.682,
+  headRadiusX: 0.084,
+  headRadiusY: 0.114,
+  headRadiusZ: 0.100,
+  thighLength: 0.960 - 0.514,
+  shinLength: 0.514 - 0.084,
+  upperArmLength: 0.300,
+  forearmLength: 0.264,
 };
 
 /**
- * Canonical 7.9-heads adult street NPC base metrics (1.78 m before per-person height/build scaling).
+ * Canonical adult street NPC base metrics (1.78 m before per-person height/build scaling).
  */
 export const NPC_ADULT_METRICS: HumanoidMetrics = {
   totalHeight: 1.78,
-  ankleY: 0.080,
-  kneeY: 0.498,
-  hipY: 0.936,
-  hipHalfSpan: 0.092,
-  waistY: 1.090,
-  chestY: 1.305,
-  shoulderY: 1.434,
-  shoulderHalfSpan: 0.178,
-  neckBaseY: 1.506,
-  headCenterY: 1.652,
-  headRadiusX: 0.074,
-  headRadiusY: 0.104,
-  headRadiusZ: 0.092,
-  thighLength: 0.936 - 0.498,
-  shinLength: 0.498 - 0.080,
-  upperArmLength: 0.288,
-  forearmLength: 0.254,
+  ankleY: 0.082,
+  kneeY: 0.502,
+  hipY: 0.938,
+  hipHalfSpan: 0.094,
+  waistY: 1.092,
+  chestY: 1.308,
+  shoulderY: 1.442,
+  shoulderHalfSpan: 0.184,
+  neckBaseY: 1.502,
+  headCenterY: 1.645,
+  headRadiusX: 0.082,
+  headRadiusY: 0.111,
+  headRadiusZ: 0.098,
+  thighLength: 0.938 - 0.502,
+  shinLength: 0.502 - 0.082,
+  upperArmLength: 0.292,
+  forearmLength: 0.256,
 };
 
 export interface HumanoidRigBones {
@@ -117,10 +118,12 @@ export interface HumanoidRigBones {
   footR: THREE.Bone;
 }
 
+const CERVICAL_SPINE_Z = -0.016;
+
 export function createHumanoidSkeleton(m: HumanoidMetrics, feminine = false): HumanoidRigBones {
   const shoulderSpan = m.shoulderHalfSpan * (feminine ? 0.87 : 1.0);
   const hipSpan = m.hipHalfSpan * (feminine ? 1.04 : 1.0);
-  const clavX = 0.044 * (feminine ? 0.88 : 1.0);
+  const clavX = 0.046 * (feminine ? 0.88 : 1.0);
 
   const bones: THREE.Bone[] = new Array(19);
   const makeBone = (idx: number, name: string, x: number, y: number, z: number, parent?: THREE.Bone) => {
@@ -135,8 +138,8 @@ export function createHumanoidSkeleton(m: HumanoidMetrics, feminine = false): Hu
   const pelvis = makeBone(BONE_INDEX.pelvis, "pelvis", 0, m.hipY, 0);
   const spine = makeBone(BONE_INDEX.spine, "spine", 0, m.waistY - m.hipY, 0, pelvis);
   const chest = makeBone(BONE_INDEX.chest, "chest", 0, m.chestY - m.waistY, 0, spine);
-  const neck = makeBone(BONE_INDEX.neck, "neck", 0, m.neckBaseY - m.chestY, 0, chest);
-  const head = makeBone(BONE_INDEX.head, "head", 0, m.headCenterY - m.neckBaseY, 0, neck);
+  const neck = makeBone(BONE_INDEX.neck, "neck", 0, m.neckBaseY - m.chestY, CERVICAL_SPINE_Z, chest);
+  const head = makeBone(BONE_INDEX.head, "head", 0, m.headCenterY - m.neckBaseY, -CERVICAL_SPINE_Z, neck);
 
   const clavicleL = makeBone(BONE_INDEX.clavicleL, "clavicleL", clavX, m.shoulderY - m.chestY, 0, chest);
   const upperArmL = makeBone(BONE_INDEX.upperArmL, "upperArmL", shoulderSpan - clavX, 0, 0, clavicleL);
@@ -153,7 +156,8 @@ export function createHumanoidSkeleton(m: HumanoidMetrics, feminine = false): Hu
   const footL = makeBone(BONE_INDEX.footL, "footL", 0, -m.shinLength, 0, shinL);
 
   const thighR = makeBone(BONE_INDEX.thighR, "thighR", -hipSpan, 0, 0, pelvis);
-  const shinR = makeBone(BONE_INDEX.shinR, "shinR", 0, -m.thighLength, 0, thighR);
+  const shinR = makeBone(BONE_INDEX.shinR, "shinL_R", 0, -m.thighLength, 0, thighR);
+  shinR.name = "shinR";
   const footR = makeBone(BONE_INDEX.footR, "footR", 0, -m.shinLength, 0, shinR);
 
   pelvis.updateMatrixWorld(true);
@@ -195,7 +199,7 @@ export function resetHumanoidSkeletonPose(
 ): void {
   const shoulderSpan = m.shoulderHalfSpan * (feminine ? 0.87 : 1.0);
   const hipSpan = m.hipHalfSpan * (feminine ? 1.04 : 1.0);
-  const clavX = 0.044 * (feminine ? 0.88 : 1.0);
+  const clavX = 0.046 * (feminine ? 0.88 : 1.0);
 
   for (const b of rig.bones) {
     b.rotation.set(0, 0, 0);
@@ -206,8 +210,8 @@ export function resetHumanoidSkeletonPose(
   rig.pelvis.position.set(0, m.hipY, 0);
   rig.spine.position.set(0, m.waistY - m.hipY, 0);
   rig.chest.position.set(0, m.chestY - m.waistY, 0);
-  rig.neck.position.set(0, m.neckBaseY - m.chestY, 0);
-  rig.head.position.set(0, m.headCenterY - m.neckBaseY, 0);
+  rig.neck.position.set(0, m.neckBaseY - m.chestY, CERVICAL_SPINE_Z);
+  rig.head.position.set(0, m.headCenterY - m.neckBaseY, -CERVICAL_SPINE_Z);
 
   rig.clavicleL.position.set(clavX, m.shoulderY - m.chestY, 0);
   rig.upperArmL.position.set(shoulderSpan - clavX, 0, 0);
@@ -235,7 +239,6 @@ export function updateHumanoidSkeletonMetrics(
 ): void {
   resetHumanoidSkeletonPose(rig, m, feminine);
 
-  // Compute boneInverses strictly in character-local bind space (isolated from root world translation/rotation/scale)
   const savedParent = rig.rootBone.parent;
   if (savedParent) rig.rootBone.parent = null;
   rig.rootBone.updateMatrixWorld(true);
@@ -319,7 +322,7 @@ export function applyHumanoidSkinWeights(
     if (d === "auto") {
       if (y >= m.neckBaseY + 0.04) d = "head";
       else if (y < m.hipY - 0.08 && absX > 0.025) d = x >= 0 ? "legL" : "legR";
-      else if (absX > shoulderSpan * 0.96 && y <= m.shoulderY + 0.06 && y >= wristY - 0.20) {
+      else if (absX > Math.max(shoulderSpan * 1.02, 0.176) && y <= m.shoulderY + 0.06 && y >= wristY - 0.20) {
         d = x >= 0 ? "armL" : "armR";
       } else {
         d = "torso";
@@ -327,8 +330,8 @@ export function applyHumanoidSkinWeights(
     }
 
     if (d === "head") {
-      const tHead = smoothstep(m.neckBaseY - 0.01, m.headCenterY - 0.055, y);
-      const tNeck = smoothstep(m.shoulderY + 0.01, m.neckBaseY + 0.015, y);
+      const tHead = smoothstep(m.neckBaseY - 0.01, m.headCenterY - 0.065, y);
+      const tNeck = smoothstep(m.shoulderY + 0.01, m.neckBaseY + 0.012, y);
       if (tHead >= 0.995) {
         push4(i, BONE_INDEX.head, 1);
       } else if (tNeck >= 0.995) {
@@ -349,22 +352,22 @@ export function applyHumanoidSkinWeights(
       const fore = sideL ? BONE_INDEX.forearmL : BONE_INDEX.forearmR;
       const hand = sideL ? BONE_INDEX.handL : BONE_INDEX.handR;
 
-      if (y > elbowY + 0.045) {
-        // Continuous C1 deltoid-clavicle-chest socket blend with zero threshold seams
+      if (y > elbowY + 0.048) {
+        // Continuous C1 deltoid-clavicle-chest socket blend
         const socketMask =
-          smoothstep(m.shoulderY - 0.095, m.shoulderY - 0.005, y) *
-          (1 - smoothstep(shoulderSpan - 0.032, shoulderSpan + 0.034, absX));
-        const chestW = socketMask * (1 - smoothstep(m.chestY + 0.04, m.shoulderY - 0.012, y)) * 0.42;
-        const clavW = socketMask * (1 - chestW) * 0.84;
+          smoothstep(m.shoulderY - 0.105, m.shoulderY + 0.005, y) *
+          (1 - smoothstep(shoulderSpan - 0.036, shoulderSpan + 0.036, absX));
+        const chestW = socketMask * (1 - smoothstep(m.chestY + 0.03, m.shoulderY - 0.010, y)) * 0.44;
+        const clavW = socketMask * (1 - chestW) * 0.82;
         const upW = Math.max(0, 1 - chestW - clavW);
         push4(i, up, upW, clav, clavW, BONE_INDEX.chest, chestW);
-      } else if (y > elbowY - 0.045) {
-        const t = smoothstep(elbowY + 0.045, elbowY - 0.045, y);
+      } else if (y > elbowY - 0.048) {
+        const t = smoothstep(elbowY + 0.048, elbowY - 0.048, y);
         push4(i, up, 1 - t, fore, t);
       } else if (y > wristY + 0.028) {
         push4(i, fore, 1);
-      } else if (y > wristY - 0.025) {
-        const t = smoothstep(wristY + 0.028, wristY - 0.025, y);
+      } else if (y > wristY - 0.024) {
+        const t = smoothstep(wristY + 0.028, wristY - 0.024, y);
         push4(i, fore, 1 - t, hand, t);
       } else {
         push4(i, hand, 1);
@@ -378,18 +381,18 @@ export function applyHumanoidSkinWeights(
       const shin = sideL ? BONE_INDEX.shinL : BONE_INDEX.shinR;
       const foot = sideL ? BONE_INDEX.footL : BONE_INDEX.footR;
 
-      if (y > m.hipY - 0.055) {
-        const hipT = smoothstep(m.hipY + 0.035, m.hipY - 0.055, y);
-        push4(i, pelvisWeightBone(), 1 - hipT, thigh, hipT);
-      } else if (y > m.kneeY + 0.045) {
+      if (y > m.hipY - 0.060) {
+        const hipT = smoothstep(m.hipY + 0.040, m.hipY - 0.060, y);
+        push4(i, BONE_INDEX.pelvis, 1 - hipT, thigh, hipT);
+      } else if (y > m.kneeY + 0.046) {
         push4(i, thigh, 1);
-      } else if (y > m.kneeY - 0.045) {
-        const t = smoothstep(m.kneeY + 0.045, m.kneeY - 0.045, y);
+      } else if (y > m.kneeY - 0.046) {
+        const t = smoothstep(m.kneeY + 0.046, m.kneeY - 0.046, y);
         push4(i, thigh, 1 - t, shin, t);
       } else if (y > m.ankleY + 0.032) {
         push4(i, shin, 1);
-      } else if (y > m.ankleY - 0.025) {
-        const t = smoothstep(m.ankleY + 0.032, m.ankleY - 0.025, y);
+      } else if (y > m.ankleY - 0.024) {
+        const t = smoothstep(m.ankleY + 0.032, m.ankleY - 0.024, y);
         push4(i, shin, 1 - t, foot, t);
       } else {
         push4(i, foot, 1);
@@ -397,9 +400,8 @@ export function applyHumanoidSkinWeights(
       continue;
     }
 
-    // Torso (plus pelvis/spine/chest/neck/clavicles seamlessly integrated)
+    // Torso (pelvis/spine/chest/neck/clavicles seamlessly integrated, zero arm-bone weights)
     if (y < m.hipY - 0.02) {
-      // Skirt / apron / coat tails below hip crease gently follow thigh swing slightly on sides
       const legMix = smoothstep(m.hipY - 0.02, m.kneeY, y) * smoothstep(0.03, 0.14, absX) * 0.52;
       const legBone = x >= 0 ? BONE_INDEX.thighL : BONE_INDEX.thighR;
       push4(i, BONE_INDEX.pelvis, 1 - legMix, legBone, legMix);
@@ -410,19 +412,15 @@ export function applyHumanoidSkinWeights(
       const t = smoothstep(m.waistY, m.chestY, y);
       push4(i, BONE_INDEX.spine, 1 - t, BONE_INDEX.chest, t);
     } else if (y < m.neckBaseY) {
-      const neckT = smoothstep(m.shoulderY - 0.01, m.neckBaseY, y) * (1 - smoothstep(0.04, 0.11, absX));
+      const neckT = smoothstep(m.shoulderY + 0.005, m.neckBaseY, y) * (1 - smoothstep(0.045, 0.115, absX));
       const clavT = smoothstep(0.06, shoulderSpan * 0.85, absX) * smoothstep(m.chestY + 0.04, m.shoulderY, y);
       const clav = x >= 0 ? BONE_INDEX.clavicleL : BONE_INDEX.clavicleR;
       const chestW = Math.max(0.05, 1 - neckT - clavT);
       push4(i, BONE_INDEX.chest, chestW, BONE_INDEX.neck, neckT, clav, clavT);
     } else {
-      const headT = smoothstep(m.neckBaseY + 0.01, m.headCenterY - 0.055, y);
+      const headT = smoothstep(m.neckBaseY + 0.008, m.headCenterY - 0.068, y);
       push4(i, BONE_INDEX.neck, 1 - headT, BONE_INDEX.head, headT);
     }
-  }
-
-  function pelvisWeightBone() {
-    return BONE_INDEX.pelvis;
   }
 
   geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(indices, 4));
