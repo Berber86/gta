@@ -1786,6 +1786,9 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
       pots.current.instanceMatrix.needsUpdate = true;
       shrubs.current.instanceMatrix.needsUpdate = true;
       shrubSprays.current.instanceMatrix.needsUpdate = true;
+      pots.current.computeBoundingSphere();
+      shrubs.current.computeBoundingSphere();
+      shrubSprays.current.computeBoundingSphere();
     }
   }, [planters]);
   return <group>
@@ -1822,7 +1825,14 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
         {[-0.85, 0.85].map((zOff) => <mesh key={zOff} position={[side * 0.28, 0.35, zOff]} material={shelterFrame}>
           <boxGeometry args={[0.08, 0.6, 0.08]} />
         </mesh>)}
+        <mesh position={[0, 1.55, 1.76]} material={shelterFrame}>
+          <boxGeometry args={[1.12, 1.62, 0.04]} />
+        </mesh>
         <mesh position={[0, 1.55, 1.79]}>
+          <planeGeometry args={[1.05, 1.55]} />
+          <meshStandardMaterial map={ad} roughness={0.75} />
+        </mesh>
+        <mesh position={[0, 1.55, 1.73]} rotation-y={Math.PI}>
           <planeGeometry args={[1.05, 1.55]} />
           <meshStandardMaterial map={ad} roughness={0.75} />
         </mesh>

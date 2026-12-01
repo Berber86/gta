@@ -444,15 +444,16 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
   } else if (kind === "diner") {
     const run = Math.min(3.6, width - 1.4);
     const counterV = -halfW + 0.6 + run / 2;
-    stand("box", 1.9, counterV, 0.7, 1.02, run, "#8d3a34", { solid: true });
-    place("box", 1.9, floorY + 1.05, counterV, 0.62, 0.06, run, "#d9cdb6");
+    paneledCounter(1.9, counterV, 0.7, 1.05, run, "#8d3a34", "#a3463f", "#d9cdb6");
     // The card by the till: today's plate, written on the same slate as the menu.
     place("box", 1.72, floorY + 1.02, counterV + run / 2 - 0.34, 0.04, 0.26, 0.2, "#23262b", { board: "card" });
     stand("plate", 1.72, counterV - run / 2 + 0.42, 0.26, 0.035, 0.26, "#e8e2d2");
+    place("mug", 1.74, floorY + 1.11, counterV - run / 2 + 0.72, 0.09, 0.11, 0.09, "#e8e2d2");
     for (let i = 0; i < 4; i++) {
       const v = counterV - run / 2 + 0.6 + (i * (run - 1.2)) / 3;
-      stand("cylinder", 1.05, v, 0.34, 0.64, 0.34, "#b8443c", { solid: true });
-      stand("cylinder", 1.05, v, 0.1, 0.6, 0.1, "#5a5f62");
+      stand("cylinder", 1.05, v, 0.26, 0.04, 0.26, "#9aa1a6", { finish: "metal" });
+      stand("cylinder", 1.05, v, 0.09, 0.60, 0.09, "#9aa1a6", { solid: true, finish: "metal" });
+      place("cylinder", 1.05, floorY + 0.635, v, 0.36, 0.07, 0.36, "#b8443c", { solid: true });
     }
     for (const price of [0, 1]) {
       const v = halfW - 1.5 - price * 1.9;
@@ -471,9 +472,9 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
       place("sphere", 2.1, 2.62, v, 0.12, 0.12, 0.12, "#fff0c8", { lit: true });
     }
   } else {
-    stand("box", depth - 1.15, -halfW + 1.7, 1.0, 0.88, 2.2, "#6d5a44", { solid: true });
+    paneledCounter(depth - 1.15, -halfW + 1.7, 1.0, 0.90, 2.2, "#6d5a44", "#7e6850", "#b8aa94");
     for (let i = 0; i < 5; i++) {
-      place("box", depth - 1.15, floorY + 0.99, -halfW + 0.85 + i * 0.36, 0.24, 0.22, 1.3, CLOTH[random.integer(0, CLOTH.length)]);
+      place("box", depth - 1.15, floorY + 1.01, -halfW + 0.85 + i * 0.36, 0.24, 0.22, 1.3, CLOTH[random.integer(0, CLOTH.length)]);
     }
     for (let i = 0; i < 2; i++) {
       const v = halfW - 1.25 - i * 0.95;
@@ -485,8 +486,10 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     // Mannequin on a stand, near the window.
     stand("cylinder", 1.5, halfW - 1.7, 0.3, 0.06, 0.3, "#3a3a3c");
     stand("cylinder", 1.5, halfW - 1.7, 0.08, 1.0, 0.08, "#3a3a3c");
-    place("cylinder", 1.5, 1.42, halfW - 1.7, 0.34, 0.62, 0.26, "#c9bda6", { solid: true });
-    place("sphere", 1.5, 1.86, halfW - 1.7, 0.22, 0.24, 0.22, "#c9bda6");
+    place("cylinder", 1.5, 1.36, halfW - 1.7, 0.30, 0.50, 0.24, "#c9bda6", { solid: true });
+    place("cylinder", 1.5, 1.66, halfW - 1.7, 0.36, 0.18, 0.28, "#c9bda6");
+    place("cylinder", 1.5, 1.80, halfW - 1.7, 0.10, 0.10, 0.10, "#8a734a", { finish: "metal" });
+    place("sphere", 1.5, 1.88, halfW - 1.7, 0.08, 0.08, 0.08, "#8a734a", { finish: "metal" });
   }
 
   // What the window actually shows. From the pavement you look through the

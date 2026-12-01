@@ -66,11 +66,30 @@ function RendererSize({ onSize }: { onSize: (size: { width: number; height: numb
  */
 function ShadowFollow({ target, profile, tier }: { target: React.RefObject<THREE.DirectionalLight | null>; profile: AtmosphereProfile; tier: QualityTier }) {
   const extent = shadowExtent(profile);
-  const mapSize = shadowMapSize(qualityProfile(tier), 2048);
+  const quality = qualityProfile(tier);
+  const mapSize = shadowMapSize(quality, 2048);
   const texel = (extent * 2) / mapSize;
-  useFrame(() => {
+  const accumulator = useRef(0);
+  useLayoutEffect(() => {
     const light = target.current;
     if (!light) return;
+    const focus = focusPosition();
+    const anchorX = Math.round(focus.x / texel) * texel;
+    const anchorZ = Math.round(focus.z / texel) * texel;
+    const direction = shadowDirection(profile.sunDirection);
+    light.position.set(anchorX + direction.x * 70, direction.y * 70, anchorZ + direction.z * 70);
+    light.target.position.set(anchorX, 0, anchorZ);
+    light.target.updateMatrixWorld();
+  }, [target, profile, texel]);
+  useFrame((_, delta) => {
+    const light = target.current;
+    if (!light) return;
+    if (tier !== "high") {
+      accumulator.current += Math.min(delta, 0.1);
+      const interval = 1 / Math.max(1, quality.shadowUpdatesPerSecond);
+      if (accumulator.current < interval) return;
+      accumulator.current = 0;
+    }
     // Snap the anchor to the texel grid in light space; without this the whole
     // shadow map shimmers as the car creeps forward.
     const focus = focusPosition();
@@ -123,7 +142,7 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
   );
 }
 
-function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
+function ProceduralEnvironment({ profile, tier }: { profile: AtmosphereProfile; tier: QualityTier }) {
   const grad = useMemo(() => createSkyTexture(profile), [profile]);
   const sun = useMemo(() => {
     const direction = normalizedDirection(profile.sunDirection);
@@ -133,7 +152,7 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
   useEffect(() => () => grad.dispose(), [grad]);
   const reflection = surfaceLighting(profile.id, useSettings((state) => state.preferences.weather));
   return (
-    <Environment resolution={128} frames={1} background={false}>
+    <Environment resolution={tier === "high" ? 128 : 64} frames={1} background={false}>
       <mesh scale={200}>
         <sphereGeometry args={[1, 32, 16]} />
         <meshBasicMaterial map={grad} side={THREE.BackSide} />
@@ -273,7 +292,7 @@ export function Scene() {
         horizonPower={profile.horizonPower}
       />
       <Suspense fallback={null}>
-        <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
+        <ProceduralEnvironment key={`${timeOfDay}-${weather}-${tier}`} profile={profile} tier={tier} />
         <CloudCover profile={profile} count={tierQuality.clouds * CLOUDS_PER_SLOT} cells={tier === "high" ? 2 : 1} />
         <Lighting profile={profile} tier={tier} />
         {enableLampPointLights && <CityIllumination key={worldScope} intensity={profile.streetLights} tier={tier} scope={worldScope} />}
