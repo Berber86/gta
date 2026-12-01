@@ -189,10 +189,10 @@ function WetPatches({ scope }: { scope: WorldScope }) {
       map={texture}
       color="#b6c6cb"
       transparent
-      opacity={0.55}
-      roughness={0.2}
-      metalness={0}
-      envMapIntensity={1.2}
+      opacity={0.62}
+      roughness={0.05}
+      metalness={0.14}
+      envMapIntensity={2.1}
       depthWrite={false}
       polygonOffset
       polygonOffsetFactor={-1}
@@ -200,7 +200,7 @@ function WetPatches({ scope }: { scope: WorldScope }) {
   </instancedMesh>;
 }
 
-function Ripples({ low }: { low: boolean }) {
+function Ripples({ low, scope }: { low: boolean; scope: WorldScope }) {
   const group = useRef<THREE.Group>(null);
   const mesh = useRef<THREE.InstancedMesh>(null);
   const elapsed = useRef(0);
@@ -212,7 +212,7 @@ function Ripples({ low }: { low: boolean }) {
     group.current.position.set(focus.x, 0, focus.z);
     seeds.forEach((seed, i) => {
       const age = rippleAge(elapsed.current, seed);
-      const visible = isDriveable(focus.x + seed.x, focus.z + seed.z) && age < 0.85;
+      const visible = isDriveable(focus.x + seed.x, focus.z + seed.z, scope) && age < 0.85;
       const scale = visible ? seed.radius * (0.35 + age) : 0.0001;
       transform.position.set(seed.x, 0.035, seed.z);
       transform.rotation.set(-Math.PI / 2, 0, 0);
@@ -225,7 +225,7 @@ function Ripples({ low }: { low: boolean }) {
   return <group ref={group}>
     <instancedMesh ref={mesh} args={[undefined, undefined, seeds.length]} frustumCulled={false}>
       <ringGeometry args={[0.88, 1, 20]} />
-      <meshBasicMaterial color="#b6cdd2" transparent opacity={0.42} depthWrite={false} />
+      <meshBasicMaterial color="#c4dbe0" transparent opacity={0.34} depthWrite={false} />
     </instancedMesh>
   </group>;
 }
@@ -248,7 +248,7 @@ export function WeatherEffects({
     {weather === "rain" && <>
       <WetPatches scope={scope} />
       <Rain low={low} night={night} />
-      <Ripples low={low} />
+      <Ripples low={low} scope={scope} />
     </>}
   </>;
 }

@@ -26,7 +26,7 @@ import { BUS_STOPS, streetPlanters, streetTrees } from "../composition/streetTre
 import { createStreetLights } from "../graphics/streetLights.ts";
 import { createUtilityPoles, createWarningSigns } from "../composition/utilityLines.ts";
 import { createSpeedSigns } from "../graphics/streetDetails.ts";
-import { createStorefront, shopName, type Storefront } from "../storefronts/layout.ts";
+import { createStorefront, shopName, type ShopKind, type Storefront } from "../storefronts/layout.ts";
 
 export const PLAYER_RADIUS = 0.34;
 export const PLAYER_CAR_HALF_WIDTH = 1.08;
@@ -66,7 +66,7 @@ const SHOP_DOOR_WIDTH = 1.25;
 export interface ShopRoom extends BoxObstacle {
   name: string;
   subtitle: string;
-  kind: string;
+  kind: ShopKind;
   direction: -1 | 1;
   wallX: number;
 }

@@ -2089,6 +2089,11 @@ function DistrictAutoServiceBay() {
           <meshStandardMaterial color="#dfa933" roughness={0.78} />
         </mesh>
       ))}
+      {/* Glowing diagnostic repair zone ring in front of the service island */}
+      <mesh position={[0, 0.042, 4.65]} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[1.95, 2.25, 28]} />
+        <meshStandardMaterial color="#5be6cc" emissive="#42d6ba" emissiveIntensity={0.85} roughness={0.35} transparent opacity={0.82} />
+      </mesh>
       {/* Raised fuel/diagnostic island at z = -140.4 (local z = +2.1) */}
       <mesh position={[0, 0.09, 2.1]} material={serviceCream} receiveShadow castShadow={high}>
         <boxGeometry args={[8.6, 0.18, 1.35]} />
@@ -2179,6 +2184,11 @@ function ServiceSign({ scope }: { scope: WorldScope }) {
     <mesh position={[0, 4.4, 0.08]}>
       <planeGeometry args={[3.65, 1.4]} />
       <meshStandardMaterial map={sign} roughness={0.7} />
+    </mesh>
+    {/* Repair stop pad on East Ave service turnout */}
+    <mesh position={[-7.6, 0.04, 9]} rotation-x={-Math.PI / 2}>
+      <ringGeometry args={[2.1, 2.45, 28]} />
+      <meshStandardMaterial color="#5be6cc" emissive="#42d6ba" emissiveIntensity={0.85} roughness={0.35} transparent opacity={0.82} />
     </mesh>
   </group>;
 }

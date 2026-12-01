@@ -148,3 +148,41 @@ export function shopkeeperWave(spec: ShopkeeperSpec, elapsed: number, distSq: nu
   const u = t / 2.2;
   return u < 0.25 ? u / 0.25 : u > 0.78 ? (1 - u) / 0.22 : 1;
 }
+
+const TRADE_GREETINGS: Record<ShopKind, readonly string[]> = {
+  cafe: [
+    "Свежий эспрессо только смололи — заходите к стойке!",
+    "На вынос флэт уайт и круассаны — добро пожаловать.",
+  ],
+  florist: [
+    "Сегодня свежий срез: пионы, эвкалипт и чайные розы.",
+    "Соберём букет к закату за пару минут — проходите.",
+  ],
+  market: [
+    "Свежая пресса, холодные напитки и фрукты на полках.",
+    "Всё под рукой — заглядывайте, если что-то в дорогу нужно.",
+  ],
+  books: [
+    "Новые альбомы и винтажные издания у окна — листайте смело.",
+    "В углу спокойное место почитать — рады видеть.",
+  ],
+  diner: [
+    "Кофе из колбы горячий, пирог только из печи — присаживайтесь!",
+    "Кухня работает без перерыва — что вам налить?",
+  ],
+  tailor: [
+    "Снимем мерку и подгоним посадку за день — добро пожаловать.",
+    "Твид, лён и шёлк в каталоге у стола — проходите.",
+  ],
+};
+
+/** Deterministic welcoming phrase shown on the shop plaque when stepping inside. */
+export function shopkeeperGreeting(kind: ShopKind, name: string): string {
+  if (kind === "cafe" && /coast/i.test(name)) {
+    return "Одинарный помол и карамельный латте уже готовы у стойки.";
+  }
+  const pool = TRADE_GREETINGS[kind];
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  return pool[Math.abs(hash) % pool.length];
+}

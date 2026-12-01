@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
 import { batchStorefronts, createStorefront, type ShopKind } from "../src/game/storefronts/layout.ts";
-import { createShopkeeperPedestrian, shopkeeperWave, TRADE_APRON_COLOR } from "../src/game/storefronts/shopkeepers.ts";
+import { createShopkeeperPedestrian, shopkeeperGreeting, shopkeeperWave, TRADE_APRON_COLOR } from "../src/game/storefronts/shopkeepers.ts";
+import { useGame } from "../src/game/store.ts";
 import { computeShopkeeperPose, createShopkeeperRig } from "../src/game/storefronts/shopkeeperRig.ts";
 import { createBaristaRig } from "../src/game/storefronts/heroBaristaRig.ts";
 import { resolveNpcProfile } from "../src/game/cityLife/npcProportions.ts";
@@ -183,4 +184,22 @@ test("hero barista and shopkeeper rigs carry skin SSS, fabric sheen, and valid v
     }
     keeper.dispose();
   }
+});
+
+test("shopkeeperGreeting provides tailored trade greetings and setShopVisit preserves active reference", () => {
+  const coast = shopkeeperGreeting("cafe", "Coast Coffee");
+  assert.ok(coast.length > 10 && /латте|эспрессо|помол/i.test(coast));
+
+  for (const kind of ["cafe", "florist", "market", "books", "diner", "tailor"] as const) {
+    const line = shopkeeperGreeting(kind, `Test ${kind}`);
+    assert.ok(line.length >= 15, `${kind} greeting should be descriptive`);
+    assert.equal(line, shopkeeperGreeting(kind, `Test ${kind}`), "greeting must be deterministic");
+  }
+
+  useGame.getState().setShopVisit({ name: "Coast Coffee", subtitle: "Кофейня", kind: "cafe", greeting: coast });
+  const firstRef = useGame.getState().shopVisit;
+  useGame.getState().setShopVisit({ name: "Coast Coffee", subtitle: "Кофейня", kind: "cafe", greeting: coast });
+  assert.equal(useGame.getState().shopVisit, firstRef, "repeating same shop keeps plaque timer stable");
+  useGame.getState().setShopVisit(null);
+  assert.equal(useGame.getState().shopVisit, null);
 });

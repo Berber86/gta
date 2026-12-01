@@ -50,7 +50,7 @@ interface GameState {
   canEnterCar: boolean;
   canExitCar: boolean;
   /** The shop the player is standing in, for the plaque; null in the street. */
-  shopVisit: { name: string; subtitle: string; kind: string } | null;
+  shopVisit: { name: string; subtitle: string; kind: string; greeting?: string } | null;
   fps: number | null;
   paused: boolean;
   mapOpen: boolean;
@@ -68,7 +68,7 @@ interface GameState {
   setPaused: (paused: boolean) => void;
   setMapOpen: (open: boolean) => void;
   setSettingsOpen: (open: boolean) => void;
-  setShopVisit: (visit: { name: string; subtitle: string; kind: string } | null) => void;
+  setShopVisit: (visit: { name: string; subtitle: string; kind: string; greeting?: string } | null) => void;
   repair: () => void;
 }
 
@@ -235,7 +235,9 @@ export const useGame = create<GameState>((set, get) => ({
     set({ settingsOpen, paused: settingsOpen, mapOpen: false });
   },
   setShopVisit: (shopVisit) => {
-    if (get().shopVisit === shopVisit) return;
+    const prev = get().shopVisit;
+    if (prev === shopVisit) return;
+    if (prev && shopVisit && prev.name === shopVisit.name && prev.kind === shopVisit.kind) return;
     set({ shopVisit });
   },
   repair: () => set({ damage: 0 }),

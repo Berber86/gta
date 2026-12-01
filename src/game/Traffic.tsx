@@ -395,6 +395,11 @@ function NpcCar({
     if (grp?.visible) {
       m.current?.setWheels(spin.current, wheelSteer);
       m.current?.setBrake(braking.current);
+      const blinkOn = turn.current && Math.sin(signalClock.time * Math.PI * 3.8) > 0;
+      const turnDir: -1 | 0 | 1 = blinkOn
+        ? (turn.current!.kind === "avenue-south" || turn.current!.kind === "avenue-north" ? -1 : 1)
+        : 0;
+      m.current?.setTurnSignal?.(turnDir);
     }
   });
 

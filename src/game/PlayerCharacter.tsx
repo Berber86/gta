@@ -8,6 +8,7 @@ import { useQuality } from "./performance/QualityContext";
 import { useSettings } from "./settings/store";
 import { recordDriving, recordImpact } from "./telemetry/store";
 import { soundEngine } from "./audio/soundEngine";
+import { shopkeeperGreeting } from "./storefronts/shopkeepers";
 import { createHeroTextures } from "./player/heroTextures";
 import { createHeroRig } from "./player/heroRig";
 import { computeHeroPose } from "./player/heroPose";
@@ -231,7 +232,16 @@ export function PlayerCharacter() {
           lastShop.current = shopKey;
           if (room) soundEngine.playShopBell();
         }
-        st.setShopVisit(room ? { name: room.name, subtitle: room.subtitle, kind: room.kind } : null);
+        st.setShopVisit(
+          room
+            ? {
+                name: room.name,
+                subtitle: room.subtitle,
+                kind: room.kind,
+                greeting: shopkeeperGreeting(room.kind, room.name),
+              }
+            : null,
+        );
       }
 
       // Third-person walking camera framed slightly above chest/head

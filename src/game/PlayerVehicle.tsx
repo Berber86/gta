@@ -32,7 +32,11 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
   const group = useRef<THREE.Group>(null);
   const wheels = useRef<THREE.Object3D[]>([]);
   const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: "#260204", emissive: "#d90814", emissiveIntensity: 1.55, toneMapped: false }), []);
-  useEffect(() => () => tail.dispose(), [tail]);
+  const reverse = useMemo(() => new THREE.MeshStandardMaterial({ color: "#d6dee8", emissive: "#eef6ff", emissiveIntensity: 0, roughness: 0.2, toneMapped: false }), []);
+  useEffect(() => () => {
+    tail.dispose();
+    reverse.dispose();
+  }, [tail, reverse]);
   const tailSpriteL = useRef<THREE.Sprite>(null);
   const tailSpriteR = useRef<THREE.Sprite>(null);
   const glowTex = useMemo(() => getVehicleGlowTexture(), []);
@@ -97,6 +101,9 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
       const s = on ? 0.72 : 0.46;
       if (tailSpriteL.current) tailSpriteL.current.scale.set(s, s * 0.56, 1);
       if (tailSpriteR.current) tailSpriteR.current.scale.set(s, s * 0.56, 1);
+    },
+    setReverse(on) {
+      reverse.emissiveIntensity = on ? 3.4 : 0;
     },
     get group() {
       return group.current;
@@ -187,7 +194,7 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
           </sprite>
         </>
       )}
-      {/* Rear license plate + subtle warm backlight */}
+      {/* Rear license plate + subtle warm backlight + twin reverse lamps */}
       <mesh position={[0, 0.53, 2.21]}>
         <boxGeometry args={[0.48, 0.13, 0.025]} />
         <meshStandardMaterial
@@ -197,6 +204,12 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
           roughness={0.45}
         />
       </mesh>
+      {[-0.35, 0.35].map((x) => (
+        <mesh key={`rev-${x}`} position={[x, 0.56, 2.21]}>
+          <boxGeometry args={[0.11, 0.04, 0.025]} />
+          <primitive object={reverse} attach="material" />
+        </mesh>
+      ))}
     </group>
   );
 });
@@ -212,6 +225,8 @@ export const PlayerVehicle = forwardRef<CarModelHandle, { color: string; allowHe
   useImperativeHandle(ref, () => ({
     setWheels: (s, st) => (real.current ?? fallback.current)?.setWheels(s, st),
     setBrake: (on) => (real.current ?? fallback.current)?.setBrake(on),
+    setReverse: (on) => (real.current ?? fallback.current)?.setReverse?.(on),
+    setTurnSignal: (dir) => (real.current ?? fallback.current)?.setTurnSignal?.(dir),
     get group() {
       return (real.current ?? fallback.current)?.group ?? null;
     },

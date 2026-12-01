@@ -262,6 +262,14 @@ function useKeyboard() {
         return;
       }
       if (state.playerMode === "driving") {
+        if (e.code === "KeyH") {
+          if (!e.repeat) {
+            soundEngine.unlock();
+            soundEngine.playHorn();
+          }
+          e.preventDefault();
+          return;
+        }
         const action = drivingMap[e.code];
         if (action) {
           inputManager.press(action, `key:${e.code}`);
@@ -618,6 +626,7 @@ function ShopPlaque() {
       <span className="shop-plaque__eyebrow">ВЫ В МАГАЗИНЕ</span>
       <span className="shop-plaque__name">{visit.name}</span>
       <span className="shop-plaque__subtitle">{visit.subtitle}</span>
+      {visit.greeting && <span className="shop-plaque__greeting">«{visit.greeting}»</span>}
     </div>
   );
 }
@@ -775,7 +784,7 @@ export function HUD() {
             >
               В ПУТЬ
             </button>
-            <div className="mt-4 text-[11px] text-white/50">Телефон: держите горизонтально · руль/джойстик, ВЫЙТИ/СЕСТЬ · ПК: WASD / стрелки, Shift — бег, F — авто, M — карта</div>
+            <div className="mt-4 text-[11px] text-white/50">Телефон: держите горизонтально · руль/джойстик, ВЫЙТИ/СЕСТЬ · ПК: WASD / стрелки, Shift — бег, F — авто, H — гудок, M — карта</div>
             <button className="menu-settings" onClick={() => useGame.getState().setSettingsOpen(true)}>Настройки</button>
           </div>
         </div>

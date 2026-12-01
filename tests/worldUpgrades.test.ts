@@ -180,7 +180,10 @@ test("procedural sound engine safely toggles and handles calls without DOM Audio
   });
   soundEngine.playImpact(0.6);
   soundEngine.playCarDoor();
+  soundEngine.playShopBell();
   soundEngine.playFootstep(true);
+  soundEngine.playHorn();
+  soundEngine.playRepair();
   const next = soundEngine.toggle();
   assert.equal(next, !initial);
   soundEngine.setEnabled(initial);
