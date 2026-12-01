@@ -500,7 +500,7 @@ function Road({ scope }: { scope: WorldScope }) {
         <planeGeometry args={[3.2, 0.7]} />
         <meshStandardMaterial color="#e4e4dc" map={paintWear} roughness={0.78} />
       </instancedMesh>
-      <instancedMesh ref={tireSheenRef} args={[undefined, undefined, Math.max(1, tireTracks.length)]} receiveShadow>
+      <instancedMesh ref={tireSheenRef} args={[undefined, undefined, Math.max(1, tireTracks.length)]}>
         <planeGeometry />
         <meshStandardMaterial
           color="#1f2124"
@@ -610,21 +610,34 @@ function Buildings({ scope }: { scope: WorldScope }) {
 
   const seamPiers = useMemo(() => {
     const out: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [];
-    for (const side of [-1, 1] as const) {
-      const row = data
-        .filter((b) => Math.sign(b.x) === side && Math.abs(Math.abs(b.x) - b.d / 2 - 11.3) < 0.8)
-        .sort((a, b) => a.z - b.z);
+    const rows = new Map<string, B[]>();
+    for (const b of data) {
+      const ave = Math.round(b.x / 68) * 68;
+      const dx = b.x - ave;
+      const side = Math.sign(dx);
+      if (side === 0) continue;
+      if (Math.abs(Math.abs(dx) - b.d / 2 - 11.3) >= 0.85) continue;
+      const key = `${ave}:${side}`;
+      const list = rows.get(key) ?? [];
+      list.push(b);
+      rows.set(key, list);
+    }
+    for (const [key, row] of rows.entries()) {
+      const [aveStr, sideStr] = key.split(":");
+      const ave = Number(aveStr);
+      const side = Number(sideStr);
+      row.sort((a, b) => a.z - b.z);
       for (let i = 0; i < row.length - 1; i++) {
         const a = row[i];
         const b = row[i + 1];
         const gap = (b.z - b.w / 2) - (a.z + a.w / 2);
         if (gap <= 0.05 || gap >= 1.85) continue;
         const h = Math.min(a.h, b.h);
-        const faceA = Math.abs(a.x) - a.d / 2;
-        const faceB = Math.abs(b.x) - b.d / 2;
+        const faceA = Math.abs(a.x - ave) - a.d / 2;
+        const faceB = Math.abs(b.x - ave) - b.d / 2;
         const back = Math.max(faceA, faceB) + 0.38;
         out.push({
-          x: side * back,
+          x: ave + side * back,
           y: h / 2,
           z: (a.z + a.w / 2 + b.z - b.w / 2) / 2,
           sx: 0.72,
@@ -1368,7 +1381,7 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
   const castCanopyShadow = quality.tier === "high";
   return (
     <>
-      <instancedMesh ref={wells} args={[wellGeo, undefined, Math.max(1, items.length)]} receiveShadow>
+      <instancedMesh ref={wells} args={[wellGeo, undefined, Math.max(1, items.length)]} receiveShadow={quality.tier === "high"}>
         <meshStandardMaterial vertexColors roughness={0.95} />
       </instancedMesh>
       <instancedMesh ref={trunks} args={[undefined, undefined, Math.max(1, items.length)]} castShadow={quality.tier === "high"} receiveShadow={quality.tier === "high"}>
@@ -1776,7 +1789,7 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
     }
   }, [planters]);
   return <group>
-    <instancedMesh ref={pots} args={[undefined, undefined, Math.max(1, planters.length)]} material={planterStone} castShadow={high} receiveShadow>
+    <instancedMesh ref={pots} args={[undefined, undefined, Math.max(1, planters.length)]} material={planterStone} castShadow={high} receiveShadow={high}>
       <boxGeometry args={[1, 0.55, 1]} />
     </instancedMesh>
     <instancedMesh ref={shrubs} args={[shrubGeo, shrubMat, Math.max(1, planters.length)]} castShadow={high} />
@@ -1879,7 +1892,7 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
     <group>
       {/* Bistro patio terrace tucked cleanly in the sunny pocket north of Clock Square */}
       <SectionGroup z={-46} range={200} from={-56} to={-36}>
-      <mesh position={[-14.3, 0.035, -46]} rotation-x={-Math.PI / 2} receiveShadow>
+      <mesh position={[-14.3, 0.035, -46]} rotation-x={-Math.PI / 2} receiveShadow={high}>
         <planeGeometry args={[5.8, 15.2]} />
         <meshStandardMaterial color="#b3a38c" roughness={0.9} />
       </mesh>
@@ -2222,11 +2235,12 @@ function Billboards({ scope }: { scope: WorldScope }) {
 
 /* ------------------------------------------------------ city landmarks */
 function Landmarks() {
+  const high = useQuality().tier === "high";
   const towerSign = useMemo(() => billboardTexture(["SOLAR TOWER", "SUNSET CITY"], "#243a48", "#f6e4bd"), []);
   const arcadeSign = useMemo(() => billboardTexture(["ARCADIA", "CULTURAL CENTRE"], "#664d40", "#f6e4bd"), []);
   return <>
     <group position={[LANDMARKS[0].x, 0, LANDMARKS[0].z]}>
-      <mesh position={[0, 0.1, 0]} receiveShadow><boxGeometry args={[30, 0.2, 38]} /><meshStandardMaterial color="#a69d8a" roughness={0.9} /></mesh>
+      <mesh position={[0, 0.1, 0]} receiveShadow={high}><boxGeometry args={[30, 0.2, 38]} /><meshStandardMaterial color="#a69d8a" roughness={0.9} /></mesh>
       <group position={[0, 0, 0]}>
         {[[24, 8, 28], [19, 25, 22], [14, 42, 16], [8, 54, 10]].map(([w, h, d], i) =>
           <Monument key={i} kind="tower" width={w} height={h} depth={d} plinth={i === 0 ? 1.2 : 0} />)}
@@ -2239,7 +2253,7 @@ function Landmarks() {
       <mesh position={[-12.1, 5.3, 0]} rotation-y={-Math.PI / 2}><planeGeometry args={[10, 2.6]} /><meshStandardMaterial map={towerSign} /></mesh>
     </group>
     <group position={[LANDMARKS[1].x, 0, LANDMARKS[1].z]}>
-      <mesh position={[0, 0.1, 0]} receiveShadow><boxGeometry args={[32, 0.2, 40]} /><meshStandardMaterial color="#aba493" roughness={0.95} /></mesh>
+      <mesh position={[0, 0.1, 0]} receiveShadow={high}><boxGeometry args={[32, 0.2, 40]} /><meshStandardMaterial color="#aba493" roughness={0.95} /></mesh>
       <Monument kind="hall" width={18} height={18} depth={24} plinth={0.9} />
       {[-1, 1].map((side) => <mesh key={side} position={[9.5, 9, side * 11]} castShadow><boxGeometry args={[3, 18, 3]} /><meshStandardMaterial color="#d7c9ad" roughness={0.75} /></mesh>)}
       <mesh position={[9.5, 18, 0]} rotation-y={Math.PI / 2} castShadow>

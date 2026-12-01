@@ -227,7 +227,9 @@ test("florist hanging baskets have substantial metal rods and pots instead of ha
     }
     const pots = room.fixtures.filter((f) => f.shape === "cylinder" && f.tint === "#a66746" && f.y > 2.2);
     assert.ok(pots.length >= 2, "hanging baskets carry terracotta pots");
-    const floorGreenBlobs = room.fixtures.filter((f) => f.shape === "sphere" && f.tint === "#4b783c" && f.width >= 0.18);
+    const floorGreenBlobs = room.fixtures.filter(
+      (f) => f.shape === "sphere" && ["#4b783c", "#466e38", "#48743a", "#4f7a3f"].includes(f.tint) && f.width >= 0.18,
+    );
     assert.equal(floorGreenBlobs.length, 0, "florist foliage uses layered leaf sprays rather than green spheres");
   }
 });

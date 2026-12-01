@@ -237,4 +237,8 @@ test("hero barista renders as sculpted articulated rig and metal hardware separa
   assert.ok(room.fixtures.some((f) => f.tint === "#8c4e2e"), "cognac leather cushions present");
   assert.ok(room.fixtures.some((f) => f.tint === "#4a3220"), "walnut wainscot & ceiling joists present");
   assert.ok(room.fixtures.some((f) => f.tint === "#ffe0a3" && f.lit), "brass picture-rail light bar present");
+  const edisonBulbs = room.fixtures.filter((f) => f.tint === "#ffd794" && f.lit);
+  assert.equal(edisonBulbs.length, 4, "four Edison pendants span the bar and pastry case");
+  const gantryShelf = room.fixtures.find((f) => f.tint === "#8a6f52" && Math.abs(f.depth - 2.1) < 0.05);
+  assert.ok(gantryShelf && gantryShelf.y < 1.75, "barista gantry sits cleanly between upper and lower back shelves");
 });

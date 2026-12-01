@@ -81,7 +81,7 @@ export function repairPatchTexture(seed = 311): THREE.CanvasTexture {
 export function replacedSlabTexture(seed = 512): THREE.CanvasTexture {
   const [element, ctx] = canvas(128);
   const random = new Random(seed);
-  ctx.fillStyle = "#8d8980";
+  ctx.fillStyle = "#7a7872";
   ctx.fillRect(0, 0, 128, 128);
   const img = ctx.getImageData(0, 0, 128, 128);
   for (let i = 0; i < img.data.length; i += 4) {

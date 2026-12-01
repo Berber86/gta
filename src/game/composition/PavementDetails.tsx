@@ -168,7 +168,8 @@ function TactilePads({ pads }: { pads: readonly TactilePad[] }) {
     ref.current.count = pads.length;
     ref.current.computeBoundingSphere();
   }, [pads]);
-  return <instancedMesh ref={ref} args={[undefined, undefined, Math.max(1, pads.length)]} receiveShadow renderOrder={3}>
+  const tier = useQuality().tier;
+  return <instancedMesh ref={ref} args={[undefined, undefined, Math.max(1, pads.length)]} receiveShadow={tier === "high"} renderOrder={3}>
     <planeGeometry />
     <meshStandardMaterial
       map={texture}
@@ -295,7 +296,7 @@ export function PavementDetails({ scope }: { scope: WorldScope }) {
     <BrickBands bands={plan.bands} />
     <KerbDamp strips={strips} />
     <DecalLayer items={byKind.repair} kind="repair" texture={repairTex} opacity={0.78} roughness={0.96} />
-    <DecalLayer items={byKind.slab} kind="slab" texture={slabTex} opacity={0.48} roughness={0.9} />
+    <DecalLayer items={byKind.slab} kind="slab" texture={slabTex} opacity={0.34} roughness={0.9} />
     <DecalLayer items={byKind.stain} kind="stain" texture={stainTex} opacity={0.62} roughness={0.6} />
     <DecalLayer items={byKind.crack} kind="crack" texture={crackTex} opacity={0.8} roughness={0.7} />
     <DecalLayer items={byKind.gum} kind="gum" texture={gumTex} opacity={0.85} roughness={0.62} />

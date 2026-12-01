@@ -352,12 +352,9 @@ export function dressHeroShop(shop: Storefront): Storefront {
   place("box", board - 0.14, 3.01, -2.4, 0.14, 0.035, 1.15, "#c29a54", { finish: "metal" });
   place("box", board - 0.16, 2.985, -2.4, 0.06, 0.018, 1.05, "#ffe0a3", { lit: true });
   // The gantry behind the bar: one narrow shelf of cups, saucers and glasses
-  // where the barista reaches for them, which is the clutter that makes a bar
-  // look used rather than staged.
-  // It hangs in the band between the two rows of bags, high enough to be seen
-  // over the pastry case from the shop floor rather than only from the bar.
-  const gantryU = 4.46;
-  const gantryTop = 1.96;
+  // where the barista reaches for them, tucked cleanly between the wall shelves.
+  const gantryU = 4.45;
+  const gantryTop = 1.68;
   place("box", gantryU, gantryTop - 0.025, -3.3, 0.30, 0.05, 2.1, "#8a6f52");
   for (let i = 0; i < 3; i++) {
     place("cylinder", gantryU, gantryTop + 0.009 + i * 0.018, -4.18, 0.15, 0.016, 0.15, "#efe9db");
@@ -389,11 +386,12 @@ export function dressHeroShop(shop: Storefront): Storefront {
   }
 
   // The window bays get a cake on a brass stand under a glass cloche in place of
-  // the three loose buns the generator leaves there: at eye height on the
+  // the generic pastries the generator leaves there: at eye height on the
   // street, a cloche says "bakery" faster than any sign.
   for (let i = fixtures.length - 1; i >= 0; i--) {
     const piece = fixtures[i];
-    if (piece.shape === "sphere" && piece.tint === "#d8b070" && Math.abs(piece.z - centerZ) > 3.5) {
+    const u = (wallX - piece.x) * direction;
+    if (u < 0.9 && Math.abs(piece.z - centerZ) > 3.5 && piece.y > floorY + 0.63) {
       fixtures.splice(i, 1);
     }
   }
@@ -414,12 +412,6 @@ export function dressHeroShop(shop: Storefront): Storefront {
     for (let i = 0; i < height; i++) {
       place("cylinder", counterU + 0.14, barTop + 0.028 + i * 0.055, v, 0.10, 0.055, 0.10, i === height - 1 ? "#e9e2ce" : "#f0ebe0");
     }
-  }
-  // Cups hanging over the bar on their own hooks.
-  for (let i = 0; i < 4; i++) {
-    const v = -3.30 + i * 0.34;
-    place("cylinder", 2.55, 2.95, v, 0.02, 0.90, 0.02, "#2f3234", { finish: "metal" });
-    place("cylinder", 2.55, 2.42, v, 0.13, 0.13, 0.13, "#e6e1d4");
   }
   // 4-legged bar stools with circular brass footrest rings & cognac-leather cushions.
   const doorV = doorZ - centerZ;
@@ -574,14 +566,14 @@ export function dressHeroShop(shop: Storefront): Storefront {
   place("cylinder", counterU - 0.12, barTop + 0.055, -1.80, 0.11, 0.11, 0.11, "#dce9ea", { glass: true });
   place("cylinder", counterU - 0.12, barTop + 0.035, -1.80, 0.09, 0.06, 0.09, "#3e2214");
 
-  // Three brass-canopy & fluted-brass Edison pendants suspended over the bar.
-  for (const v of [-3.55, -2.40, -1.25]) {
+  // Four brass-canopy & fluted-brass Edison pendants suspended evenly over the bar & pastry case.
+  for (const v of [-3.70, -2.70, -1.70, -0.70]) {
     place("cylinder", counterU + 0.02, floorY + room.height - 0.015, v, 0.10, 0.03, 0.10, "#c29a54", { finish: "metal" });
     place("cylinder", counterU + 0.02, 2.90, v, 0.018, 1.26, 0.018, "#2a2825", { finish: "metal" });
     place("cylinder", counterU + 0.02, 2.27, v, 0.09, 0.07, 0.09, "#c29a54", { finish: "metal" });
-    place("cylinder", counterU + 0.02, 2.21, v, 0.25, 0.06, 0.25, "#b89149", { finish: "metal" });
-    place("cylinder", counterU + 0.02, 2.13, v, 0.21, 0.13, 0.21, "#f2e7d0", { glass: true });
-    place("sphere", counterU + 0.02, 2.14, v, 0.075, 0.095, 0.075, "#ffd794", { lit: true });
+    place("cylinder", counterU + 0.02, 2.21, v, 0.23, 0.05, 0.23, "#b89149", { finish: "metal" });
+    place("cylinder", counterU + 0.02, 2.13, v, 0.19, 0.13, 0.19, "#f2e7d0", { glass: true });
+    place("sphere", counterU + 0.02, 2.14, v, 0.068, 0.088, 0.068, "#ffd794", { lit: true });
   }
 
   // The barista behind the counter: logical fixtures keep collision/test
