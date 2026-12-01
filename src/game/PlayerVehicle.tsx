@@ -31,21 +31,56 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
   const { scene } = useGLTF(CAR_URL, DRACO_PATH) as unknown as { scene: THREE.Group };
   const group = useRef<THREE.Group>(null);
   const wheels = useRef<THREE.Object3D[]>([]);
-  const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: "#260204", emissive: "#d90814", emissiveIntensity: 1.55, toneMapped: false }), []);
-  const reverse = useMemo(() => new THREE.MeshStandardMaterial({ color: "#d6dee8", emissive: "#eef6ff", emissiveIntensity: 0, roughness: 0.2, toneMapped: false }), []);
-  useEffect(() => () => {
-    tail.dispose();
-    reverse.dispose();
-  }, [tail, reverse]);
-  const tailSpriteL = useRef<THREE.Sprite>(null);
-  const tailSpriteR = useRef<THREE.Sprite>(null);
-  const glowTex = useMemo(() => getVehicleGlowTexture(), []);
-  const contact = useMemo(() => contactShadowTexture(), []);
   const quality = useQuality();
   const lightweight = quality.tier !== "high";
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
   const lowLight = timeOfDay === "sunset" || timeOfDay === "night" || weather === "rain";
+  const tail = useMemo(() => new THREE.MeshStandardMaterial({ color: "#260204", emissive: "#d90814", emissiveIntensity: 1.55, toneMapped: false }), []);
+  const reverse = useMemo(() => new THREE.MeshStandardMaterial({ color: "#d6dee8", emissive: "#eef6ff", emissiveIntensity: 0, roughness: 0.2, toneMapped: false }), []);
+  const drlMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#eef5ff",
+        emissive: "#dceaff",
+        emissiveIntensity: timeOfDay === "night" ? 2.6 : lowLight ? 1.8 : 0.75,
+        toneMapped: false,
+      }),
+    [timeOfDay, lowLight],
+  );
+  const blinkLMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#4f2a06",
+        emissive: "#ff9f1c",
+        emissiveIntensity: 0,
+        roughness: 0.22,
+        toneMapped: false,
+      }),
+    [],
+  );
+  const blinkRMat = useMemo(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: "#4f2a06",
+        emissive: "#ff9f1c",
+        emissiveIntensity: 0,
+        roughness: 0.22,
+        toneMapped: false,
+      }),
+    [],
+  );
+  useEffect(() => () => {
+    tail.dispose();
+    reverse.dispose();
+    drlMat.dispose();
+    blinkLMat.dispose();
+    blinkRMat.dispose();
+  }, [tail, reverse, drlMat, blinkLMat, blinkRMat]);
+  const tailSpriteL = useRef<THREE.Sprite>(null);
+  const tailSpriteR = useRef<THREE.Sprite>(null);
+  const glowTex = useMemo(() => getVehicleGlowTexture(), []);
+  const contact = useMemo(() => contactShadowTexture(), []);
 
   // Every part gets a material chosen for what it is. Before, three names out of
   // thirty were replaced and the rest kept the model's `metallic 0.2 / roughness
@@ -105,6 +140,13 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
     setReverse(on) {
       reverse.emissiveIntensity = on ? 3.4 : 0;
     },
+    setTurnSignal(dir) {
+      blinkLMat.emissiveIntensity = dir === 1 ? 3.6 : 0;
+      blinkRMat.emissiveIntensity = dir === -1 ? 3.6 : 0;
+    },
+    setHighBeam(on) {
+      drlMat.emissiveIntensity = on ? 4.4 : timeOfDay === "night" ? 2.6 : lowLight ? 1.8 : 0.75;
+    },
     get group() {
       return group.current;
     },
@@ -119,6 +161,9 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
     };
     return [mk(-0.7), mk(0.7)];
   }, []);
+  useEffect(() => () => {
+    for (const l of lights) l.dispose();
+  }, [lights]);
 
   return (
     <group ref={group} rotation-y={MODEL_YAW}>
@@ -136,18 +181,30 @@ const Ferrari = forwardRef<CarModelHandle, { color: string; headlights: boolean 
           <primitive object={l.target} />
         </group>
       ))}
-      {/* Crisp LED DRL bars & corona sprites at sunset/night/rain */}
+      {/* Crisp LED DRL bars & corner turn indicators */}
       {[-0.68, 0.68].map((x) => (
         <mesh key={`drl-${x}`} position={[x, 0.64, -1.96]} rotation-y={x < 0 ? 0.26 : -0.26}>
           <boxGeometry args={[0.16, 0.04, 0.05]} />
-          <meshStandardMaterial
-            color="#eef5ff"
-            emissive="#dceaff"
-            emissiveIntensity={timeOfDay === "night" ? 2.6 : lowLight ? 1.8 : 0.75}
-            toneMapped={false}
-          />
+          <primitive object={drlMat} attach="material" />
         </mesh>
       ))}
+      {/* Front & rear amber turn indicators: -X is driver's left, +X is driver's right */}
+      <mesh position={[-0.81, 0.63, -1.90]} rotation-y={0.32}>
+        <boxGeometry args={[0.075, 0.042, 0.045]} />
+        <primitive object={blinkLMat} attach="material" />
+      </mesh>
+      <mesh position={[0.81, 0.63, -1.90]} rotation-y={-0.32}>
+        <boxGeometry args={[0.075, 0.042, 0.045]} />
+        <primitive object={blinkRMat} attach="material" />
+      </mesh>
+      <mesh position={[-0.74, 0.77, 2.20]}>
+        <boxGeometry args={[0.09, 0.055, 0.04]} />
+        <primitive object={blinkLMat} attach="material" />
+      </mesh>
+      <mesh position={[0.74, 0.77, 2.20]}>
+        <boxGeometry args={[0.09, 0.055, 0.04]} />
+        <primitive object={blinkRMat} attach="material" />
+      </mesh>
       {glowTex && lowLight && [-0.68, 0.68].map((x) => (
         <sprite key={`hl-${x}`} position={[x, 0.64, -2.04]} scale={[0.68, 0.40, 1]}>
           <spriteMaterial
@@ -227,6 +284,7 @@ export const PlayerVehicle = forwardRef<CarModelHandle, { color: string; allowHe
     setBrake: (on) => (real.current ?? fallback.current)?.setBrake(on),
     setReverse: (on) => (real.current ?? fallback.current)?.setReverse?.(on),
     setTurnSignal: (dir) => (real.current ?? fallback.current)?.setTurnSignal?.(dir),
+    setHighBeam: (on) => (real.current ?? fallback.current)?.setHighBeam?.(on),
     get group() {
       return (real.current ?? fallback.current)?.group ?? null;
     },

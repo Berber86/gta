@@ -11,6 +11,7 @@ export interface CarModelHandle {
   setBrake: (on: boolean) => void;
   setReverse?: (on: boolean) => void;
   setTurnSignal?: (dir: -1 | 0 | 1) => void;
+  setHighBeam?: (on: boolean) => void;
   group: THREE.Group | null;
 }
 
@@ -64,6 +65,7 @@ function Headlight({ x, y, z }: { x: number; y: number; z: number }) {
     l.target.position.set(x * 1.6, -0.45, z + 24);
     return l;
   }, [x, y, z]);
+  useEffect(() => () => light.dispose(), [light]);
   return (
     <>
       <primitive object={light} />
