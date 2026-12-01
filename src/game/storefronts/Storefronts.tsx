@@ -125,7 +125,7 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
       depthWrite={!glass}
       emissive={batch.kind === "window" ? "#ffdcb0" : sign ? "#fff0d2" : "#000000"}
       emissiveMap={batch.kind === "window" || sign ? texture ?? null : null}
-      emissiveIntensity={batch.kind === "window" ? emission * 0.34 : sign ? emission * 0.55 : 0}
+      emissiveIntensity={batch.kind === "window" ? emission * 0.42 : sign ? emission * 0.92 : 0}
     />
   </instancedMesh>;
 }
@@ -276,7 +276,7 @@ function ShopPools({ batches, spill }: { batches: readonly LightPoolBatch[]; spi
     <meshBasicMaterial
       map={spill}
       transparent
-      opacity={Math.min(1, emission * 0.95)}
+      opacity={Math.min(1, emission * 1.15)}
       blending={THREE.AdditiveBlending}
       depthWrite={false}
       polygonOffset

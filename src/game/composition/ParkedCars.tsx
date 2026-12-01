@@ -18,16 +18,16 @@ const CAR_SECTION = 120;
 const parkedBodyMat = new THREE.MeshPhysicalMaterial({
   color: "#ffffff",
   metalness: 0.24,
-  roughness: 0.34,
-  clearcoat: 0.9,
-  clearcoatRoughness: 0.06,
-  envMapIntensity: 1.2,
+  roughness: 0.28,
+  clearcoat: 1,
+  clearcoatRoughness: 0.04,
+  envMapIntensity: 1.48,
 });
 const parkedBodyLiteMat = new THREE.MeshStandardMaterial({
   color: "#ffffff",
-  metalness: 0.3,
-  roughness: 0.28,
-  envMapIntensity: 1.1,
+  metalness: 0.34,
+  roughness: 0.22,
+  envMapIntensity: 1.35,
 });
 const parkedGlassMat = new THREE.MeshPhysicalMaterial({
   color: "#090f14",
@@ -35,20 +35,20 @@ const parkedGlassMat = new THREE.MeshPhysicalMaterial({
   roughness: 0.04,
   clearcoat: 1,
   clearcoatRoughness: 0.02,
-  envMapIntensity: 1.38,
+  envMapIntensity: 1.72,
   transparent: true,
   opacity: 0.88,
 });
 const parkedGlassLiteMat = new THREE.MeshStandardMaterial({
   color: "#0a1016",
-  metalness: 0.28,
-  roughness: 0.09,
-  envMapIntensity: 1.25,
+  metalness: 0.32,
+  roughness: 0.07,
+  envMapIntensity: 1.5,
   transparent: true,
   opacity: 0.88,
 });
-const parkedTrimMat = new THREE.MeshStandardMaterial({ color: "#15171a", roughness: 0.6, metalness: 0.28 });
-const parkedChromeMat = new THREE.MeshStandardMaterial({ color: "#dcdfe5", roughness: 0.18, metalness: 0.94, envMapIntensity: 1.3 });
+const parkedTrimMat = new THREE.MeshStandardMaterial({ color: "#15171a", roughness: 0.56, metalness: 0.28 });
+const parkedChromeMat = new THREE.MeshStandardMaterial({ color: "#e4e7ec", roughness: 0.15, metalness: 0.96, envMapIntensity: 1.55 });
 const parkedWheelMat = new THREE.MeshStandardMaterial({ color: "#131416", roughness: 0.92 });
 const parkedBrakeMat = new THREE.MeshStandardMaterial({ color: "#1b1d21", roughness: 0.68, metalness: 0.35 });
 const parkedRimMat = new THREE.MeshStandardMaterial({ color: "#c2c6ce", roughness: 0.24, metalness: 0.92, envMapIntensity: 1.25 });

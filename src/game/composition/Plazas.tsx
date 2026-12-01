@@ -272,7 +272,7 @@ function PlazaFurniture({ site }: { site: PlazaSite }) {
     <instancedMesh ref={lampPosts} args={[undefined, undefined, 4]} material={metal} castShadow><cylinderGeometry args={[0.06, 0.11, 3.2, 8]} /></instancedMesh>
     <instancedMesh ref={lampGlobes} args={[undefined, undefined, 4]}>
       <sphereGeometry args={[0.24, 12, 10]} />
-      <meshStandardMaterial color="#fff3d4" emissive="#ffd995" emissiveIntensity={0.25 + lampGlow * 2.4} roughness={0.25} />
+      <meshStandardMaterial color="#fff3d4" emissive="#ffd995" emissiveIntensity={0.25 + lampGlow * 2.6} roughness={0.22} toneMapped={false} />
     </instancedMesh>
   </>;
 }
@@ -381,15 +381,22 @@ function SculptureGarden() {
 
 function Fountain() {
   const stream = useRef<THREE.Group>(null);
+  const plume = useRef<THREE.Mesh>(null);
   const time = useRef(0);
   useFrame((_, delta) => {
     if (useGame.getState().paused) return;
     time.current += Math.min(delta, 0.05);
-    if (stream.current) stream.current.rotation.y = time.current * 0.18;
+    if (stream.current) {
+      stream.current.rotation.y = time.current * 0.18;
+      stream.current.scale.y = 0.96 + Math.sin(time.current * 6.2) * 0.04;
+    }
+    if (plume.current) {
+      plume.current.scale.y = 0.94 + Math.sin(time.current * 8.4) * 0.06;
+    }
   });
   return <>
     <mesh position={[0, 0.3, 0]} material={stone} castShadow receiveShadow><cylinderGeometry args={[6.1, 6.4, 0.6, 32]} /></mesh>
-    <mesh position={[0, 0.61, 0]}><cylinderGeometry args={[5.5, 5.5, 0.06, 32]} /><meshStandardMaterial color="#618c98" metalness={0.2} roughness={0.22} /></mesh>
+    <mesh position={[0, 0.61, 0]}><cylinderGeometry args={[5.5, 5.5, 0.06, 32]} /><meshStandardMaterial color="#4e7f8e" metalness={0.22} roughness={0.04} envMapIntensity={2.25} /></mesh>
     <mesh position={[0, 1.3, 0]} material={stone} castShadow><cylinderGeometry args={[0.65, 1.3, 1.5, 12]} /></mesh>
     <mesh position={[0, 2.15, 0]} material={stone}><cylinderGeometry args={[2.9, 2.3, 0.35, 24]} /></mesh>
     <mesh position={[0, 2.7, 0]} material={bronze} castShadow><cylinderGeometry args={[0.25, 0.55, 1, 12]} /></mesh>
@@ -398,11 +405,11 @@ function Fountain() {
         const angle = i * Math.PI / 3;
         return <mesh key={i} position={[Math.cos(angle) * 1.55, 2.0, Math.sin(angle) * 1.55]} rotation-z={Math.cos(angle) * 0.5} rotation-x={-Math.sin(angle) * 0.5}>
           <cylinderGeometry args={[0.045, 0.075, 1.9, 5]} />
-          <meshBasicMaterial color="#c5e4e4" transparent opacity={0.5} depthWrite={false} />
+          <meshBasicMaterial color="#d2eeee" transparent opacity={0.54} depthWrite={false} />
         </mesh>;
       })}
     </group>
-    <mesh position={[0, 4.15, 0]}><cylinderGeometry args={[0.04, 0.1, 2.1, 6]} /><meshBasicMaterial color="#c5e4e4" transparent opacity={0.55} depthWrite={false} /></mesh>
+    <mesh ref={plume} position={[0, 4.15, 0]}><cylinderGeometry args={[0.04, 0.1, 2.1, 6]} /><meshBasicMaterial color="#d8f2f2" transparent opacity={0.58} depthWrite={false} /></mesh>
   </>;
 }
 

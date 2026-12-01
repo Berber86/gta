@@ -2106,6 +2106,9 @@ const serviceShutter = new THREE.MeshStandardMaterial({ color: "#767d80", roughn
 function DistrictAutoServiceBay() {
   const high = useQuality().tier === "high";
   const sign = useMemo(() => billboardTexture(["AUTO SERVICE", "FREE REPAIR · OPEN"], "#204443", "#f6e5bf"), []);
+  const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
+  const weather = useSettings((s) => s.preferences.weather);
+  const lampIntensity = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
   useEffect(() => () => sign.dispose(), [sign]);
   return (
     <SectionGroup z={-142.5} range={220} from={-150} to={-135}>
@@ -2165,7 +2168,7 @@ function DistrictAutoServiceBay() {
       </mesh>
       <mesh position={[0, 4.45, 4.72]}>
         <planeGeometry args={[7.4, 0.58]} />
-        <meshStandardMaterial map={sign} roughness={0.62} />
+        <meshStandardMaterial map={sign} emissive="#fff0cc" emissiveMap={sign} emissiveIntensity={0.25 + lampIntensity * 0.65} roughness={0.62} />
       </mesh>
       {/* Under-canopy warm ceiling lamps */}
       {[-2.8, 0, 2.8].map((x) => (
@@ -2230,6 +2233,9 @@ const billboardSteel = new THREE.MeshStandardMaterial({ color: "#32373b", roughn
 
 function Billboards({ scope }: { scope: WorldScope }) {
   const high = useQuality().tier === "high";
+  const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
+  const weather = useSettings((s) => s.preferences.weather);
+  const lampIntensity = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
   const t1 = useMemo(() => billboardTexture(["FOR LEASE", "CALL 555-0109"]), []);
   const t2 = useMemo(() => billboardTexture(["VINEWOOD", "DINER · OPEN 24H"], "#1b2a44", "#ffd166"), []);
   const t3 = useMemo(() => billboardTexture(["SOLAR TOWER", "EAST DISTRICT"], "#2d604b", "#ffffff"), []);
@@ -2254,7 +2260,14 @@ function Billboards({ scope }: { scope: WorldScope }) {
           </mesh>
           <mesh position={[0, 0, 0.17]}>
             <planeGeometry args={[8, 4]} />
-            <meshStandardMaterial map={b.t} roughness={0.68} metalness={0.04} />
+            <meshStandardMaterial
+              map={b.t}
+              emissive="#ffe8be"
+              emissiveMap={b.t}
+              emissiveIntensity={lampIntensity * 0.68}
+              roughness={0.64}
+              metalness={0.04}
+            />
           </mesh>
           {/* Inner bevel molding strips framing the vinyl face */}
           <mesh position={[0, 2.08, 0.2]} material={billboardSteel}><boxGeometry args={[8.24, 0.14, 0.08]} /></mesh>
@@ -2273,6 +2286,12 @@ function Billboards({ scope }: { scope: WorldScope }) {
               <mesh position={[lx, 2.26, 0.85]} material={billboardSteel}>
                 <cylinderGeometry args={[0.11, 0.14, 0.16, 8]} />
               </mesh>
+              {lampIntensity > 0.05 && (
+                <mesh position={[lx, 2.18, 0.82]} rotation-x={Math.PI / 2}>
+                  <circleGeometry args={[0.1, 8]} />
+                  <meshBasicMaterial color="#ffe5a6" toneMapped={false} />
+                </mesh>
+              )}
             </group>
           ))}
           <mesh position={[0, -2.32, 0.45]} material={billboardSteel}>
