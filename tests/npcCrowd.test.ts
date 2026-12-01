@@ -371,4 +371,45 @@ test("crowd separation pushes walker clear of sidewalk pedestrians and horn trig
   assert.ok(glancing.headYaw > 0.45, `social glance turns head toward hero/horn (got ${glancing.headYaw.toFixed(3)})`);
 });
 
+test("NPC pool gender rebind while world-placed and posed preserves character-local boneInverses without vertex spikes", () => {
+  const people = createPedestrians();
+  const male = people.find((p) => !resolveNpcProfile(p).feminine)!;
+  const female = people.find((p) => resolveNpcProfile(p).feminine)!;
+  const rig = createNpcRig(null);
+
+  const assertCompact = (label: string) => {
+    rig.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    let checked = 0;
+    rig.root.traverse((obj) => {
+      if (!(obj instanceof THREE.SkinnedMesh) || !obj.visible) return;
+      obj.skeleton.update();
+      const pos = obj.geometry.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) {
+        obj.getVertexPosition(i, v);
+        assert.ok(Math.hypot(v.x, v.z) < 0.72, `${label}: vertex ${i} radial bound (${Math.hypot(v.x, v.z).toFixed(3)})`);
+        assert.ok(v.y > -0.15 && v.y < 2.25, `${label}: vertex ${i} vertical bound (${v.y.toFixed(3)})`);
+      }
+      checked++;
+    });
+    assert.ok(checked >= 8, `${label}: checked skinned meshes`);
+  };
+
+  rig.root.position.set(35, 0.15, -135);
+  rig.root.rotation.y = 1.85;
+  rig.update(male, 1.4, 2.0, false, 1.0, 0.5, false, 0.7);
+  assertCompact("male waving at street corner");
+
+  rig.root.position.set(-28, 0.15, -90);
+  rig.root.rotation.y = -0.7;
+  rig.update(female, 2.1, 3.1, false, 0.9, -0.4, false, 0.5);
+  assertCompact("rebound male->female at distant street");
+
+  rig.update(male, 3.2, 4.0, false, 1.0, 0.3, false, 0.9);
+  assertCompact("rebound female->male");
+
+  rig.dispose();
+});
+
+
 

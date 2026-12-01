@@ -207,35 +207,36 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
   const shoulderSpan = m.shoulderHalfSpan;
   const hipSpan = m.hipHalfSpan;
 
-  // Tailored ribbed cotton tank top following sculpted chest & waist cleanly
+  // Tailored ribbed cotton tank top following sculpted chest & waist cleanly,
+  // tucked neatly inside cargo shorts waistband with generous clearance over headAndTorso skin.
   const tankRings: LoftRingDef[] = [];
-  const tankRows = 16;
-  const hemY = m.hipY - 0.055;
-  const topY = m.chestY + 0.055;
+  const tankRows = 18;
+  const hemY = m.waistY - 0.044;
+  const topY = m.chestY + 0.064;
   for (let i = 0; i < tankRows; i++) {
     const t = i / (tankRows - 1);
     const y = lerp(hemY, topY, t);
-    const waistDip = gaussian(t, 0.36, 0.24);
-    const rx = lerp(0.160, 0.168, t) - waistDip * 0.012;
-    const rz = lerp(0.109, 0.114, t) - waistDip * 0.008;
+    const waistDip = gaussian(t, 0.16, 0.16);
+    const rx = lerp(0.154, 0.182, Math.pow(t, 0.56)) - waistDip * 0.004;
+    const rz = lerp(0.105, 0.123, Math.pow(t, 0.56)) - waistDip * 0.002;
     tankRings.push({
       y,
-      cz: 0.002,
+      cz: 0.003,
       rx,
       rz,
       deform: (theta, out) => {
         const dF = Math.abs(angleDiff(theta, FRONT));
         const dB = Math.abs(angleDiff(theta, -FRONT));
         const dFlank = Math.min(Math.abs(angleDiff(theta, 0)), Math.abs(angleDiff(theta, Math.PI)));
-        // Scoop neckline & sculpted deep armholes
-        if (t > 0.60) {
-          const wt = (t - 0.60) / 0.40;
-          if (dF < 0.72) out.y -= wt * 0.042 * Math.cos((dF / 0.72) * Math.PI * 0.5);
-          if (dB < 0.68) out.y -= wt * 0.025 * Math.cos((dB / 0.68) * Math.PI * 0.5);
-          if (dFlank < 0.55) out.y -= wt * 0.075 * Math.cos((dFlank / 0.55) * Math.PI * 0.5);
+        // Scoop neckline & sculpted armholes (keeps back coverage smoothly above upper-back skin)
+        if (t > 0.62) {
+          const wt = (t - 0.62) / 0.38;
+          if (dF < 0.68) out.y -= wt * 0.036 * Math.cos((dF / 0.68) * Math.PI * 0.5);
+          if (dB < 0.62) out.y -= wt * 0.018 * Math.cos((dB / 0.62) * Math.PI * 0.5);
+          if (dFlank < 0.50) out.y -= wt * 0.066 * Math.cos((dFlank / 0.50) * Math.PI * 0.5);
         }
-        const pec = gaussian(t, 0.78, 0.16) * gaussian(dF, 0.36, 0.24) * 0.009;
-        const fold = Math.sin(theta * 7 + t * 5) * 0.0022 * (1 - t * 0.3);
+        const pec = gaussian(t, 0.76, 0.20) * gaussian(dF, 0.36, 0.26) * 0.011;
+        const fold = Math.max(0, Math.sin(theta * 7 + t * 5)) * 0.0018 * (1 - t * 0.25);
         out.z += pec;
         out.x += Math.cos(theta) * fold;
         out.z += Math.sin(theta) * fold;
@@ -244,30 +245,30 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
   }
   const tankBody = buildWatertightLoft(tankRings, 32, true, false);
 
-  // Sculpted shoulder straps meeting collarbone & back cleanly
+  // Sculpted shoulder straps hugging well outside collarbone, trapezius & upper-back skin
   const straps: THREE.BufferGeometry[] = [tankBody];
   for (const s of [-1, 1]) {
     straps.push(
       loftCurveStrap(
         [
-          new THREE.Vector3(s * 0.094, m.chestY + 0.040, 0.096),
-          new THREE.Vector3(s * 0.092, m.shoulderY - 0.012, 0.056),
-          new THREE.Vector3(s * 0.090, m.shoulderY + 0.014, 0.0),
-          new THREE.Vector3(s * 0.092, m.shoulderY - 0.014, -0.056),
-          new THREE.Vector3(s * 0.094, m.chestY + 0.042, -0.094),
+          new THREE.Vector3(s * 0.092, m.chestY + 0.036, 0.118),
+          new THREE.Vector3(s * 0.092, m.shoulderY - 0.010, 0.099),
+          new THREE.Vector3(s * 0.090, m.shoulderY + 0.028, 0.000),
+          new THREE.Vector3(s * 0.092, m.shoulderY - 0.012, -0.099),
+          new THREE.Vector3(s * 0.092, m.chestY + 0.038, -0.116),
         ],
-        0.022,
+        0.023,
         0.006,
-        14,
+        16,
         8,
       ),
     );
   }
-  // Thickened hem rib band
-  const hemRib = new THREE.TorusGeometry(0.138, 0.007, 6, 28);
+  // Subtle ribbed hem tucked cleanly inside shorts waistband
+  const hemRib = new THREE.TorusGeometry(0.132, 0.005, 6, 28);
   hemRib.rotateX(Math.PI / 2);
-  hemRib.scale(1.16, 1.0, 0.79);
-  hemRib.translate(0, hemY, 0.002);
+  hemRib.scale(1.15, 1.0, 0.78);
+  hemRib.translate(0, hemY, 0.003);
   straps.push(hemRib);
 
   const tank = mergeSkinnedParts(straps);
@@ -279,12 +280,12 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
   });
   applyHumanoidSkinWeights(tank, m, "torso", false);
 
-  // Cargo Shorts: Pelvis block + left & right leg sleeves + cargo bellows pockets (ALL skinned to pelvis/thighL/thighR!)
+  // Cargo Shorts: Pelvis block + left & right leg sleeves + cargo bellows pockets (strictly outside tucked tank & skin)
   const pelvisRings: LoftRingDef[] = [
-    { y: m.hipY - 0.075, cz: 0.002, rx: 0.168, rz: 0.114 },
-    { y: m.hipY - 0.020, cz: 0.002, rx: 0.172, rz: 0.116 },
-    { y: m.hipY + 0.045, cz: 0.003, rx: 0.164, rz: 0.110 },
-    { y: m.waistY - 0.015, cz: 0.004, rx: 0.155, rz: 0.102 },
+    { y: m.hipY - 0.075, cz: 0.002, rx: 0.172, rz: 0.118 },
+    { y: m.hipY - 0.020, cz: 0.002, rx: 0.175, rz: 0.120 },
+    { y: m.hipY + 0.045, cz: 0.003, rx: 0.168, rz: 0.114 },
+    { y: m.waistY - 0.015, cz: 0.004, rx: 0.162, rz: 0.110 },
   ];
   const pelvisCloth = buildWatertightLoft(pelvisRings, 26, true, true);
   applyHumanoidSkinWeights(pelvisCloth, m, "torso", false);
@@ -332,16 +333,16 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
     return 1.0 - fly - pocketAO - cuffAO;
   });
 
-  // Leather belt & buckle weighted strictly to pelvis
+  // Leather belt & buckle weighted strictly to pelvis (outside shorts waistband)
   const beltY = m.waistY - 0.028;
-  const beltGeo = new THREE.TorusGeometry(0.142, 0.011, 8, 28);
+  const beltGeo = new THREE.TorusGeometry(0.148, 0.011, 8, 28);
   beltGeo.rotateX(Math.PI / 2);
-  beltGeo.scale(1.10, 1.0, 0.72);
+  beltGeo.scale(1.12, 1.0, 0.745);
   beltGeo.translate(0, beltY, 0.004);
   applyHumanoidSkinWeights(beltGeo, m, "torso", false);
 
   const buckleGeo = new THREE.BoxGeometry(0.036, 0.026, 0.010);
-  buckleGeo.translate(0, beltY, 0.108);
+  buckleGeo.translate(0, beltY, 0.115);
   applyHumanoidSkinWeights(buckleGeo, m, "torso", false);
 
   return { tank, shorts, belt: beltGeo, buckle: buckleGeo };
@@ -400,32 +401,33 @@ export function createSkinnedNpcWardrobe(
   const hwParts: THREE.BufferGeometry[] = [];
 
   if (archetype === "bomber" || archetype === "blazer") {
-    // Inner collared shirt / tee
+    // Inner collared shirt / tee (tucked cleanly inside trousers, clearing torso waist, chest & shoulders)
     const teeRings: LoftRingDef[] = [];
-    for (let i = 0; i < 10; i++) {
-      const t = i / 9;
-      const y = lerp(m.hipY - 0.02, m.shoulderY - 0.02, t);
-      const waist = gaussian(t, 0.40, 0.22);
+    for (let i = 0; i < 12; i++) {
+      const t = i / 11;
+      const y = lerp(m.waistY - 0.042, m.shoulderY - 0.016, t);
+      const waist = gaussian(t, 0.16, 0.15);
       teeRings.push({
         y,
         cz: 0.004,
-        rx: lerp(0.152 * hm, 0.162 * sm, t) - waist * 0.010,
-        rz: lerp(0.102, 0.106, t) - waist * 0.006,
+        rx: lerp(0.152 * (feminine ? 0.90 : 1.0), 0.179 * sm, Math.pow(t, 0.50)) - waist * 0.003,
+        rz: lerp(0.104, 0.119, Math.pow(t, 0.50)) - waist * 0.002,
         deform: (th, out) => {
           const dF = Math.abs(angleDiff(th, FRONT));
+          out.z += gaussian(t, 0.76, 0.20) * gaussian(dF, 0.36, 0.26) * 0.010;
           if (t > 0.65 && dF < 0.68) {
             out.y -= ((t - 0.65) / 0.35) * (archetype === "blazer" ? 0.056 : 0.032) * Math.cos((dF / 0.68) * Math.PI * 0.5);
           }
         },
       });
     }
-    innerShirt = buildWatertightLoft(teeRings, 24, true, true);
+    innerShirt = buildWatertightLoft(teeRings, 26, true, true);
     applyVertexTone(innerShirt, (p) => 1.0 - gaussian(Math.abs(p.x), 0.12 * sm, 0.05) * 0.14);
     applyHumanoidSkinWeights(innerShirt, m, "torso", feminine);
 
     // Open jacket / blazer body + continuous full sleeves (ONE skinned mesh!)
     const jBot = archetype === "blazer" ? m.hipY - 0.10 : m.hipY - 0.02;
-    const jTop = m.shoulderY + 0.006;
+    const jTop = m.shoulderY + 0.008;
     const openA = archetype === "blazer" ? 0.24 : 0.18;
     const rows = 13;
     const uSegs = 26;
@@ -439,8 +441,8 @@ export function createSkinnedNpcWardrobe(
       const v = r / (rows - 1);
       const yB = lerp(jBot, jTop, v);
       const waist = gaussian(v, 0.42, 0.22);
-      const rx = lerp(0.178 * hm, 0.186 * sm, Math.min(1, v * 1.15)) - waist * (feminine ? 0.018 : 0.008);
-      const rz = lerp(0.124, 0.128, v) - waist * 0.005;
+      const rx = lerp(0.186 * hm, 0.197 * sm, Math.min(1, v * 1.15)) - waist * (feminine ? 0.014 : 0.007);
+      const rz = lerp(0.130, 0.135, v) - waist * 0.004;
       for (let c = 0; c <= uSegs; c++) {
         const u = c / uSegs;
         const th = thStart + u * thSpan;
@@ -527,13 +529,17 @@ export function createSkinnedNpcWardrobe(
     const bodyRings: LoftRingDef[] = [];
     for (let i = 0; i < 13; i++) {
       const t = i / 12;
-      const y = lerp(m.hipY - 0.025, m.shoulderY, t);
+      const y = lerp(m.hipY - 0.025, m.shoulderY + 0.004, t);
       const waist = gaussian(t, 0.42, 0.22);
       bodyRings.push({
         y,
         cz: 0.004,
-        rx: lerp(0.168, 0.174 * sm, Math.sin(t * Math.PI * 0.5)) - waist * 0.007,
-        rz: lerp(0.118, 0.120, Math.sin(t * Math.PI * 0.5)) - waist * 0.004,
+        rx: lerp(0.178 * hm, 0.189 * sm, Math.sin(t * Math.PI * 0.5)) - waist * 0.005,
+        rz: lerp(0.126, 0.130, Math.sin(t * Math.PI * 0.5)) - waist * 0.003,
+        deform: (th, out) => {
+          const dF = Math.abs(angleDiff(th, FRONT));
+          out.z += gaussian(t, 0.78, 0.18) * gaussian(dF, 0.36, 0.25) * 0.007;
+        },
       });
     }
     const body = buildWatertightLoft(bodyRings, 26, true, true);
@@ -564,20 +570,20 @@ export function createSkinnedNpcWardrobe(
     hem.translate(0, m.hipY - 0.022, 0.004);
     trimParts.push(applyHumanoidSkinWeights(hem, m, "torso", feminine));
   } else {
-    // "chic": sculpted fitted feminine short-sleeve mock-neck top (no awkward bare floating straps!)
+    // "chic": sculpted fitted feminine short-sleeve mock-neck top (strictly outside headAndTorso & trouser waist)
     const chicRings: LoftRingDef[] = [];
     for (let i = 0; i < 13; i++) {
       const t = i / 12;
-      const y = lerp(m.waistY - 0.03, m.shoulderY - 0.006, t);
-      const waist = gaussian(t, 0.25, 0.25);
+      const y = lerp(m.waistY - 0.032, m.shoulderY - 0.006, t);
+      const waist = gaussian(t, 0.20, 0.20);
       chicRings.push({
         y,
         cz: 0.004,
-        rx: lerp(0.132, 0.154 * sm, t) - waist * 0.006,
-        rz: lerp(0.090, 0.098, t),
+        rx: lerp(0.160 * (feminine ? 0.94 : 1.0), 0.184 * sm, Math.pow(t, 0.60)) - waist * 0.004,
+        rz: lerp(0.111, 0.119, Math.pow(t, 0.65)) - waist * 0.002,
         deform: (th, out) => {
           const dF = Math.abs(angleDiff(th, FRONT));
-          out.z += gaussian(t, 0.62, 0.20) * gaussian(dF, 0.36, 0.26) * 0.014;
+          out.z += gaussian(t, 0.62, 0.20) * gaussian(dF, 0.36, 0.26) * 0.016;
           if (t > 0.72 && dF < 0.62) {
             out.y -= ((t - 0.72) / 0.28) * 0.022 * Math.cos((dF / 0.62) * Math.PI * 0.5);
           }
@@ -593,9 +599,9 @@ export function createSkinnedNpcWardrobe(
     for (const side of [-1, 1] as const) {
       const capSleeve = buildWatertightLoft(
         [
-          { y: m.shoulderY + 0.018, cx: side * (shoulderSpan - 0.042), rx: 0.046, rz: 0.050 },
-          { y: m.shoulderY - 0.008, cx: side * (shoulderSpan - 0.008), rx: 0.053, rz: 0.056 },
-          { y: m.shoulderY - 0.090, cx: side * shoulderSpan, rx: 0.048, rz: 0.050 },
+          { y: m.shoulderY + 0.018, cx: side * (shoulderSpan - 0.042), rx: 0.052, rz: 0.056 },
+          { y: m.shoulderY - 0.008, cx: side * (shoulderSpan - 0.008), rx: 0.058, rz: 0.062 },
+          { y: m.shoulderY - 0.090, cx: side * shoulderSpan, rx: 0.054, rz: 0.056 },
         ],
         14,
         true,
@@ -608,7 +614,7 @@ export function createSkinnedNpcWardrobe(
 
     const pendant = new THREE.TorusGeometry(0.045, 0.0024, 6, 16);
     pendant.rotateX(Math.PI * 0.38);
-    pendant.translate(0, m.shoulderY - 0.036, 0.068);
+    pendant.translate(0, m.shoulderY - 0.036, 0.078);
     hwParts.push(applyHumanoidSkinWeights(pendant, m, "torso", feminine));
   }
 
@@ -622,9 +628,9 @@ export function createSkinnedNpcWardrobe(
   // Skinned Trousers (pelvis + both continuous legs down to ankle cuff)
   const pelvisCloth = buildWatertightLoft(
     [
-      { y: m.hipY - 0.075, cz: 0.002, rx: 0.156 * hm, rz: 0.106 },
-      { y: m.hipY - 0.010, cz: 0.002, rx: 0.160 * hm, rz: 0.108 },
-      { y: m.waistY - 0.020, cz: 0.004, rx: 0.140 * (feminine ? 0.92 : 1.0), rz: 0.094 },
+      { y: m.hipY - 0.075, cz: 0.002, rx: 0.166 * hm, rz: 0.115 },
+      { y: m.hipY - 0.010, cz: 0.002, rx: 0.170 * hm, rz: 0.117 },
+      { y: m.waistY - 0.020, cz: 0.004, rx: 0.156 * (feminine ? 0.91 : 1.0), rz: 0.108 },
     ],
     22,
     true,
@@ -667,14 +673,14 @@ export function createSkinnedNpcWardrobe(
   });
 
   const beltY = m.waistY - 0.028;
-  const belt = new THREE.TorusGeometry(0.136 * (feminine ? 0.92 : 1.0), 0.010, 7, 24);
+  const belt = new THREE.TorusGeometry(0.152 * (feminine ? 0.91 : 1.0), 0.010, 7, 24);
   belt.rotateX(Math.PI / 2);
-  belt.scale(1.04, 1.0, 0.69);
+  belt.scale(1.06, 1.0, 0.74);
   belt.translate(0, beltY, 0.004);
   applyHumanoidSkinWeights(belt, m, "torso", feminine);
 
   const buckle = new THREE.BoxGeometry(0.032, 0.024, 0.009);
-  buckle.translate(0, beltY, 0.096);
+  buckle.translate(0, beltY, 0.114);
   applyHumanoidSkinWeights(buckle, m, "torso", feminine);
 
   return { innerShirt, outerGarment, trim, hardware, trousers, belt, buckle };

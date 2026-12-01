@@ -188,7 +188,7 @@ export function createHumanoidSkeleton(m: HumanoidMetrics, feminine = false): Hu
 
 export type HumanoidSkeletonRig = HumanoidRigBones;
 
-export function updateHumanoidSkeletonMetrics(
+export function resetHumanoidSkeletonPose(
   rig: HumanoidRigBones,
   m: HumanoidMetrics,
   feminine: boolean,
@@ -197,15 +197,53 @@ export function updateHumanoidSkeletonMetrics(
   const hipSpan = m.hipHalfSpan * (feminine ? 1.04 : 1.0);
   const clavX = 0.044 * (feminine ? 0.88 : 1.0);
 
-  rig.clavicleL.position.x = clavX;
-  rig.upperArmL.position.x = shoulderSpan - clavX;
-  rig.clavicleR.position.x = -clavX;
-  rig.upperArmR.position.x = -(shoulderSpan - clavX);
-  rig.thighL.position.x = hipSpan;
-  rig.thighR.position.x = -hipSpan;
+  for (const b of rig.bones) {
+    b.rotation.set(0, 0, 0);
+    b.quaternion.identity();
+    b.scale.set(1, 1, 1);
+  }
 
+  rig.pelvis.position.set(0, m.hipY, 0);
+  rig.spine.position.set(0, m.waistY - m.hipY, 0);
+  rig.chest.position.set(0, m.chestY - m.waistY, 0);
+  rig.neck.position.set(0, m.neckBaseY - m.chestY, 0);
+  rig.head.position.set(0, m.headCenterY - m.neckBaseY, 0);
+
+  rig.clavicleL.position.set(clavX, m.shoulderY - m.chestY, 0);
+  rig.upperArmL.position.set(shoulderSpan - clavX, 0, 0);
+  rig.forearmL.position.set(0, -m.upperArmLength, 0);
+  rig.handL.position.set(0, -m.forearmLength, 0);
+
+  rig.clavicleR.position.set(-clavX, m.shoulderY - m.chestY, 0);
+  rig.upperArmR.position.set(-(shoulderSpan - clavX), 0, 0);
+  rig.forearmR.position.set(0, -m.upperArmLength, 0);
+  rig.handR.position.set(0, -m.forearmLength, 0);
+
+  rig.thighL.position.set(hipSpan, 0, 0);
+  rig.shinL.position.set(0, -m.thighLength, 0);
+  rig.footL.position.set(0, -m.shinLength, 0);
+
+  rig.thighR.position.set(-hipSpan, 0, 0);
+  rig.shinR.position.set(0, -m.thighLength, 0);
+  rig.footR.position.set(0, -m.shinLength, 0);
+}
+
+export function updateHumanoidSkeletonMetrics(
+  rig: HumanoidRigBones,
+  m: HumanoidMetrics,
+  feminine: boolean,
+): void {
+  resetHumanoidSkeletonPose(rig, m, feminine);
+
+  // Compute boneInverses strictly in character-local bind space (isolated from root world translation/rotation/scale)
+  const savedParent = rig.rootBone.parent;
+  if (savedParent) rig.rootBone.parent = null;
   rig.rootBone.updateMatrixWorld(true);
   rig.skeleton.calculateInverses();
+  if (savedParent) {
+    rig.rootBone.parent = savedParent;
+    rig.rootBone.updateMatrixWorld(true);
+  }
 }
 
 export function bindSkinnedMesh(
@@ -280,8 +318,8 @@ export function applyHumanoidSkinWeights(
     let d = domain;
     if (d === "auto") {
       if (y >= m.neckBaseY + 0.04) d = "head";
-      else if (y < m.hipY - 0.04 && absX > 0.015) d = x >= 0 ? "legL" : "legR";
-      else if (absX > shoulderSpan * 0.78 && y <= m.shoulderY + 0.06 && y >= wristY - 0.20) {
+      else if (y < m.hipY - 0.08 && absX > 0.025) d = x >= 0 ? "legL" : "legR";
+      else if (absX > shoulderSpan * 0.96 && y <= m.shoulderY + 0.06 && y >= wristY - 0.20) {
         d = x >= 0 ? "armL" : "armR";
       } else {
         d = "torso";
@@ -311,16 +349,15 @@ export function applyHumanoidSkinWeights(
       const fore = sideL ? BONE_INDEX.forearmL : BONE_INDEX.forearmR;
       const hand = sideL ? BONE_INDEX.handL : BONE_INDEX.handR;
 
-      if (y > m.shoulderY - 0.055 && absX < shoulderSpan + 0.03) {
-        // Smooth shoulder-deltoid blend across chest -> clavicle -> upperArm
-        const armT = smoothstep(shoulderSpan * 0.68, shoulderSpan + 0.02, absX);
-        const clavT = smoothstep(m.chestY + 0.03, m.shoulderY + 0.01, y) * (1 - armT);
-        const chestW = Math.max(0, 1 - armT - clavT);
-        push4(i, up, armT, clav, clavT, BONE_INDEX.chest, chestW);
-      } else if (y > elbowY + 0.045) {
-        const shBlend = 1 - smoothstep(m.shoulderY - 0.065, m.shoulderY - 0.01, y);
-        const clavW = (1 - shBlend) * 0.35;
-        push4(i, up, 1 - clavW, clav, clavW);
+      if (y > elbowY + 0.045) {
+        // Continuous C1 deltoid-clavicle-chest socket blend with zero threshold seams
+        const socketMask =
+          smoothstep(m.shoulderY - 0.095, m.shoulderY - 0.005, y) *
+          (1 - smoothstep(shoulderSpan - 0.032, shoulderSpan + 0.034, absX));
+        const chestW = socketMask * (1 - smoothstep(m.chestY + 0.04, m.shoulderY - 0.012, y)) * 0.42;
+        const clavW = socketMask * (1 - chestW) * 0.84;
+        const upW = Math.max(0, 1 - chestW - clavW);
+        push4(i, up, upW, clav, clavW, BONE_INDEX.chest, chestW);
       } else if (y > elbowY - 0.045) {
         const t = smoothstep(elbowY + 0.045, elbowY - 0.045, y);
         push4(i, up, 1 - t, fore, t);

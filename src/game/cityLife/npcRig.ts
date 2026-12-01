@@ -9,6 +9,7 @@ import {
   bindSkinnedMesh,
   createHumanoidSkeleton,
   NPC_ADULT_METRICS,
+  resetHumanoidSkeletonPose,
   shareSkinnedMesh,
   updateHumanoidSkeletonMetrics,
   type HumanoidSkeletonRig,
@@ -514,6 +515,8 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       lowerLidR.position.copy(eyeR.position);
       browL.position.set(ePos.x + 0.002, ePos.y + 0.017, ePos.z + 0.010);
       browR.position.set(-ePos.x - 0.002, ePos.y + 0.017, ePos.z + 0.010);
+    } else {
+      resetHumanoidSkeletonPose(skelRig, m, fem);
     }
 
     outerGarmentMesh.geometry = ward.outerGarment;

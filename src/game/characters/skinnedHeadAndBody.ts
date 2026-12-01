@@ -502,7 +502,7 @@ export function createUnifiedHeadNeckTorsoGeometry(
     return 1.0 - clav - armpit - pecUnder;
   });
 
-  return applyHumanoidSkinWeights(merged, m, "auto", feminine);
+  return applyHumanoidSkinWeights(merged, m, "torso", feminine);
 }
 
 /**

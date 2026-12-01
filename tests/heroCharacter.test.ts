@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import * as THREE from "three";
+import { HERO_ADULT_METRICS } from "../src/game/characters/humanoidSkeleton.ts";
+import { createUnifiedHeadNeckTorsoGeometry } from "../src/game/characters/skinnedHeadAndBody.ts";
+import { createSkinnedHeroClothing } from "../src/game/characters/skinnedClothing.ts";
 import { HERO_PROPORTIONS } from "../src/game/player/heroProportions.ts";
 import {
   createBackwardsCapParts,
@@ -312,3 +315,59 @@ test("hero skin SSS and fabric sheen shaders inject valid GLSL into Three.js sta
     fabric.dispose();
   }
 });
+
+test("hero headAndTorso avoids arm-bone wing weights and tank clears torso skin with zero clipping", () => {
+  const rig = createHeroRig(null);
+  rig.root.position.set(16, 0.15, -42);
+  rig.root.rotation.y = 0.8;
+  rig.applyPose(computeHeroPose(1.3, 6.2, 1.0, 0.4, 0.2));
+  rig.root.updateMatrixWorld(true);
+
+  const headAndTorso = rig.root.getObjectByName("HeroHeadAndTorso") as THREE.SkinnedMesh;
+  assert.ok(headAndTorso && headAndTorso.isSkinnedMesh, "HeroHeadAndTorso skinned mesh found");
+  const si = headAndTorso.geometry.getAttribute("skinIndex");
+  const sw = headAndTorso.geometry.getAttribute("skinWeight");
+  for (let i = 0; i < si.count; i++) {
+    for (let k = 0; k < 4; k++) {
+      const b = si.getComponent(i, k);
+      const w = sw.getComponent(i, k);
+      const isArmBone = (b >= 6 && b <= 8) || (b >= 10 && b <= 12);
+      assert.ok(!(isArmBone && w > 1e-4), `vertex ${i} on headAndTorso has zero arm-bone weight`);
+    }
+  }
+
+  const v = new THREE.Vector3();
+  headAndTorso.skeleton.update();
+  for (let i = 0; i < headAndTorso.geometry.getAttribute("position").count; i++) {
+    headAndTorso.getVertexPosition(i, v);
+    assert.ok(Math.hypot(v.x, v.z) < 0.45, `deformed hero torso vertex stays compact (r=${Math.hypot(v.x, v.z).toFixed(3)})`);
+  }
+  rig.dispose();
+
+  const body = createUnifiedHeadNeckTorsoGeometry(HERO_ADULT_METRICS, false);
+  const cloth = createSkinnedHeroClothing(HERO_ADULT_METRICS);
+  const bPos = body.getAttribute("position");
+  const tPos = cloth.tank.getAttribute("position");
+  for (let i = 0; i < tPos.count; i++) {
+    const tx = tPos.getX(i), ty = tPos.getY(i), tz = tPos.getZ(i);
+    if (ty < 1.07 || ty > 1.38 || Math.hypot(tx, tz) < 0.05) continue;
+    const ta = Math.atan2(tx, tz);
+    for (let j = 0; j < bPos.count; j++) {
+      const by = bPos.getY(j);
+      if (Math.abs(by - ty) > 0.022) continue;
+      const bx = bPos.getX(j), bz = bPos.getZ(j);
+      let da = Math.atan2(bx, bz) - ta;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      if (Math.abs(da) <= 0.12) {
+        assert.ok(Math.hypot(tx, tz) - Math.hypot(bx, bz) > 0.001, `tank vertex clears torso skin at y=${ty.toFixed(3)}`);
+      }
+    }
+  }
+  body.dispose();
+  cloth.tank.dispose();
+  cloth.shorts.dispose();
+  cloth.belt.dispose();
+  cloth.buckle.dispose();
+});
+
