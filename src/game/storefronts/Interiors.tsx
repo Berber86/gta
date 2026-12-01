@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { SectionGroup, groupZ } from "../performance/Culling";
@@ -7,10 +7,13 @@ import { useQuality } from "../performance/QualityContext";
 import { focusPosition } from "../store";
 import { useSettings } from "../settings/store";
 import { surfaceLighting } from "../graphics/surfaceLighting";
+import { createNpcRig, type NpcRig } from "../cityLife/npcRig";
+import { getNpcTextureAtlas } from "../cityLife/npcTextures";
 import { HeroBarista } from "./HeroBarista";
 import type { InteriorRoom } from "./interior";
 import { buildSection } from "./interiorGeometry";
 import type { InteriorBatch } from "./layout";
+import { createShopkeeperPedestrian, shopkeeperWave, type ShopkeeperSpec } from "./shopkeepers";
 
 /**
  * The rooms behind the shopfronts, drawn from the merged section geometry: a
@@ -201,6 +204,158 @@ function InteriorSection({
   );
 }
 
+const SHOPKEEPER_POOL_BY_TIER = {
+  high: { poolSize: 4, radius: 40 },
+  medium: { poolSize: 3, radius: 28 },
+  low: { poolSize: 2, radius: 20 },
+} as const;
+
+/**
+ * Pooled articulated shopkeepers bound dynamically to the nearest walk-in shops
+ * behind their counters, so every trade feels staffed without spawning 140 rigs.
+ */
+function ShopkeeperPool({ shopkeepers }: { shopkeepers: readonly ShopkeeperSpec[] }) {
+  const tier = useQuality().tier;
+  const config = SHOPKEEPER_POOL_BY_TIER[tier];
+  const atlas = useMemo(() => getNpcTextureAtlas(), []);
+  const entries = useMemo(
+    () => shopkeepers.map((spec, index) => ({ spec, person: createShopkeeperPedestrian(spec, index) })),
+    [shopkeepers],
+  );
+  const groupRef = useRef<THREE.Group>(null);
+  const poolRef = useRef<NpcRig[]>([]);
+  const slotEntryRef = useRef<Array<number>>([]); // pool slot -> entries index (-1 if idle)
+  const assignTimer = useRef(1);
+  const elapsed = useRef(0);
+  const nearbyIndices = useRef<number[]>([]);
+  const nearbyDists = useRef<number[]>([]);
+
+  useLayoutEffect(() => {
+    const group = groupRef.current;
+    if (!group) return;
+    const lightweight = tier !== "high";
+    const pool: NpcRig[] = [];
+    const slotIndices: number[] = [];
+    for (let i = 0; i < config.poolSize; i++) {
+      const rig = createNpcRig(atlas, { lightweight });
+      rig.root.visible = false;
+      group.add(rig.root);
+      pool.push(rig);
+      slotIndices.push(-1);
+    }
+    poolRef.current = pool;
+    slotEntryRef.current = slotIndices;
+    assignTimer.current = 1;
+    return () => {
+      for (const rig of pool) {
+        group.remove(rig.root);
+        rig.dispose();
+      }
+      poolRef.current = [];
+      slotEntryRef.current = [];
+    };
+  }, [atlas, config.poolSize, tier]);
+
+  useFrame((_, delta) => {
+    const pool = poolRef.current;
+    if (pool.length === 0 || entries.length === 0) return;
+    elapsed.current += Math.min(delta, 0.05);
+    assignTimer.current += delta;
+
+    const focus = focusPosition();
+    const maxDistSq = config.radius * config.radius;
+
+    if (assignTimer.current >= 0.16) {
+      assignTimer.current = 0;
+      const picks = nearbyIndices.current;
+      const dists = nearbyDists.current;
+      picks.length = 0;
+      dists.length = 0;
+
+      for (let i = 0; i < entries.length; i++) {
+        const s = entries[i].spec;
+        const dx = focus.x - s.x;
+        const dz = focus.z - s.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > maxDistSq) continue;
+        // Insert into small sorted top-K list (K <= 4).
+        let pos = picks.length;
+        while (pos > 0 && d2 < dists[pos - 1]) pos--;
+        if (pos < pool.length) {
+          picks.splice(pos, 0, i);
+          dists.splice(pos, 0, d2);
+          if (picks.length > pool.length) {
+            picks.length = pool.length;
+            dists.length = pool.length;
+          }
+        }
+      }
+
+      const slots = slotEntryRef.current;
+      const keptSlots = new Set<number>();
+      const assignedEntries = new Set<number>();
+      // Keep existing rig bindings stable while their shop stays in top K.
+      for (let s = 0; s < pool.length; s++) {
+        const idx = slots[s];
+        if (idx >= 0 && picks.includes(idx)) {
+          keptSlots.add(s);
+          assignedEntries.add(idx);
+        }
+      }
+      // Bind newly entered shops into free slots.
+      for (const idx of picks) {
+        if (assignedEntries.has(idx)) continue;
+        let freeSlot = -1;
+        for (let s = 0; s < pool.length; s++) {
+          if (!keptSlots.has(s)) {
+            freeSlot = s;
+            break;
+          }
+        }
+        if (freeSlot === -1) break;
+        slots[freeSlot] = idx;
+        keptSlots.add(freeSlot);
+        assignedEntries.add(idx);
+        pool[freeSlot].bindPerson(entries[idx].person);
+      }
+      for (let s = 0; s < pool.length; s++) {
+        if (!keptSlots.has(s)) {
+          slots[s] = -1;
+          pool[s].root.visible = false;
+        }
+      }
+    }
+
+    const slots = slotEntryRef.current;
+    for (let s = 0; s < pool.length; s++) {
+      const idx = slots[s];
+      if (idx < 0) continue;
+      const rig = pool[s];
+      const { spec, person } = entries[idx];
+      rig.root.visible = true;
+      rig.root.position.set(spec.x, spec.y, spec.z);
+      rig.root.rotation.set(0, spec.yaw, 0);
+
+      const dx = focus.x - spec.x;
+      const dz = focus.z - spec.z;
+      const d2 = dx * dx + dz * dz;
+      let lookAtYaw = 0.08 * Math.sin(elapsed.current * 0.45 + person.idlePhase);
+      if (d2 < 121) {
+        let rel = Math.atan2(dx, dz) - spec.yaw;
+        while (rel > Math.PI) rel -= Math.PI * 2;
+        while (rel < -Math.PI) rel += Math.PI * 2;
+        if (Math.cos(rel) > 0.1) {
+          lookAtYaw = Math.max(-0.72, Math.min(0.72, rel));
+        }
+      }
+      const wave = shopkeeperWave(spec, elapsed.current, d2);
+      rig.update(person, 0, elapsed.current + person.idlePhase, true, wave, lookAtYaw, false);
+    }
+  });
+
+  return <group ref={groupRef} />;
+}
+
 /**
  * The rooms behind the shopfronts. Each section is built when the camera first
  * comes near it, so the whole street does not stop to tessellate at once.
@@ -223,6 +378,13 @@ export function Interiors({
   const emission = surfaceLighting(time, weather).shopEmission;
   const shadowTexture = useMemo(() => createContactShadowTexture(), []);
   useEffect(() => () => shadowTexture?.dispose(), [shadowTexture]);
+  const shopkeepers = useMemo(
+    () =>
+      batches.flatMap((batch) =>
+        batch.rooms.map((room) => room.shopkeeper).filter((s): s is ShopkeeperSpec => Boolean(s)),
+      ),
+    [batches],
+  );
 
   return <>
     {batches.map((batch) => (
@@ -237,6 +399,7 @@ export function Interiors({
         emission={emission}
       />
     ))}
+    <ShopkeeperPool shopkeepers={shopkeepers} />
   </>;
 }
 

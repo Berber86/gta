@@ -126,12 +126,17 @@ export function dressHeroShop(shop: Storefront): Storefront {
     return panel;
   });
   const forecourt: ForecourtPart[] = [...shop.forecourt];
-  // Drop the generic menu board, the overlapping generic floor rug, and the
-  // cylindrical stump stools around the window tables (replaced by sculpted
-  // bistro chairs and woven runners below).
+  // Drop the generic menu/open/card boards, overlapping generic floor rug,
+  // counter-top appliances (replaced by bespoke Coast Coffee equipment), and
+  // generic window-table props & chairs (replaced by sculpted bistro chairs).
   const fixtures: InteriorFixture[] = shop.interior.fixtures.filter((piece) => {
-    if (piece.board === "menu") return false;
+    if (piece.board === "menu" || piece.board === "open" || piece.board === "card") return false;
     if (piece.shape === "box" && piece.y < shop.interior.floorY + 0.02) return false;
+    const u = (shop.wallX - piece.x) * shop.direction;
+    const v = piece.z - shop.centerZ;
+    if (u > 2.6 && piece.y > shop.interior.floorY + 1.05 && piece.y < 1.9 && v < -0.5) return false;
+    if (u < 2.65 && (piece.y > shop.interior.floorY + 0.98 || piece.tint === "#5a422d" || piece.tint === "#2a2d30")) return false;
+    if (u < 0.7 && piece.y > 2.4 && piece.tint === "#2f3234") return false;
     if (piece.shape === "cylinder" && piece.tint === "#4a3a2c") return false;
     return true;
   });
@@ -637,6 +642,7 @@ export function dressHeroShop(shop: Storefront): Storefront {
     interior: {
       ...room,
       fixtures,
+      shopkeeper: undefined,
       barista: {
         x: baristaPos.x,
         y: floorY,

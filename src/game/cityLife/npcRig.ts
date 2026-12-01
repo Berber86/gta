@@ -67,6 +67,8 @@ function makeMat(params: THREE.MeshPhysicalMaterialParameters, lightweight = fal
     sheen: _sh,
     sheenRoughness: _shr,
     sheenColor: _shc,
+    bumpMap: _bm,
+    bumpScale: _bs,
     ...standard
   } = params;
   return new THREE.MeshStandardMaterial(standard);
