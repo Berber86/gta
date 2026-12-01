@@ -22,17 +22,17 @@ export const ARTERIAL_ASPHALT: AsphaltRecipe = {
   base: [46, 47, 50],
   aggregate: 28,
   blotches: 22,
-  roughness: 192,
-  normalStrength: 2.25,
+  roughness: 198,
+  normalStrength: 2.15,
 };
 
 export const CROSS_ASPHALT: AsphaltRecipe = {
   seed: 1179,
-  base: [52, 51, 50],
-  aggregate: 30,
+  base: [47, 48, 50],
+  aggregate: 28,
   blotches: 20,
-  roughness: 204,
-  normalStrength: 2.35,
+  roughness: 202,
+  normalStrength: 2.2,
 };
 
 function clampByte(value: number): number {

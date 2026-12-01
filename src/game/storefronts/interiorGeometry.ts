@@ -200,13 +200,15 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
     }
 
     // Contact shadow: a dark patch on the boards under anything standing on
-    // them, plus soft contact shadows on tabletops, counters, and shelves.
+    // them, plus soft ambient drop shadows under raised tabletops/seats and
+    // surface contact shadows on counters and shelves.
     for (const piece of room.fixtures) {
       if (piece.role === "barista") continue;
       const bottom = piece.y - piece.height / 2;
       if (bottom <= floorY + 0.06) {
-        if (!piece.solid && piece.width * piece.depth < 0.12) continue;
-        const patch = new THREE.PlaneGeometry(piece.width + 0.18, piece.depth + 0.18);
+        if (!piece.solid && piece.width * piece.depth < 0.01) continue;
+        const pad = piece.width * piece.depth < 0.08 ? 0.12 : 0.22;
+        const patch = new THREE.PlaneGeometry(piece.width + pad, piece.depth + pad);
         patch.rotateX(-Math.PI / 2);
         if (piece.yaw) patch.rotateY(piece.yaw);
         patch.translate(piece.x, floorY + 0.004, piece.z);
@@ -214,6 +216,14 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
         continue;
       }
       if (piece.glass || piece.lit || piece.board) continue;
+      // Raised solid tabletops and chair seats cast a soft ambient floor shadow underneath.
+      if (piece.solid && bottom <= floorY + 1.05 && piece.width >= 0.30 && piece.depth >= 0.30) {
+        const drop = new THREE.PlaneGeometry(piece.width + 0.16, piece.depth + 0.16);
+        drop.rotateX(-Math.PI / 2);
+        if (piece.yaw) drop.rotateY(piece.yaw);
+        drop.translate(piece.x, floorY + 0.003, piece.z);
+        shadows.push(tinted(drop, [0.04, 0.032, 0.024]).geometry);
+      }
       // Match the resting item to the horizontal support surface right beneath it.
       let bestSupport: (typeof room.fixtures)[number] | null = null;
       let bestDelta = 0.045;

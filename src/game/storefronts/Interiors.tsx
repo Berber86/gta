@@ -34,10 +34,11 @@ function createContactShadowTexture(): THREE.CanvasTexture | null {
   c.height = 64;
   const ctx = c.getContext("2d");
   if (!ctx) return null;
-  const g = ctx.createRadialGradient(32, 32, 6, 32, 32, 31);
-  g.addColorStop(0, "rgba(18,14,10,0.85)");
-  g.addColorStop(0.55, "rgba(18,14,10,0.42)");
-  g.addColorStop(1, "rgba(18,14,10,0)");
+  const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 31);
+  g.addColorStop(0, "rgba(14,11,8,0.95)");
+  g.addColorStop(0.42, "rgba(14,11,8,0.62)");
+  g.addColorStop(0.76, "rgba(14,11,8,0.20)");
+  g.addColorStop(1, "rgba(14,11,8,0)");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(c);
@@ -129,7 +130,16 @@ function InteriorSection({
       <SectionGroup z={z} range={interiorCullRange} from={span.from} to={span.to}>
       {geometry.shadows ? (
         <mesh geometry={geometry.shadows} renderOrder={0}>
-          <meshBasicMaterial map={shadowTexture ?? null} vertexColors transparent opacity={shadowTexture ? 0.34 : 0.28} depthWrite={false} />
+          <meshBasicMaterial
+            map={shadowTexture ?? null}
+            vertexColors
+            transparent
+            opacity={shadowTexture ? 0.52 : 0.34}
+            depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-1}
+            polygonOffsetUnits={-1}
+          />
         </mesh>
       ) : null}
       {tier !== "low" && geometry.surfaceShadows ? (

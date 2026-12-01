@@ -31,6 +31,10 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, createPalmWellGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
 import { useQuality } from "./performance/QualityContext";
+import {
+  getCharacterContactShadowGeometry,
+  getCharacterContactShadowTexture,
+} from "./characters/contactShadow";
 import { createCanopyMaterial, createLeafSprayMaterial, updateCanopySun } from "./vegetation/canopyMaterial";
 import { createCanopyMassGeometry, createLeafSprayGeometry, createShrubMassGeometry } from "./vegetation/palmGeometry";
 import { signalClock, signalPhase } from "./trafficSignals";
@@ -260,7 +264,32 @@ function Road({ scope }: { scope: WorldScope }) {
   const gl = useThree((state) => state.gl);
   const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
   const arterial = useMemo(() => createAsphaltMaps("arterial", 2, roadLen / 7, anisotropy), [anisotropy, roadLen]);
-  const cross = useMemo(() => createAsphaltMaps("cross", halfW * 2 / 7, CROSS_HALF * 2 / 7, anisotropy), [anisotropy, halfW]);
+  const cross = useMemo(() => createAsphaltMaps("cross", 1, 1, anisotropy), [anisotropy]);
+  const crossArmSpans = useMemo(() => {
+    const sorted = [...sideStreets].sort((a, b) => a - b);
+    const spans: Array<{ x: number; w: number; geo: THREE.PlaneGeometry }> = [];
+    const addSpan = (x0: number, x1: number) => {
+      const w = x1 - x0;
+      if (w <= 0.2) return;
+      const geo = new THREE.PlaneGeometry(w, CROSS_HALF * 2);
+      const uv = geo.getAttribute("uv") as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) * (w / 7), uv.getY(i) * ((CROSS_HALF * 2) / 7));
+      }
+      uv.needsUpdate = true;
+      spans.push({ x: (x0 + x1) * 0.5, w, geo });
+    };
+    let cursor = -halfW;
+    for (const avenue of sorted) {
+      addSpan(cursor, avenue - 7);
+      cursor = Math.max(cursor, avenue + 7);
+    }
+    addSpan(cursor, halfW);
+    return spans;
+  }, [sideStreets, halfW]);
+  useEffect(() => () => {
+    for (const arm of crossArmSpans) arm.geo.dispose();
+  }, [crossArmSpans]);
   const groundTex = useMemo(() => {
     const t = sidewalkTexture().clone();
     t.needsUpdate = true;
@@ -414,7 +443,7 @@ function Road({ scope }: { scope: WorldScope }) {
 
   const zc = zStart - roadLen / 2;
   const roadMat = (
-    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.48, 0.48)} roughnessMap={arterial.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
+    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.34, 0.34)} roughnessMap={arterial.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
   );
   return (
     <group>
@@ -422,13 +451,12 @@ function Road({ scope }: { scope: WorldScope }) {
         <planeGeometry args={[14, roadLen]} />
         {roadMat}
       </mesh>
-      {/* cross streets */}
-      {crossStreets.map((c) => (
-        <mesh key={c} rotation-x={-Math.PI / 2} position={[0, 0.004, c]} receiveShadow>
-          <planeGeometry args={[halfW * 2, CROSS_HALF * 2]} />
-          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.48, 0.48)} roughnessMap={cross.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
+      {/* cross street arms join flush at avenue curbs without overlapping across the avenue */}
+      {crossStreets.flatMap((c) => crossArmSpans.map((arm, idx) => (
+        <mesh key={`${c}-arm-${idx}`} rotation-x={-Math.PI / 2} position={[arm.x, 0.001, c]} geometry={arm.geo} receiveShadow>
+          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.34, 0.34)} roughnessMap={cross.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
         </mesh>
-      ))}
+      )))}
       {/* Side avenues only render in full-city mode. */}
       {sideStreets.filter((x) => x !== 0).map((x) => <group key={x}>
         <mesh rotation-x={-Math.PI / 2} position={[x, 0.001, zc]} receiveShadow>
@@ -503,12 +531,12 @@ function Road({ scope }: { scope: WorldScope }) {
       <instancedMesh ref={tireSheenRef} args={[undefined, undefined, Math.max(1, tireTracks.length)]}>
         <planeGeometry />
         <meshStandardMaterial
-          color="#1f2124"
+          color="#1a1c1f"
           transparent
-          opacity={weather === "rain" ? 0.34 : 0.2}
-          roughness={weather === "rain" ? 0.14 : 0.24}
-          metalness={0.05}
-          envMapIntensity={weather === "rain" ? 1.85 : 1.45}
+          opacity={weather === "rain" ? 0.28 : 0.14}
+          roughness={weather === "rain" ? 0.16 : 0.62}
+          metalness={0}
+          envMapIntensity={weather === "rain" ? 1.35 : 0.50}
           depthWrite={false}
           polygonOffset
           polygonOffsetFactor={-1}
@@ -1926,10 +1954,25 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
     tex.anisotropy = 4;
     return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, side: THREE.DoubleSide });
   }, []);
+  const patioShadowGeo = useMemo(() => getCharacterContactShadowGeometry(), []);
+  const patioShadowMat = useMemo(() => {
+    const tex = getCharacterContactShadowTexture();
+    return new THREE.MeshBasicMaterial({
+      color: 0x16120e,
+      map: tex,
+      transparent: true,
+      opacity: tex ? 0.36 : 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+  }, []);
   useEffect(() => () => {
     umbrellaMat.map?.dispose();
     umbrellaMat.dispose();
-  }, [umbrellaMat]);
+    patioShadowMat.dispose();
+  }, [umbrellaMat, patioShadowMat]);
   return (
     <group>
       {/* Bistro patio terrace tucked cleanly in the sunny pocket north of Clock Square */}
@@ -2011,6 +2054,7 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
       {bistroTables.map((z) => (
         <SectionGroup key={z} z={z} range={200} from={z - 2} to={z + 2}>
         <group position={[-14.1, 0.035, z]}>
+          <mesh position={[0, 0.005, 0]} scale={[1.12, 1, 1.12]} geometry={patioShadowGeo} material={patioShadowMat} renderOrder={1} />
           <mesh position={[0, 0.72, 0]} material={patioTableMat} castShadow={high}>
             <cylinderGeometry args={[0.52, 0.52, 0.06, 16]} />
           </mesh>
@@ -2038,6 +2082,7 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
           ))}
           {[-0.78, 0.78].map((dz) => (
             <group key={dz} position={[0, 0, dz]}>
+              <mesh position={[0, 0.005, 0]} scale={[0.46, 1, 0.46]} geometry={patioShadowGeo} material={patioShadowMat} renderOrder={1} />
               <mesh position={[0, 0.44, 0]} material={ironFenceMat} castShadow={high}>
                 <cylinderGeometry args={[0.22, 0.22, 0.05, 10]} />
               </mesh>

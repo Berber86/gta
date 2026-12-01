@@ -12,6 +12,10 @@ import { useQuality } from "../performance/QualityContext";
 import { createNpcRig, type NpcRig } from "./npcRig";
 import { getNpcTextureAtlas } from "./npcTextures";
 import { clearActivePedestrians, isCarHornAlertActive, recordActivePedestrian } from "./pedestrianProximity";
+import {
+  getCharacterContactShadowGeometry,
+  getCharacterContactShadowTexture,
+} from "../characters/contactShadow";
 import { applyHeroFabricSheenShader, applyHeroSkinSssShader } from "../player/heroShaders";
 import type { WorldScope } from "../world";
 
@@ -74,6 +78,23 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
 
   const nearGroupRef = useRef<THREE.Group>(null);
   const nearPoolRef = useRef<NpcRig[]>([]);
+  const shadowMeshRef = useRef<THREE.InstancedMesh>(null);
+  const shadowDummy = useMemo(() => new THREE.Object3D(), []);
+  const shadowMat = useMemo(() => {
+    const tex = getCharacterContactShadowTexture();
+    return new THREE.MeshBasicMaterial({
+      color: 0x16120e,
+      map: tex,
+      transparent: true,
+      opacity: tex ? 0.38 : 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+  }, []);
+  const shadowGeo = useMemo(() => getCharacterContactShadowGeometry(), []);
+  useLayoutEffect(() => () => shadowMat.dispose(), [shadowMat]);
   const meshes = useRef<Partial<Record<MeshKind, THREE.InstancedMesh>>>({});
   const elapsed = useRef(0);
   const refresh = useRef(1);
@@ -243,6 +264,8 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
     const pool = nearPoolRef.current;
     const activeSlots = new Set<number>();
     for (const kind of kinds) counts.current[kind] = 0;
+    let farShadowCount = 0;
+    const shadowMesh = shadowMeshRef.current;
     const updateColors = colorsDirty.current;
     const gameMode = useGame.getState().playerMode;
     const hornAlert = isCarHornAlertActive();
@@ -300,6 +323,13 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
       }
 
       // Mid / far field: Sculpted instanced LOD crowd
+      if (shadowMesh && farShadowCount < maxVisible) {
+        shadowDummy.position.set(position.x, PAVEMENT_TOP + 0.006, position.z);
+        shadowDummy.rotation.set(0, position.facing, 0);
+        shadowDummy.scale.set(0.50 * person.build, 1, 0.44 * person.build);
+        shadowDummy.updateMatrix();
+        shadowMesh.setMatrixAt(farShadowCount++, shadowDummy.matrix);
+      }
       const metrics = metricsFor(person);
       walker.position.set(position.x, PAVEMENT_TOP - (rain ? 0.02 : 0), position.z);
       walker.rotation.set(0, position.facing, 0);
@@ -345,12 +375,25 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
       mesh.instanceMatrix.needsUpdate = true;
       if (updateColors && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
+    if (shadowMesh) {
+      shadowMesh.count = farShadowCount;
+      shadowMesh.instanceMatrix.needsUpdate = true;
+    }
     colorsDirty.current = false;
   });
 
   return (
     <group>
       <group ref={nearGroupRef} />
+      <instancedMesh
+        ref={shadowMeshRef}
+        args={[shadowGeo, shadowMat, maxVisible]}
+        castShadow={false}
+        receiveShadow={false}
+        renderOrder={1}
+        frustumCulled={false}
+        matrixAutoUpdate={false}
+      />
       {kinds.map((kind) => (
         <instancedMesh
           key={kind}

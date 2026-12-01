@@ -123,10 +123,17 @@ test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain
   let meshCount = 0;
   let skinnedCount = 0;
   let triangleCount = 0;
+  let contactShadowFound = false;
   rig.root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     meshCount += 1;
+    if (mesh.name === "ContactShadow") {
+      contactShadowFound = true;
+      assert.equal(mesh.castShadow, false, "contact shadow disc never casts directional shadows");
+      assert.equal(mesh.receiveShadow, false, "contact shadow disc never receives directional shadows");
+      return;
+    }
     if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
       skinnedCount += 1;
       assert.equal((mesh as THREE.SkinnedMesh).skeleton.bones.length, 19, "19-bone humanoid skeleton");
@@ -136,6 +143,7 @@ test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain
     const pos = mesh.geometry.getAttribute("position");
     triangleCount += idx ? idx.count / 3 : pos.count / 3;
   });
+  assert.equal(contactShadowFound, true, "hero rig attaches ground contact shadow");
 
   assert.ok(skinnedCount >= 10, `expected unified SkinnedMesh body & wardrobe (got ${skinnedCount})`);
   assert.ok(meshCount >= 18 && meshCount <= 28, `expected compact skinned hierarchy (got ${meshCount})`);

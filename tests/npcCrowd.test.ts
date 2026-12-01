@@ -411,5 +411,21 @@ test("NPC pool gender rebind while world-placed and posed preserves character-lo
   rig.dispose();
 });
 
+test("NPC rigs attach non-shadow-casting ground contact shadows across all tiers", () => {
+  for (const lightweight of [false, true]) {
+    const rig = createNpcRig(null, { lightweight });
+    let contactShadow: THREE.Mesh | null = null;
+    rig.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.name === "ContactShadow") contactShadow = obj;
+    });
+    assert.ok(contactShadow, `NPC rig (lightweight=${lightweight}) has ContactShadow`);
+    assert.equal(contactShadow.castShadow, false);
+    assert.equal(contactShadow.receiveShadow, false);
+    assert.ok(contactShadow.position.y > 0 && contactShadow.position.y < 0.02);
+    rig.dispose();
+  }
+});
+
+
 
 

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildCoreBodyGeometries, type CoreBodyGeometries } from "../characters/characterRigParts.ts";
+import { createCharacterContactShadow } from "../characters/contactShadow.ts";
 import {
   applyCharacterFabricShader,
   applyCharacterHairShader,
@@ -487,6 +488,9 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     }
   });
 
+  const contactShadow = createCharacterContactShadow(0.50, 0.44, 0.42);
+  root.add(contactShadow.mesh);
+
   let boundId = -1;
   let boundFeminine = false;
 
@@ -686,6 +690,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
   };
 
   const dispose = (): void => {
+    contactShadow.dispose();
     for (const mat of allMaterials) mat.dispose();
   };
 

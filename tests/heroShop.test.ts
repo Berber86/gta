@@ -215,20 +215,44 @@ test("hero barista renders as sculpted articulated rig and metal hardware separa
 
   const built = buildSection([room]);
   assert.ok(built.metals && built.metals.getAttribute("position").count > 0, "brushed metal fixtures batch into metals geometry");
+  assert.ok(built.shadows, "interior section generates floor contact shadows");
+  const shadowVerts = built.shadows.getAttribute("position");
+  const pedestalCount = room.fixtures.filter((f) => {
+    if (f.role === "barista") return false;
+    const bottom = f.y - f.height / 2;
+    return bottom <= room.floorY + 0.06 && (f.solid || f.width * f.depth >= 0.01);
+  }).length;
+  const dropCount = room.fixtures.filter((f) => {
+    if (f.role === "barista" || f.glass || f.lit || f.board) return false;
+    const bottom = f.y - f.height / 2;
+    return bottom > room.floorY + 0.06 && f.solid && bottom <= room.floorY + 1.05 && f.width >= 0.30 && f.depth >= 0.30;
+  }).length;
+  assert.ok(pedestalCount >= 10 && dropCount >= 4, "coffee shop exports slender pedestals and raised seats/tables");
+  assert.equal(shadowVerts.count, (pedestalCount + dropCount) * 4, "every floor pedestal and raised table/seat gets a floor contact shadow quad");
   for (const part of Object.values(built)) part?.dispose();
 
-  const rig = createBaristaRig(null, true);
-  rig.update(1.2, new THREE.Vector3(room.barista.x + 1, room.floorY, room.barista.z));
-  rig.root.updateMatrixWorld(true);
-  let meshCount = 0;
-  rig.root.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh) meshCount += 1;
-  });
-  assert.ok(meshCount <= 35, `expected merged barista draw calls <= 35, got ${meshCount}`);
-  const box = new THREE.Box3().setFromObject(rig.root);
-  assert.ok(box.min.y >= -0.03 && box.min.y <= 0.03, `barista grounded (${box.min.y.toFixed(3)})`);
-  assert.ok(box.max.y > 1.65 && box.max.y < 1.9, `barista human height (${box.max.y.toFixed(3)})`);
-  rig.dispose();
+  for (const lightweight of [false, true]) {
+    const rig = createBaristaRig(null, lightweight);
+    rig.update(1.2, new THREE.Vector3(room.barista.x + 1, room.floorY, room.barista.z));
+    rig.root.updateMatrixWorld(true);
+    let meshCount = 0;
+    let hasContactShadow = false;
+    rig.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        meshCount += 1;
+        if (obj.name === "ContactShadow") {
+          hasContactShadow = true;
+          assert.equal((obj as THREE.Mesh).castShadow, false);
+        }
+      }
+    });
+    assert.ok(hasContactShadow, `barista rig (lightweight=${lightweight}) includes ContactShadow`);
+    assert.ok(meshCount <= 35, `expected merged barista draw calls <= 35, got ${meshCount}`);
+    const box = new THREE.Box3().setFromObject(rig.root);
+    assert.ok(box.min.y >= -0.03 && box.min.y <= 0.03, `barista grounded (${box.min.y.toFixed(3)})`);
+    assert.ok(box.max.y > 1.65 && box.max.y < 1.9, `barista human height (${box.max.y.toFixed(3)})`);
+    rig.dispose();
+  }
 
   // Coast Coffee replaces generic stump stools & rug with sculpted bistro chairs, wainscot & picture light
   assert.equal(room.fixtures.filter((f) => f.shape === "cylinder" && f.tint === "#4a3a2c").length, 0, "no generic stump stools");

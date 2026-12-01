@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildCoreBodyGeometries } from "../characters/characterRigParts.ts";
+import { createCharacterContactShadow } from "../characters/contactShadow.ts";
 import {
   applyCharacterFabricShader,
   applyCharacterHairShader,
@@ -380,6 +381,9 @@ export function createHeroRig(
     }
   });
 
+  const contactShadow = createCharacterContactShadow(0.54, 0.48, 0.44);
+  root.add(contactShadow.mesh);
+
   const fingersL = new THREE.Group();
   const fingersR = new THREE.Group();
   skelRig.handL.add(fingersL);
@@ -431,6 +435,7 @@ export function createHeroRig(
   };
 
   const dispose = (): void => {
+    contactShadow.dispose();
     for (const mat of disposableMaterials) mat.dispose();
   };
 

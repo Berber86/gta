@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildCoreBodyGeometries } from "../characters/characterRigParts.ts";
+import { createCharacterContactShadow } from "../characters/contactShadow.ts";
 import {
   applyCharacterFabricShader,
   applyCharacterHairShader,
@@ -284,6 +285,9 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
     }
   });
 
+  const contactShadow = createCharacterContactShadow(0.52, 0.46, 0.46);
+  root.add(contactShadow.mesh);
+
   const worldPos = new THREE.Vector3();
   const baseYaw = { value: 0 };
 
@@ -360,6 +364,7 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
     apron.tape.dispose();
     apron.towel.dispose();
     pitcherGeo.dispose();
+    contactShadow.dispose();
     for (const mat of materials) mat.dispose();
   };
 
