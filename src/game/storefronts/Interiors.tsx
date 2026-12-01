@@ -7,12 +7,12 @@ import { useQuality } from "../performance/QualityContext";
 import { focusPosition } from "../store";
 import { useSettings } from "../settings/store";
 import { surfaceLighting } from "../graphics/surfaceLighting";
-import { createNpcRig, type NpcRig } from "../cityLife/npcRig";
 import { getNpcTextureAtlas } from "../cityLife/npcTextures";
 import { HeroBarista } from "./HeroBarista";
 import type { InteriorRoom } from "./interior";
 import { buildSection } from "./interiorGeometry";
 import type { InteriorBatch } from "./layout";
+import { createShopkeeperRig, type ShopkeeperRig } from "./shopkeeperRig";
 import { createShopkeeperPedestrian, shopkeeperWave, type ShopkeeperSpec } from "./shopkeepers";
 
 /**
@@ -205,16 +205,16 @@ function InteriorSection({
 }
 
 const SHOPKEEPER_POOL_BY_TIER = {
-  high: { poolSize: 4, radius: 40 },
-  medium: { poolSize: 3, radius: 28 },
-  low: { poolSize: 2, radius: 20 },
+  high: { poolSize: 6, radius: 42 },
+  medium: { poolSize: 4, radius: 30 },
+  low: { poolSize: 2, radius: 22 },
 } as const;
 
 /**
  * Pooled articulated shopkeepers bound dynamically to the nearest walk-in shops
- * behind their counters, so every trade feels staffed without spawning 140 rigs.
+ * behind their counters, with trade-specific aprons, props, and work gestures.
  */
-function ShopkeeperPool({ shopkeepers }: { shopkeepers: readonly ShopkeeperSpec[] }) {
+function ShopkeeperPool({ shopkeepers, emission }: { shopkeepers: readonly ShopkeeperSpec[]; emission: number }) {
   const tier = useQuality().tier;
   const config = SHOPKEEPER_POOL_BY_TIER[tier];
   const atlas = useMemo(() => getNpcTextureAtlas(), []);
@@ -223,7 +223,7 @@ function ShopkeeperPool({ shopkeepers }: { shopkeepers: readonly ShopkeeperSpec[
     [shopkeepers],
   );
   const groupRef = useRef<THREE.Group>(null);
-  const poolRef = useRef<NpcRig[]>([]);
+  const poolRef = useRef<ShopkeeperRig[]>([]);
   const slotEntryRef = useRef<Array<number>>([]); // pool slot -> entries index (-1 if idle)
   const assignTimer = useRef(1);
   const elapsed = useRef(0);
@@ -234,10 +234,11 @@ function ShopkeeperPool({ shopkeepers }: { shopkeepers: readonly ShopkeeperSpec[
     const group = groupRef.current;
     if (!group) return;
     const lightweight = tier !== "high";
-    const pool: NpcRig[] = [];
+    const pool: ShopkeeperRig[] = [];
     const slotIndices: number[] = [];
     for (let i = 0; i < config.poolSize; i++) {
-      const rig = createNpcRig(atlas, { lightweight });
+      const rig = createShopkeeperRig(atlas, lightweight);
+      rig.setInteriorFill(emission);
       rig.root.visible = false;
       group.add(rig.root);
       pool.push(rig);
@@ -255,6 +256,12 @@ function ShopkeeperPool({ shopkeepers }: { shopkeepers: readonly ShopkeeperSpec[
       slotEntryRef.current = [];
     };
   }, [atlas, config.poolSize, tier]);
+
+  useEffect(() => {
+    for (const rig of poolRef.current) {
+      rig.setInteriorFill(emission);
+    }
+  }, [emission]);
 
   useFrame((_, delta) => {
     const pool = poolRef.current;
@@ -278,7 +285,7 @@ function ShopkeeperPool({ shopkeepers }: { shopkeepers: readonly ShopkeeperSpec[
         const dz = focus.z - s.z;
         const d2 = dx * dx + dz * dz;
         if (d2 > maxDistSq) continue;
-        // Insert into small sorted top-K list (K <= 4).
+        // Insert into small sorted top-K list (K <= 6).
         let pos = picks.length;
         while (pos > 0 && d2 < dists[pos - 1]) pos--;
         if (pos < pool.length) {
@@ -316,7 +323,7 @@ function ShopkeeperPool({ shopkeepers }: { shopkeepers: readonly ShopkeeperSpec[
         slots[freeSlot] = idx;
         keptSlots.add(freeSlot);
         assignedEntries.add(idx);
-        pool[freeSlot].bindPerson(entries[idx].person);
+        pool[freeSlot].bindShopkeeper(entries[idx].spec, entries[idx].person);
       }
       for (let s = 0; s < pool.length; s++) {
         if (!keptSlots.has(s)) {
@@ -339,17 +346,20 @@ function ShopkeeperPool({ shopkeepers }: { shopkeepers: readonly ShopkeeperSpec[
       const dx = focus.x - spec.x;
       const dz = focus.z - spec.z;
       const d2 = dx * dx + dz * dz;
-      let lookAtYaw = 0.08 * Math.sin(elapsed.current * 0.45 + person.idlePhase);
+      let lookAtYaw = 0;
+      let customerProximity = 0;
       if (d2 < 121) {
         let rel = Math.atan2(dx, dz) - spec.yaw;
         while (rel > Math.PI) rel -= Math.PI * 2;
         while (rel < -Math.PI) rel += Math.PI * 2;
         if (Math.cos(rel) > 0.1) {
           lookAtYaw = Math.max(-0.72, Math.min(0.72, rel));
+          const dist = Math.sqrt(d2);
+          customerProximity = Math.max(0, Math.min(1, 1 - (dist - 2.5) / 7.5));
         }
       }
-      const wave = shopkeeperWave(spec, elapsed.current, d2);
-      rig.update(person, 0, elapsed.current + person.idlePhase, true, wave, lookAtYaw, false);
+      const wave = shopkeeperWave(spec, elapsed.current, d2) * customerProximity;
+      rig.update(spec, person, elapsed.current + person.idlePhase, lookAtYaw, customerProximity, wave);
     }
   });
 
@@ -399,7 +409,7 @@ export function Interiors({
         emission={emission}
       />
     ))}
-    <ShopkeeperPool shopkeepers={shopkeepers} />
+    <ShopkeeperPool shopkeepers={shopkeepers} emission={emission} />
   </>;
 }
 

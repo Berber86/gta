@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
 import { batchStorefronts, createStorefront, type ShopKind } from "../src/game/storefronts/layout.ts";
-import { createShopkeeperPedestrian, shopkeeperWave } from "../src/game/storefronts/shopkeepers.ts";
+import { createShopkeeperPedestrian, shopkeeperWave, TRADE_APRON_COLOR } from "../src/game/storefronts/shopkeepers.ts";
+import { computeShopkeeperPose } from "../src/game/storefronts/shopkeeperRig.ts";
+import { resolveNpcProfile } from "../src/game/cityLife/npcProportions.ts";
 
 const buildings = createBuildingLots();
 const walkIn = buildings
@@ -98,4 +100,45 @@ test("every non-flagship trade carries its signature glazed, metallic, and lit c
   const tailor = byKind.get("tailor")!.interior;
   assert.ok(tailor.fixtures.some((p) => p.finish === "metal"), "tailor should have garment rail & shears");
   assert.ok(tailor.fixtures.some((p) => p.lit), "tailor should have task lamp glow");
+});
+
+test("indoor shopkeepers never wear outdoor sunglasses and each trade has tailored poses & aprons", () => {
+  for (let i = 0; i < walkIn.length; i++) {
+    const keeper = walkIn[i].interior.shopkeeper!;
+    const person = createShopkeeperPedestrian(keeper, i);
+    const profile = resolveNpcProfile(person);
+    assert.equal(profile.eyewear, "none", `${keeper.kind} shopkeeper #${i} got outdoor sunglasses`);
+  }
+
+  assert.ok(TRADE_APRON_COLOR.cafe && TRADE_APRON_COLOR.florist && TRADE_APRON_COLOR.market && TRADE_APRON_COLOR.diner);
+  assert.equal(TRADE_APRON_COLOR.tailor, null);
+  assert.equal(TRADE_APRON_COLOR.books, null);
+
+  const kinds: ShopKind[] = ["cafe", "market", "books", "florist", "diner", "tailor"];
+  const rightArmSignatures = new Set<string>();
+  for (const kind of kinds) {
+    const idlePose = computeShopkeeperPose({
+      kind,
+      elapsed: 2.3,
+      feminine: false,
+      lookAtYaw: 0.6,
+      customerProximity: 0,
+      wave: 0,
+    });
+    const greetedPose = computeShopkeeperPose({
+      kind,
+      elapsed: 2.3,
+      feminine: false,
+      lookAtYaw: 0.6,
+      customerProximity: 1,
+      wave: 0.85,
+    });
+    assert.ok(Number.isFinite(idlePose.rightArm.lowerX));
+    assert.ok(greetedPose.headYaw > idlePose.headYaw, `${kind} should turn head toward approaching customer`);
+    assert.ok(greetedPose.leftArm.lowerX < idlePose.leftArm.lowerX, `${kind} should lift left arm during greeting`);
+    rightArmSignatures.add(
+      `${idlePose.rightArm.upperX.toFixed(2)}:${idlePose.rightArm.lowerX.toFixed(2)}:${idlePose.headPitch.toFixed(2)}`,
+    );
+  }
+  assert.ok(rightArmSignatures.size >= 5, "trades should have distinct counter-work poses");
 });

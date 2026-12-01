@@ -8,9 +8,17 @@ import type { Pedestrian } from "./pedestrians.ts";
 export interface NpcRig {
   root: THREE.Group;
   personId: number;
+  isFeminine: boolean;
+  attachments: {
+    torso: THREE.Group;
+    head: THREE.Group;
+    leftHand: THREE.Group;
+    rightHand: THREE.Group;
+  };
   bindPerson: (person: Pedestrian) => void;
   applyPose: (pose: NpcPose) => void;
   setRain: (rain: boolean) => void;
+  setInteriorFill: (hex: number, intensity: number) => void;
   update: (
     person: Pedestrian,
     gait: number,
@@ -780,6 +788,14 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     updateRainMaterials();
   };
 
+  const setInteriorFill = (hex: number, intensity: number) => {
+    for (const m of [faceMat, bodySkinMat, hairMat, shirtMat, jacketMat, pantsMat, trimMat, accentMat]) {
+      const std = m as THREE.MeshStandardMaterial;
+      std.emissive.setHex(hex);
+      std.emissiveIntensity = intensity;
+    }
+  };
+
   const dispose = () => {
     for (const m of allMaterials) m.dispose();
   };
@@ -789,9 +805,19 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     get personId() {
       return currentPersonId;
     },
+    get isFeminine() {
+      return currentProfile?.feminine ?? false;
+    },
+    attachments: {
+      torso: torsoGroup,
+      head: headGroup,
+      leftHand: leftArm.hand,
+      rightHand: rightArm.hand,
+    },
     bindPerson,
     applyPose,
     setRain,
+    setInteriorFill,
     update,
     dispose,
   };

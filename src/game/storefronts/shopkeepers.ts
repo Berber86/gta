@@ -57,9 +57,30 @@ const TRADE_WARDROBE: Record<ShopKind, TradeWardrobe> = {
   },
 };
 
+export const TRADE_APRON_COLOR: Record<ShopKind, string | null> = {
+  cafe: "#2c4a3c",
+  florist: "#496643",
+  market: "#394f5e",
+  books: null,
+  diner: "#ebe3d2",
+  tailor: null,
+};
+
 const SKINS = ["#e6b89c", "#d6a07e", "#c28661", "#9b6445", "#f0c8b0", "#b27652"] as const;
 const HAIRS = ["#2a201b", "#453124", "#6b4c33", "#8a6d4b", "#201e1d", "#6d665f"] as const;
 const HAIR_STYLES = ["crop", "bob", "ponytail", "bald"] as const;
+
+/** Pick a deterministic shopkeeper id that avoids dark outdoor sunglasses indoors. */
+function indoorSafeId(baseId: number, requireOdd = false): number {
+  let id = baseId;
+  for (let step = 0; step < 32; step++) {
+    const candidate = id + (requireOdd ? step * 2 : step);
+    const h = (candidate * 2654435761) >>> 0;
+    const eyewearRoll = (h >>> 4) % 12;
+    if (eyewearRoll >= 3) return candidate;
+  }
+  return baseId;
+}
 
 /** Build a deterministic Pedestrian descriptor for an interior shopkeeper. */
 export function createShopkeeperPedestrian(spec: ShopkeeperSpec, index: number): Pedestrian {
@@ -74,9 +95,9 @@ export function createShopkeeperPedestrian(spec: ShopkeeperSpec, index: number):
   const rawStyle = HAIR_STYLES[rng.integer(0, HAIR_STYLES.length)];
   const hairStyle = spec.kind === "tailor" && rawStyle === "bald" && rng.chance(0.5) ? "crop" : rawStyle;
 
-  // Tailors bias toward tailored blazer parity in resolveNpcProfile (`(id * 2654435761) & 1 === 1`)
-  const baseId = 900_000 + index * 2;
-  const id = spec.kind === "tailor" ? baseId + 1 : baseId + (rng.next() > 0.5 ? 1 : 0);
+  // Tailors bias toward tailored blazer parity while keeping indoor eyewear off.
+  const baseId = 900_000 + index * 13 + (spec.kind === "tailor" ? 1 : 0);
+  const id = indoorSafeId(baseId, spec.kind === "tailor");
 
   return {
     id,
