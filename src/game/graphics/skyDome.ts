@@ -60,21 +60,26 @@ export const SKY_DOME_FRAGMENT = `
     sky = mix(sky, uTop, pow(tight, 1.7));
     vec3 color = mix(uGround, sky, ground);
 
-    // Sun: tight disc, a wide warm glow and a horizon band that reads as haze.
+    // Sun: tight disc, Mie forward-scatter bloom, and a horizon band that reads as haze.
     float cosAngle = dot(direction, normalize(uSunDirection));
-    float disc = smoothstep(0.9995, 0.99985, cosAngle) * uSunDisc;
-    float glow = pow(max(cosAngle, 0.0), 220.0) * 0.85 * uSunDisc;
-    float band = pow(max(cosAngle, 0.0), 5.0) * 0.35 * uSunDisc;
-    color += uSunColor * (band + glow);
-    color = mix(color, uSunColor, clamp(disc, 0.0, 1.0));
+    float sunPos = max(cosAngle, 0.0);
+    float disc = smoothstep(0.99945, 0.99985, cosAngle) * uSunDisc;
+    float corona = pow(sunPos, 420.0) * 1.15 * uSunDisc;
+    float glow = pow(sunPos, 64.0) * 0.42 * uSunDisc;
+    float band = pow(sunPos, 4.5) * 0.38 * uSunDisc;
+    float horizonHaze = pow(1.0 - clamp(abs(elevation), 0.0, 1.0), 6.0) * 0.14 * uSunDisc;
+    color += uSunColor * (band + glow + corona + horizonHaze);
+    color = mix(color, uSunColor * 1.12, clamp(disc, 0.0, 1.0));
 
-    // Sparse stars, only well above the horizon and only when requested.
+    // Sparse stars with subtle warm/cool colour temperature, well above horizon.
     if (uStars > 0.001 && elevation > 0.16) {
       vec3 cell = floor(direction * 320.0);
       float star = hash(cell);
-      float sparkle = smoothstep(0.9975, 1.0, star);
+      float sparkle = smoothstep(0.9972, 1.0, star);
+      float temp = hash(cell + vec3(19.0, 7.0, 31.0));
+      vec3 starHue = mix(vec3(0.76, 0.86, 1.0), vec3(1.0, 0.90, 0.78), temp);
       float fade = smoothstep(0.16, 0.5, elevation) * uStars;
-      color += vec3(0.82, 0.88, 1.0) * sparkle * fade * 1.6;
+      color += starHue * sparkle * fade * 1.75;
     }
 
     gl_FragColor = vec4(color, 1.0);

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { AtmosphereProfile } from "./atmosphere";
@@ -79,7 +79,7 @@ export function createCloudSheets(profile: AtmosphereProfile, count: number, dis
   return sheets;
 }
 
-/** Soft, lumpy white sheet: a few overlapping radial gradients, no hard edges. */
+/** Soft, volumetric cloud sheet: sunlit upper wisps and shaded base puffs, no hard edges. */
 function cloudTexture(): THREE.Texture {
   const canvas = document.createElement("canvas");
   canvas.width = 512;
@@ -88,20 +88,21 @@ function cloudTexture(): THREE.Texture {
   ctx.clearRect(0, 0, 512, 256);
   let seed = 77;
   const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296);
-  // The deck is a band: a row of puffs along the middle, fading to nothing at the
-  // top and bottom edge so a sheet never shows a rectangular seam.
-  for (let i = 0; i < 46; i++) {
-    const x = rnd() * 512;
-    const y = 80 + rnd() * 96;
-    const radius = 26 + rnd() * 74;
-    const alpha = 0.16 + rnd() * 0.3;
+  // Subtle cooler underbelly puffs first, then bright sunlit crown wisps above.
+  for (let i = 0; i < 62; i++) {
+    const x = 38 + rnd() * 436;
+    const isCrest = i >= 26;
+    const y = isCrest ? 72 + rnd() * 72 : 108 + rnd() * 68;
+    const radius = isCrest ? 22 + rnd() * 58 : 30 + rnd() * 72;
+    const alpha = (isCrest ? 0.16 : 0.12) + rnd() * 0.24;
+    const tone = isCrest ? "255,255,255" : "220,224,234";
     const g = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    g.addColorStop(0, `rgba(255,255,255,${alpha})`);
-    g.addColorStop(0.55, `rgba(255,255,255,${alpha * 0.55})`);
-    g.addColorStop(1, "rgba(255,255,255,0)");
+    g.addColorStop(0, `rgba(${tone},${alpha})`);
+    g.addColorStop(0.52, `rgba(${tone},${alpha * 0.56})`);
+    g.addColorStop(1, `rgba(${tone},0)`);
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.ellipse(x, y, radius * 1.5, radius * 0.72, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, radius * 1.62, radius * 0.68, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   const texture = new THREE.CanvasTexture(canvas);
@@ -116,9 +117,30 @@ function CloudCell({ sheets, profile }: { sheets: Sheet[]; profile: AtmospherePr
   const mesh = useRef<THREE.InstancedMesh>(null);
   const transform = useMemo(() => new THREE.Object3D(), []);
   const texture = useMemo(cloudTexture, []);
-  const tint = useMemo(() => new THREE.Color(profile.cloudColor), [profile.cloudColor]);
   const lastCam = useRef({ x: NaN, y: NaN, z: NaN, timer: 0 });
   useEffect(() => () => texture.dispose(), [texture]);
+
+  useLayoutEffect(() => {
+    const instance = mesh.current;
+    if (!instance) return;
+    const base = new THREE.Color(profile.cloudColor);
+    const warm = new THREE.Color(profile.sunGlow);
+    const cool = new THREE.Color(profile.skyMiddle);
+    const sunLen = Math.hypot(profile.sunDirection.x, profile.sunDirection.z) || 1;
+    const sx = profile.sunDirection.x / sunLen;
+    const sz = profile.sunDirection.z / sunLen;
+    const c = new THREE.Color();
+    sheets.forEach((sheet, index) => {
+      const hLen = Math.hypot(sheet.x, sheet.z) || 1;
+      const sunAlign = (sheet.x * sx + sheet.z * sz) / hLen;
+      c.copy(base);
+      if (sunAlign > 0) c.lerp(warm, sunAlign * 0.42 * profile.sunDisc);
+      else c.lerp(cool, -sunAlign * 0.24);
+      instance.setColorAt(index, c);
+    });
+    if (instance.instanceColor) instance.instanceColor.needsUpdate = true;
+  }, [sheets, profile]);
+
   useFrame(({ camera }, delta) => {
     const instance = mesh.current;
     if (!instance) return;
@@ -148,7 +170,7 @@ function CloudCell({ sheets, profile }: { sheets: Sheet[]; profile: AtmospherePr
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial
         map={texture}
-        color={tint}
+        color="#ffffff"
         transparent
         opacity={cloudCover(profile).opacity}
         depthWrite={false}

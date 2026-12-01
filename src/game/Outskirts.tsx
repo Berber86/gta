@@ -19,6 +19,8 @@ import { SectionGroup } from "./performance/Culling";
 import { isSkylineReserved } from "./composition/skyline";
 import { Skyline } from "./composition/Skyline";
 import { useQuality } from "./performance/QualityContext";
+import { useSettings } from "./settings/store";
+import { surfaceLighting } from "./graphics/surfaceLighting";
 
 const dummy = new THREE.Object3D();
 const color = new THREE.Color();
@@ -78,6 +80,9 @@ function Hills({ scope }: { scope: WorldScope }) {
 
 interface House { x: number; y: number; z: number; w: number; d: number; h: number; palette: number }
 function DistantNeighborhoods({ scope }: { scope: WorldScope }) {
+  const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
+  const weather = useSettings((s) => s.preferences.weather);
+  const windowEmission = surfaceLighting(timeOfDay, weather).windowEmission;
   const houses = useMemo(() => {
     const r = rng(711);
     const out: House[] = [];
@@ -104,14 +109,14 @@ function DistantNeighborhoods({ scope }: { scope: WorldScope }) {
       const to = Math.max(...zs) + 20;
       return (
         <SectionGroup key={cell.key} z={(from + to) / 2} range={420} from={from} to={to}>
-          <HouseCell houses={cell.items} />
+          <HouseCell houses={cell.items} windowEmission={windowEmission} />
         </SectionGroup>
       );
     })}
   </>;
 }
 
-function HouseCell({ houses }: { houses: House[] }) {
+function HouseCell({ houses, windowEmission }: { houses: House[]; windowEmission: number }) {
   const bodies = useRef<THREE.InstancedMesh>(null);
   const roofs = useRef<THREE.InstancedMesh>(null);
   const windows = useRef<THREE.InstancedMesh>(null);
@@ -136,7 +141,7 @@ function HouseCell({ houses }: { houses: House[] }) {
   return <group>
     <instancedMesh ref={bodies} args={[undefined, undefined, houses.length]}><boxGeometry /><meshStandardMaterial map={stucco} roughness={0.92} /></instancedMesh>
     <instancedMesh ref={roofs} args={[undefined, undefined, houses.length]}><coneGeometry args={[1, 1, 4]} /><meshStandardMaterial color="#6d5e54" roughness={0.95} /></instancedMesh>
-    <instancedMesh ref={windows} args={[undefined, undefined, houses.length * HOUSE_WINDOW_BANDS]}><planeGeometry /><meshStandardMaterial color="#3c5056" roughness={0.45} metalness={0.18} /></instancedMesh>
+    <instancedMesh ref={windows} args={[undefined, undefined, houses.length * HOUSE_WINDOW_BANDS]}><planeGeometry /><meshStandardMaterial color="#3c5056" emissive="#ffc486" emissiveIntensity={windowEmission * 0.55} roughness={0.4} metalness={0.22} /></instancedMesh>
   </group>;
 }
 
@@ -219,6 +224,9 @@ function OutskirtsTreeCell({ trees }: { trees: OutskirtsTree[] }) {
 
 /** Mid-ground urban buildings flanking road extensions so the boulevard connects smoothly to the skyline. */
 function HorizonMidground({ scope }: { scope: WorldScope }) {
+  const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
+  const weather = useSettings((s) => s.preferences.weather);
+  const windowEmission = surfaceLighting(timeOfDay, weather).windowEmission;
   const blocks = useMemo(() => {
     const r = rng(941);
     const zStart = roadStartForScope(scope);
@@ -242,7 +250,7 @@ function HorizonMidground({ scope }: { scope: WorldScope }) {
     }
     return out;
   }, [scope]);
-  return <HouseCell houses={blocks} />;
+  return <HouseCell houses={blocks} windowEmission={windowEmission} />;
 }
 
 function RoadsBeyond({ scope }: { scope: WorldScope }) {

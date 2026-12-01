@@ -862,7 +862,7 @@ function BuildingDetails({ list, variant, high }: { list: B[]; variant: number; 
 const trimMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02, envMapIntensity: 1.0 });
 /** Dressed-stone tones the surrounds are drawn from; the style mixes them its way. */
 const STONE_TONES = ["#e8dfcd", "#dccfb8", "#d0c1a6", "#c4ad91", "#b6a390", "#d9d2c6", "#aca79e", "#cd9a7f", "#9fa8a2", "#b9b0a0"];
-const glassMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.55, envMapIntensity: 1.35 });
+const glassMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.72, envMapIntensity: 1.85 });
 
 interface FacadeBatch {
   key: number;
@@ -1045,7 +1045,7 @@ function BuildingGroup({
   // the same mesh only starts to glow when the sun goes down.
   const litGlassMaterial = useMemo(() => new THREE.MeshStandardMaterial({
     vertexColors: true, color: new THREE.Color("#39424b"), emissive: new THREE.Color("#ffb373"),
-    emissiveIntensity: 0, roughness: 0.18, metalness: 0.5, envMapIntensity: 1.2,
+    emissiveIntensity: 0, roughness: 0.12, metalness: 0.62, envMapIntensity: 1.65,
   }), []);
   const emission = surfaceLighting(time, weather).windowEmission;
   useLayoutEffect(() => {
@@ -1423,8 +1423,9 @@ function Lamps({ scope }: { scope: WorldScope }) {
   const heads = useRef<THREE.InstancedMesh>(null);
   const items = useMemo(() => createStreetLights().filter((l) => inWorldScopeXZ(l.x, l.z, scope, -2, -2)), [scope]);
   const poolRef = useRef<THREE.InstancedMesh>(null);
+  const haloRef = useRef<THREE.InstancedMesh>(null);
   // One soft radial sprite, reused by every lamp: the pool of light the sodium
-  // head actually throws on the asphalt after dark.
+  // head actually throws on the asphalt after dark, plus an overhead bulb halo.
   const pool = useMemo(() => getVehicleGlowTexture(), []);
   const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
@@ -1460,6 +1461,20 @@ function Lamps({ scope }: { scope: WorldScope }) {
       poolRef.current.instanceMatrix.needsUpdate = true;
       poolRef.current.computeBoundingSphere();
     }
+    if (haloRef.current) {
+      items.forEach((l, i) => {
+        dummy.position.set(l.x - l.side * 3.1, PAVEMENT_TOP + 8.38, l.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(2.4, 1.8, 1);
+        dummy.updateMatrix();
+        haloRef.current!.setMatrixAt(i * 2, dummy.matrix);
+        dummy.rotation.set(0, Math.PI / 2, 0);
+        dummy.updateMatrix();
+        haloRef.current!.setMatrixAt(i * 2 + 1, dummy.matrix);
+      });
+      haloRef.current.instanceMatrix.needsUpdate = true;
+      haloRef.current.computeBoundingSphere();
+    }
   }, [items]);
   return (
     <>
@@ -1474,18 +1489,35 @@ function Lamps({ scope }: { scope: WorldScope }) {
         <meshStandardMaterial color="#fff2d0" emissive="#ffd890" emissiveIntensity={0.2 + lampIntensity * 2.5} />
       </instancedMesh>
       {pool && (
-        <instancedMesh ref={poolRef} args={[undefined, undefined, Math.max(1, items.length)]} renderOrder={1}>
-          <planeGeometry args={[1, 1]} />
-          <meshBasicMaterial
-            map={pool}
-            color="#ffcf92"
-            transparent
-            opacity={lampIntensity * 0.55}
-            blending={THREE.AdditiveBlending}
-            depthWrite={false}
-            toneMapped={false}
-          />
-        </instancedMesh>
+        <>
+          <instancedMesh ref={poolRef} args={[undefined, undefined, Math.max(1, items.length)]} renderOrder={1}>
+            <planeGeometry args={[1, 1]} />
+            <meshBasicMaterial
+              map={pool}
+              color="#ffcf92"
+              transparent
+              opacity={lampIntensity * 0.58}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </instancedMesh>
+          {lampIntensity > 0.05 && (
+            <instancedMesh ref={haloRef} args={[undefined, undefined, Math.max(1, items.length * 2)]} renderOrder={2}>
+              <planeGeometry args={[1, 1]} />
+              <meshBasicMaterial
+                map={pool}
+                color="#ffe1a8"
+                transparent
+                opacity={lampIntensity * 0.34}
+                blending={THREE.AdditiveBlending}
+                depthWrite={false}
+                side={THREE.DoubleSide}
+                toneMapped={false}
+              />
+            </instancedMesh>
+          )}
+        </>
       )}
     </>
   );
@@ -1539,7 +1571,7 @@ function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
       phases.current[index] = phase;
       const active = phase === "red" ? 0 : phase === "yellow" ? 1 : 2;
       for (let k = 0; k < 3; k++) {
-        tint.copy(colors[k]).multiplyScalar(k === active ? 2 : 0.12);
+        tint.copy(colors[k]).multiplyScalar(k === active ? 2.5 : 0.12);
         bulbs.current!.setColorAt(index * 3 + k, tint);
       }
       changed = true;

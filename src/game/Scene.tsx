@@ -164,6 +164,8 @@ function ProceduralEnvironment({ profile, tier }: { profile: AtmosphereProfile; 
       {/* Lateral boulevard warm reflection strips give vehicle flanks & windows GTA V canyon highlights. */}
       <Lightformer form="rect" intensity={0.58} color={profile.sunGlow} scale={[180, 12, 1]} position={[-110, 9, 0]} rotation-y={Math.PI / 2} />
       <Lightformer form="rect" intensity={0.46} color={profile.skyMiddle} scale={[180, 12, 1]} position={[110, 9, 0]} rotation-y={-Math.PI / 2} />
+      {/* Ground-plane bounce keeps car sills, chrome trim, and glass from reflecting bright sky from underneath. */}
+      <Lightformer form="rect" intensity={0.28} color={profile.skyGround} scale={[260, 260, 1]} position={[0, -45, 0]} rotation-x={-Math.PI / 2} />
     </Environment>
   );
 }
@@ -205,7 +207,7 @@ function Effects({ tier, bloom }: { tier: QualityTier; bloom: number }) {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {quality.ao ? <N8AO aoRadius={1.22} intensity={1.65} distanceFalloff={0.95} quality="low" halfRes color="#1a1008" /> : <></>}
-      <Bloom resolutionScale={0.5} intensity={bloom * 0.9 * quality.bloom} luminanceThreshold={1.04} luminanceSmoothing={0.26} mipmapBlur radius={0.7} />
+      <Bloom resolutionScale={0.5} intensity={bloom * 0.96 * quality.bloom} luminanceThreshold={0.98} luminanceSmoothing={0.26} mipmapBlur radius={0.74} />
       {/* EffectComposer forces gl.toneMapping = NoToneMapping; apply ACES Filmic here (ToneMappingMode.ACES_FILMIC = 6) so high tier matches medium/low. */}
       <ToneMapping mode={6} />
       <HueSaturation saturation={0.07} />

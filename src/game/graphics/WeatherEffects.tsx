@@ -139,21 +139,22 @@ function Stars({ opacity }: { opacity: number }) {
 
 function createPuddleTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = 256;
+  canvas.height = 256;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Unable to create puddle texture");
-  const gradient = context.createRadialGradient(64, 64, 9, 64, 64, 61);
-  gradient.addColorStop(0, "rgba(145,166,176,.75)");
-  gradient.addColorStop(0.55, "rgba(102,127,143,.52)");
-  gradient.addColorStop(1, "rgba(102,127,143,0)");
+  const gradient = context.createRadialGradient(128, 128, 18, 128, 128, 120);
+  gradient.addColorStop(0, "rgba(138,162,176,.88)");
+  gradient.addColorStop(0.58, "rgba(102,130,148,.66)");
+  gradient.addColorStop(0.86, "rgba(86,112,130,.28)");
+  gradient.addColorStop(1, "rgba(86,112,130,0)");
   context.fillStyle = gradient;
   context.beginPath();
-  context.moveTo(6, 62);
-  context.bezierCurveTo(12, 30, 38, 17, 64, 10);
-  context.bezierCurveTo(95, 4, 126, 32, 119, 64);
-  context.bezierCurveTo(114, 88, 91, 117, 63, 115);
-  context.bezierCurveTo(29, 114, 3, 91, 6, 62);
+  context.moveTo(14, 124);
+  context.bezierCurveTo(22, 58, 72, 32, 128, 22);
+  context.bezierCurveTo(188, 10, 248, 62, 236, 128);
+  context.bezierCurveTo(226, 178, 184, 234, 126, 228);
+  context.bezierCurveTo(58, 224, 8, 180, 14, 124);
   context.fill();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -187,12 +188,12 @@ function WetPatches({ scope }: { scope: WorldScope }) {
     <planeGeometry />
     <meshStandardMaterial
       map={texture}
-      color="#b6c6cb"
+      color="#9fb4be"
       transparent
-      opacity={0.62}
-      roughness={0.05}
-      metalness={0.14}
-      envMapIntensity={2.1}
+      opacity={0.72}
+      roughness={0.02}
+      metalness={0.2}
+      envMapIntensity={2.55}
       depthWrite={false}
       polygonOffset
       polygonOffsetFactor={-1}
