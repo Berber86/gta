@@ -217,6 +217,8 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
       sheen: _sh,
       sheenRoughness: _shr,
       sheenColor: _shc,
+      bumpMap: _bm,
+      bumpScale: _bs,
       ...standard
     } = params;
     return new THREE.MeshStandardMaterial(standard);

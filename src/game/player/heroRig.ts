@@ -95,6 +95,8 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
       sheen: _sh,
       sheenRoughness: _shr,
       sheenColor: _shc,
+      bumpMap: _bm,
+      bumpScale: _bs,
       ...standard
     } = params;
     return trackMat(new THREE.MeshStandardMaterial(standard));

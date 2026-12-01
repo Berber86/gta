@@ -264,11 +264,11 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
    * faced to the street. A bare coloured box on a board is what a shop looks
    * like before anybody has stocked it.
    */
-  const bag = (u: number, y: number, v: number, tall: number, paper: string, label: string) => {
-    place("box", u, y + tall / 2, v, 0.18, tall, 0.2, paper);
-    place("box", u - 0.10, y + tall * 0.55, v, 0.02, tall * 0.42, 0.13, label);
+  const bag = (u: number, y: number, v: number, tall: number, paper: string, label: string, yaw = 0) => {
+    place("box", u, y + tall / 2, v, 0.18, tall, 0.2, paper, { yaw });
+    place("box", u - Math.cos(yaw) * 0.10, y + tall * 0.55, v + Math.sin(yaw) * 0.10, 0.02, tall * 0.42, 0.13, label, { yaw });
     // The folded seam across the top of the bag.
-    place("box", u, y + tall - 0.012, v, 0.18, 0.024, 0.2, "#3a3229");
+    place("box", u, y + tall - 0.012, v, 0.18, 0.024, 0.2, "#3a3229", { yaw });
   };
 
   /**
@@ -369,7 +369,10 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
     place("box", depth - 0.95, floorY + 1.08, -halfW + 1.15, 0.32, 0.26, 0.32, "#2c3034");
     place("cylinder", depth - 1.0, floorY + 1.02, -halfW + 2.15, 0.14, 0.14, 0.42, "#c6ab82");
     place("cylinder", depth - 0.95, floorY + 1.03, -halfW + 2.75, 0.18, 0.16, 0.18, "#b0704e");
-    place("sphere", depth - 0.95, floorY + 1.14, -halfW + 2.75, 0.18, 0.14, 0.18, "#4b783c");
+    for (let leaf = 0; leaf < 4; leaf++) {
+      const a = (leaf / 4) * Math.PI * 2 + 0.4;
+      place("box", depth - 0.95 + Math.cos(a) * 0.04, floorY + 1.13 + (leaf % 2) * 0.02, -halfW + 2.75 + Math.sin(a) * 0.04, 0.14, 0.028, 0.08, leaf % 2 === 0 ? "#4b783c" : "#5a8846", { yaw: a });
+    }
 
     for (let i = 0; i < 4; i++) {
       const u = 1.4 + (i % 2) * 0.7;
@@ -396,7 +399,12 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
       const v = -halfW + 0.8 + i * 0.9;
       stand("box", depth - 0.5, v, 0.3, 0.24, 0.3, "#8f7b5e");
       place("cylinder", depth - 0.5, floorY + 0.32, v, 0.2, 0.16, 0.2, "#a66746");
-      place("sphere", depth - 0.5, floorY + 0.44, v, 0.22, 0.18, 0.22, "#4b783c");
+      place("cylinder", depth - 0.5, floorY + 0.40, v, 0.22, 0.025, 0.22, "#b87653");
+      for (let leaf = 0; leaf < 4; leaf++) {
+        const a = (leaf / 4) * Math.PI * 2 + i * 0.6;
+        place("box", depth - 0.5 + Math.cos(a) * 0.05, floorY + 0.45 + (leaf % 2) * 0.03, v + Math.sin(a) * 0.05, 0.14, 0.03, 0.09, leaf % 2 === 0 ? "#4b783c" : "#5a8846", { yaw: a });
+      }
+      place("sphere", depth - 0.5, floorY + 0.50, v, 0.08, 0.08, 0.08, FLOWERS[i % FLOWERS.length]);
     }
   } else if (kind === "diner") {
     const run = Math.min(3.6, width - 1.4);
@@ -462,21 +470,26 @@ export function planInterior(shop: Storefront, seed: number, roomDepth: number =
       const tall = 0.16 + random.next() * 0.14;
       if (kind === "cafe") {
         // House coffee on the shelf behind the bar: paper bags, each with its
-        // own label, so the wall reads as a roastery rather than as stock cubes.
+        // own label and slight hand-stocked angle, so the wall reads as a roastery.
         const pick = random.integer(0, BAGS.length);
-        bag(depth - 0.12, y + 0.025, v, tall + 0.06, BAGS[pick], BAG_LABELS[pick]);
+        const yaw = i % 3 === 1 ? random.signed(0.14) : 0;
+        bag(depth - 0.12, y + 0.025, v, tall + 0.06, BAGS[pick], BAG_LABELS[pick], yaw);
         continue;
       }
       if (kind === "florist") {
         const potTone = i % 3 === 0 ? "#a66746" : i % 3 === 1 ? "#7d8a80" : "#d3c5a8";
         const potH = 0.14 + (i % 2) * 0.05;
         place("cylinder", depth - 0.12, y + 0.025 + potH / 2, v, 0.16, potH, 0.16, potTone);
+        place("cylinder", depth - 0.12, y + 0.025 + potH + 0.01, v, 0.18, 0.022, 0.18, potTone);
         if (i % 3 === 2) {
-          place("cylinder", depth - 0.12, y + 0.025 + potH + 0.04, v, 0.09, 0.08, 0.09, potTone);
+          place("cylinder", depth - 0.12, y + 0.025 + potH + 0.05, v, 0.09, 0.08, 0.09, potTone);
         } else {
-          place("sphere", depth - 0.12, y + 0.025 + potH + 0.08, v, 0.19, 0.17, 0.19, i % 2 === 0 ? "#4b783c" : "#5a8846");
-          if (i % 4 === 0) {
-            place("sphere", depth - 0.12, y + 0.025 + potH + 0.17, v, 0.08, 0.08, 0.08, FLOWERS[i % FLOWERS.length]);
+          for (let lf = 0; lf < 3; lf++) {
+            const a = (lf / 3) * Math.PI * 2 + i * 0.8;
+            place("box", depth - 0.12 + Math.cos(a) * 0.03, y + 0.025 + potH + 0.05 + (lf % 2) * 0.02, v + Math.sin(a) * 0.03, 0.13, 0.028, 0.08, lf % 2 === 0 ? "#4b783c" : "#5a8846", { yaw: a });
+          }
+          if (i % 2 === 0) {
+            place("sphere", depth - 0.12, y + 0.025 + potH + 0.09, v, 0.075, 0.075, 0.075, FLOWERS[i % FLOWERS.length]);
           }
         }
         continue;

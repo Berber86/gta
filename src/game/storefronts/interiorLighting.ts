@@ -126,28 +126,28 @@ export const LIGHT_PRESETS: Record<ShopKind, LightPreset> = {
     litStrength: 0.3,
   },
   books: {
-    filament: [1.0, 0.76, 0.52],
-    lampStrength: 0.7,
-    ambient: [0.94, 0.88, 0.78],
-    daylight: [0.82, 0.88, 0.96],
-    daylightStrength: 0.44,
-    litStrength: 0.26,
+    filament: [1.0, 0.78, 0.54],
+    lampStrength: 0.74,
+    ambient: [0.96, 0.90, 0.80],
+    daylight: [0.84, 0.90, 0.98],
+    daylightStrength: 0.58,
+    litStrength: 0.30,
   },
   florist: {
     filament: [0.98, 0.90, 0.74],
-    lampStrength: 0.5,
-    ambient: [0.92, 0.97, 0.94],
-    daylight: [0.86, 0.95, 1.0],
-    daylightStrength: 0.92,
-    litStrength: 0.24,
+    lampStrength: 0.56,
+    ambient: [0.94, 0.98, 0.95],
+    daylight: [0.88, 0.96, 1.0],
+    daylightStrength: 0.96,
+    litStrength: 0.28,
   },
   tailor: {
-    filament: [1.0, 0.84, 0.62],
-    lampStrength: 0.74,
-    ambient: [0.96, 0.92, 0.86],
-    daylight: [0.84, 0.90, 0.98],
-    daylightStrength: 0.5,
-    litStrength: 0.32,
+    filament: [1.0, 0.85, 0.64],
+    lampStrength: 0.78,
+    ambient: [0.98, 0.94, 0.88],
+    daylight: [0.86, 0.92, 1.0],
+    daylightStrength: 0.64,
+    litStrength: 0.36,
   },
 };
 
@@ -157,7 +157,7 @@ export function presetFor(room: InteriorRoom): LightPreset {
 }
 
 /** Below this clamp a surface is black, above it the colour washes out. */
-const MIN_SHADE = 0.5;
+const MIN_SHADE = 0.56;
 const MAX_SHADE = 1.55;
 
 /** How far a light reaches when the room does not say otherwise. */

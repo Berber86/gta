@@ -240,6 +240,9 @@ test("createHeroRig lightweight mode replaces physical shaders with standard mat
     if (mat instanceof THREE.MeshPhysicalMaterial) litePhysical++;
     if (mat.userData?.skinSss) liteSkinSss++;
     if (mat.userData?.fabricSheen) liteFabricSheen++;
+    if (mat instanceof THREE.MeshStandardMaterial) {
+      assert.equal(mat.bumpMap, null, "lightweight hero omits bumpMap derivative overhead");
+    }
     if (mesh.castShadow) liteShadows++;
   });
 

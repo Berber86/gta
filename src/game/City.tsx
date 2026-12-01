@@ -608,15 +608,69 @@ function Buildings({ scope }: { scope: WorldScope }) {
     return byV;
   }, [data]);
 
+  const seamPiers = useMemo(() => {
+    const out: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [];
+    for (const side of [-1, 1] as const) {
+      const row = data
+        .filter((b) => Math.sign(b.x) === side && Math.abs(Math.abs(b.x) - b.d / 2 - 11.3) < 0.8)
+        .sort((a, b) => a.z - b.z);
+      for (let i = 0; i < row.length - 1; i++) {
+        const a = row[i];
+        const b = row[i + 1];
+        const gap = (b.z - b.w / 2) - (a.z + a.w / 2);
+        if (gap <= 0.05 || gap >= 1.85) continue;
+        const h = Math.min(a.h, b.h);
+        const faceA = Math.abs(a.x) - a.d / 2;
+        const faceB = Math.abs(b.x) - b.d / 2;
+        const back = Math.max(faceA, faceB) + 0.38;
+        out.push({
+          x: side * back,
+          y: h / 2,
+          z: (a.z + a.w / 2 + b.z - b.w / 2) / 2,
+          sx: 0.72,
+          sy: h,
+          sz: gap + 0.14,
+        });
+      }
+    }
+    return out;
+  }, [data]);
+
   return (
     <>
       <RooftopDetails list={data.filter(usesOriginalRoof)} />
       <ArchitectureDetails buildings={data} />
+      <StreetSeamPiers piers={seamPiers} />
       <Storefronts buildings={data} />
       {Object.entries(groups).map(([v, list]) => (
         <BuildingGroup key={v} variant={+v} list={list} openings={openings} />
       ))}
     </>
+  );
+}
+
+const seamPierMat = new THREE.MeshStandardMaterial({ color: "#5e544a", roughness: 0.94, metalness: 0.02 });
+
+function StreetSeamPiers({ piers }: { piers: ReadonlyArray<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    piers.forEach((p, i) => {
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(p.sx, p.sy, p.sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [piers]);
+  if (!piers.length) return null;
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, piers.length]} material={seamPierMat}>
+      <boxGeometry />
+    </instancedMesh>
   );
 }
 
@@ -884,8 +938,8 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial, op
   const high = useQuality().tier === "high";
   return <>
     {batches.map((batch) => (
-      <SectionGroup key={batch.key} z={batch.z} range={360} from={batch.z - 50} to={batch.z + 50}>
-        {batch.panels ? <mesh geometry={batch.panels} material={material} castShadow={high} receiveShadow /> : null}
+      <SectionGroup key={batch.key} z={batch.z} range={high ? 360 : 220} from={batch.z - 50} to={batch.z + 50}>
+        {batch.panels ? <mesh geometry={batch.panels} material={material} castShadow={high} receiveShadow={high} /> : null}
         {batch.trim ? <mesh geometry={batch.trim} material={trimMaterial} castShadow={high} receiveShadow={high} /> : null}
         {batch.dark ? <mesh geometry={batch.dark} material={glassMaterial} /> : null}
         {batch.lit ? <mesh geometry={batch.lit} material={litMaterial} /> : null}
@@ -1008,9 +1062,9 @@ function BuildingGroup({
   return (
     <>
       <BuildingDetails list={list} variant={variant} high={quality.tier === "high"} />
-      {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={360} from={batch.z - 50} to={batch.z + 50}>
-        <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow />
-        <mesh geometry={batch.roofs} material={roofMat} receiveShadow />
+      {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={quality.tier === "high" ? 360 : 230} from={batch.z - 50} to={batch.z + 50}>
+        <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow={quality.tier === "high"} />
+        <mesh geometry={batch.roofs} material={roofMat} receiveShadow={quality.tier === "high"} />
       </SectionGroup>)}
       <FacadeOpenings
         list={list}
@@ -2255,13 +2309,14 @@ function CurbZones({ scope }: { scope: WorldScope }) {
     place(yellowRef.current, yellowZones);
   }, [redZones, yellowZones]);
 
+  const high = useQuality().tier === "high";
   return (
     <>
-      <instancedMesh ref={redRef} args={[undefined, undefined, Math.max(1, redZones.length)]} receiveShadow>
+      <instancedMesh ref={redRef} args={[undefined, undefined, Math.max(1, redZones.length)]} receiveShadow={high}>
         <boxGeometry />
         <meshStandardMaterial color="#b93529" map={curbMap} roughness={0.86} />
       </instancedMesh>
-      <instancedMesh ref={yellowRef} args={[undefined, undefined, Math.max(1, yellowZones.length)]} receiveShadow>
+      <instancedMesh ref={yellowRef} args={[undefined, undefined, Math.max(1, yellowZones.length)]} receiveShadow={high}>
         <boxGeometry />
         <meshStandardMaterial color="#d49b28" map={curbMap} roughness={0.86} />
       </instancedMesh>

@@ -450,3 +450,24 @@ test("every shopfront blade sign carries double-sided painted artwork instead of
   }
   assert.ok(bladeCount > 100);
 });
+
+test("forecourt A-boards lean inward into an A-frame on both sides of the avenue", () => {
+  const lots = createBuildingLots();
+  for (const side of [-1, 1] as const) {
+    const shop = lots
+      .map((b) => createStorefront(b))
+      .find((s) => s && s.direction === -side && s.forecourt.some((p) => p.kind === "board"))!;
+    assert.ok(shop, `side ${side} should have at least one shop with a forecourt A-board`);
+    const boards = shop.forecourt.filter((part) => part.kind === "board");
+    const leaves = boards.filter((part) => part.id.includes("-board-"));
+    assert.ok(leaves.length >= 2, `side ${side} should carry A-board leaves`);
+    const leftLeaf = leaves.find((l) => l.id.endsWith("-board--1"))!;
+    const rightLeaf = leaves.find((l) => l.id.endsWith("-board-1"))!;
+    // Left leaf (-X) leans +X at top (negative Z-roll); right leaf (+X) leans -X at top (positive Z-roll)
+    assert.ok(leftLeaf.roll < 0, `left leaf roll (${leftLeaf.roll}) must lean toward apex`);
+    assert.ok(rightLeaf.roll > 0, `right leaf roll (${rightLeaf.roll}) must lean toward apex`);
+    const slates = boards.filter((part) => part.id.includes("-slate"));
+    const chalks = boards.filter((part) => part.id.includes("-chalk-"));
+    assert.ok(slates.length >= 1 && chalks.length >= 3, "A-board renders dark slate inset and chalk lines");
+  }
+});

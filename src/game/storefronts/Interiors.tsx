@@ -64,7 +64,7 @@ function InteriorSection({
 }) {
   const tier = useQuality().tier;
   const high = tier === "high";
-  const interiorCullRange = high ? INTERIOR_RANGE : tier === "medium" ? 52 : 40;
+  const interiorCullRange = high ? INTERIOR_RANGE : tier === "medium" ? 44 : 34;
   const z = groupZ(batch.section, sectionSize);
   const span = useMemo(() => ({ from: batch.from, to: batch.to }), [batch.from, batch.to]);
   const [geometry, setGeometry] = useState<ReturnType<typeof buildSection> | null>(null);
@@ -104,7 +104,7 @@ function InteriorSection({
             roughness={0.78}
             metalness={0}
             emissive="#4a3c2c"
-            emissiveIntensity={0.18 + emission * 0.24}
+            emissiveIntensity={0.20 + emission * 0.24}
           />
         </mesh>
       ) : null}
@@ -116,7 +116,7 @@ function InteriorSection({
             roughness={0.94}
             metalness={0}
             emissive="#4a4030"
-            emissiveIntensity={0.17 + emission * 0.22}
+            emissiveIntensity={0.19 + emission * 0.22}
           />
         </mesh>
       ) : null}
@@ -133,7 +133,7 @@ function InteriorSection({
             roughness={0.68}
             metalness={0.04}
             emissive="#2e2216"
-            emissiveIntensity={0.11 + emission * 0.16}
+            emissiveIntensity={0.13 + emission * 0.16}
           />
         </mesh>
       ) : null}
@@ -169,7 +169,7 @@ function InteriorSection({
             transparent
             opacity={0.11}
             depthWrite={false}
-            side={THREE.DoubleSide}
+            side={high ? THREE.DoubleSide : THREE.FrontSide}
             envMapIntensity={1.55}
           />
         </mesh>
@@ -245,45 +245,48 @@ export function Interiors({
  * a room is lit from inside without paying for a light per shop.
  */
 export function ShopInteriorLight({ rooms }: { rooms: readonly InteriorRoom[] }) {
-  const light = useRef<THREE.PointLight>(null);
+  const tier = useQuality().tier;
+  const high = tier === "high";
+  const [activeRoom, setActiveRoom] = useState<InteriorRoom | null>(null);
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
   const timer = useRef(0);
 
   useFrame((_, delta) => {
-    const lamp = light.current;
-    if (!lamp) return;
     timer.current += delta;
-    if (timer.current < 0.2) return;
+    if (timer.current < 0.25) return;
     timer.current = 0;
     const focus = focusPosition();
     let best: InteriorRoom | null = null;
     let bestDistance = Infinity;
+    const reachX = high ? 12 : 3.2;
+    const reachZ = high ? 8 : 2.2;
     for (const room of rooms) {
       const dx = Math.abs(focus.x - room.centerX);
       const dz = Math.abs(focus.z - room.centerZ);
-      // Light whichever room the player is inside or viewing from across the street.
-      if (dx > room.depth / 2 + 12 || dz > room.width / 2 + 8) continue;
+      if (dx > room.depth / 2 + reachX || dz > room.width / 2 + reachZ) continue;
       const distance = dx * dx + dz * dz;
       if (distance < bestDistance) {
         bestDistance = distance;
         best = room;
       }
     }
-    if (!best) {
-      lamp.intensity = 0;
-      return;
-    }
-    // Hung over the counter rather than the middle of the room: that is where
-    // the work happens, and it is what the street sees through the window.
-    lamp.position.set(
-      best.centerX - best.direction * best.depth * 0.18,
-      best.floorY + best.height - 0.62,
-      best.centerZ,
-    );
-    lamp.intensity = 28 + emission * 34;
+    if (best !== activeRoom) setActiveRoom(best);
   });
 
-  return <pointLight ref={light} color="#ffd7a3" intensity={0} distance={10} decay={2} />;
+  if (!activeRoom) return null;
+  return (
+    <pointLight
+      color="#ffd7a3"
+      position={[
+        activeRoom.centerX - activeRoom.direction * activeRoom.depth * 0.18,
+        activeRoom.floorY + activeRoom.height - 0.62,
+        activeRoom.centerZ,
+      ]}
+      intensity={(high ? 28 : 20) + emission * (high ? 34 : 24)}
+      distance={high ? 10 : 7.5}
+      decay={2}
+    />
+  );
 }

@@ -155,9 +155,16 @@ function groundFloor(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
   const reach = Math.max(0.8, b.w / 2 - 1.1);
   const doorZ = b.z + (r.next() - 0.5) * 2 * reach;
   const glass: ArchitecturalMaterial = "glass";
-  frontElement(boxes, b, doorZ, 1.15, 1.14, 2.3, "dark-metal", "entrance-door", 0.06);
-  frontElement(boxes, b, doorZ, 2.42, 1.5, 0.16, "light-stone", "entrance-head", 0.14);
-  frontElement(boxes, b, doorZ, 0.1, 1.6, 0.2, "light-stone", "entrance-step", 0.24);
+  // Framed entrance: full-height dark leaf, glazed transom fanlight, dressed jambs & handle
+  frontElement(boxes, b, doorZ, 1.12, 1.04, 2.08, "dark-metal", "entrance-door", 0.045);
+  frontElement(boxes, b, doorZ, 2.28, 1.04, 0.24, glass, "entrance-transom", 0.045);
+  for (const side of [-1, 1] as const) {
+    frontElement(boxes, b, doorZ + side * 0.57, 1.22, 0.11, 2.44, "light-stone", "entrance-jamb", 0.09);
+  }
+  frontElement(boxes, b, doorZ, 2.15, 1.06, 0.05, "light-stone", "entrance-transom-bar", 0.08);
+  frontElement(boxes, b, doorZ + 0.36, 1.04, 0.06, 0.24, "warm-stone", "entrance-handle", 0.075);
+  frontElement(boxes, b, doorZ, 2.50, 1.54, 0.18, "light-stone", "entrance-head", 0.15);
+  frontElement(boxes, b, doorZ, 0.1, 1.62, 0.2, "light-stone", "entrance-step", 0.24);
   if (r.chance(0.6)) {
     frontElement(boxes, b, doorZ, 2.86, 1.9, 0.12, "dark-metal", "entrance-canopy", 0.26);
   }
@@ -168,9 +175,15 @@ function groundFloor(boxes: ArchitecturalBox[], b: BuildingInput, r: Random) {
   for (let i = 0; i < bays; i++) {
     const z = b.z - b.w / 2 + 1.6 + (i + 0.5) * ((b.w - 3.2) / bays);
     if (Math.abs(z - doorZ) < 1.9) continue;
-    frontElement(boxes, b, z, 1.75, Math.min(1.5, b.w / bays * 0.4), 1.35, glass, "ground-window", 0.05);
-    frontElement(boxes, b, z, 2.52, Math.min(1.7, b.w / bays * 0.46), 0.14, "light-stone", "ground-lintel", 0.1);
-    frontElement(boxes, b, z, 1.02, Math.min(1.7, b.w / bays * 0.46), 0.12, "light-stone", "ground-sill", 0.16);
+    const winW = Math.min(1.5, (b.w / bays) * 0.4);
+    frontElement(boxes, b, z, 1.75, winW, 1.35, glass, "ground-window", 0.045);
+    frontElement(boxes, b, z, 1.75, 0.055, 1.33, "dark-metal", "ground-mullion", 0.065);
+    frontElement(boxes, b, z, 1.94, winW, 0.05, "dark-metal", "ground-transom", 0.065);
+    for (const side of [-1, 1] as const) {
+      frontElement(boxes, b, z + side * (winW / 2 - 0.03), 1.75, 0.06, 1.35, "dark-metal", "ground-stile", 0.065);
+    }
+    frontElement(boxes, b, z, 2.52, Math.min(1.7, (b.w / bays) * 0.46), 0.14, "light-stone", "ground-lintel", 0.11);
+    frontElement(boxes, b, z, 1.02, Math.min(1.7, (b.w / bays) * 0.46), 0.12, "light-stone", "ground-sill", 0.16);
   }
 }
 

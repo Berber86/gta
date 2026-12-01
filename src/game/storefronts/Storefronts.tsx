@@ -68,7 +68,7 @@ function BoxBatch({
   // sorted per shop, so the blending order is pinned instead of guessed: the
   // glazed door draws before the shopfront pane in front of it.
   const order = material.transparent ? 1 : 0;
-  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow={castShadow} receiveShadow={!material.transparent} renderOrder={order}>
+  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow={castShadow} receiveShadow={high && !material.transparent} renderOrder={order}>
     <boxGeometry />
     <meshStandardMaterial
       color={material.color}
@@ -314,8 +314,8 @@ function panelTexture(
 
 export function Storefronts({ buildings }: { buildings: readonly BuildingInput[] }) {
   const quality = useQuality();
-  // Wider sections mean fewer instanced meshes on the tiers that need it.
-  const sectionSize = quality.tier === "high" ? 100 : 220;
+  // Shorter sections on mobile tiers let culling shed shops behind/down the avenue.
+  const sectionSize = quality.tier === "high" ? 100 : 120;
   // Rooms are cut finer than street furniture so culling can drop the ones
   // behind the player instead of holding the whole avenue of shelves.
   const interiorSectionSize = 60;

@@ -214,16 +214,16 @@ export function buildSection(rooms: readonly InteriorRoom[]): {
       cord.translate(lamp.x, lamp.y + 0.14 + cordLen / 2, lamp.z);
       metals.push(tinted(cord, [0.06, 0.05, 0.045]).geometry);
 
-      const collar = new THREE.CylinderGeometry(0.042, 0.052, 0.055, 10);
+      const collar = new THREE.CylinderGeometry(0.036, 0.048, 0.055, 10);
       collar.translate(lamp.x, lamp.y + 0.12, lamp.z);
       metals.push(tinted(collar, rgb("#c29a54")).geometry);
 
-      const shade = new THREE.ConeGeometry(0.22, 0.14, 14, 1, true);
-      shade.translate(lamp.x, lamp.y + 0.045, lamp.z);
+      const shade = new THREE.ConeGeometry(0.17, 0.15, 14, 1, true);
+      shade.translate(lamp.x, lamp.y + 0.04, lamp.z);
       metals.push(tinted(shade, rgb("#4b3e30")).geometry);
 
-      const bulb = new THREE.SphereGeometry(0.085, 8, 6);
-      bulb.translate(lamp.x, lamp.y - 0.01, lamp.z);
+      const bulb = new THREE.SphereGeometry(0.052, 8, 6);
+      bulb.translate(lamp.x, lamp.y + 0.015, lamp.z);
       lamps.push(tinted(bulb, [1, 1, 1]).geometry);
     }
   }

@@ -316,6 +316,7 @@ export function dressHeroShop(shop: Storefront): Storefront {
   place("box", counterU - 0.29, barTop + 0.135, caseV, 0.02, 0.035, 1.10, "#c29a54", { finish: "metal" });
   place("box", counterU + 0.18, barTop + 0.20, caseV, 0.16, 0.16, 0.96, "#5c412c");
   place("box", counterU - 0.02, barTop + 0.29, caseV, 0.44, 0.025, 0.94, "#36383a");
+  place("box", counterU - 0.23, barTop + 0.295, caseV, 0.02, 0.02, 0.94, "#c29a54", { finish: "metal" });
   const glassTop = barTop + 0.12 + 0.46;
   place("box", counterU - 0.28, barTop + 0.12 + 0.23, caseV, 0.02, 0.46, 1.02, "#dce9ea", { glass: true });
   for (const side of [-1, 1]) {
@@ -473,6 +474,9 @@ export function dressHeroShop(shop: Storefront): Storefront {
   place("cylinder", counterU - 0.16, barTop + 0.025, -3.52, 0.13, 0.015, 0.13, "#efe9db");
   place("mug", counterU - 0.16, barTop + 0.078, -3.52, 0.095, 0.09, 0.095, "#f3eee4");
   place("cylinder", counterU - 0.16, barTop + 0.118, -3.52, 0.072, 0.012, 0.072, "#a96d3c");
+  // Ceramic creamer jug & espresso tamping mat beside the latte
+  place("cylinder", counterU - 0.16, barTop + 0.055, -3.30, 0.068, 0.09, 0.068, "#f3eee4");
+  place("box", counterU + 0.12, barTop + 0.008, -2.58, 0.18, 0.016, 0.22, "#24272a");
 
   // Layered botanical potted plants just inside the window, either side of the doorway.
   for (const side of [-1, 1]) {
