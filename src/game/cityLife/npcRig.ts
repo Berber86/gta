@@ -443,10 +443,10 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
   lowerLidR.position.copy(eyeR.position);
 
   const browL = new THREE.Mesh(bank.male.core.brow, hairMat);
-  browL.position.set(eyePos.x + 0.002, eyePos.y + 0.017, eyePos.z + 0.010);
+  browL.position.set(eyePos.x + 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
   browL.rotation.z = -0.05;
   const browR = new THREE.Mesh(bank.male.core.brow, hairMat);
-  browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.017, eyePos.z + 0.010);
+  browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
   browR.scale.x = -1;
   browR.rotation.z = 0.05;
 
@@ -517,8 +517,9 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       eyelidR.position.copy(eyeR.position);
       lowerLidL.position.copy(eyeL.position);
       lowerLidR.position.copy(eyeR.position);
-      browL.position.set(ePos.x + 0.002, ePos.y + 0.017, ePos.z + 0.010);
-      browR.position.set(-ePos.x - 0.002, ePos.y + 0.017, ePos.z + 0.010);
+      const browZ = ePos.z - (fem ? 0.005 : 0.0005);
+      browL.position.set(ePos.x + 0.002, ePos.y + 0.015, browZ);
+      browR.position.set(-ePos.x - 0.002, ePos.y + 0.015, browZ);
     } else {
       resetHumanoidSkeletonPose(skelRig, m, fem);
     }

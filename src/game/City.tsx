@@ -1140,9 +1140,14 @@ function Palms({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
 function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
   const fronds = Math.min(PALM_FRONDS, qualityProfile(tier).palmFronds);
   const frond = useMemo(() => frondTexture(), []);
+  const frondDepth = useMemo(
+    () => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: frond, alphaTest: 0.5 }),
+    [frond],
+  );
   const bark = useMemo(() => barkTexture(true), []);
   const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
-  const isWarmSun = timeOfDay === "sunset" || timeOfDay === "morning";
+  const rain = useSettings((state) => state.preferences.weather) === "rain";
+  const isWarmSun = !rain && (timeOfDay === "sunset" || timeOfDay === "morning");
   const isNight = timeOfDay === "night";
   const detail = useMemo(() => frondDetail(tier), [tier]);
   const frondGeometry = useMemo(() => createPalmFrondGeometry(detail.segments, {
@@ -1154,11 +1159,12 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
   const wellGeometry = useMemo(() => createPalmWellGeometry(), []);
   const crownGeometry = useMemo(() => createPalmCrownGeometry(), []);
   useEffect(() => () => {
+    frondDepth.dispose();
     frondGeometry.dispose();
     trunkGeometry.dispose();
     wellGeometry.dispose();
     crownGeometry.dispose();
-  }, [detail, frondGeometry, trunkGeometry, wellGeometry, crownGeometry]);
+  }, [detail, frondDepth, frondGeometry, trunkGeometry, wellGeometry, crownGeometry]);
   const trunks = useRef<THREE.InstancedMesh>(null);
   const wells = useRef<THREE.InstancedMesh>(null);
   const frondMesh = useRef<THREE.InstancedMesh>(null);
@@ -1213,15 +1219,15 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
       <instancedMesh ref={crowns} args={[crownGeometry, undefined, Math.max(1, items.length)]} castShadow={tier === "high"}>
         <meshStandardMaterial vertexColors roughness={0.95} />
       </instancedMesh>
-      <instancedMesh ref={frondMesh} args={[frondGeometry, undefined, Math.max(1, items.length * PALM_FRONDS)]} castShadow={tier === "high"}>
+      <instancedMesh ref={frondMesh} args={[frondGeometry, undefined, Math.max(1, items.length * PALM_FRONDS)]} castShadow={tier === "high"} customDepthMaterial={frondDepth}>
         <meshStandardMaterial
           map={frond}
           alphaTest={0.5}
           side={THREE.DoubleSide}
-          roughness={0.72}
-          emissive={isNight ? "#0d1a0d" : isWarmSun ? "#758c30" : "#3a5c22"}
+          roughness={rain ? 0.42 : 0.72}
+          emissive={isNight ? "#0d1a0d" : rain ? "#1d2e18" : isWarmSun ? "#758c30" : "#3a5c22"}
           emissiveMap={frond}
-          emissiveIntensity={isNight ? 0.05 : isWarmSun ? 0.34 : 0.14}
+          emissiveIntensity={isNight ? 0.05 : rain ? 0.08 : isWarmSun ? 0.34 : 0.14}
         />
       </instancedMesh>
     </>

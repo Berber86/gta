@@ -2,7 +2,12 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import * as THREE from "three";
 import { HERO_ADULT_METRICS } from "../src/game/characters/humanoidSkeleton.ts";
-import { createUnifiedHeadNeckTorsoGeometry } from "../src/game/characters/skinnedHeadAndBody.ts";
+import {
+  ADULT_EYE_RADIUS,
+  createAdultEyelidGeometry,
+  createUnifiedHeadNeckTorsoGeometry,
+  recessedEyeOffset,
+} from "../src/game/characters/skinnedHeadAndBody.ts";
 import { createSkinnedHeroClothing } from "../src/game/characters/skinnedClothing.ts";
 import { HERO_PROPORTIONS } from "../src/game/player/heroProportions.ts";
 import {
@@ -377,5 +382,41 @@ test("hero headAndTorso avoids arm-bone wing weights and tank clears torso skin 
   cloth.shorts.dispose();
   cloth.belt.dispose();
   cloth.buckle.dispose();
+});
+
+test("hero eye sockets reveal recessed eyeballs & eyelids while eyelids keep neutral skin UVs", () => {
+  const body = createUnifiedHeadNeckTorsoGeometry(HERO_ADULT_METRICS, false);
+  const pos = body.getAttribute("position");
+  const eyePos = recessedEyeOffset(HERO_ADULT_METRICS, false);
+  const eyeY = HERO_ADULT_METRICS.headCenterY + eyePos.y;
+  const eyeFrontZ = eyePos.z + ADULT_EYE_RADIUS * 0.72;
+
+  let nearestEyeDist = Infinity;
+  let socketZ = 0;
+  let noseTipZ = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    if (pz <= 0) continue;
+    const dEye = Math.hypot(px - eyePos.x, py - eyeY);
+    if (dEye < nearestEyeDist) {
+      nearestEyeDist = dEye;
+      socketZ = pz;
+    }
+    if (Math.abs(px) < 0.012 && Math.abs(py - (HERO_ADULT_METRICS.headCenterY - 0.025)) < 0.01) {
+      noseTipZ = Math.max(noseTipZ, pz);
+    }
+  }
+  assert.ok(eyeFrontZ - socketZ > 0.004, `eyeball protrudes cleanly from orbital floor (${eyeFrontZ.toFixed(4)} vs ${socketZ.toFixed(4)})`);
+  assert.ok(eyeFrontZ < noseTipZ - 0.015, `eyeball remains recessed behind nasal bridge (${eyeFrontZ.toFixed(4)} < ${noseTipZ.toFixed(4)})`);
+
+  const lids = createAdultEyelidGeometry();
+  for (const [label, geo] of [["upperLid", lids.upper], ["lowerLid", lids.lower]] as const) {
+    const uv = geo.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) {
+      assert.ok(Math.abs(uv.getX(i) - 0.10) < 1e-4 && Math.abs(uv.getY(i) - 0.02) < 1e-4, `${label} pins neutral skin UV`);
+    }
+    geo.dispose();
+  }
+  body.dispose();
 });
 

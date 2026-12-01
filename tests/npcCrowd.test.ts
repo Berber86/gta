@@ -2,6 +2,12 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import * as THREE from "three";
 import { createPedestrians } from "../src/game/cityLife/pedestrians.ts";
+import { NPC_ADULT_METRICS } from "../src/game/characters/humanoidSkeleton.ts";
+import {
+  ADULT_EYE_RADIUS,
+  createUnifiedHeadNeckTorsoGeometry,
+  recessedEyeOffset,
+} from "../src/game/characters/skinnedHeadAndBody.ts";
 import { NPC_BASE, npcMetrics, resolveNpcProfile } from "../src/game/cityLife/npcProportions.ts";
 import { getNpcSharedGeometries } from "../src/game/cityLife/npcGeometry.ts";
 import { getNpcTextureAtlas } from "../src/game/cityLife/npcTextures.ts";
@@ -423,6 +429,33 @@ test("NPC rigs attach non-shadow-casting ground contact shadows across all tiers
     assert.equal(contactShadow.receiveShadow, false);
     assert.ok(contactShadow.position.y > 0 && contactShadow.position.y < 0.02);
     rig.dispose();
+  }
+});
+
+test("NPC male and female faces align orbital sockets and brow ridges with eyeballs and 3D brows", () => {
+  for (const fem of [false, true]) {
+    const head = createUnifiedHeadNeckTorsoGeometry(NPC_ADULT_METRICS, fem);
+    const pos = head.getAttribute("position");
+    const eyePos = recessedEyeOffset(NPC_ADULT_METRICS, fem);
+    const eyeY = NPC_ADULT_METRICS.headCenterY + eyePos.y;
+    const eyeFrontZ = eyePos.z + ADULT_EYE_RADIUS * 0.72;
+    const browFrontZ = eyePos.z - (fem ? 0.005 : 0.0005) + 0.0058;
+
+    let dEyeMin = Infinity;
+    let socketZ = 0;
+    let dBrowMin = Infinity;
+    let browHeadZ = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+      if (pz <= 0) continue;
+      const dEye = Math.hypot(px - eyePos.x, py - eyeY);
+      if (dEye < dEyeMin) { dEyeMin = dEye; socketZ = pz; }
+      const dBrow = Math.hypot(px - (eyePos.x + 0.002), py - (eyeY + 0.015));
+      if (dBrow < dBrowMin) { dBrowMin = dBrow; browHeadZ = pz; }
+    }
+    assert.ok(eyeFrontZ > socketZ + 0.004, `NPC (fem=${fem}) eyeball clears orbital floor`);
+    assert.ok(Math.abs(browFrontZ - browHeadZ) <= 0.005, `NPC (fem=${fem}) 3D brow hugs brow ridge (${browFrontZ.toFixed(4)} vs ${browHeadZ.toFixed(4)})`);
+    head.dispose();
   }
 });
 

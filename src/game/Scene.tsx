@@ -120,10 +120,10 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
     c.near = 5;
     c.far = 260;
     c.updateProjectionMatrix();
-    l.shadow.bias = -0.0004;
+    l.shadow.bias = tier === "low" ? -0.0007 : -0.0004;
     l.shadow.normalBias = 0.035;
     l.shadow.needsUpdate = true;
-  }, [profile]);
+  }, [profile, tier]);
   return (
     <>
       <ShadowController target={sun} tier={tier} />
@@ -132,9 +132,9 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
       <hemisphereLight
         color={profile.skyColor}
         groundColor={profile.groundColor}
-        intensity={tier === "high" ? profile.hemisphereIntensity : profile.hemisphereIntensity * 1.24}
+        intensity={tier === "high" ? profile.hemisphereIntensity : profile.hemisphereIntensity * 1.08}
       />
-      {tier === "high" ? <SkyFill profile={profile} /> : null}
+      <SkyFill profile={profile} />
       <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
       <PlayerCar headlights={quality.pointLights.headlights} />
       <PlayerCharacter />

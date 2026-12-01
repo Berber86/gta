@@ -266,7 +266,7 @@ export function recessedEyeOffset(m: HumanoidMetrics, feminine: boolean): THREE.
   return new THREE.Vector3(
     feminine ? 0.0260 : 0.0275,
     0.0085,
-    m.headRadiusZ * 0.77,
+    Math.min(0.0815, m.headRadiusZ * 0.875),
   );
 }
 export const ADULT_EYE_RADIUS = 0.0092;
@@ -384,7 +384,7 @@ export function createUnifiedHeadNeckTorsoGeometry(
 
         const chinMul = feminine ? 0.76 : 1.16;
         const jawMul = feminine ? 0.52 : 1.18;
-        const browMul = feminine ? 0.58 : 1.22;
+        const browMul = feminine ? 0.78 : 1.20;
         const cheekMul = feminine ? 1.20 : 0.95;
 
         // Sharp masculine chin & gonial jaw angle (carved jaw edge, not round ball)
@@ -392,28 +392,29 @@ export function createUnifiedHeadNeckTorsoGeometry(
         const chinFwd = gaussian(t, 0.15, 0.055) * gaussian(dFront, 0, feminine ? 0.20 : 0.28) * 0.015 * chinMul;
         const jawAngle = jawT * gaussian(absF, 0.94, 0.24) * 0.011 * jawMul;
 
-        // Subtle sculpted lips & mouth crease (never bloated doll lips)
+        // Sculpted lips & mouth crease aligned to createHeadAlbedoMap() (canvasY ~0.658 -> t ~0.281)
         const cupid = 1 - gaussian(dFront, 0, 0.04) * 0.22;
-        const upperLip = gaussian(t, 0.315, 0.018) * gaussian(dFront, 0, 0.16) * 0.0068 * cupid;
-        const lowerLip = gaussian(t, 0.272, 0.019) * gaussian(dFront, 0, 0.15) * 0.0066;
-        const mouthCrease = -gaussian(t, 0.294, 0.008) * gaussian(dFront, 0, 0.17) * 0.0062;
-        const philtrum = -gaussian(t, 0.348, 0.020) * gaussian(dFront, 0, 0.04) * 0.0028;
+        const upperLip = gaussian(t, 0.296, 0.016) * gaussian(dFront, 0, 0.16) * 0.0066 * cupid;
+        const lowerLip = gaussian(t, 0.258, 0.017) * gaussian(dFront, 0, 0.15) * 0.0064;
+        const mouthCrease = -gaussian(t, 0.278, 0.008) * gaussian(dFront, 0, 0.17) * 0.0060;
+        const philtrum = -gaussian(t, 0.326, 0.018) * gaussian(dFront, 0, 0.04) * 0.0026;
 
-        // Sculpted zygomatic cheekbones & soft midface plane
-        const cheek = gaussian(t, 0.45, 0.085) * gaussian(absF, 0.46, 0.26) * 0.0105 * cheekMul;
-        const cheekFull = gaussian(t, 0.40, 0.10) * gaussian(absF, 0.28, 0.22) * 0.0060;
+        // Sculpted zygomatic cheekbones aligned below orbital plane (canvasY ~0.510 -> t ~0.402)
+        const cheek = gaussian(t, 0.395, 0.058) * gaussian(absF, 0.48, 0.24) * 0.0095 * cheekMul;
+        const cheekFull = gaussian(t, 0.355, 0.072) * gaussian(absF, 0.28, 0.20) * 0.0055;
 
-        // Straight structured nose bridge, crisp tip & alar wings
-        const noseBridge = gaussian(t, 0.495, 0.090) * gaussian(dFront, 0, 0.115) * (feminine ? 0.0145 : 0.0180);
-        const noseTip = gaussian(t, 0.405, 0.035) * gaussian(dFront, 0, 0.105) * (feminine ? 0.0120 : 0.0145);
-        const noseWings = gaussian(t, 0.390, 0.024) * gaussian(absF, 0.138, 0.056) * (feminine ? 0.0052 : 0.0068);
+        // Straight structured nose bridge, tip & alar wings aligned to canvasY 0.562..0.584 (t ~0.343..0.358)
+        const noseBridge = gaussian(t, 0.430, 0.070) * gaussian(dFront, 0, 0.105) * (feminine ? 0.0145 : 0.0180);
+        const noseTip = gaussian(t, 0.360, 0.032) * gaussian(dFront, 0, 0.105) * (feminine ? 0.0125 : 0.0150);
+        const noseWings = gaussian(t, 0.346, 0.022) * gaussian(absF, 0.138, 0.056) * (feminine ? 0.0052 : 0.0068);
 
-        // Deep orbital eye sockets under strong brow ridge (recesses eyes realistically)
-        const eyeSocket = -gaussian(t, 0.542, 0.045) * gaussian(absF, 0.320, 0.145) * 0.0155;
-        const browRidge = gaussian(t, 0.625, 0.036) * gaussian(dFront, 0, 0.46) * 0.0105 * browMul;
+        // Deep orbital eye sockets centered behind recessedEyeOffset() (dy +0.0085 -> t ~0.464)
+        // with compact vertical spread so brow ridge above and cheekbone below stay crisp
+        const eyeSocket = -gaussian(t, 0.464, 0.025) * gaussian(absF, 0.310, 0.132) * 0.0145;
+        const browRidge = gaussian(t, 0.520, 0.034) * gaussian(dFront, 0, 0.46) * 0.0110 * browMul;
 
         // Flat adult temple planes (eliminates spherical balloon cranium!)
-        const temple = -gaussian(t, 0.62, 0.12) * gaussian(absF, 1.15, 0.28) * 0.0075;
+        const temple = -gaussian(t, 0.60, 0.12) * gaussian(absF, 1.15, 0.28) * 0.0075;
 
         const add =
           chinFwd +
@@ -645,9 +646,16 @@ export function createAdultEyeGeometry(): THREE.BufferGeometry {
 export function createAdultEyelidGeometry(): { upper: THREE.BufferGeometry; lower: THREE.BufferGeometry } {
   const upper = new THREE.SphereGeometry(ADULT_EYE_RADIUS * 1.12, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.44);
   upper.scale(1.03, 0.96, 0.76);
+  const uUv = upper.getAttribute("uv") as THREE.BufferAttribute;
+  for (let i = 0; i < uUv.count; i++) uUv.setXY(i, 0.10, 0.02);
+  uUv.needsUpdate = true;
   applyVertexTone(upper, () => 0.94);
+
   const lower = new THREE.SphereGeometry(ADULT_EYE_RADIUS * 1.10, 12, 6, 0, Math.PI * 2, Math.PI * 0.66, Math.PI * 0.34);
   lower.scale(1.02, 0.96, 0.75);
+  const lUv = lower.getAttribute("uv") as THREE.BufferAttribute;
+  for (let i = 0; i < lUv.count; i++) lUv.setXY(i, 0.10, 0.02);
+  lUv.needsUpdate = true;
   applyVertexTone(lower, () => 0.96);
   return { upper, lower };
 }

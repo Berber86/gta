@@ -331,9 +331,9 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
         shadowMesh.setMatrixAt(farShadowCount++, shadowDummy.matrix);
       }
       const metrics = metricsFor(person);
-      walker.position.set(position.x, PAVEMENT_TOP - (rain ? 0.02 : 0), position.z);
+      walker.position.set(position.x, PAVEMENT_TOP, position.z);
       walker.rotation.set(0, position.facing, 0);
-      walker.scale.set(1, rain ? 0.985 : 1, 1);
+      walker.scale.set(1, 1, 1);
       walker.updateMatrix();
       rigOptions.armSwing = person.armSwing;
       rigOptions.idlePhase = person.idlePhase;

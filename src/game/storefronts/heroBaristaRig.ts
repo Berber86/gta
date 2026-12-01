@@ -252,10 +252,10 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   lowerLidR.position.copy(eyeR.position);
 
   const browL = new THREE.Mesh(core.brow, hairMat);
-  browL.position.set(eyePos.x + 0.002, eyePos.y + 0.017, eyePos.z + 0.010);
+  browL.position.set(eyePos.x + 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
   browL.rotation.z = -0.05;
   const browR = new THREE.Mesh(core.brow, hairMat);
-  browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.017, eyePos.z + 0.010);
+  browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
   browR.scale.x = -1;
   browR.rotation.z = 0.05;
 
