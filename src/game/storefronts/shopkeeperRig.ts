@@ -4,7 +4,8 @@ import { NPC_BASE, resolveNpcProfile } from "../cityLife/npcProportions.ts";
 import { createNpcRig, type NpcRig } from "../cityLife/npcRig.ts";
 import type { NpcTextureAtlas } from "../cityLife/npcTextures.ts";
 import type { Pedestrian } from "../cityLife/pedestrians.ts";
-import { buildSheet, loftRibbon, mergeGeometries } from "../player/meshLoft.ts";
+import { applyHeroFabricSheenShader } from "../player/heroShaders.ts";
+import { applyVertexShade, buildSheet, gaussian, loftRibbon, mergeGeometries } from "../player/meshLoft.ts";
 import type { ShopKind } from "./layout.ts";
 import { TRADE_APRON_COLOR, type ShopkeeperSpec } from "./shopkeepers.ts";
 
@@ -189,6 +190,13 @@ function createApronOverlay() {
   bib.dispose();
   skirt.dispose();
   pocket.dispose();
+  applyVertexShade(apron, (p) => {
+    const y = p.y + NPC_BASE.chestY;
+    const waistShadow = gaussian(y, 1.065, 0.024) * 0.16;
+    const pocketEdge = gaussian(p.x, -0.055, 0.05) * gaussian(y, 1.195, 0.016) * 0.14;
+    const pleatShade = Math.max(0, -Math.sin(p.x * 38)) * (y < 1.05 ? 0.08 : 0);
+    return 1.0 - waistShadow - pocketEdge - pleatShade;
+  });
 
   const neckLoop = loftRibbon(
     [
@@ -249,9 +257,12 @@ function createApronOverlay() {
     4,
   );
 
-  const towel = new THREE.BoxGeometry(0.052, 0.13, 0.022);
-  towel.rotateZ(0.08);
-  towel.translate(0.135, 0.99 - NPC_BASE.chestY, 0.130);
+  const towel = buildSheet(7, 9, (u, v, out) => {
+    const x = 0.106 + u * 0.056;
+    const y = THREE.MathUtils.lerp(0.91, 1.07, v) - NPC_BASE.chestY;
+    const z = 0.128 + Math.sin(u * Math.PI * 2.5) * 0.005 * (1 - v) + Math.sin(v * Math.PI) * 0.009;
+    out.set(x, y, z);
+  });
 
   return { apron, straps, hardware, tape, towel };
 }
@@ -269,32 +280,62 @@ function createHandProps(
   // Note: with upperX ≈ -0.35 & lowerX ≈ -1.0, local +Z of hand points UP and local -Y points FORWARD.
   const makeCafePitcher = () => {
     const g = new THREE.Group();
-    const body = new THREE.CylinderGeometry(0.036, 0.044, 0.10, 10);
+    const body = new THREE.CylinderGeometry(0.034, 0.045, 0.102, 12);
     body.rotateX(Math.PI / 2);
     body.translate(0, -0.03, 0.02);
-    const handle = new THREE.TorusGeometry(0.022, 0.004, 6, 10, Math.PI);
-    handle.rotateZ(-Math.PI / 2);
-    handle.translate(0, 0.012, 0.02);
-    g.add(new THREE.Mesh(body, steelMat), new THREE.Mesh(handle, steelMat));
+    const spout = new THREE.ConeGeometry(0.013, 0.025, 8);
+    spout.rotateX(-Math.PI * 0.12);
+    spout.translate(0, -0.068, 0.064);
+    const handle = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.008, 0.055),
+        new THREE.Vector3(0, 0.028, 0.042),
+        new THREE.Vector3(0, 0.028, -0.006),
+        new THREE.Vector3(0, 0.008, -0.018),
+      ]),
+      10,
+      0.004,
+      6,
+      false,
+    );
+    const pitcher = mergeGeometries([body, spout, handle]);
+    body.dispose();
+    spout.dispose();
+    handle.dispose();
+    g.add(new THREE.Mesh(pitcher, steelMat));
     return g;
   };
 
   const makeFloristBouquet = () => {
     const g = new THREE.Group();
-    const wrap = new THREE.ConeGeometry(0.052, 0.14, 8);
+    const wrap = new THREE.ConeGeometry(0.055, 0.145, 10, 1, true);
     wrap.rotateX(-Math.PI / 2);
     wrap.translate(0, -0.02, -0.01);
-    const leaves = new THREE.BoxGeometry(0.085, 0.025, 0.075);
-    leaves.translate(0, -0.02, 0.065);
-    const bloom1 = new THREE.SphereGeometry(0.032, 8, 6);
+    const ribbon = new THREE.TorusGeometry(0.028, 0.0045, 6, 12);
+    ribbon.translate(0, -0.02, -0.025);
+    const leaf1 = new THREE.ConeGeometry(0.024, 0.065, 5);
+    leaf1.scale(1.2, 1, 0.3);
+    leaf1.rotateZ(0.45);
+    leaf1.translate(-0.026, -0.02, 0.065);
+    const leaf2 = leaf1.clone();
+    leaf2.rotateZ(-0.9);
+    leaf2.translate(0.052, 0, 0);
+    const leafGeo = mergeGeometries([leaf1, leaf2]);
+    leaf1.dispose();
+    leaf2.dispose();
+    const bloom1 = new THREE.DodecahedronGeometry(0.024, 1);
     bloom1.translate(-0.016, -0.02, 0.095);
-    const bloom2 = new THREE.SphereGeometry(0.028, 8, 6);
-    bloom2.translate(0.020, -0.01, 0.088);
+    const bloom2 = new THREE.DodecahedronGeometry(0.021, 1);
+    bloom2.translate(0.020, -0.008, 0.088);
+    const bloom3 = new THREE.DodecahedronGeometry(0.019, 1);
+    bloom3.translate(0.002, -0.036, 0.092);
     g.add(
       new THREE.Mesh(wrap, paperMat),
-      new THREE.Mesh(leaves, foliageMat),
+      new THREE.Mesh(ribbon, bloomMat),
+      new THREE.Mesh(leafGeo, foliageMat),
       new THREE.Mesh(bloom1, bloomMat),
       new THREE.Mesh(bloom2, paperMat),
+      new THREE.Mesh(bloom3, bloomMat),
     );
     return g;
   };
@@ -307,7 +348,7 @@ function createHandProps(
     const sheet = new THREE.BoxGeometry(0.115, 0.15, 0.006);
     sheet.rotateX(-0.35);
     sheet.translate(0.01, -0.04, 0.047);
-    const clip = new THREE.BoxGeometry(0.045, 0.022, 0.016);
+    const clip = new THREE.BoxGeometry(0.048, 0.022, 0.016);
     clip.rotateX(-0.35);
     clip.translate(0.01, 0.04, 0.018);
     g.add(
@@ -320,49 +361,75 @@ function createHandProps(
 
   const makeBooksVolume = () => {
     const g = new THREE.Group();
-    const cover = new THREE.BoxGeometry(0.15, 0.18, 0.024);
+    const cover = new THREE.BoxGeometry(0.15, 0.18, 0.026);
     cover.rotateX(-0.42);
     cover.translate(0.04, -0.04, 0.03);
-    const pages = new THREE.BoxGeometry(0.135, 0.165, 0.018);
+    applyVertexShade(cover, () => 1.0);
+    const pages = new THREE.BoxGeometry(0.136, 0.166, 0.020);
     pages.rotateX(-0.42);
-    pages.translate(0.04, -0.04, 0.036);
-    g.add(new THREE.Mesh(cover, apronMat), new THREE.Mesh(pages, paperMat));
+    pages.translate(0.044, -0.04, 0.035);
+    const bookmark = new THREE.BoxGeometry(0.010, 0.042, 0.004);
+    bookmark.rotateX(-0.42);
+    bookmark.translate(0.055, -0.122, 0.068);
+    g.add(new THREE.Mesh(cover, apronMat), new THREE.Mesh(pages, paperMat), new THREE.Mesh(bookmark, brassMat));
     return g;
   };
 
   const makeDinerCarafe = () => {
     const g = new THREE.Group();
-    const pot = new THREE.CylinderGeometry(0.038, 0.052, 0.11, 10);
+    const pot = new THREE.CylinderGeometry(0.036, 0.054, 0.112, 12);
     pot.rotateX(Math.PI / 2);
     pot.translate(0, -0.04, 0.01);
-    const brew = new THREE.CylinderGeometry(0.046, 0.049, 0.055, 10);
+    const brew = new THREE.CylinderGeometry(0.046, 0.050, 0.058, 12);
     brew.rotateX(Math.PI / 2);
     brew.translate(0, -0.04, -0.012);
-    const lid = new THREE.CylinderGeometry(0.040, 0.040, 0.016, 10);
+    const lid = new THREE.CylinderGeometry(0.039, 0.039, 0.016, 12);
     lid.rotateX(Math.PI / 2);
     lid.translate(0, -0.04, 0.068);
+    const handle = new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, -0.008, 0.055),
+        new THREE.Vector3(0, 0.020, 0.042),
+        new THREE.Vector3(0, 0.018, -0.018),
+        new THREE.Vector3(0, -0.008, -0.028),
+      ]),
+      10,
+      0.005,
+      6,
+      false,
+    );
+    const lidAndHandle = mergeGeometries([lid, handle]);
+    lid.dispose();
+    handle.dispose();
     g.add(
       new THREE.Mesh(pot, steelMat),
       new THREE.Mesh(brew, coffeeMat),
-      new THREE.Mesh(lid, leatherMat),
+      new THREE.Mesh(lidAndHandle, leatherMat),
     );
     return g;
   };
 
   const makeTailorShears = () => {
     const g = new THREE.Group();
-    const bladeA = new THREE.BoxGeometry(0.014, 0.14, 0.005);
-    bladeA.rotateZ(0.12);
+    const bladeA = new THREE.BoxGeometry(0.012, 0.145, 0.004);
+    bladeA.rotateZ(0.14);
     bladeA.translate(0, -0.05, 0.02);
-    const bladeB = new THREE.BoxGeometry(0.014, 0.14, 0.005);
-    bladeB.rotateZ(-0.12);
+    const bladeB = new THREE.BoxGeometry(0.012, 0.145, 0.004);
+    bladeB.rotateZ(-0.14);
     bladeB.translate(0, -0.05, 0.024);
-    const loop = new THREE.TorusGeometry(0.018, 0.004, 6, 10);
-    loop.translate(0, 0.02, 0.02);
+    const loopA = new THREE.TorusGeometry(0.015, 0.0036, 6, 12);
+    loopA.scale(0.82, 1.25, 1);
+    loopA.translate(-0.013, 0.025, 0.022);
+    const loopB = new THREE.TorusGeometry(0.015, 0.0036, 6, 12);
+    loopB.scale(0.82, 1.25, 1);
+    loopB.translate(0.013, 0.025, 0.022);
+    const handles = mergeGeometries([loopA, loopB]);
+    loopA.dispose();
+    loopB.dispose();
     g.add(
       new THREE.Mesh(bladeA, steelMat),
-      new THREE.Mesh(bladeB, brassMat),
-      new THREE.Mesh(loop, brassMat),
+      new THREE.Mesh(bladeB, steelMat),
+      new THREE.Mesh(handles, brassMat),
     );
     return g;
   };
@@ -402,8 +469,10 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
     color: 0x2c4a3c,
     map: atlas?.cotton.map ?? null,
     roughness: 0.86,
+    vertexColors: true,
     side: THREE.DoubleSide,
   });
+  applyHeroFabricSheenShader(apronMat, 0x627c6e);
   const leatherMat = makeOverlayMat({
     color: 0x5f3d26,
     map: atlas?.leather.map ?? null,
@@ -427,6 +496,7 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
   const paperMat = makeOverlayMat({
     color: 0xefe7d5,
     roughness: 0.88,
+    side: THREE.DoubleSide,
   });
   const foliageMat = makeOverlayMat({
     color: 0x4b773c,
@@ -457,16 +527,20 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
   const towelMesh = new THREE.Mesh(overlay.towel, paperMat);
   baseRig.attachments.torso.add(apronMesh, strapsMesh, hardwareMesh, tapeMesh, towelMesh);
 
-  // Classic diner paper service hat (seated neatly on crown)
+  // Classic diner pleated garrison service hat (oval profile seated neatly on crown)
   const dinerCapGroup = new THREE.Group();
   dinerCapGroup.position.set(0, 0.088, 0.005);
-  const capCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.074, 0.056, 12), dinerCapMat);
-  const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.016, 12), dinerTrimMat);
-  capBand.position.y = -0.022;
+  const crownGeo = new THREE.CylinderGeometry(0.064, 0.072, 0.052, 16);
+  crownGeo.scale(0.84, 1, 1.18);
+  const bandGeo = new THREE.CylinderGeometry(0.074, 0.074, 0.015, 16);
+  bandGeo.scale(0.84, 1, 1.18);
+  const capCrown = new THREE.Mesh(crownGeo, dinerCapMat);
+  const capBand = new THREE.Mesh(bandGeo, dinerTrimMat);
+  capBand.position.y = -0.020;
   dinerCapGroup.add(capCrown, capBand);
   baseRig.attachments.head.add(dinerCapGroup);
 
-  // Bookseller reading spectacles
+  // Bookseller reading spectacles with delicate brass rims & temple arms
   const specsGroup = new THREE.Group();
   specsGroup.position.set(0, 0.006, 0.095);
   const lensRingGeo = new THREE.TorusGeometry(0.015, 0.0022, 6, 14);
@@ -475,7 +549,14 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
   const ringR = new THREE.Mesh(lensRingGeo, brassMat);
   ringR.position.x = -0.026;
   const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.0028, 0.0028), brassMat);
-  specsGroup.add(ringL, ringR, bridge);
+  const templeGeo = new THREE.BoxGeometry(0.0024, 0.0026, 0.092);
+  const templeL = new THREE.Mesh(templeGeo, brassMat);
+  templeL.position.set(0.042, 0.003, -0.046);
+  templeL.rotation.y = 0.14;
+  const templeR = new THREE.Mesh(templeGeo, brassMat);
+  templeR.position.set(-0.042, 0.003, -0.046);
+  templeR.rotation.y = -0.14;
+  specsGroup.add(ringL, ringR, bridge, templeL, templeR);
   baseRig.attachments.head.add(specsGroup);
 
   const handProps = createHandProps(
@@ -563,6 +644,7 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
     capBand.geometry.dispose();
     lensRingGeo.dispose();
     bridge.geometry.dispose();
+    templeGeo.dispose();
     for (const prop of Object.values(handProps)) {
       prop.traverse((child) => {
         if (child instanceof THREE.Mesh) child.geometry.dispose();

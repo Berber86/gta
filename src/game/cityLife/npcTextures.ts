@@ -12,6 +12,7 @@ export interface NpcTextureAtlas {
   skinBump: THREE.CanvasTexture;
   skinRoughness: THREE.CanvasTexture;
   iris: THREE.CanvasTexture;
+  hair: NpcMaterialMaps;
   cotton: NpcMaterialMaps;
   denim: NpcMaterialMaps;
   suit: NpcMaterialMaps;
@@ -68,17 +69,34 @@ function buildFaceDetailTexture(withStubble: boolean): THREE.CanvasTexture {
   ctx.fillStyle = vert;
   ctx.fillRect(0, 0, w, h);
 
-  // Soft healthy rose blush on cheeks & nasal bridge
+  // Soft healthy rose blush on cheeks, nose tip, & subtle temple/ear warmth
   for (const [ux, vy, r, alpha] of [
-    [0.50, 0.51, 0.055, 0.14],
-    [0.415, 0.515, 0.068, 0.12],
-    [0.585, 0.515, 0.068, 0.12],
+    [0.50, 0.525, 0.048, 0.16],
+    [0.415, 0.525, 0.068, 0.14],
+    [0.585, 0.525, 0.068, 0.14],
   ] as const) {
     const g = ctx.createRadialGradient(ux * w, vy * h, 2, ux * w, vy * h, r * w);
-    g.addColorStop(0, `rgba(235,155,145,${alpha})`);
-    g.addColorStop(1, "rgba(235,155,145,0)");
+    g.addColorStop(0, `rgba(235,148,138,${alpha})`);
+    g.addColorStop(1, "rgba(235,148,138,0)");
     ctx.fillStyle = g;
     ctx.fillRect((ux - r) * w, (vy - r) * h, r * 2 * w, r * 2 * h);
+  }
+
+  // Subtle nasal bridge highlight & soft nasolabial fold shading
+  const noseHi = ctx.createLinearGradient(w * 0.488, h * 0.44, w * 0.512, h * 0.58);
+  noseHi.addColorStop(0, "rgba(255,255,255,0.22)");
+  noseHi.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = noseHi;
+  ctx.fillRect(w * 0.490, h * 0.44, w * 0.020, h * 0.14);
+
+  ctx.strokeStyle = "rgba(138,108,98,0.16)";
+  ctx.lineWidth = 4.5;
+  ctx.lineCap = "round";
+  for (const s of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(w * (0.5 + s * 0.024), h * 0.595);
+    ctx.quadraticCurveTo(w * (0.5 + s * 0.042), h * 0.648, w * (0.5 + s * 0.046), h * 0.695);
+    ctx.stroke();
   }
 
   // Eye socket ambient shading & lash rim
@@ -86,8 +104,8 @@ function buildFaceDetailTexture(withStubble: boolean): THREE.CanvasTexture {
     const ex = ux * w;
     const ey = 0.46 * h;
     const sock = ctx.createRadialGradient(ex, ey, 4, ex, ey, 38);
-    sock.addColorStop(0, "rgba(120,104,96,0.30)");
-    sock.addColorStop(0.65, "rgba(148,132,124,0.14)");
+    sock.addColorStop(0, "rgba(116,98,90,0.34)");
+    sock.addColorStop(0.65, "rgba(148,132,124,0.15)");
     sock.addColorStop(1, "rgba(148,132,124,0)");
     ctx.fillStyle = sock;
     ctx.beginPath();
@@ -95,29 +113,48 @@ function buildFaceDetailTexture(withStubble: boolean): THREE.CanvasTexture {
     ctx.fill();
   }
 
-  // Nostril crevice shadow
+  // Nostril crevice shadow & subtle philtrum
+  ctx.fillStyle = "rgba(148,120,108,0.14)";
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, h * 0.648, 5.0, 14.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   for (const dx of [-10, 10]) {
-    ctx.fillStyle = "rgba(110,85,78,0.42)";
+    ctx.fillStyle = "rgba(110,85,78,0.44)";
     ctx.beginPath();
     ctx.ellipse(w * 0.5 + dx, h * 0.606, 6.2, 4.0, dx > 0 ? -0.25 : 0.25, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Lips (soft natural multiply shade + crisp lip parting crease)
-  ctx.fillStyle = "rgba(205,142,138,0.68)";
+  // Lips (sculpted Cupid's bow + shadowed upper lip + soft lower lip + crisp parting crease)
+  ctx.fillStyle = "rgba(188,124,120,0.72)";
   ctx.beginPath();
-  ctx.moveTo(w * 0.464, h * 0.692);
+  ctx.moveTo(w * 0.463, h * 0.692);
   ctx.quadraticCurveTo(w * 0.486, h * 0.672, w * 0.500, h * 0.680);
-  ctx.quadraticCurveTo(w * 0.514, h * 0.672, w * 0.536, h * 0.692);
-  ctx.quadraticCurveTo(w * 0.500, h * 0.718, w * 0.464, h * 0.692);
+  ctx.quadraticCurveTo(w * 0.514, h * 0.672, w * 0.537, h * 0.692);
+  ctx.quadraticCurveTo(w * 0.500, h * 0.696, w * 0.463, h * 0.692);
   ctx.fill();
 
-  ctx.strokeStyle = "rgba(120,76,72,0.62)";
-  ctx.lineWidth = 2.4;
+  ctx.fillStyle = "rgba(216,154,148,0.68)";
+  ctx.beginPath();
+  ctx.moveTo(w * 0.466, h * 0.693);
+  ctx.quadraticCurveTo(w * 0.500, h * 0.720, w * 0.534, h * 0.693);
+  ctx.quadraticCurveTo(w * 0.500, h * 0.696, w * 0.466, h * 0.693);
+  ctx.fill();
+
+  ctx.strokeStyle = "rgba(116,72,68,0.68)";
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
   ctx.moveTo(w * 0.464, h * 0.692);
   ctx.quadraticCurveTo(w * 0.500, h * 0.697, w * 0.536, h * 0.692);
   ctx.stroke();
+
+  // Soft mentolabial shadow beneath lower lip for chin definition
+  const chinShade = ctx.createRadialGradient(w * 0.5, h * 0.724, 2, w * 0.5, h * 0.724, 26);
+  chinShade.addColorStop(0, "rgba(135,108,96,0.22)");
+  chinShade.addColorStop(1, "rgba(135,108,96,0)");
+  ctx.fillStyle = chinShade;
+  ctx.fillRect(w * 0.46, h * 0.70, w * 0.08, h * 0.05);
 
   if (withStubble) {
     ctx.fillStyle = "rgba(95,86,82,0.12)";
@@ -181,23 +218,63 @@ function buildIrisTexture(): THREE.CanvasTexture {
   ctx.fillRect(0, 0, 256, 256);
 
   const g = ctx.createRadialGradient(128, 128, 22, 128, 128, 124);
-  g.addColorStop(0.0, "#f2f2f2");
-  g.addColorStop(0.55, "#c6c6c6");
-  g.addColorStop(0.88, "#6a6a6a");
-  g.addColorStop(1.0, "#3a3a3a");
+  g.addColorStop(0.0, "#f5ecd8");
+  g.addColorStop(0.38, "#e2d4bc");
+  g.addColorStop(0.65, "#bfbfbf");
+  g.addColorStop(0.88, "#5c5c5c");
+  g.addColorStop(1.0, "#2f2f2f");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 120; i++) {
-    const a = (i / 120) * Math.PI * 2 + rng() * 0.03;
-    ctx.strokeStyle = rng() > 0.45 ? "rgba(255,255,255,0.45)" : "rgba(50,50,50,0.35)";
-    ctx.lineWidth = 1.6;
+  for (let i = 0; i < 140; i++) {
+    const a = (i / 140) * Math.PI * 2 + rng() * 0.03;
+    ctx.strokeStyle = rng() > 0.45 ? "rgba(255,255,255,0.48)" : "rgba(42,42,42,0.38)";
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(128 + Math.cos(a) * 28, 128 + Math.sin(a) * 28);
+    ctx.moveTo(128 + Math.cos(a) * 26, 128 + Math.sin(a) * 26);
     ctx.lineTo(128 + Math.cos(a) * 118, 128 + Math.sin(a) * 118);
     ctx.stroke();
   }
+
+  // Crisp subtle catchlight on upper-left quadrant
+  ctx.fillStyle = "rgba(255,255,255,0.68)";
+  ctx.beginPath();
+  ctx.arc(92, 92, 11, 0, Math.PI * 2);
+  ctx.fill();
   return toTex(c, true);
+}
+
+function buildHairMaps(): NpcMaterialMaps {
+  const [ac, aCtx] = makeCanvas(256, 256);
+  const [bc, bCtx] = makeCanvas(256, 256);
+  const [rc, rCtx] = makeCanvas(256, 256);
+  const rng = makePrng(5142);
+
+  aCtx.fillStyle = "#ececec";
+  aCtx.fillRect(0, 0, 256, 256);
+  bCtx.fillStyle = "#808080";
+  bCtx.fillRect(0, 0, 256, 256);
+  rCtx.fillStyle = "#7a7a7a";
+  rCtx.fillRect(0, 0, 256, 256);
+
+  // Fine longitudinal hair strands & silky roughness variation
+  for (let i = 0; i < 420; i++) {
+    const x = rng() * 256;
+    const w = 0.9 + rng() * 1.6;
+    const bright = rng() > 0.48;
+    aCtx.fillStyle = bright ? "rgba(255,255,255,0.16)" : "rgba(45,42,40,0.14)";
+    aCtx.fillRect(x, 0, w, 256);
+    bCtx.fillStyle = bright ? "#9c9c9c" : "#646464";
+    bCtx.fillRect(x, 0, w, 256);
+    rCtx.fillStyle = bright ? "#6c6c6c" : "#8c8c8c";
+    rCtx.fillRect(x, 0, w, 256);
+  }
+
+  return {
+    map: toTex(ac, true, 2),
+    bumpMap: toTex(bc, false, 2),
+    roughnessMap: toTex(rc, false, 2),
+  };
 }
 
 function buildFabricMaps(kind: "cotton" | "denim" | "suit" | "leather"): NpcMaterialMaps {
@@ -289,6 +366,7 @@ export function getNpcTextureAtlas(): NpcTextureAtlas | null {
   const faceStubble = buildFaceDetailTexture(true);
   const { bump: skinBump, rough: skinRoughness } = buildSkinMicroMaps();
   const iris = buildIrisTexture();
+  const hair = buildHairMaps();
   const cotton = buildFabricMaps("cotton");
   const denim = buildFabricMaps("denim");
   const suit = buildFabricMaps("suit");
@@ -306,6 +384,7 @@ export function getNpcTextureAtlas(): NpcTextureAtlas | null {
     skinBump,
     skinRoughness,
     iris,
+    hair,
     cotton,
     denim,
     suit,
@@ -316,6 +395,7 @@ export function getNpcTextureAtlas(): NpcTextureAtlas | null {
       skinBump.dispose();
       skinRoughness.dispose();
       iris.dispose();
+      disposeMaps(hair);
       disposeMaps(cotton);
       disposeMaps(denim);
       disposeMaps(suit);

@@ -144,6 +144,22 @@ export function createTorsoGeometry(): THREE.BufferGeometry {
     );
   });
   weldSeam(geo, cols);
+  applyVertexShade(geo, (p) => {
+    const y = p.y + P.chestY;
+    const theta = Math.atan2(p.z, p.x);
+    // Preserve pure 1.0 above y=1.495 so the neck seam meets the sculpted head seamlessly
+    const neckFade = smoothstep(1.500, 1.430, y);
+    const front = fromFront(theta);
+    const back = fromBack(theta);
+    const flank = fromFlank(theta);
+    const clavicle = gaussian(front, 0.35, 0.24) * gaussian(y, 1.425, 0.018) * 0.09;
+    const jugular = gaussian(front, 0, 0.14) * gaussian(y, 1.438, 0.016) * 0.10;
+    const pecUnder = gaussian(front, 0.32, 0.26) * gaussian(y, 1.295, 0.024) * 0.10;
+    const sternum = gaussian(front, 0, 0.11) * gaussian(y, 1.345, 0.050) * 0.07;
+    const armpit = gaussian(flank, 0, 0.36) * gaussian(y, 1.375, 0.055) * 0.16;
+    const spine = gaussian(back, 0, 0.15) * gaussian(y, 1.280, 0.10) * 0.08;
+    return 1.0 - neckFade * (clavicle + jugular + pecUnder + sternum + armpit + spine);
+  });
   return geo;
 }
 
@@ -397,7 +413,15 @@ export function createUpperArmGeometry(side: -1 | 1): THREE.BufferGeometry {
       ),
     );
   }
-  return loftRings(rings, 18, true, true);
+  const armGeo = loftRings(rings, 18, true, true);
+  applyVertexShade(armGeo, (p) => {
+    const theta = Math.atan2(p.z, p.x);
+    const inner = gaussian(Math.abs(angleDiff(theta, side > 0 ? Math.PI : 0)), 0, 0.72) * 0.11;
+    const deltoidGroove = gaussian(p.y, -0.072, 0.018) * 0.07;
+    const elbowFold = gaussian(p.y, -len + 0.015, 0.024) * gaussian(fromFront(theta), 0, 0.7) * 0.09;
+    return 1.0 - inner - deltoidGroove - elbowFold;
+  });
+  return armGeo;
 }
 
 /** Forearm with brachioradialis swell, olecranon bump and a flattened wrist. */
@@ -444,7 +468,14 @@ export function createForearmGeometry(side: -1 | 1): THREE.BufferGeometry {
       0.001,
     ),
   );
-  return loftRings(rings, 16, true, true);
+  const forearmGeo = loftRings(rings, 16, true, true);
+  applyVertexShade(forearmGeo, (p) => {
+    const theta = Math.atan2(p.z, p.x);
+    const inner = gaussian(Math.abs(angleDiff(theta, side > 0 ? Math.PI : 0)), 0, 0.72) * 0.08;
+    const crease = gaussian(p.y, 0.015, 0.024) * gaussian(fromFront(theta), 0, 0.7) * 0.09;
+    return 1.0 - inner - crease;
+  });
+  return forearmGeo;
 }
 
 /* ------------------------------------------------------------------ */
@@ -534,8 +565,10 @@ export function createHandParts(side: -1 | 1): {
   for (const g of fingerParts) g.dispose();
   // Fingers are built in wrist space but pivot at the knuckle group.
   fingers.translate(0, -knuckleY, 0);
+  applyVertexShade(fingers, (p) => 0.94 + 0.06 * smoothstep(-0.045, 0.0, p.y));
   const palmAndThumb = mergeGeometries(parts);
   for (const g of parts) g.dispose();
+  applyVertexShade(palmAndThumb, (p) => 0.94 + 0.06 * smoothstep(-0.08, -0.01, p.y));
 
   return { palmAndThumb, fingers, knuckleY };
 }
@@ -570,7 +603,13 @@ export function createThighGeometry(): THREE.BufferGeometry {
       },
     });
   }
-  return loftRings(rings, 20, true, true);
+  const thighGeo = loftRings(rings, 20, true, true);
+  applyVertexShade(thighGeo, (p) => {
+    const hemShadow = smoothstep(-0.34, -0.25, p.y) * 0.12;
+    const kneeRim = gaussian(p.y, -0.415, 0.024) * 0.06;
+    return 1.0 - hemShadow - kneeRim;
+  });
+  return thighGeo;
 }
 
 export function createShinParts(): { skin: THREE.BufferGeometry; sock: THREE.BufferGeometry } {
@@ -604,6 +643,12 @@ export function createShinParts(): { skin: THREE.BufferGeometry; sock: THREE.Buf
     },
   }));
   const skin = loftRings(rings, 16, true, true);
+  applyVertexShade(skin, (p) => {
+    const theta = Math.atan2(p.z + 0.002, p.x);
+    const popliteal = gaussian(fromBack(theta), 0, 0.55) * gaussian(p.y, -0.015, 0.035) * 0.12;
+    const calfUnder = gaussian(fromBack(theta), 0.22, 0.75) * gaussian(p.y, -0.175, 0.035) * 0.08;
+    return 1.0 - popliteal - calfUnder;
+  });
 
   const sockRings: LoftRing[] = [
     { y: -len - 0.014, rx: 0.034, rz: 0.036, cz: -0.002 },
@@ -738,23 +783,39 @@ export function createSneakerParts(): {
   collar.scale(1.0, 1.0, 0.72);
   collar.translate(0, groundY + 0.071, -0.012);
 
-  const tongue = new THREE.BoxGeometry(0.040, 0.050, 0.014, 1, 1, 1);
+  const tongue = new THREE.BoxGeometry(0.040, 0.052, 0.014, 1, 1, 1);
   tongue.rotateX(-0.52);
-  tongue.translate(0, groundY + 0.082, 0.043);
+  tongue.translate(0, groundY + 0.083, 0.043);
 
-  const upper = mergeGeometries([upperBody, collar, tongue]);
-  for (const g of [upperBody, collar, tongue]) g.dispose();
+  const heelTab = new THREE.BoxGeometry(0.022, 0.026, 0.008);
+  heelTab.rotateX(0.18);
+  heelTab.translate(0, groundY + 0.100, -0.072);
 
+  // Subtle sculpted side saddle/eyestay flaps hugging the midfoot
+  const saddleL = new THREE.BoxGeometry(0.008, 0.032, 0.072);
+  saddleL.rotateZ(-0.18);
+  saddleL.translate(0.044, groundY + 0.062, 0.022);
+  const saddleR = new THREE.BoxGeometry(0.008, 0.032, 0.072);
+  saddleR.rotateZ(0.18);
+  saddleR.translate(-0.044, groundY + 0.062, 0.022);
+
+  const upper = mergeGeometries([upperBody, collar, tongue, heelTab, saddleL, saddleR]);
+  for (const g of [upperBody, collar, tongue, heelTab, saddleL, saddleR]) g.dispose();
+
+  // Realistic criss-cross X-lacing across the vamp
   const laceGeos: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 4; i++) {
     const t = i / 3;
-    const zPos = lerp(0.098, 0.052, t);
-    const yPos = groundY + lerp(0.058, 0.078, t);
-    const bar = new THREE.CylinderGeometry(0.0024, 0.0024, 0.042, 6);
-    bar.rotateZ(Math.PI / 2);
-    bar.rotateY(i % 2 === 0 ? 0.22 : -0.22);
-    bar.translate(0, yPos, zPos);
-    laceGeos.push(bar);
+    const zPos = lerp(0.104, 0.050, t);
+    const yPos = groundY + lerp(0.058, 0.080, t);
+    for (const s of [-1, 1]) {
+      const bar = new THREE.CylinderGeometry(0.0022, 0.0022, 0.046, 5);
+      bar.rotateZ(Math.PI / 2);
+      bar.rotateY(s * 0.42);
+      bar.rotateX(-0.22);
+      bar.translate(0, yPos, zPos);
+      laceGeos.push(bar);
+    }
   }
   const laces = mergeGeometries(laceGeos);
   for (const g of laceGeos) g.dispose();
@@ -861,9 +922,30 @@ export function createShortsBeltParts(): { belt: THREE.BufferGeometry; buckle: T
     { y: 1.028 - P.hipY, rx: 0.1525, rz: 0.1075, cz: 0.004 },
     { y: 1.038 - P.hipY, rx: 0.150, rz: 0.105, cz: 0.004 },
   ];
-  const belt = loftRings(beltRings, 30, true, true);
-  const buckle = new THREE.BoxGeometry(0.036, 0.024, 0.010);
-  buckle.translate(0, 1.020 - P.hipY, 0.104);
+  const beltBase = loftRings(beltRings, 30, true, true);
+  const beltParts: THREE.BufferGeometry[] = [beltBase];
+  // 5 tailored belt loops around the waistband
+  for (const ang of [0.42, -0.42, 1.38, -1.38, Math.PI]) {
+    const loop = new THREE.BoxGeometry(0.011, 0.036, 0.010);
+    const rx = 0.153;
+    const rz = 0.108;
+    const lx = rx * Math.sin(ang);
+    const lz = 0.004 + rz * Math.cos(ang);
+    loop.rotateY(ang);
+    loop.translate(lx, 1.022 - P.hipY, lz);
+    beltParts.push(loop);
+  }
+  const belt = mergeGeometries(beltParts);
+  for (const g of beltParts) g.dispose();
+
+  const frame = new THREE.BoxGeometry(0.038, 0.026, 0.010);
+  frame.translate(0, 1.022 - P.hipY, 0.106);
+  const prong = new THREE.BoxGeometry(0.005, 0.028, 0.013);
+  prong.translate(-0.009, 1.022 - P.hipY, 0.107);
+  const buckle = mergeGeometries([frame, prong]);
+  frame.dispose();
+  prong.dispose();
+
   return { belt, buckle };
 }
 

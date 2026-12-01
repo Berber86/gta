@@ -74,6 +74,32 @@ export function roadSectionZ(key: number, sectionSize: number, roadStart: number
 export const INTERIOR_RANGE = 160;
 
 /**
+ * Tiered cull distance for detailed interior furnishings (fixtures, metals,
+ * props, glazing). On mobile tiers only the nearest storefronts are legible
+ * through the glass, so shedding rooms beyond 20-28 m saves significant GPU work.
+ */
+export function interiorDetailRange(tier: "low" | "medium" | "high"): number {
+  if (tier === "high") return INTERIOR_RANGE;
+  return tier === "medium" ? 28 : 20;
+}
+
+/** Range within which the articulated flagship HeroBarista stays mounted. */
+export function heroBaristaRange(tier: "low" | "medium" | "high"): number {
+  if (tier === "high") return 65;
+  return tier === "medium" ? 30 : 20;
+}
+
+/**
+ * Bone-solver update interval (in seconds) by squared distance to the focus.
+ * Close characters update every frame (0); mid-range characters drop to 20 Hz
+ * or 10 Hz on mobile tiers to cut per-frame CPU skin/IK overhead.
+ */
+export function poseUpdateInterval(distSq: number, high: boolean): number {
+  if (high || !Number.isFinite(distSq) || distSq <= 196) return 0;
+  return distSq <= 484 ? 0.05 : 0.1;
+}
+
+/**
  * How far the room itself is kept: floor, walls and the painted band. That is
  * a handful of triangles per shop, and it has to reach further than the
  * furniture because a room that is culled leaves the wall opening behind the

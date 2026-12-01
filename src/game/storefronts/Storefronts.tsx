@@ -14,6 +14,7 @@ interface MaterialDefinition {
   color: string;
   roughness: number;
   metalness: number;
+  envMapIntensity?: number;
   transparent?: boolean;
   opacity?: number;
   depthWrite?: boolean;
@@ -29,7 +30,7 @@ const MATERIALS: Record<ShopMaterial, MaterialDefinition> = {
   frame: { color: "#364042", roughness: 0.45, metalness: 0.65 },
   stone: { color: "#cabfa9", roughness: 0.91, metalness: 0.02 },
   brass: { color: "#c4a26a", roughness: 0.36, metalness: 0.72 },
-  door: { color: "#d8eaef", roughness: 0.08, metalness: 0.14, transparent: true, opacity: 0.14, depthWrite: false },
+  door: { color: "#d8eaef", roughness: 0.04, metalness: 0.24, envMapIntensity: 1.65, transparent: true, opacity: 0.15, depthWrite: false },
   "awning-red": { color: "#ffffff", roughness: 0.93, metalness: 0 },
   "awning-green": { color: "#ffffff", roughness: 0.93, metalness: 0 },
   "awning-blue": { color: "#ffffff", roughness: 0.93, metalness: 0 },
@@ -75,6 +76,7 @@ function BoxBatch({
       map={map ?? null}
       metalness={material.metalness}
       roughness={material.roughness}
+      envMapIntensity={material.envMapIntensity ?? 1}
       transparent={material.transparent}
       opacity={material.opacity ?? 1}
       depthWrite={material.depthWrite ?? true}
@@ -110,16 +112,16 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
     <planeGeometry />
     <meshStandardMaterial
       map={texture ?? null}
-      color={glass ? "#e6f2f5" : "#ffffff"}
-      roughness={glass ? 0.05 : fabric ? 0.92 : steel ? 0.52 : batch.kind === "window" ? 0.11 : 0.85}
-      // Clear architectural shopfront glass: subtle specular sheen without
-      // veiling the warm interior behind a milky reflection sheet.
-      metalness={glass ? 0.14 : steel ? 0.55 : batch.kind === "window" ? 0.22 : 0}
-      envMapIntensity={glass ? 0.50 : batch.kind === "window" ? 1.65 : steel ? 1.1 : 0.9}
+      color={glass ? "#dcecf0" : "#ffffff"}
+      roughness={glass ? 0.03 : fabric ? 0.92 : steel ? 0.52 : batch.kind === "window" ? 0.11 : 0.85}
+      // Clear architectural shopfront glass: crisp sky & street reflections at
+      // grazing angles while keeping the warm interior legible inside.
+      metalness={glass ? 0.30 : steel ? 0.55 : batch.kind === "window" ? 0.22 : 0}
+      envMapIntensity={glass ? 1.95 : batch.kind === "window" ? 1.65 : steel ? 1.1 : 0.9}
       transparent={glass}
       alphaTest={fabric ? 0.5 : 0}
       side={fabric ? THREE.DoubleSide : THREE.FrontSide}
-      opacity={glass ? 0.09 : 1}
+      opacity={glass ? 0.14 : 1}
       depthWrite={!glass}
       emissive={batch.kind === "window" ? "#ffdcb0" : sign ? "#fff0d2" : "#000000"}
       emissiveMap={batch.kind === "window" || sign ? texture ?? null : null}
@@ -335,6 +337,8 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       textures.spill,
       textures.floor,
       textures.plaster,
+      textures.fixture,
+      textures.fixtureRoughness,
       textures.boards,
       textures.heroSign,
       textures.heroAwning,
@@ -359,7 +363,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       </SectionGroup>
     ))}
     {batches.panels.map((batch) => (
-      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 260 : 155} from={batch.from} to={batch.to}>
+      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 260 : 140} from={batch.from} to={batch.to}>
         <PanelBatch
           batch={batch}
           texture={panelTexture(batch, textures)}
@@ -367,12 +371,12 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       </SectionGroup>
     ))}
     {windows.map((batch) => (
-      <SectionGroup key={`lamps-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={160} from={batch.from} to={batch.to}>
+      <SectionGroup key={`lamps-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 160 : 85} from={batch.from} to={batch.to}>
         <ShopLamps windows={[batch]} />
       </SectionGroup>
     ))}
     {batches.pools.map((batch) => (
-      <SectionGroup key={`pools-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={200} from={batch.from} to={batch.to}>
+      <SectionGroup key={`pools-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 200 : 100} from={batch.from} to={batch.to}>
         <ShopPools batches={[batch]} spill={textures.spill} />
       </SectionGroup>
     ))}
@@ -382,6 +386,8 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
           batches={batches.interiors}
           floorTexture={textures.floor}
           plasterTexture={textures.plaster}
+          fixtureTexture={textures.fixture}
+          fixtureRoughnessTexture={textures.fixtureRoughness}
           boardTexture={textures.boards}
           sectionSize={interiorSectionSize}
         />

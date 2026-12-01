@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { createPavementsForScope, PAVEMENT_TOP, type PavementStrip } from "./lotSurfaces";
 import {
   planPavementWear,
@@ -182,82 +183,88 @@ function TactilePads({ pads }: { pads: readonly TactilePad[] }) {
 }
 
 /**
- * Brick aprons use their own texture with a repeat that follows the band, so the
- * pavers stay square instead of stretching with the strip.
+ * Brick aprons batched into a single merged geometry with per-strip tiled UVs,
+ * eliminating per-band draw calls and cloned textures while keeping bricks square.
  */
-function BrickBands({ bands }: { bands: readonly PavementBand[] }) {
+function BrickBands({ bands, high }: { bands: readonly PavementBand[]; high: boolean }) {
   const texture = useMemo(() => brickPavingTexture(), []);
   useEffect(() => () => texture.dispose(), [texture]);
-  const maps = useMemo(
-    () => bands.map((band) => {
-      const map = texture.clone();
-      map.repeat.set(band.width / 1.2, band.length / 1.2);
-      map.needsUpdate = true;
-      return { band, map };
-    }),
-    [bands, texture],
-  );
+  const geometry = useMemo(() => {
+    if (!bands.length) return null;
+    const parts: THREE.BufferGeometry[] = [];
+    for (const band of bands) {
+      const plane = new THREE.PlaneGeometry(band.width, band.length);
+      const uv = plane.getAttribute("uv") as THREE.BufferAttribute;
+      const rx = band.width / 1.2;
+      const ry = band.length / 1.2;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * rx, uv.getY(i) * ry);
+      plane.rotateX(-Math.PI / 2);
+      plane.translate(band.x, PAVEMENT_TOP + 0.0012, band.z);
+      parts.push(plane);
+    }
+    const merged = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    return merged;
+  }, [bands]);
   useEffect(() => () => {
-    for (const entry of maps) entry.map.dispose();
-  }, [maps]);
-  return <>
-    {/* 1.2 mm: under the contact shadow at the shopfronts, over the slabs, and
-        below every wear decal, which starts at 2.8 mm. */}
-    {maps.map(({ band, map }) => (
-      <mesh key={band.id} position={[band.x, PAVEMENT_TOP + 0.0012, band.z]} rotation-x={-Math.PI / 2} receiveShadow renderOrder={0}>
-        <planeGeometry args={[band.width, band.length]} />
-        <meshStandardMaterial
-          map={map}
-          roughness={0.86}
-          polygonOffset
-          polygonOffsetFactor={-1}
-          polygonOffsetUnits={-1}
-        />
-      </mesh>
-    ))}
-  </>;
+    geometry?.dispose();
+  }, [geometry]);
+  if (!geometry) return null;
+  return (
+    /* 1.2 mm: under the contact shadow at the shopfronts, over the slabs, and
+       below every wear decal, which starts at 2.8 mm. */
+    <mesh geometry={geometry} receiveShadow={high} renderOrder={0}>
+      <meshStandardMaterial
+        map={texture}
+        roughness={0.86}
+        polygonOffset
+        polygonOffsetFactor={-1}
+        polygonOffsetUnits={-1}
+      />
+    </mesh>
+  );
 }
 
 function KerbDamp({ strips }: { strips: readonly PavementStrip[] }) {
   const texture = useMemo(() => kerbDampTexture(), []);
   useEffect(() => () => texture.dispose(), [texture]);
-  const runs = useMemo(
-    () => strips.filter((strip) => strip.length > 5).map((strip) => {
-      const map = texture.clone();
-      map.repeat.set(1, strip.length / 3.4);
-      map.needsUpdate = true;
-      return {
-        id: strip.id,
-        x: strip.x - strip.side * (strip.width / 2 - 0.27),
-        z: strip.z,
-        width: 0.5,
-        length: strip.length - 0.6,
-        side: strip.side,
-        map,
-      };
-    }),
-    [strips, texture],
-  );
+  const geometry = useMemo(() => {
+    const parts: THREE.BufferGeometry[] = [];
+    for (const strip of strips) {
+      if (strip.length <= 5) continue;
+      const width = 0.5;
+      const length = strip.length - 0.6;
+      const plane = new THREE.PlaneGeometry(width, length);
+      const uv = plane.getAttribute("uv") as THREE.BufferAttribute;
+      const ry = length / 3.4;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i), uv.getY(i) * ry);
+      plane.rotateX(-Math.PI / 2);
+      plane.translate(strip.x - strip.side * (strip.width / 2 - 0.27), PAVEMENT_TOP + 0.0016, strip.z);
+      parts.push(plane);
+    }
+    if (!parts.length) return null;
+    const merged = mergeGeometries(parts, false);
+    for (const p of parts) p.dispose();
+    return merged;
+  }, [strips]);
   useEffect(() => () => {
-    for (const run of runs) run.map.dispose();
-  }, [runs]);
-  return <>
-    {runs.map((run) => (
-      <mesh key={run.id} position={[run.x, PAVEMENT_TOP + 0.0016, run.z]} rotation-x={-Math.PI / 2} renderOrder={0}>
-        <planeGeometry args={[run.width, run.length]} />
-        <meshStandardMaterial
-          map={run.map}
-          transparent
-          opacity={0.92}
-          depthWrite={false}
-          roughness={0.5}
-          polygonOffset
-          polygonOffsetFactor={-1}
-          polygonOffsetUnits={-1}
-        />
-      </mesh>
-    ))}
-  </>;
+    geometry?.dispose();
+  }, [geometry]);
+  if (!geometry) return null;
+  return (
+    <mesh geometry={geometry} renderOrder={0}>
+      <meshStandardMaterial
+        map={texture}
+        transparent
+        opacity={0.92}
+        depthWrite={false}
+        roughness={0.5}
+        polygonOffset
+        polygonOffsetFactor={-1}
+        polygonOffsetUnits={-1}
+      />
+    </mesh>
+  );
 }
 
 /**
@@ -293,7 +300,7 @@ export function PavementDetails({ scope }: { scope: WorldScope }) {
     leafTex.dispose();
   }, [repairTex, slabTex, crackTex, stainTex, gumTex, leafTex]);
   return <group>
-    <BrickBands bands={plan.bands} />
+    <BrickBands bands={plan.bands} high={tier === "high"} />
     <KerbDamp strips={strips} />
     <DecalLayer items={byKind.repair} kind="repair" texture={repairTex} opacity={0.78} roughness={0.96} />
     <DecalLayer items={byKind.slab} kind="slab" texture={slabTex} opacity={0.34} roughness={0.9} />

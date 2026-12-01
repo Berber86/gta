@@ -54,6 +54,23 @@ export function meshKindFor(part: BodyPart): MeshKind {
 
 export const MESH_KIND_LIST: readonly MeshKind[] = ["head", "hair", "neck", "hand", "foot", "shell", "cuff", "bag"];
 
+function shadeGeometryY(
+  geo: THREE.BufferGeometry,
+  shadeFn: (x: number, y: number, z: number) => number,
+): THREE.BufferGeometry {
+  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const s = Math.max(0.65, Math.min(1.05, shadeFn(pos.getX(i), pos.getY(i), pos.getZ(i))));
+    const lin = Math.pow(s, 2.2);
+    col[i * 3] = lin;
+    col[i * 3 + 1] = lin;
+    col[i * 3 + 2] = lin;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+
 /** Unit geometry per kind; instances scale it. */
 export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): THREE.BufferGeometry {
   const segments = detail.segments;
@@ -74,12 +91,27 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
         pos.setXYZ(i, x * 0.85 * jawTaper, y * 1.08, z * 0.96 + Math.max(0, chin) + Math.max(0, nose));
       }
       geometry.computeVertexNormals();
-      return geometry;
+      return shadeGeometryY(geometry, () => 1.0);
     }
     case "hair": {
       const segU = Math.max(8, segments + 4);
       const segV = Math.max(5, segments);
-      return new THREE.SphereGeometry(1, segU, segV, 0, Math.PI * 2, 0, Math.PI * 0.60);
+      const geometry = new THREE.SphereGeometry(1, segU, segV, 0, Math.PI * 2, 0, Math.PI * 0.62);
+      const pos = geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i);
+        let y = pos.getY(i);
+        let z = pos.getZ(i);
+        // Subtle crown loft + natural sideburn/nape taper so hair reads as layered locks, not a helmet
+        const frontWave = z > 0.3 && y > 0.15 ? 0.08 * (1 - Math.abs(x)) : 0;
+        const strand = 1 + 0.025 * Math.sin(Math.atan2(z, x) * 9);
+        y += frontWave;
+        x *= strand;
+        z *= strand;
+        pos.setXYZ(i, x, y, z);
+      }
+      geometry.computeVertexNormals();
+      return shadeGeometryY(geometry, (_x, y) => 0.84 + 0.16 * Math.min(1, Math.max(0, (y + 0.2) / 1.1)));
     }
     case "neck":
     case "shell":
@@ -96,16 +128,17 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
       }
       const geometry = new THREE.LatheGeometry(profile, rad);
       geometry.computeVertexNormals();
-      return geometry;
+      if (kind === "neck") return shadeGeometryY(geometry, () => 1.0);
+      return shadeGeometryY(geometry, (_x, y) => 0.92 + 0.08 * (1 - Math.abs(y) * 1.4));
     }
     case "hand": {
       const geometry = new THREE.SphereGeometry(1, Math.max(6, segments), Math.max(5, segments - 1));
       geometry.scale(0.68, 1.05, 0.90);
       geometry.computeVertexNormals();
-      return geometry;
+      return shadeGeometryY(geometry, () => 1.0);
     }
     case "foot": {
-      // Sculpted sneaker unit volume spanning [-0.5..+0.5] with rounded toe (+Z) & contoured instep
+      // Sculpted sneaker unit volume spanning [-0.5..+0.5] with rounded toe (+Z), sole flare & contoured instep
       const geo = new THREE.BoxGeometry(1, 1, 1, 4, 3, 6);
       const pos = geo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < pos.count; i++) {
@@ -113,20 +146,18 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
         let y = pos.getY(i);
         const z = pos.getZ(i);
         const frontT = Math.max(0, z + 0.5);
-        // Taper toe width and curve top toe box downward
         const toeNarrow = frontT > 0.68 ? 1 - Math.pow((frontT - 0.68) / 0.32, 1.6) * 0.34 : 1;
-        x *= toeNarrow * (0.94 - Math.max(0, y) * 0.14);
+        const soleFlare = y < -0.18 ? 1.06 : 1.0;
+        x *= toeNarrow * soleFlare * (0.94 - Math.max(0, y) * 0.14);
         if (y > 0) {
-          // Drop height forward across instep to sleek toe bumper
           y *= Math.max(0.42, 1.0 - frontT * 0.56);
         } else if (z > 0.35) {
-          // Slight sneaker toe spring lift
           y += (z - 0.35) * 0.45;
         }
         pos.setXYZ(i, x, y, z);
       }
       geo.computeVertexNormals();
-      return geo;
+      return shadeGeometryY(geo, (_x, y) => (y < -0.18 ? 0.78 : 0.92 + 0.08 * (y + 0.5)));
     }
     case "bag": {
       const geo = new THREE.BoxGeometry(1, 1, 1, 4, 4, 3);
@@ -140,7 +171,7 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
         pos.setXYZ(i, x * topTaper * corner, y * (0.92 + 0.08 * corner), z * corner);
       }
       geo.computeVertexNormals();
-      return geo;
+      return shadeGeometryY(geo, (_x, y) => 0.88 + 0.12 * (y + 0.5));
     }
   }
 }

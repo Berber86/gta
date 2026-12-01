@@ -364,6 +364,35 @@ test("furniture casts a contact shadow and glass is drawn as its own piece", () 
   built.shadows!.computeBoundingBox();
   assert.ok(built.shadows!.boundingBox!.max.y <= Math.max(...rooms.map((room) => room.floorY)) + 0.02, "a shadow floats");
 
+  // Objects resting on counters, tables, and shelves cast their own soft surface shadows.
+  assert.ok(built.surfaceShadows, "items resting on counters and tables have no contact shadows");
+  const surfIndex = built.surfaceShadows!.getIndex();
+  const surfTriangles = (surfIndex ? surfIndex.count : built.surfaceShadows!.getAttribute("position").count) / 3;
+  assert.ok(surfTriangles >= 20, `expected counter/table shadow patches, got ${surfTriangles / 2}`);
+  built.surfaceShadows!.computeBoundingBox();
+  assert.ok(
+    built.surfaceShadows!.boundingBox!.min.y > Math.min(...rooms.map((room) => room.floorY)) + 0.06,
+    "surface shadows should sit on elevated counters/tables, not on the floor",
+  );
+  assert.ok(
+    built.surfaceShadows!.boundingBox!.max.y < Math.max(...rooms.map((room) => room.floorY + room.height)),
+    "surface shadow floats above the ceiling",
+  );
+
+  // Fixture UVs tile in physical metres rather than stretching one tile across long counters.
+  const fixtureUv = built.fixtures!.getAttribute("uv");
+  assert.ok(fixtureUv, "fixtures must carry UVs for wood/stone grain");
+  let maxU = 0;
+  let maxV = 0;
+  for (let i = 0; i < fixtureUv.count; i++) {
+    const u = fixtureUv.getX(i);
+    const v = fixtureUv.getY(i);
+    assert.ok(Number.isFinite(u) && Number.isFinite(v), "fixture UV must be finite");
+    if (u > maxU) maxU = u;
+    if (v > maxV) maxV = v;
+  }
+  assert.ok(maxU > 1.5 && maxV > 1.2, `expected tiled fixture UVs (>1.5), got max (${maxU.toFixed(2)}, ${maxV.toFixed(2)})`);
+
   // Glazing is separate, so it can be blended over the room behind it.
   const glazedPieces = rooms.flatMap((room) => room.fixtures.filter((piece) => piece.glass));
   if (glazedPieces.length === 0) {
@@ -378,4 +407,5 @@ test("furniture casts a contact shadow and glass is drawn as its own piece", () 
     );
     assert.equal(built.glazing!.getAttribute("position").count, expectedVertices, "a pane went missing or was drawn solid");
   }
+  for (const geometry of Object.values(built)) geometry?.dispose();
 });

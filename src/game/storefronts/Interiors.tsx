@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { SectionGroup, groupZ } from "../performance/Culling";
-import { INTERIOR_RANGE as interiorRange, INTERIOR_SHELL_RANGE as shellRange } from "../performance/cullingRules";
+import { heroBaristaRange, interiorDetailRange, INTERIOR_SHELL_RANGE as shellRange, poseUpdateInterval } from "../performance/cullingRules";
 import { useQuality } from "../performance/QualityContext";
 import { focusPosition } from "../store";
 import { useSettings } from "../settings/store";
@@ -21,8 +21,6 @@ import { createShopkeeperPedestrian, shopkeeperWave, type ShopkeeperSpec } from 
  * hundred.
  */
 
-/** A room is only visible through its own glass, and only from close by. */
-const INTERIOR_RANGE = interiorRange;
 /** The room itself — floor, walls, band — is cheap and reaches much further. */
 const SHELL_RANGE = shellRange;
 
@@ -53,6 +51,8 @@ function InteriorSection({
   sectionSize,
   floorTexture,
   plasterTexture,
+  fixtureTexture,
+  fixtureRoughnessTexture,
   boardTexture,
   shadowTexture,
   emission,
@@ -61,13 +61,16 @@ function InteriorSection({
   sectionSize: number;
   floorTexture: THREE.Texture;
   plasterTexture: THREE.Texture;
+  fixtureTexture: THREE.Texture;
+  fixtureRoughnessTexture: THREE.Texture;
   boardTexture: THREE.Texture;
   shadowTexture: THREE.Texture | null;
   emission: number;
 }) {
   const tier = useQuality().tier;
   const high = tier === "high";
-  const interiorCullRange = high ? INTERIOR_RANGE : tier === "medium" ? 44 : 34;
+  const interiorCullRange = interiorDetailRange(tier);
+  const baristaCullRange = heroBaristaRange(tier);
   const z = groupZ(batch.section, sectionSize);
   const span = useMemo(() => ({ from: batch.from, to: batch.to }), [batch.from, batch.to]);
   const [geometry, setGeometry] = useState<ReturnType<typeof buildSection> | null>(null);
@@ -129,11 +132,29 @@ function InteriorSection({
           <meshBasicMaterial map={shadowTexture ?? null} vertexColors transparent opacity={shadowTexture ? 0.34 : 0.28} depthWrite={false} />
         </mesh>
       ) : null}
+      {tier !== "low" && geometry.surfaceShadows ? (
+        <mesh geometry={geometry.surfaceShadows} renderOrder={0}>
+          <meshBasicMaterial
+            map={shadowTexture ?? null}
+            vertexColors
+            transparent
+            opacity={shadowTexture ? 0.28 : 0.22}
+            depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-1}
+            polygonOffsetUnits={-1}
+          />
+        </mesh>
+      ) : null}
       {geometry.fixtures ? (
         <mesh geometry={geometry.fixtures} receiveShadow={high}>
           <meshStandardMaterial
+            map={fixtureTexture}
+            roughnessMap={high ? fixtureRoughnessTexture : null}
+            bumpMap={high ? fixtureTexture : null}
+            bumpScale={high ? 0.006 : 0}
             vertexColors
-            roughness={0.68}
+            roughness={high ? 0.86 : 0.72}
             metalness={0.04}
             emissive="#2e2216"
             emissiveIntensity={0.13 + emission * 0.16}
@@ -146,7 +167,7 @@ function InteriorSection({
         </mesh>
       ) : null}
       {baristas.map((b, idx) => (
-        <SectionGroup key={idx} z={b.z} range={high ? 80 : 45} from={b.z - 6} to={b.z + 6}>
+        <SectionGroup key={idx} z={b.z} range={baristaCullRange} from={b.z - 6} to={b.z + 6}>
           <HeroBarista x={b.x} y={b.y} z={b.z} yaw={b.yaw} />
         </SectionGroup>
       ))}
@@ -166,14 +187,14 @@ function InteriorSection({
         <mesh geometry={geometry.glazing} renderOrder={1}>
           <meshStandardMaterial
             vertexColors
-            color="#e4f0f2"
-            roughness={0.04}
-            metalness={0.24}
+            color="#e2f0f4"
+            roughness={0.03}
+            metalness={0.26}
             transparent
-            opacity={0.11}
+            opacity={0.13}
             depthWrite={false}
             side={high ? THREE.DoubleSide : THREE.FrontSide}
-            envMapIntensity={1.55}
+            envMapIntensity={1.75}
           />
         </mesh>
       ) : null}
@@ -206,8 +227,8 @@ function InteriorSection({
 
 const SHOPKEEPER_POOL_BY_TIER = {
   high: { poolSize: 6, radius: 42 },
-  medium: { poolSize: 4, radius: 30 },
-  low: { poolSize: 2, radius: 22 },
+  medium: { poolSize: 3, radius: 26 },
+  low: { poolSize: 2, radius: 18 },
 } as const;
 
 /**
@@ -225,6 +246,7 @@ function ShopkeeperPool({ shopkeepers, emission }: { shopkeepers: readonly Shopk
   const groupRef = useRef<THREE.Group>(null);
   const poolRef = useRef<ShopkeeperRig[]>([]);
   const slotEntryRef = useRef<Array<number>>([]); // pool slot -> entries index (-1 if idle)
+  const poseTimersRef = useRef<Array<number>>([]);
   const assignTimer = useRef(1);
   const elapsed = useRef(0);
   const nearbyIndices = useRef<number[]>([]);
@@ -246,6 +268,7 @@ function ShopkeeperPool({ shopkeepers, emission }: { shopkeepers: readonly Shopk
     }
     poolRef.current = pool;
     slotEntryRef.current = slotIndices;
+    poseTimersRef.current = new Array(config.poolSize).fill(1);
     assignTimer.current = 1;
     return () => {
       for (const rig of pool) {
@@ -254,6 +277,7 @@ function ShopkeeperPool({ shopkeepers, emission }: { shopkeepers: readonly Shopk
       }
       poolRef.current = [];
       slotEntryRef.current = [];
+      poseTimersRef.current = [];
     };
   }, [atlas, config.poolSize, tier]);
 
@@ -323,6 +347,7 @@ function ShopkeeperPool({ shopkeepers, emission }: { shopkeepers: readonly Shopk
         slots[freeSlot] = idx;
         keptSlots.add(freeSlot);
         assignedEntries.add(idx);
+        poseTimersRef.current[freeSlot] = 1;
         pool[freeSlot].bindShopkeeper(entries[idx].spec, entries[idx].person);
       }
       for (let s = 0; s < pool.length; s++) {
@@ -334,6 +359,8 @@ function ShopkeeperPool({ shopkeepers, emission }: { shopkeepers: readonly Shopk
     }
 
     const slots = slotEntryRef.current;
+    const poseTimers = poseTimersRef.current;
+    const high = tier === "high";
     for (let s = 0; s < pool.length; s++) {
       const idx = slots[s];
       if (idx < 0) continue;
@@ -346,6 +373,12 @@ function ShopkeeperPool({ shopkeepers, emission }: { shopkeepers: readonly Shopk
       const dx = focus.x - spec.x;
       const dz = focus.z - spec.z;
       const d2 = dx * dx + dz * dz;
+      const interval = poseUpdateInterval(d2, high);
+      if (interval > 0) {
+        poseTimers[s] = (poseTimers[s] ?? 0) + delta;
+        if (poseTimers[s] < interval) continue;
+        poseTimers[s] = 0;
+      }
       let lookAtYaw = 0;
       let customerProximity = 0;
       if (d2 < 121) {
@@ -374,12 +407,16 @@ export function Interiors({
   batches,
   floorTexture,
   plasterTexture,
+  fixtureTexture,
+  fixtureRoughnessTexture,
   boardTexture,
   sectionSize,
 }: {
   batches: readonly InteriorBatch[];
   floorTexture: THREE.Texture;
   plasterTexture: THREE.Texture;
+  fixtureTexture: THREE.Texture;
+  fixtureRoughnessTexture: THREE.Texture;
   boardTexture: THREE.Texture;
   sectionSize: number;
 }) {
@@ -404,6 +441,8 @@ export function Interiors({
         sectionSize={sectionSize}
         floorTexture={floorTexture}
         plasterTexture={plasterTexture}
+        fixtureTexture={fixtureTexture}
+        fixtureRoughnessTexture={fixtureRoughnessTexture}
         boardTexture={boardTexture}
         shadowTexture={shadowTexture}
         emission={emission}
@@ -413,14 +452,36 @@ export function Interiors({
   </>;
 }
 
+function roomLightPosition(room: InteriorRoom): [number, number, number] {
+  if (room.lamps.length > 0) {
+    let lx = 0;
+    let ly = 0;
+    let lz = 0;
+    for (const lamp of room.lamps) {
+      lx += lamp.x;
+      ly += lamp.y;
+      lz += lamp.z;
+    }
+    const count = room.lamps.length;
+    return [lx / count, Math.min(room.floorY + room.height - 0.45, ly / count - 0.16), lz / count];
+  }
+  return [
+    room.centerX - room.direction * room.depth * 0.18,
+    room.floorY + room.height - 0.62,
+    room.centerZ,
+  ];
+}
+
 /**
- * One lamp that follows the player into whichever shop they are standing in, so
- * a room is lit from inside without paying for a light per shop.
+ * Pooled warm lights that follow the player into the nearest visible shop(s),
+ * casting real pendant pools and specular glints across counters and brass
+ * without paying for a light per shop down the whole avenue.
  */
 export function ShopInteriorLight({ rooms }: { rooms: readonly InteriorRoom[] }) {
   const tier = useQuality().tier;
   const high = tier === "high";
-  const [activeRoom, setActiveRoom] = useState<InteriorRoom | null>(null);
+  const maxLights = high ? 2 : 1;
+  const [activeRooms, setActiveRooms] = useState<InteriorRoom[]>([]);
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
@@ -428,38 +489,42 @@ export function ShopInteriorLight({ rooms }: { rooms: readonly InteriorRoom[] })
 
   useFrame((_, delta) => {
     timer.current += delta;
-    if (timer.current < 0.25) return;
+    if (timer.current < 0.22) return;
     timer.current = 0;
     const focus = focusPosition();
-    let best: InteriorRoom | null = null;
-    let bestDistance = Infinity;
-    const reachX = high ? 12 : 3.2;
-    const reachZ = high ? 8 : 2.2;
+    const reachX = high ? 14 : tier === "medium" ? 8 : 5;
+    const reachZ = high ? 10 : tier === "medium" ? 6 : 4;
+    const candidates: Array<{ room: InteriorRoom; dist: number }> = [];
     for (const room of rooms) {
       const dx = Math.abs(focus.x - room.centerX);
       const dz = Math.abs(focus.z - room.centerZ);
       if (dx > room.depth / 2 + reachX || dz > room.width / 2 + reachZ) continue;
-      const distance = dx * dx + dz * dz;
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        best = room;
-      }
+      candidates.push({ room, dist: dx * dx + dz * dz });
     }
-    if (best !== activeRoom) setActiveRoom(best);
+    candidates.sort((a, b) => a.dist - b.dist);
+    const next = candidates.slice(0, maxLights).map((c) => c.room);
+    if (next.length !== activeRooms.length || next.some((r, idx) => r !== activeRooms[idx])) {
+      setActiveRooms(next);
+    }
   });
 
-  if (!activeRoom) return null;
+  if (!activeRooms.length) return null;
   return (
-    <pointLight
-      color="#ffd7a3"
-      position={[
-        activeRoom.centerX - activeRoom.direction * activeRoom.depth * 0.18,
-        activeRoom.floorY + activeRoom.height - 0.62,
-        activeRoom.centerZ,
-      ]}
-      intensity={(high ? 28 : 20) + emission * (high ? 34 : 24)}
-      distance={high ? 10 : 7.5}
-      decay={2}
-    />
+    <>
+      {activeRooms.map((room, idx) => (
+        <pointLight
+          key={`${room.centerX.toFixed(1)}-${room.centerZ.toFixed(1)}`}
+          color="#ffd498"
+          position={roomLightPosition(room)}
+          intensity={
+            idx === 0
+              ? (high ? 30 : 22) + emission * (high ? 36 : 26)
+              : (high ? 20 : 14) + emission * (high ? 24 : 18)
+          }
+          distance={high ? 11 : 8}
+          decay={2}
+        />
+      ))}
+    </>
   );
 }

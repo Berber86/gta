@@ -253,6 +253,21 @@ test("createHeroRig lightweight mode replaces physical shaders with standard mat
   assert.ok(liteMeshes >= 35, "lightweight hero keeps full silhouette hierarchy");
   assert.ok(liteShadows > 10 && liteShadows < fullShadows, "lightweight hero prunes micro shadow meshes");
 
+  // Every mesh with vertexColors enabled must carry a matching color attribute,
+  // and upper eyelids stay flattened to match the almond eyeball z-depth.
+  for (const rig of [full, lite]) {
+    assert.ok(rig.eyelidL.scale.z < 0.75 && rig.eyelidR.scale.z < 0.75, "eyelids hug flattened eyeballs");
+    rig.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mat = obj.material as THREE.MeshStandardMaterial;
+      if (mat.vertexColors) {
+        const col = obj.geometry.getAttribute("color");
+        const pos = obj.geometry.getAttribute("position");
+        assert.ok(col && col.count === pos.count, "vertexColors material mesh has matching color attribute");
+      }
+    });
+  }
+
   full.dispose();
   lite.dispose();
 });

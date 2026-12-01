@@ -161,16 +161,20 @@ function createEyeballTexture(): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  // Iris band (0..0.28 * h from pole): crisp hazel-brown iris + dark limbal ring + visible sclera margin
+  // Iris band (0..0.28 * h from pole): crisp hazel-brown iris + amber inner ring + dark limbal ring
   const irisRows = Math.round(h * 0.28);
   for (let y = 0; y <= irisRows; y++) {
     const t = y / irisRows;
-    if (t < 0.36) {
+    if (t < 0.35) {
       // Crisp deep black pupil
       ctx.fillStyle = "#08090c";
-    } else if (t > 0.84) {
+    } else if (t > 0.85) {
       // Dark collagen condensation limbal ring
-      ctx.fillStyle = "#18100c";
+      ctx.fillStyle = "#160f0b";
+    } else if (t < 0.50) {
+      // Warm amber-hazel inner collarette
+      const s = 0.86 + 0.14 * Math.sin((t - 0.35) * 28);
+      ctx.fillStyle = `rgb(${Math.round(124 * s)},${Math.round(86 * s)},${Math.round(52 * s)})`;
     } else {
       // Textured warm hazel-brown stroma
       const s = 0.72 + 0.26 * Math.sin((t - 0.36) * 14);
@@ -184,14 +188,18 @@ function createEyeballTexture(): THREE.CanvasTexture {
 
   // Radial iris fibers
   for (let x = 0; x < w; x += 3) {
-    ctx.fillStyle = x % 6 === 0 ? "rgba(156,110,72,0.28)" : "rgba(18,12,8,0.34)";
+    ctx.fillStyle = x % 6 === 0 ? "rgba(168,120,76,0.32)" : "rgba(18,12,8,0.36)";
     ctx.fillRect(x, Math.round(irisRows * 0.38), 1.4, Math.round(irisRows * 0.46));
   }
 
-  // Subtle corner corneal catchlight at upper-left iris edge
-  ctx.fillStyle = "rgba(255,252,246,0.58)";
+  // Sharp upper-left corneal catchlight + subtle secondary bounce dot
+  ctx.fillStyle = "rgba(255,253,248,0.72)";
   ctx.beginPath();
-  ctx.arc(w * 0.35, irisRows * 0.46, 3.0, 0, Math.PI * 2);
+  ctx.arc(w * 0.35, irisRows * 0.46, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,252,246,0.34)";
+  ctx.beginPath();
+  ctx.arc(w * 0.68, irisRows * 0.68, 1.8, 0, Math.PI * 2);
   ctx.fill();
 
   return toTexture(c, true);

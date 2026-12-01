@@ -341,13 +341,15 @@ const HEAD_PARTS: SdfOp[] = (() => {
     add((p) => sdSphere(p, V3(0, -0.029, 0.105), 0.0084), 0.0055),
     add((p) => sdSphere(p, V3(0.0096, -0.033, 0.0975), 0.0058), 0.0048, true),
     cut((p) => sdEllipsoid(p, V3(0.0058, -0.038, 0.100), V3(0.0028, 0.0020, 0.0036)), 0.0018, true),
-    // Clean wide-enough masculine lips + crisp recessed mouth parting crease (never puckered!)
+    // Subtle philtrum dimple & clean wide-enough masculine lips + crisp recessed mouth parting crease
+    cut((p) => sdCapsule(p, V3(0, -0.041, 0.0965), V3(0, -0.0475, 0.0955), 0.0024), 0.0022),
     add((p) => sdCapsule(p, V3(0, -0.0505, 0.0942), V3(0.0225, -0.0535, 0.0852), 0.0042), 0.0028, true),
     add((p) => sdCapsule(p, V3(0, -0.0592, 0.0928), V3(0.0195, -0.0575, 0.0846), 0.0046), 0.0028, true),
     cut((p) => sdCapsule(p, V3(0, -0.0548, 0.0946), V3(0.0235, -0.0550, 0.0850), 0.0018), 0.0014, true),
-    // Ears with concha depression
+    // Sculpted ears with helix rim, concha depression, and soft earlobe
     add((p) => sdEllipsoid(p, V3(0.075, -0.012, -0.010), V3(0.012, 0.028, 0.0185)), 0.005, true),
-    cut((p) => sdEllipsoid(p, V3(0.082, -0.014, -0.004), V3(0.006, 0.015, 0.0098)), 0.0024, true),
+    add((p) => sdEllipsoid(p, V3(0.074, -0.032, -0.007), V3(0.0085, 0.0095, 0.0085)), 0.0035, true),
+    cut((p) => sdEllipsoid(p, V3(0.082, -0.013, -0.004), V3(0.0068, 0.016, 0.0105)), 0.0024, true),
     // Neck matching cylindrical chest transition smoothly
     add((p) => sdTaper(p, V3(0, -0.064, -0.009), V3(0, -0.155, -0.001), 0.058, 0.057), 0.018),
     add((p) => sdSphere(p, V3(0, -0.118, 0.032), 0.0072), 0.010),
@@ -446,23 +448,25 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
     sg *= 1 - 0.46 * beard;
     sb *= 1 - 0.46 * beard;
 
-    // Crisp confident masculine eyebrows sitting straight over supraorbital ridge
+    // Crisp confident masculine eyebrows sitting straight over supraorbital ridge (blends smoothly with 3D brows)
     const browY = 0.0218 + 0.0014 * sm(ax, 0.016, 0.038) - 0.0012 * sm(ax, 0.040, 0.050);
     const brow =
-      gauss(p.y - browY, 0.0034) *
+      gauss(p.y - browY, 0.0036) *
       sm(ax, 0.006, 0.012) *
       (1 - sm(ax, 0.044, 0.052)) *
       sm(p.z, 0.066, 0.084) *
       (0.75 + 0.25 * n);
-    const bk = 1 - 0.88 * brow;
+    const bk = 1 - 0.72 * brow;
     sr *= bk;
     sg *= bk;
     sb *= bk;
 
-    // Deep orbital & upper-lash shadow framing the almond eye
+    // Deep orbital, nostril, & ear concha cavity AO for crisp facial definition in flat light
     const lidShade = gauss(ax - HERO_EYE_CENTER.x, 0.0135) * gauss(p.y - HERO_EYE_CENTER.y - 0.001, 0.0052) * sm(p.z, 0.080, 0.091);
-    const orbitAO = 0.26 * gauss(ax - HERO_EYE_CENTER.x, 0.020) * gauss(p.y - HERO_EYE_CENTER.y, 0.012) * sm(p.z, 0.072, 0.088);
-    const lk = 1 - Math.min(0.62, 0.52 * lidShade + orbitAO);
+    const orbitAO = 0.28 * gauss(ax - HERO_EYE_CENTER.x, 0.020) * gauss(p.y - HERO_EYE_CENTER.y, 0.012) * sm(p.z, 0.072, 0.088);
+    const nostrilAO = 0.34 * gauss(ax - 0.0058, 0.0034) * gauss(p.y + 0.0375, 0.0032) * sm(p.z, 0.092, 0.102);
+    const earAO = 0.30 * sm(ax, 0.070, 0.082) * gauss(p.y + 0.013, 0.014) * gauss(p.z + 0.004, 0.010) * (1 - neckBlend);
+    const lk = 1 - Math.min(0.64, 0.52 * lidShade + orbitAO + nostrilAO + earAO);
     sr *= lk;
     sg *= lk;
     sb *= lk;
@@ -493,7 +497,7 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
 }
 
 export function buildHeroEyeGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(HERO_EYE_RADIUS, 20, 14);
+  const geo = new THREE.SphereGeometry(HERO_EYE_RADIUS, 16, 12);
   geo.rotateX(Math.PI / 2);
   geo.computeVertexNormals();
   return geo;

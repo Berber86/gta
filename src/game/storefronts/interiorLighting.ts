@@ -103,51 +103,51 @@ export interface LightPreset {
 export const LIGHT_PRESETS: Record<ShopKind, LightPreset> = {
   cafe: {
     filament: [1.0, 0.78, 0.50],
-    lampStrength: 0.78,
-    ambient: [1.0, 0.93, 0.82],
+    lampStrength: 0.92,
+    ambient: [0.96, 0.90, 0.79],
     daylight: [0.80, 0.89, 1.0],
     daylightStrength: 0.58,
-    litStrength: 0.36,
+    litStrength: 0.40,
   },
   diner: {
     filament: [1.0, 0.82, 0.58],
-    lampStrength: 0.82,
-    ambient: [1.0, 0.95, 0.87],
+    lampStrength: 0.94,
+    ambient: [0.97, 0.92, 0.84],
     daylight: [0.84, 0.90, 1.0],
     daylightStrength: 0.52,
-    litStrength: 0.4,
+    litStrength: 0.44,
   },
   market: {
     filament: [1.0, 0.90, 0.74],
-    lampStrength: 0.66,
-    ambient: [1.02, 0.99, 0.93],
+    lampStrength: 0.78,
+    ambient: [0.99, 0.96, 0.90],
     daylight: [0.88, 0.93, 1.0],
     daylightStrength: 0.68,
-    litStrength: 0.3,
+    litStrength: 0.34,
   },
   books: {
     filament: [1.0, 0.78, 0.54],
-    lampStrength: 0.74,
-    ambient: [0.96, 0.90, 0.80],
+    lampStrength: 0.88,
+    ambient: [0.93, 0.87, 0.77],
     daylight: [0.84, 0.90, 0.98],
     daylightStrength: 0.58,
-    litStrength: 0.30,
+    litStrength: 0.34,
   },
   florist: {
     filament: [0.98, 0.90, 0.74],
-    lampStrength: 0.56,
-    ambient: [0.94, 0.98, 0.95],
+    lampStrength: 0.68,
+    ambient: [0.92, 0.96, 0.93],
     daylight: [0.88, 0.96, 1.0],
     daylightStrength: 0.96,
-    litStrength: 0.28,
+    litStrength: 0.32,
   },
   tailor: {
     filament: [1.0, 0.85, 0.64],
-    lampStrength: 0.78,
-    ambient: [0.98, 0.94, 0.88],
+    lampStrength: 0.90,
+    ambient: [0.95, 0.91, 0.85],
     daylight: [0.86, 0.92, 1.0],
     daylightStrength: 0.64,
-    litStrength: 0.36,
+    litStrength: 0.40,
   },
 };
 
@@ -157,11 +157,11 @@ export function presetFor(room: InteriorRoom): LightPreset {
 }
 
 /** Below this clamp a surface is black, above it the colour washes out. */
-const MIN_SHADE = 0.56;
-const MAX_SHADE = 1.55;
+const MIN_SHADE = 0.52;
+const MAX_SHADE = 1.68;
 
 /** How far a light reaches when the room does not say otherwise. */
-const LAMP_RANGE = 4.6;
+const LAMP_RANGE = 4.4;
 const LIT_RANGE = 2.2;
 const WINDOW_RANGE_SCALE = 1.35;
 
@@ -196,7 +196,7 @@ export function falloff(distance: number, range: number): number {
 
 /** Monotone falloff for occlusion: no shade right under, full shade at a wall. */
 export function roomTerm(distance: number, reach = 1.15): number {
-  return 0.78 + 0.22 * smoothstep(0, reach, Math.max(0, distance));
+  return 0.73 + 0.27 * smoothstep(0, reach, Math.max(0, distance));
 }
 
 const hexCache = new Map<string, [number, number, number]>();

@@ -86,7 +86,11 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     materials.push(m);
     return m;
   };
-  const jointGeo = trackGeo(new THREE.SphereGeometry(1, 12, 9));
+  const jointGeo = trackGeo(new THREE.SphereGeometry(1, 10, 7));
+  {
+    const count = jointGeo.attributes.position.count;
+    jointGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(count * 3).fill(1), 3));
+  }
   const makePbr = (params: THREE.MeshPhysicalMaterialParameters): THREE.Material => {
     if (!lightweight) return trackMat(new THREE.MeshPhysicalMaterial(params));
     const {
@@ -128,6 +132,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     roughnessMap: textures?.bodySkin.roughnessMap ?? null,
     roughness: textures ? 1.0 : 0.83,
     metalness: 0,
+    vertexColors: true,
     sheen: 0.22,
     sheenRoughness: 0.80,
     sheenColor: new THREE.Color("#ffd4c4"),
@@ -147,7 +152,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   });
 
   const eyelidSkinMat = makePbr({
-    color: "#9a664b",
+    color: "#b47c5d",
     roughness: 0.84,
     metalness: 0,
     envMapIntensity: 0.20,
@@ -172,8 +177,12 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     roughnessMap: textures?.cap.roughnessMap ?? null,
     roughness: 0.96,
     metalness: 0,
+    sheen: 0.26,
+    sheenRoughness: 0.86,
+    sheenColor: new THREE.Color("#9e8672"),
     envMapIntensity: 0.42,
   });
+  applyHeroFabricSheenShader(capMat as THREE.MeshStandardMaterial, 0x9e8672);
 
   const plasticStrapMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -225,6 +234,7 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
     roughnessMap: textures?.shorts.roughnessMap ?? null,
     roughness: 1.0,
     metalness: 0,
+    vertexColors: true,
     sheen: 0.25,
     sheenRoughness: 0.88,
     sheenColor: new THREE.Color("#9aa880"),
@@ -399,23 +409,51 @@ export function createHeroRig(textures: HeroTexturePack | null, options: HeroRig
   eyeballR.rotation.set(-0.04, 0.042, 0);
   head.add(eyeballR);
 
-  // Thin hooded upper eyelids softly draping upper 25% of iris at rest for confident relaxed gaze
-  const lidGeo = trackGeo(new THREE.SphereGeometry(0.0119, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.40));
+  // Thin hooded upper eyelids + subtle lower rim & lash arc hugging the flattened eyeball cleanly
+  const lidGeo = trackGeo(new THREE.SphereGeometry(0.0119, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.40));
+  const lowerLidGeo = trackGeo(new THREE.SphereGeometry(0.0116, 10, 4, 0, Math.PI * 2, Math.PI * 0.66, Math.PI * 0.34));
+  const lashCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.0102, 0.0008, 0.0048),
+    new THREE.Vector3(0, 0.0044, 0.0118),
+    new THREE.Vector3(0.0102, 0.0008, 0.0048),
+  ]);
+  const lashGeo = trackGeo(new THREE.TubeGeometry(lashCurve, 8, 0.0008, 4, false));
+
   const eyelidL = markMicro(new THREE.Mesh(lidGeo, eyelidSkinMat));
-  eyelidL.position.set(HERO_EYE_CENTER.x, HERO_EYE_CENTER.y + 0.0004, HERO_EYE_CENTER.z + 0.0010);
+  eyelidL.scale.set(1.03, 0.97, 0.67);
+  eyelidL.position.set(HERO_EYE_CENTER.x, HERO_EYE_CENTER.y + 0.0004, HERO_EYE_CENTER.z + 0.0011);
   eyelidL.rotation.x = 0.22;
+  const lashL = markMicro(new THREE.Mesh(lashGeo, hairMat));
+  lashL.rotation.x = 0.08;
+  eyelidL.add(lashL);
   head.add(eyelidL);
 
+  const lowerLidL = markMicro(new THREE.Mesh(lowerLidGeo, eyelidSkinMat));
+  lowerLidL.scale.set(1.02, 0.96, 0.66);
+  lowerLidL.position.set(HERO_EYE_CENTER.x, HERO_EYE_CENTER.y - 0.0002, HERO_EYE_CENTER.z + 0.0010);
+  lowerLidL.rotation.x = -0.10;
+  head.add(lowerLidL);
+
   const eyelidR = markMicro(new THREE.Mesh(lidGeo, eyelidSkinMat));
-  eyelidR.position.set(-HERO_EYE_CENTER.x, HERO_EYE_CENTER.y + 0.0004, HERO_EYE_CENTER.z + 0.0010);
+  eyelidR.scale.set(1.03, 0.97, 0.67);
+  eyelidR.position.set(-HERO_EYE_CENTER.x, HERO_EYE_CENTER.y + 0.0004, HERO_EYE_CENTER.z + 0.0011);
   eyelidR.rotation.x = 0.22;
+  const lashR = markMicro(new THREE.Mesh(lashGeo, hairMat));
+  lashR.rotation.x = 0.08;
+  eyelidR.add(lashR);
   head.add(eyelidR);
 
+  const lowerLidR = markMicro(new THREE.Mesh(lowerLidGeo, eyelidSkinMat));
+  lowerLidR.scale.set(1.02, 0.96, 0.66);
+  lowerLidR.position.set(-HERO_EYE_CENTER.x, HERO_EYE_CENTER.y - 0.0002, HERO_EYE_CENTER.z + 0.0010);
+  lowerLidR.rotation.x = -0.10;
+  head.add(lowerLidR);
+
   const browL = markMicro(new THREE.Mesh(trackGeo(createEyebrowGeometry(1)), hairMat));
-  browL.position.set(0, 0.0205, 0.0865);
+  browL.position.set(0, 0.0216, 0.0835);
   head.add(browL);
   const browR = markMicro(new THREE.Mesh(trackGeo(createEyebrowGeometry(-1)), hairMat));
-  browR.position.set(0, 0.0205, 0.0865);
+  browR.position.set(0, 0.0216, 0.0835);
   head.add(browR);
 
   const cap = createBackwardsCapParts();

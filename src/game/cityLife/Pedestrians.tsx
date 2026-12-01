@@ -11,6 +11,7 @@ import { faceTexture } from "./faceTexture";
 import { useQuality } from "../performance/QualityContext";
 import { createNpcRig, type NpcRig } from "./npcRig";
 import { getNpcTextureAtlas } from "./npcTextures";
+import { applyHeroFabricSheenShader, applyHeroSkinSssShader } from "../player/heroShaders";
 import type { WorldScope } from "../world";
 
 const MAX_VISIBLE = 48;
@@ -94,6 +95,56 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
   useLayoutEffect(() => () => {
     for (const geometry of geometries.values()) geometry.dispose();
   }, [geometries]);
+
+  const crowdMaterials = useMemo(() => {
+    const env = gl.capabilities.isWebGL2 ? 0.52 : 0.36;
+    const mats = new Map<MeshKind, THREE.MeshStandardMaterial>();
+    for (const kind of kinds) {
+      const isSkin = kind === "head" || kind === "neck" || kind === "hand";
+      const isCloth = kind === "shell" || kind === "cuff";
+      const mat = new THREE.MeshStandardMaterial({
+        map:
+          kind === "head"
+            ? face
+            : isCloth
+              ? atlas?.cotton.map ?? null
+              : kind === "hair"
+                ? atlas?.hair.map ?? null
+                : kind === "foot" || kind === "bag"
+                  ? atlas?.leather.map ?? null
+                  : null,
+        roughness: isSkin ? 0.72 : kind === "hair" ? 0.56 : kind === "foot" ? 0.58 : 0.84,
+        metalness: 0.02,
+        vertexColors: true,
+        envMapIntensity: kind === "head" ? 0.36 : env,
+      });
+      if (isSkin) applyHeroSkinSssShader(mat);
+      else if (isCloth) applyHeroFabricSheenShader(mat, 0xc8ccd4);
+      mats.set(kind, mat);
+    }
+    return mats;
+  }, [kinds, face, atlas, gl]);
+
+  useLayoutEffect(() => {
+    for (const [kind, mat] of crowdMaterials) {
+      const isSkin = kind === "head" || kind === "neck" || kind === "hand";
+      mat.roughness = rain
+        ? isSkin
+          ? 0.44
+          : 0.52
+        : isSkin
+          ? 0.72
+          : kind === "hair"
+            ? 0.56
+            : kind === "foot"
+              ? 0.58
+              : 0.84;
+    }
+  }, [crowdMaterials, rain]);
+
+  useLayoutEffect(() => () => {
+    for (const mat of crowdMaterials.values()) mat.dispose();
+  }, [crowdMaterials]);
 
   // Build pooled hero-grade articulated NPC rigs for the near crowd zone
   useLayoutEffect(() => {
@@ -292,22 +343,12 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
             if (mesh) meshes.current[kind] = mesh;
             else delete meshes.current[kind];
           }}
-          args={[geometries.get(kind), undefined, maxInstancesForKind(kind, maxVisible)]}
+          args={[geometries.get(kind), crowdMaterials.get(kind), maxInstancesForKind(kind, maxVisible)]}
           castShadow={detail.castShadows}
           receiveShadow={false}
           frustumCulled={false}
           matrixAutoUpdate={false}
-        >
-          {kind === "head" ? (
-            <meshStandardMaterial map={face} roughness={rain ? 0.56 : 0.78} metalness={0} envMapIntensity={0.4} />
-          ) : (
-            <meshStandardMaterial
-              roughness={rain ? 0.58 : 0.84}
-              metalness={0.02}
-              envMapIntensity={gl.capabilities.isWebGL2 ? 0.6 : 0.4}
-            />
-          )}
-        </instancedMesh>
+        />
       ))}
     </group>
   );

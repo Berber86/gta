@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { applyHeroFabricSheenShader, applyHeroSkinSssShader } from "../player/heroShaders.ts";
 import { getNpcSharedGeometries } from "./npcGeometry.ts";
 import { computeNpcPose, type NpcPose } from "./npcPose.ts";
 import { NPC_BASE, resolveNpcProfile, type NpcProfile } from "./npcProportions.ts";
@@ -103,7 +104,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     bumpMap: atlas?.skinBump ?? null,
     bumpScale: 0.0022,
     roughnessMap: atlas?.skinRoughness ?? null,
-    roughness: 0.64,
+    roughness: 0.68,
     metalness: 0.0,
     clearcoat: 0.04,
     clearcoatRoughness: 0.58,
@@ -111,19 +112,24 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb49a),
   });
+  faceMat.userData.skinSss = true;
+  applyHeroSkinSssShader(faceMat as THREE.MeshStandardMaterial);
 
   const bodySkinMat = mat({
     color: 0xd8a080,
     bumpMap: atlas?.skinBump ?? null,
     bumpScale: 0.0018,
     roughnessMap: atlas?.skinRoughness ?? null,
-    roughness: 0.62,
+    roughness: 0.66,
     metalness: 0.0,
+    vertexColors: true,
     clearcoat: 0.04,
     sheen: 0.22,
     sheenRoughness: 0.72,
     sheenColor: new THREE.Color(0xffb49a),
   });
+  bodySkinMat.userData.skinSss = true;
+  applyHeroSkinSssShader(bodySkinMat as THREE.MeshStandardMaterial);
 
   const scleraMat = mat({
     color: 0xe6e2dc,
@@ -151,7 +157,11 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
 
   const hairMat = mat({
     color: 0x261d17,
-    roughness: 0.48,
+    map: atlas?.hair.map ?? null,
+    bumpMap: atlas?.hair.bumpMap ?? null,
+    bumpScale: 0.0032,
+    roughnessMap: atlas?.hair.roughnessMap ?? null,
+    roughness: 0.54,
     metalness: 0.04,
     sheen: 0.54,
     sheenRoughness: 0.34,
@@ -171,9 +181,11 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     bumpScale: 0.0035,
     roughnessMap: atlas?.cotton.roughnessMap ?? null,
     roughness: 0.84,
+    vertexColors: true,
     sheen: 0.34,
     sheenRoughness: 0.85,
   });
+  applyHeroFabricSheenShader(shirtMat as THREE.MeshStandardMaterial, 0xe8e4dc);
 
   const jacketMat = mat({
     color: 0x263242,
@@ -182,10 +194,12 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     bumpScale: 0.004,
     roughnessMap: atlas?.suit.roughnessMap ?? null,
     roughness: 0.64,
+    vertexColors: true,
     clearcoat: 0.06,
     sheen: 0.3,
     sheenRoughness: 0.78,
   });
+  applyHeroFabricSheenShader(jacketMat as THREE.MeshStandardMaterial, 0xa8b2be);
 
   const pantsMat = mat({
     color: 0x2a384c,
@@ -194,8 +208,10 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     bumpScale: 0.0042,
     roughnessMap: atlas?.denim.roughnessMap ?? null,
     roughness: 0.84,
+    vertexColors: true,
     sheen: 0.22,
   });
+  applyHeroFabricSheenShader(pantsMat as THREE.MeshStandardMaterial, 0x9aa4b4);
 
   const trimMat = mat({
     color: 0x1d232c,
@@ -209,6 +225,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     bumpMap: atlas?.leather.bumpMap ?? null,
     bumpScale: 0.003,
     roughness: 0.42,
+    vertexColors: true,
     clearcoat: 0.16,
     clearcoatRoughness: 0.4,
   });

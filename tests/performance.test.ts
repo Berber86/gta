@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { groupByGrid, groupBySection, visibleAtDistance } from "../src/game/performance/sections.ts";
 import { requestedPixelRatio, fitPixelRatio, supportedAnisotropy, RESOLUTION_LIMITS } from "../src/game/performance/quality.ts";
 import { RenderMetrics } from "../src/game/performance/metrics.ts";
+import { heroBaristaRange, interiorDetailRange, INTERIOR_RANGE, poseUpdateInterval } from "../src/game/performance/cullingRules.ts";
 
 test("instance sections keep every valid object exactly once", () => {
   const items = [{ x: 2, z: -101 }, { x: -7, z: -99 }, { x: 0, z: 0 }, { x: 8, z: 99 }, { x: 11, z: 100 }];
@@ -88,4 +89,18 @@ test("a suspended tab discards its stale diagnostic sample window", () => {
   assert.equal(metrics.add(4, sample), null);
   assert.equal(metrics.add(0.5, sample), null);
   assert.equal(metrics.add(0.5, sample)?.fps, 2);
+});
+
+test("mobile interior culling and bone update intervals scale down with tier and distance", () => {
+  assert.equal(interiorDetailRange("high"), INTERIOR_RANGE);
+  assert.ok(interiorDetailRange("medium") <= 30 && interiorDetailRange("medium") >= 24);
+  assert.ok(interiorDetailRange("low") <= 22 && interiorDetailRange("low") >= 16);
+
+  assert.ok(heroBaristaRange("high") > heroBaristaRange("medium"));
+  assert.ok(heroBaristaRange("medium") > heroBaristaRange("low"));
+
+  assert.equal(poseUpdateInterval(25 ** 2, true), 0, "high tier always updates every frame");
+  assert.equal(poseUpdateInterval(10 ** 2, false), 0, "close rigs update every frame even on mobile");
+  assert.equal(poseUpdateInterval(18 ** 2, false), 0.05, "mid-range mobile rigs drop to 20 Hz");
+  assert.equal(poseUpdateInterval(25 ** 2, false), 0.1, "far mobile rigs drop to 10 Hz");
 });

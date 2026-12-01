@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as THREE from "three";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
 import { batchStorefronts, createStorefront, type ShopKind } from "../src/game/storefronts/layout.ts";
 import { createShopkeeperPedestrian, shopkeeperWave, TRADE_APRON_COLOR } from "../src/game/storefronts/shopkeepers.ts";
-import { computeShopkeeperPose } from "../src/game/storefronts/shopkeeperRig.ts";
+import { computeShopkeeperPose, createShopkeeperRig } from "../src/game/storefronts/shopkeeperRig.ts";
+import { createBaristaRig } from "../src/game/storefronts/heroBaristaRig.ts";
 import { resolveNpcProfile } from "../src/game/cityLife/npcProportions.ts";
 
 const buildings = createBuildingLots();
@@ -141,4 +143,44 @@ test("indoor shopkeepers never wear outdoor sunglasses and each trade has tailor
     );
   }
   assert.ok(rightArmSignatures.size >= 5, "trades should have distinct counter-work poses");
+});
+
+test("hero barista and shopkeeper rigs carry skin SSS, fabric sheen, and valid vertexColors across tiers", () => {
+  for (const lite of [false, true]) {
+    const barista = createBaristaRig(null, lite);
+    barista.update(1.4, null);
+    let baristaSss = 0;
+    let baristaFabric = 0;
+    barista.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mat = obj.material as THREE.MeshStandardMaterial;
+      if (mat.userData?.skinSss) baristaSss++;
+      if (mat.userData?.fabricSheen) baristaFabric++;
+      if (mat.vertexColors) {
+        const col = obj.geometry.getAttribute("color");
+        const pos = obj.geometry.getAttribute("position");
+        assert.ok(col && col.count === pos.count, `barista (lite=${lite}) vertexColors mesh has color attribute`);
+      }
+    });
+    assert.ok(baristaSss >= 2, `barista (lite=${lite}) enables skin SSS shader`);
+    assert.ok(baristaFabric >= 3, `barista (lite=${lite}) enables fabric sheen shader`);
+    barista.dispose();
+
+    const keeper = createShopkeeperRig(null, lite);
+    for (let i = 0; i < Math.min(6, walkIn.length); i++) {
+      const spec = walkIn[i].interior.shopkeeper!;
+      const person = createShopkeeperPedestrian(spec, i);
+      keeper.update(spec, person, 1.2, 0.2, 0.5, 0.3);
+      keeper.root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh) || !obj.visible) return;
+        const mat = obj.material as THREE.MeshStandardMaterial;
+        if (mat.vertexColors) {
+          const col = obj.geometry.getAttribute("color");
+          const pos = obj.geometry.getAttribute("position");
+          assert.ok(col && col.count === pos.count, `shopkeeper ${spec.kind} (lite=${lite}) has color attribute`);
+        }
+      });
+    }
+    keeper.dispose();
+  }
 });

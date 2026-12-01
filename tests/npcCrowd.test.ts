@@ -292,4 +292,41 @@ test("LOD pedestrian torso and coat keep elliptical depth and arms clear of the 
   assert.ok(Math.abs(leftPos.x) > pose.spine.chestWidth * 0.9, "upper arm stays outboard of chest contour");
 });
 
+test("NPC spherical eyes, vertex-shaded garments, and skin/fabric shaders stay valid in all modes", () => {
+  const shared = getNpcSharedGeometries();
+  shared.eyes.iris.computeBoundingBox();
+  shared.eyes.pupil.computeBoundingBox();
+  const irisDepth = shared.eyes.iris.boundingBox!.max.z - shared.eyes.iris.boundingBox!.min.z;
+  const pupilDepth = shared.eyes.pupil.boundingBox!.max.z - shared.eyes.pupil.boundingBox!.min.z;
+  assert.ok(irisDepth > 0.0005, `spherical iris dome has depth (${irisDepth.toFixed(4)})`);
+  assert.ok(pupilDepth > 0.0001, `spherical pupil dome has depth (${pupilDepth.toFixed(4)})`);
+
+  const people = createPedestrians();
+  for (const lite of [false, true]) {
+    const rig = createNpcRig(null, { lightweight: lite });
+    let sssCount = 0;
+    let fabricCount = 0;
+    for (const archTarget of ["bomber", "blazer", "hoodie", "chic"] as const) {
+      const sample = people.find((p) => resolveNpcProfile(p).archetype === archTarget)!;
+      rig.bindPerson(sample);
+      sssCount = 0;
+      fabricCount = 0;
+      rig.root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mat = obj.material as THREE.MeshStandardMaterial;
+        if (mat.userData?.skinSss) sssCount++;
+        if (mat.userData?.fabricSheen) fabricCount++;
+        if (obj.visible && mat.vertexColors) {
+          const col = obj.geometry.getAttribute("color");
+          const pos = obj.geometry.getAttribute("position");
+          assert.ok(col && col.count === pos.count, `NPC ${archTarget} (lite=${lite}) vertexColors has color`);
+        }
+      });
+    }
+    assert.ok(sssCount >= 2, `NPC rig (lite=${lite}) enables skin SSS shader`);
+    assert.ok(fabricCount >= 3, `NPC rig (lite=${lite}) enables fabric sheen shader`);
+    rig.dispose();
+  }
+});
+
 

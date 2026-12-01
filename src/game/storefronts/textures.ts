@@ -610,6 +610,99 @@ function paintShopPlaster(): THREE.CanvasTexture {
 }
 
 /**
+ * Neutral fine timber/stone grain for interior fixtures (counters, tabletops,
+ * shelving, chairs). Kept bright and neutral (#ebe6dd base) so vertex colours
+ * retain each trade's wood, stone, pastry, or book tint without darkening.
+ */
+function paintFixtureGrain(): THREE.CanvasTexture {
+  const s = surface(256, 256);
+  const { ctx, width, height } = s;
+  rect(ctx, "#ece8e0", 0, 0, width, height);
+  const r = new Random(9181);
+
+  for (let y = 0; y < height; y += 8) {
+    const shade = r.chance(0.5) ? "rgba(255,252,246,0.08)" : "rgba(62,48,34,0.07)";
+    rect(ctx, shade, 0, y, width, 4 + r.next() * 4);
+  }
+
+  for (let i = 0; i < 95; i++) {
+    const y = r.next() * height;
+    const alpha = 0.05 + r.next() * 0.08;
+    ctx.strokeStyle = r.chance(0.32)
+      ? `rgba(255,252,244,${alpha * 0.85})`
+      : `rgba(68,52,36,${alpha})`;
+    ctx.lineWidth = 0.8 + r.next() * 1.1;
+    const drift1 = (r.next() - 0.5) * 7;
+    const drift2 = (r.next() - 0.5) * 7;
+    for (const oy of [-height, 0, height]) {
+      ctx.beginPath();
+      ctx.moveTo(0, y + oy);
+      ctx.bezierCurveTo(
+        width * 0.33,
+        y + oy + drift1,
+        width * 0.66,
+        y + oy + drift2,
+        width,
+        y + oy,
+      );
+      ctx.stroke();
+    }
+  }
+
+  for (let i = 0; i < 650; i++) {
+    const x = r.next() * width;
+    const y = r.next() * height;
+    const sz = 1 + r.next() * 1.6;
+    ctx.fillStyle = r.chance(0.45)
+      ? `rgba(255,253,248,${0.03 + r.next() * 0.05})`
+      : `rgba(54,42,30,${0.03 + r.next() * 0.06})`;
+    ctx.fillRect(x, y, sz, sz);
+    if (x < 3) ctx.fillRect(x + width, y, sz, sz);
+    if (y < 3) ctx.fillRect(x, y + height, sz, sz);
+  }
+
+  const tex = asTexture(s.canvas);
+  tex.anisotropy = 8;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/**
+ * Paired roughness map for interior fixtures so lacquered wood, stone tops,
+ * and shelving catch soft specular highlights under pendant lamps instead of
+ * looking like uniform matte plastic.
+ */
+function paintFixtureRoughness(): THREE.CanvasTexture {
+  const s = surface(256, 256);
+  const { ctx, width, height } = s;
+  rect(ctx, "#bdbdbd", 0, 0, width, height);
+  const r = new Random(9203);
+  for (let y = 0; y < height; y += 6) {
+    const v = 158 + Math.round(r.next() * 58);
+    rect(ctx, `rgba(${v},${v},${v},0.42)`, 0, y, width, 4 + r.next() * 3);
+  }
+  for (let i = 0; i < 90; i++) {
+    const y = r.next() * height;
+    const v = r.chance(0.5) ? 142 : 216;
+    ctx.strokeStyle = `rgba(${v},${v},${v},0.28)`;
+    ctx.lineWidth = 1 + r.next() * 1.4;
+    const d1 = (r.next() - 0.5) * 6;
+    const d2 = (r.next() - 0.5) * 6;
+    for (const oy of [-height, 0, height]) {
+      ctx.beginPath();
+      ctx.moveTo(0, y + oy);
+      ctx.bezierCurveTo(width * 0.33, y + oy + d1, width * 0.66, y + oy + d2, width, y + oy);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(s.canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = 4;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/**
  * Light from a shop window falling across the paving: warm at the wall, gone
  * within a couple of metres. Drawn once and repeated for every frontage.
  */
@@ -802,9 +895,11 @@ export function createStoreTextures(): {
   shutters: THREE.CanvasTexture[];
   /** Warm spill from the windows, laid on the paving. */
   spill: THREE.CanvasTexture;
-  /** Shop interiors: boards underfoot and plaster on the walls. */
+  /** Shop interiors: boards underfoot, plaster on walls, and grain on fixtures. */
   floor: THREE.CanvasTexture;
   plaster: THREE.CanvasTexture;
+  fixture: THREE.CanvasTexture;
+  fixtureRoughness: THREE.CanvasTexture;
   /** Chalk menus, hanging signs and price cards, in one atlas. */
   boards: THREE.CanvasTexture;
   /** The hand-drawn fascia of the dressed café. */
@@ -860,6 +955,8 @@ export function createStoreTextures(): {
     spill: paintShopSpill(),
     floor: paintShopFloor(),
     plaster: paintShopPlaster(),
+    fixture: paintFixtureGrain(),
+    fixtureRoughness: paintFixtureRoughness(),
     boards: paintShopBoards(),
     heroSign: paintHeroSign(),
     heroAwning: paintHeroAwning(),
