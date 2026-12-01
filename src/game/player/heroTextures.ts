@@ -1,8 +1,14 @@
 import * as THREE from "three";
+import {
+  createHeadAlbedoMap,
+  createHumanEyeTexture,
+  createSharedSkinReliefMaps,
+} from "../characters/skinTextures.ts";
 
 export interface TextureTriplet {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  normalMap?: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
 }
 
@@ -45,181 +51,46 @@ function toTexture(canvas: HTMLCanvasElement, color: boolean, repeat = 1): THREE
   return tex;
 }
 
-function createHeadSkinTextures(): TextureTriplet {
-  const w = 512;
-  const h = 512;
-  const [albedoC, aCtx] = makeCanvas(w, h);
-  const [bumpC, bCtx] = makeCanvas(512, 512);
-  const [roughC, rCtx] = makeCanvas(512, 512);
-  const rng = makePrng(7319);
-
-  // Warm sun-kissed athletic skin carrier with subtle subsurface warmth variation
-  const headGrad = aCtx.createLinearGradient(0, 0, 0, h);
-  headGrad.addColorStop(0.0, "#d7a07e");
-  headGrad.addColorStop(0.55, "#d8a17f");
-  headGrad.addColorStop(1.0, "#d49b79");
-  aCtx.fillStyle = headGrad;
-  aCtx.fillRect(0, 0, w, h);
-
-  // Subtle epidermal pore warmth & olive-rose mottling so flat areas never look like plastic
-  for (let i = 0; i < 160; i++) {
-    const cx = rng() * w;
-    const cy = rng() * h;
-    const r = 10 + rng() * 28;
-    const g = aCtx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    const warm = rng() > 0.45;
-    g.addColorStop(0, warm ? "rgba(218,132,108,0.032)" : "rgba(148,96,68,0.028)");
-    g.addColorStop(1, "rgba(0,0,0,0)");
-    aCtx.fillStyle = g;
-    aCtx.fillRect(cx - r, cy - r, r * 2, r * 2);
-  }
-
-  bCtx.fillStyle = "#808080";
-  bCtx.fillRect(0, 0, 512, 512);
-  // Matte dry human skin roughness (~0.85 so roughness: 1.0 never renders plastic/greasy!)
-  rCtx.fillStyle = "#d8d8d8";
-  rCtx.fillRect(0, 0, 512, 512);
-
-  for (let i = 0; i < 12000; i++) {
-    const px = rng() * 512;
-    const py = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,222,196,0.035)" : "rgba(130,74,50,0.04)";
-    aCtx.fillRect(px, py, 2, 2);
-    const tone = rng() > 0.5 ? 118 : 138;
-    bCtx.fillStyle = `rgb(${tone},${tone},${tone})`;
-    bCtx.fillRect(px, py, 1.3, 1.3);
-  }
-
+function createHeadSkinTextures(relief: {
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+}): TextureTriplet {
+  const map = createHeadAlbedoMap({
+    baseHex: "#d49a77",
+    feminine: false,
+    stubble: true,
+    seed: 7319,
+  });
   return {
-    map: toTexture(albedoC, true),
-    bumpMap: toTexture(bumpC, false),
-    roughnessMap: toTexture(roughC, false),
+    map,
+    bumpMap: relief.normalMap,
+    normalMap: relief.normalMap,
+    roughnessMap: relief.roughnessMap,
   };
 }
 
-function createBodySkinTextures(): TextureTriplet {
-  const [albedoC, aCtx] = makeCanvas(512, 512);
-  const [bumpC, bCtx] = makeCanvas(256, 256);
-  const [roughC, rCtx] = makeCanvas(256, 256);
+function createBodySkinTextures(relief: {
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+}): TextureTriplet {
+  const [albedoC, aCtx] = makeCanvas(256, 256);
   const rng = makePrng(9021);
-
-  // Match createHeadSkinTextures (#d9a280, roughness #d0d0d0) at the collar/neck so the
-  // throat and nape meet the head without a tone or sheen step.
-  const grad = aCtx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, "#d9a280");
-  grad.addColorStop(0.65, "#d9a280");
-  grad.addColorStop(1.0, "#d59c7a");
-  aCtx.fillStyle = grad;
-  aCtx.fillRect(0, 0, 512, 512);
-
-  // Subtle tonal warmth near mid-torso without darkening the upper neck/traps
-  const clavShade = aCtx.createRadialGradient(256, 285, 16, 256, 285, 165);
-  clavShade.addColorStop(0, "rgba(255,222,194,0.06)");
-  clavShade.addColorStop(0.65, "rgba(180,115,82,0.025)");
-  clavShade.addColorStop(1, "rgba(110,62,42,0.0)");
-  aCtx.fillStyle = clavShade;
-  aCtx.fillRect(0, 0, 512, 512);
-
-  for (let i = 0; i < 4200; i++) {
-    const x = rng() * 512;
-    const y = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,220,192,0.014)" : "rgba(130,74,50,0.015)";
-    aCtx.fillRect(x, y, 1.5, 1.5);
+  aCtx.fillStyle = "#d49a77";
+  aCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2400; i++) {
+    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,220,192,0.02)" : "rgba(130,74,50,0.02)";
+    aCtx.fillRect(rng() * 256, rng() * 256, 2, 2);
   }
-
-  bCtx.fillStyle = "#808080";
-  bCtx.fillRect(0, 0, 256, 256);
-  // Match head skin matte roughness (#d0d0d0) seamlessly
-  rCtx.fillStyle = "#d0d0d0";
-  rCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 7000; i++) {
-    const px = rng() * 256;
-    const py = rng() * 256;
-    const v = 120 + Math.floor(rng() * 18);
-    bCtx.fillStyle = `rgb(${v},${v},${v})`;
-    bCtx.fillRect(px, py, 1.2, 1.2);
-  }
-
   return {
     map: toTexture(albedoC, true),
-    bumpMap: toTexture(bumpC, false),
-    roughnessMap: toTexture(roughC, false),
+    bumpMap: relief.normalMap,
+    normalMap: relief.normalMap,
+    roughnessMap: relief.roughnessMap,
   };
 }
 
 function createEyeballTexture(): THREE.CanvasTexture {
-  // Polar-mapped texture matching SphereGeometry rotated +PI/2 around X:
-  // top rows (y = 0) sit squarely on the forward +Z apex of the eyeball.
-  const w = 256;
-  const h = 128;
-  const [c, ctx] = makeCanvas(w, h);
-  const rng = makePrng(1402);
-
-  // Clean natural shaded off-white sclera (prevents harsh doll stare)
-  ctx.fillStyle = "#dbd4cb";
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle sclera limb shading & capillary warmth toward the back/corners
-  const scleraShade = ctx.createLinearGradient(0, h * 0.18, 0, h);
-  scleraShade.addColorStop(0.0, "rgba(219,212,203,0)");
-  scleraShade.addColorStop(0.42, "rgba(168,140,130,0.20)");
-  scleraShade.addColorStop(1.0, "rgba(122,90,82,0.42)");
-  ctx.fillStyle = scleraShade;
-  ctx.fillRect(0, h * 0.18, w, h * 0.82);
-
-  // Subtle sclera capillaries
-  ctx.strokeStyle = "rgba(166,76,66,0.14)";
-  ctx.lineWidth = 1.0;
-  for (let i = 0; i < 16; i++) {
-    const x = rng() * w;
-    ctx.beginPath();
-    ctx.moveTo(x, h * 0.92);
-    ctx.quadraticCurveTo(x + (rng() - 0.5) * 14, h * 0.52, x + (rng() - 0.5) * 18, h * 0.24);
-    ctx.stroke();
-  }
-
-  // Iris band (0..0.33 * h from pole): crisp hazel-brown iris + amber inner ring + dark limbal ring
-  const irisRows = Math.round(h * 0.33);
-  for (let y = 0; y <= irisRows; y++) {
-    const t = y / irisRows;
-    if (t < 0.35) {
-      // Crisp deep black pupil
-      ctx.fillStyle = "#08090c";
-    } else if (t > 0.85) {
-      // Dark collagen condensation limbal ring
-      ctx.fillStyle = "#160f0b";
-    } else if (t < 0.50) {
-      // Warm amber-hazel inner collarette
-      const s = 0.86 + 0.14 * Math.sin((t - 0.35) * 28);
-      ctx.fillStyle = `rgb(${Math.round(124 * s)},${Math.round(86 * s)},${Math.round(52 * s)})`;
-    } else {
-      // Textured warm hazel-brown stroma
-      const s = 0.72 + 0.26 * Math.sin((t - 0.36) * 14);
-      const r = Math.round(98 * s);
-      const g = Math.round(68 * s);
-      const b = Math.round(46 * s);
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
-    }
-    ctx.fillRect(0, y, w, 1);
-  }
-
-  // Radial iris fibers
-  for (let x = 0; x < w; x += 3) {
-    ctx.fillStyle = x % 6 === 0 ? "rgba(168,120,76,0.32)" : "rgba(18,12,8,0.36)";
-    ctx.fillRect(x, Math.round(irisRows * 0.38), 1.4, Math.round(irisRows * 0.46));
-  }
-
-  // Sharp upper-left corneal catchlight + subtle secondary bounce dot
-  ctx.fillStyle = "rgba(255,253,248,0.72)";
-  ctx.beginPath();
-  ctx.arc(w * 0.35, irisRows * 0.46, 3.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "rgba(255,252,246,0.34)";
-  ctx.beginPath();
-  ctx.arc(w * 0.68, irisRows * 0.68, 1.8, 0, Math.PI * 2);
-  ctx.fill();
-
-  return toTexture(c, true);
+  return createHumanEyeTexture("#5a402c");
 }
 
 function createTankTextures(): TextureTriplet {
@@ -484,8 +355,9 @@ function createWatchDialTexture(): THREE.CanvasTexture {
 export function createHeroTextures(): HeroTexturePack | null {
   if (typeof document === "undefined") return null;
 
-  const head = createHeadSkinTextures();
-  const bodySkin = createBodySkinTextures();
+  const relief = createSharedSkinReliefMaps();
+  const head = createHeadSkinTextures(relief);
+  const bodySkin = createBodySkinTextures(relief);
   const eyeball = createEyeballTexture();
   const tank = createTankTextures();
   const shorts = createShortsTextures();
@@ -496,6 +368,7 @@ export function createHeroTextures(): HeroTexturePack | null {
   const disposeTriplet = (t: TextureTriplet) => {
     t.map.dispose();
     t.bumpMap.dispose();
+    t.normalMap?.dispose();
     t.roughnessMap.dispose();
   };
 

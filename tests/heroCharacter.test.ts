@@ -118,21 +118,26 @@ test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain
   assert.ok(box.max.y > 1.76 && box.max.y < 1.85, `hero total height ~1.81m (got ${box.max.y.toFixed(4)})`);
 
   let meshCount = 0;
+  let skinnedCount = 0;
   let triangleCount = 0;
   rig.root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     meshCount += 1;
+    if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+      skinnedCount += 1;
+      assert.equal((mesh as THREE.SkinnedMesh).skeleton.bones.length, 19, "19-bone humanoid skeleton");
+    }
     assert.equal(mesh.castShadow, true, "hero meshes cast directional shadows");
     const idx = mesh.geometry.index;
     const pos = mesh.geometry.getAttribute("position");
     triangleCount += idx ? idx.count / 3 : pos.count / 3;
   });
 
-  assert.ok(meshCount >= 35, `expected rich multi-part mesh hierarchy (got ${meshCount})`);
-  // The hero is a single on-screen character: its budget is raised to 30k for the
-  // sculpted SDF head (~6.2k) and five-digit hands, while every crowd NPC stays
-  // capped at 26k in npcCrowd.test.ts so the many-instance case still fits.
+  assert.ok(skinnedCount >= 10, `expected unified SkinnedMesh body & wardrobe (got ${skinnedCount})`);
+  assert.ok(meshCount >= 18 && meshCount <= 28, `expected compact skinned hierarchy (got ${meshCount})`);
+  // The hero is a single on-screen character: its budget is capped at 30k while
+  // crowd NPCs stay lower so many-instance draws remain mobile-friendly.
   assert.ok(triangleCount <= 30000, `triangle budget mobile-friendly (got ${triangleCount})`);
 
   // Rain wetness toggle & relaxed natural blink pose update cleanly
@@ -251,13 +256,15 @@ test("createHeroRig lightweight mode replaces physical shaders with standard mat
   assert.equal(litePhysical, 0, "lightweight tier avoids MeshPhysicalMaterial");
   assert.ok(liteSkinSss > 0, "lightweight tier retains custom wrapped-diffuse SSS skin shader");
   assert.ok(liteFabricSheen > 0, "lightweight tier retains custom fabric micro-sheen shader");
-  assert.ok(liteMeshes >= 35, "lightweight hero keeps full silhouette hierarchy");
+  assert.ok(liteMeshes >= 18 && liteMeshes <= 28, "lightweight hero keeps unified skinned silhouette");
   assert.ok(liteShadows > 10 && liteShadows < fullShadows, "lightweight hero prunes micro shadow meshes");
 
   // Every mesh with vertexColors enabled must carry a matching color attribute,
   // and upper eyelids stay flattened to match the almond eyeball z-depth.
   for (const rig of [full, lite]) {
-    assert.ok(rig.eyelidL.scale.z < 0.75 && rig.eyelidR.scale.z < 0.75, "eyelids hug flattened eyeballs");
+    rig.eyelidL.geometry.computeBoundingBox();
+    const lidDepth = rig.eyelidL.geometry.boundingBox!.max.z - rig.eyelidL.geometry.boundingBox!.min.z;
+    assert.ok(lidDepth < 0.018, "eyelids hug recessed almond eyeballs");
     rig.root.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
       const mat = obj.material as THREE.MeshStandardMaterial;
@@ -286,9 +293,9 @@ test("hero skin SSS and fabric sheen shaders inject valid GLSL into Three.js sta
       fragmentShader: baseFrag,
     };
     skin.onBeforeCompile(skinShader as never, null as never);
-    assert.ok(skinShader.fragmentShader.includes("heroWrap"), `${label} skin shader injects heroWrap SSS`);
-    assert.ok(skinShader.fragmentShader.includes("heroSss"), `${label} skin shader injects heroSss tint`);
-    assert.ok(skinShader.fragmentShader.includes("heroSkinRim"), `${label} skin shader injects dermal rim`);
+    assert.ok(skinShader.fragmentShader.includes("charWrap"), `${label} skin shader injects charWrap SSS`);
+    assert.ok(skinShader.fragmentShader.includes("charSss"), `${label} skin shader injects charSss tint`);
+    assert.ok(skinShader.fragmentShader.includes("charRim"), `${label} skin shader injects dermal rim`);
     assert.equal(skinShader.fragmentShader.includes("#include <lights_physical_pars_fragment>"), false);
     skin.dispose();
 
@@ -301,7 +308,7 @@ test("hero skin SSS and fabric sheen shaders inject valid GLSL into Three.js sta
     };
     fabric.onBeforeCompile(fabricShader as never, null as never);
     assert.ok(fabricShader.fragmentShader.includes("uFabricSheenTint"), `${label} fabric declares tint uniform`);
-    assert.ok(fabricShader.fragmentShader.includes("heroFabricRim"), `${label} fabric injects grazing rim`);
+    assert.ok(fabricShader.fragmentShader.includes("charFabricRim"), `${label} fabric injects grazing rim`);
     fabric.dispose();
   }
 });

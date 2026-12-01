@@ -134,16 +134,22 @@ test("createNpcRig mounts grounded hero-grade articulated figures and supports p
     );
 
     let activeMeshes = 0;
+    let skinnedMeshes = 0;
     let tris = 0;
     rig.root.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.visible) {
         activeMeshes++;
+        if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+          skinnedMeshes++;
+          assert.equal((obj as THREE.SkinnedMesh).skeleton.bones.length, 19, "19-bone NPC skeleton");
+        }
         const g = obj.geometry;
         tris += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
       }
     });
-    assert.ok(activeMeshes >= 40, `${archTarget}: rich articulated hierarchy (${activeMeshes} meshes)`);
-    assert.ok(tris >= 15000 && tris <= 26000, `${archTarget}: triangle budget (${tris})`);
+    assert.ok(skinnedMeshes >= 8, `${archTarget}: unified SkinnedMesh rig (${skinnedMeshes} skinned)`);
+    assert.ok(activeMeshes >= 18 && activeMeshes <= 34, `${archTarget}: compact draw-call count (${activeMeshes} meshes)`);
+    assert.ok(tris >= 12000 && tris <= 26000, `${archTarget}: triangle budget (${tris})`);
   }
 
   rig.setRain(true);
@@ -238,7 +244,7 @@ test("createNpcRig lightweight mode eliminates MeshPhysicalMaterial and shadow d
     if (mesh.material instanceof THREE.MeshPhysicalMaterial) physicalCount++;
     if (mesh.castShadow) shadowCount++;
   });
-  assert.ok(meshCount >= 40);
+  assert.ok(meshCount >= 18 && meshCount <= 34);
   assert.equal(physicalCount, 0, "lightweight NPC rig uses MeshStandardMaterial only");
   assert.equal(shadowCount, 0, "lightweight NPC rig avoids expensive per-part shadow draws");
   lite.dispose();
@@ -246,14 +252,14 @@ test("createNpcRig lightweight mode eliminates MeshPhysicalMaterial and shadow d
 
 test("createNpcRig keeps eyes recessed behind orbital plane without bright glare", () => {
   const rig = createNpcRig(null);
-  let eyeGroups = 0;
+  let eyeMeshes = 0;
   rig.root.traverse((obj) => {
-    if (obj.children.length >= 6 && Math.abs(obj.position.x) > 0.02 && obj.position.z > 0.07) {
-      eyeGroups++;
-      assert.ok(obj.position.z <= 0.08, `eye group z (${obj.position.z}) stays naturally recessed`);
+    if ((obj.name === "EyeL" || obj.name === "EyeR") && obj instanceof THREE.Mesh) {
+      eyeMeshes++;
+      assert.ok(obj.position.z <= 0.082, `eye z (${obj.position.z}) stays naturally recessed`);
     }
   });
-  assert.equal(eyeGroups, 2);
+  assert.equal(eyeMeshes, 2);
   rig.dispose();
 });
 

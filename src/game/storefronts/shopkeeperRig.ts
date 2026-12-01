@@ -1,11 +1,13 @@
 import * as THREE from "three";
+import { applyCharacterFabricShader } from "../characters/characterShaders.ts";
+import { NPC_ADULT_METRICS, shareSkinnedMesh } from "../characters/humanoidSkeleton.ts";
+import { createSkinnedApronOverlay } from "../characters/skinnedClothing.ts";
 import type { NpcPose } from "../cityLife/npcPose.ts";
 import { NPC_BASE, resolveNpcProfile } from "../cityLife/npcProportions.ts";
 import { createNpcRig, type NpcRig } from "../cityLife/npcRig.ts";
 import type { NpcTextureAtlas } from "../cityLife/npcTextures.ts";
 import type { Pedestrian } from "../cityLife/pedestrians.ts";
-import { applyHeroFabricSheenShader } from "../player/heroShaders.ts";
-import { applyVertexShade, buildSheet, gaussian, loftRibbon, mergeGeometries } from "../player/meshLoft.ts";
+import { applyVertexShade, mergeGeometries } from "../player/meshLoft.ts";
 import type { ShopKind } from "./layout.ts";
 import { TRADE_APRON_COLOR, type ShopkeeperSpec } from "./shopkeepers.ts";
 
@@ -161,110 +163,6 @@ export function computeShopkeeperPose(input: ShopkeeperPoseInput): NpcPose {
       fingerCurl: 0.68,
     },
   };
-}
-
-function createApronOverlay() {
-  const bib = buildSheet(12, 8, (u, v, out) => {
-    const theta = THREE.MathUtils.lerp(Math.PI * 0.22, Math.PI * 0.78, u);
-    const y = THREE.MathUtils.lerp(1.06, 1.385, v);
-    const widthT = THREE.MathUtils.lerp(1.0, 0.64, v);
-    const rx = 0.182 * widthT;
-    const rz = 0.144 + 0.008 * Math.sin(v * Math.PI);
-    out.set(rx * Math.cos(theta), y - NPC_BASE.chestY, rz * Math.sin(theta) + 0.008);
-  });
-
-  const skirt = buildSheet(14, 10, (u, v, out) => {
-    const theta = THREE.MathUtils.lerp(Math.PI * 0.08, Math.PI * 0.92, u);
-    const y = THREE.MathUtils.lerp(0.68, 1.07, v);
-    const flare = THREE.MathUtils.lerp(1.06, 0.98, v);
-    const rx = 0.194 * flare;
-    const rz = 0.150 * flare;
-    const pleat = Math.sin(u * Math.PI * 5) * (1 - v) * 0.004;
-    out.set((rx + pleat) * Math.cos(theta), y - NPC_BASE.chestY, (rz + pleat) * Math.sin(theta) + 0.008);
-  });
-
-  const pocket = new THREE.BoxGeometry(0.088, 0.095, 0.014);
-  pocket.translate(-0.055, 1.245 - NPC_BASE.chestY, 0.150);
-
-  const apron = mergeGeometries([bib, skirt, pocket]);
-  bib.dispose();
-  skirt.dispose();
-  pocket.dispose();
-  applyVertexShade(apron, (p) => {
-    const y = p.y + NPC_BASE.chestY;
-    const waistShadow = gaussian(y, 1.065, 0.024) * 0.16;
-    const pocketEdge = gaussian(p.x, -0.055, 0.05) * gaussian(y, 1.195, 0.016) * 0.14;
-    const pleatShade = Math.max(0, -Math.sin(p.x * 38)) * (y < 1.05 ? 0.08 : 0);
-    return 1.0 - waistShadow - pocketEdge - pleatShade;
-  });
-
-  const neckLoop = loftRibbon(
-    [
-      new THREE.Vector3(-0.068, 1.38 - NPC_BASE.chestY, 0.114),
-      new THREE.Vector3(-0.060, 1.456 - NPC_BASE.chestY, 0.026),
-      new THREE.Vector3(0.0, 1.470 - NPC_BASE.chestY, -0.068),
-      new THREE.Vector3(0.060, 1.456 - NPC_BASE.chestY, 0.026),
-      new THREE.Vector3(0.068, 1.38 - NPC_BASE.chestY, 0.114),
-    ],
-    0.010,
-    0.004,
-    18,
-    4,
-  );
-  const frontBand = loftRibbon(
-    [
-      new THREE.Vector3(-0.172, 1.065 - NPC_BASE.chestY, 0.03),
-      new THREE.Vector3(-0.105, 1.065 - NPC_BASE.chestY, 0.136),
-      new THREE.Vector3(0.0, 1.065 - NPC_BASE.chestY, 0.152),
-      new THREE.Vector3(0.105, 1.065 - NPC_BASE.chestY, 0.136),
-      new THREE.Vector3(0.172, 1.065 - NPC_BASE.chestY, 0.03),
-    ],
-    0.011,
-    0.0042,
-    16,
-    4,
-  );
-  const straps = mergeGeometries([neckLoop, frontBand]);
-  neckLoop.dispose();
-  frontBand.dispose();
-
-  const ringL = new THREE.TorusGeometry(0.010, 0.0024, 6, 10);
-  ringL.translate(-0.068, 1.38 - NPC_BASE.chestY, 0.118);
-  const ringR = new THREE.TorusGeometry(0.010, 0.0024, 6, 10);
-  ringR.translate(0.068, 1.38 - NPC_BASE.chestY, 0.118);
-  const pen = new THREE.CylinderGeometry(0.0038, 0.0038, 0.055, 6);
-  pen.rotateZ(-0.12);
-  pen.translate(-0.072, 1.298 - NPC_BASE.chestY, 0.153);
-  const hardware = mergeGeometries([ringL, ringR, pen]);
-  ringL.dispose();
-  ringR.dispose();
-  pen.dispose();
-
-  // Tailor measuring tape draped cleanly around the neck and down the lapels
-  const tape = loftRibbon(
-    [
-      new THREE.Vector3(-0.072, 1.18 - NPC_BASE.chestY, 0.132),
-      new THREE.Vector3(-0.075, 1.36 - NPC_BASE.chestY, 0.095),
-      new THREE.Vector3(-0.066, 1.46 - NPC_BASE.chestY, 0.025),
-      new THREE.Vector3(0.0, 1.475 - NPC_BASE.chestY, -0.074),
-      new THREE.Vector3(0.066, 1.46 - NPC_BASE.chestY, 0.025),
-      new THREE.Vector3(0.075, 1.36 - NPC_BASE.chestY, 0.095),
-      new THREE.Vector3(0.072, 1.14 - NPC_BASE.chestY, 0.132),
-    ],
-    0.015,
-    0.0035,
-    24,
-    4,
-  );
-
-  const towel = buildSheet(7, 9, (u, v, out) => {
-    const x = 0.106 + u * 0.056;
-    const y = THREE.MathUtils.lerp(0.91, 1.07, v) - NPC_BASE.chestY;
-    const z = 0.128 + Math.sin(u * Math.PI * 2.5) * 0.005 * (1 - v) + Math.sin(v * Math.PI) * 0.009;
-    out.set(x, y, z);
-  });
-
-  return { apron, straps, hardware, tape, towel };
 }
 
 function createHandProps(
@@ -472,7 +370,7 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
     vertexColors: true,
     side: THREE.DoubleSide,
   });
-  applyHeroFabricSheenShader(apronMat, 0x627c6e);
+  applyCharacterFabricShader(apronMat, 0x627c6e);
   const leatherMat = makeOverlayMat({
     color: 0x5f3d26,
     map: atlas?.leather.map ?? null,
@@ -519,13 +417,14 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
     roughness: 0.75,
   });
 
-  const overlay = createApronOverlay();
-  const apronMesh = new THREE.Mesh(overlay.apron, apronMat);
-  const strapsMesh = new THREE.Mesh(overlay.straps, leatherMat);
-  const hardwareMesh = new THREE.Mesh(overlay.hardware, brassMat);
-  const tapeMesh = new THREE.Mesh(overlay.tape, tapeMat);
-  const towelMesh = new THREE.Mesh(overlay.towel, paperMat);
-  baseRig.attachments.torso.add(apronMesh, strapsMesh, hardwareMesh, tapeMesh, towelMesh);
+  const apronM = createSkinnedApronOverlay(NPC_ADULT_METRICS, false);
+  const apronF = createSkinnedApronOverlay(NPC_ADULT_METRICS, true);
+  const apronMesh = shareSkinnedMesh(apronM.apron, apronMat, baseRig.skeleton);
+  const strapsMesh = shareSkinnedMesh(apronM.straps, leatherMat, baseRig.skeleton);
+  const hardwareMesh = shareSkinnedMesh(apronM.hardware, brassMat, baseRig.skeleton);
+  const tapeMesh = shareSkinnedMesh(apronM.tape, tapeMat, baseRig.skeleton);
+  const towelMesh = shareSkinnedMesh(apronM.towel, paperMat, baseRig.skeleton);
+  baseRig.root.add(apronMesh, strapsMesh, hardwareMesh, tapeMesh, towelMesh);
 
   // Classic diner pleated garrison service hat (oval profile seated neatly on crown)
   const dinerCapGroup = new THREE.Group();
@@ -589,15 +488,13 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
     hardwareMesh.visible = hasApron;
     towelMesh.visible = spec.kind === "cafe" || spec.kind === "diner";
 
-    // Fit apron, straps, tape, and towel snugly to feminine vs masculine chest width
-    const sx = baseRig.isFeminine ? 0.87 : 1.0;
-    const sy = baseRig.isFeminine ? 0.96 : 1.0;
-    const sz = baseRig.isFeminine ? 0.88 : 1.0;
-    const py = baseRig.isFeminine ? 0.008 : 0.0;
-    for (const m of [apronMesh, strapsMesh, hardwareMesh, tapeMesh, towelMesh]) {
-      m.scale.set(sx, sy, sz);
-      m.position.y = py;
-    }
+    const overlay = baseRig.isFeminine ? apronF : apronM;
+    apronMesh.geometry = overlay.apron;
+    strapsMesh.geometry = overlay.straps;
+    hardwareMesh.geometry = overlay.hardware;
+    tapeMesh.geometry = overlay.tape;
+    towelMesh.geometry = overlay.towel;
+
     if (apronColor) {
       apronMat.color.set(apronColor);
     } else if (spec.kind === "books") {
@@ -616,11 +513,12 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
   };
 
   const setInteriorFill = (emission: number) => {
-    const intensity = 0.11 + emission * 0.16;
+    const intensity = 0.08 + emission * 0.10;
     baseRig.setInteriorFill(0x3a2d20, intensity);
+    const clothBounce = Math.min(0.05, intensity * 0.25);
     for (const m of [apronMat, leatherMat, tapeMat, paperMat, foliageMat, dinerCapMat, dinerTrimMat]) {
       m.emissive.setHex(0x3a2d20);
-      m.emissiveIntensity = intensity;
+      m.emissiveIntensity = clothBounce;
     }
   };
 
@@ -645,11 +543,13 @@ export function createShopkeeperRig(atlas: NpcTextureAtlas | null, lightweight =
   };
 
   const dispose = () => {
-    overlay.apron.dispose();
-    overlay.straps.dispose();
-    overlay.hardware.dispose();
-    overlay.tape.dispose();
-    overlay.towel.dispose();
+    for (const o of [apronM, apronF]) {
+      o.apron.dispose();
+      o.straps.dispose();
+      o.hardware.dispose();
+      o.tape.dispose();
+      o.towel.dispose();
+    }
     capCrown.geometry.dispose();
     capBand.geometry.dispose();
     lensRingGeo.dispose();
