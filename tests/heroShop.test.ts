@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { createBuildingLots } from "../src/game/composition/districts.ts";
 import { batchStorefronts, createStorefront } from "../src/game/storefronts/layout.ts";
 import { isSupported } from "../src/game/storefronts/interior.ts";
+import { buildSection } from "../src/game/storefronts/interiorGeometry.ts";
 import { dressHeroShop, heroShopIndex } from "../src/game/storefronts/heroShop.ts";
+import { createBaristaRig } from "../src/game/storefronts/heroBaristaRig.ts";
+import * as THREE from "three";
 
 /** Every frontage in the city, in the order the batcher sees them. */
 function allShops() {
@@ -34,7 +37,7 @@ test("the dressed frontage gets a stall riser, transoms, lamps and a mat", () =>
     assert.ok(roles.has(role), `the hero frontage has no ${role}`);
   }
   assert.equal(added.filter((box) => box.role === "transom").length, 2, "a transom over each pane");
-  // Nothing was taken away, and the shop is otherwise the same shop.
+  // Nothing was taken away, and the shop is otherwise the same shop (trade-blade swapped 1:1 for hero-blade).
   assert.equal(dressed.panels.length, shops[hero].panels.length);
   assert.equal(dressed.doorZ, shops[hero].doorZ);
   for (const box of added) assert.ok(box.height > 0 && box.width > 0 && box.depth > 0);
@@ -178,4 +181,88 @@ test("the batched street puts the café's own cloth on the café and nobody else
   assert.equal(clothBatches.length, 1, "the striped canvas is hung on more than one frontage");
   const hemBatches = batches.panels.filter((batch) => batch.kind === "hero-valance");
   assert.equal(hemBatches.length, 1, "the scalloped hem is on more than one frontage");
+  const bladeBatches = batches.panels.filter((batch) => batch.kind === "hero-blade");
+  assert.equal(bladeBatches.length, 1, "only the hero café hangs the painted Coast Coffee blade sign");
+});
+
+test("hero valance sits proud of awning-bar and blade sign carries double-sided Coast Coffee artwork", () => {
+  const { shops, hero } = allShops();
+  const dressed = dressHeroShop(shops[hero]);
+  const bar = dressed.boxes.find((b) => b.role === "awning-bar");
+  const hem = dressed.panels.find((p) => p.kind === "hero-valance");
+  assert.ok(bar && hem, "awning bar and hero valance exist");
+  const barFront = bar.x + dressed.direction * (bar.width / 2);
+  assert.ok(
+    (hem.x - barFront) * dressed.direction >= 0,
+    "hero valance sits in front of awning-bar so the bar UV never smears across the hem",
+  );
+
+  const blades = dressed.panels.filter((p) => p.kind === "hero-blade");
+  assert.equal(blades.length, 2, "hanging blade sign has painted panels on both sides");
+  assert.deepEqual(
+    blades.map((b) => b.yaw).sort((a, b) => (a ?? 0) - (b ?? 0)),
+    [0, Math.PI],
+    "blade panels face both +Z and -Z down the sidewalk",
+  );
+});
+
+test("hero barista renders as sculpted articulated rig and metal hardware separates cleanly", () => {
+  const { shops, hero } = allShops();
+  const dressed = dressHeroShop(shops[hero]);
+  const room = dressed.interior;
+  assert.ok(room.barista, "dressed café exports sculpted barista placement");
+  assert.equal(room.barista.y, room.floorY, "barista stands directly on shop floor");
+
+  const built = buildSection([room]);
+  assert.ok(built.metals && built.metals.getAttribute("position").count > 0, "brushed metal fixtures batch into metals geometry");
+  assert.ok(built.shadows, "interior section generates floor contact shadows");
+  const shadowVerts = built.shadows.getAttribute("position");
+  const pedestalCount = room.fixtures.filter((f) => {
+    if (f.role === "barista") return false;
+    const bottom = f.y - f.height / 2;
+    return bottom <= room.floorY + 0.06 && (f.solid || f.width * f.depth >= 0.01);
+  }).length;
+  const dropCount = room.fixtures.filter((f) => {
+    if (f.role === "barista" || f.glass || f.lit || f.board) return false;
+    const bottom = f.y - f.height / 2;
+    return bottom > room.floorY + 0.06 && f.solid && bottom <= room.floorY + 1.05 && f.width >= 0.30 && f.depth >= 0.30;
+  }).length;
+  assert.ok(pedestalCount >= 10 && dropCount >= 4, "coffee shop exports slender pedestals and raised seats/tables");
+  assert.equal(shadowVerts.count, (pedestalCount + dropCount) * 4, "every floor pedestal and raised table/seat gets a floor contact shadow quad");
+  for (const part of Object.values(built)) part?.dispose();
+
+  for (const lightweight of [false, true]) {
+    const rig = createBaristaRig(null, lightweight);
+    rig.update(1.2, new THREE.Vector3(room.barista.x + 1, room.floorY, room.barista.z));
+    rig.root.updateMatrixWorld(true);
+    let meshCount = 0;
+    let hasContactShadow = false;
+    rig.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        meshCount += 1;
+        if (obj.name === "ContactShadow") {
+          hasContactShadow = true;
+          assert.equal((obj as THREE.Mesh).castShadow, false);
+        }
+      }
+    });
+    assert.ok(hasContactShadow, `barista rig (lightweight=${lightweight}) includes ContactShadow`);
+    assert.ok(meshCount <= 35, `expected merged barista draw calls <= 35, got ${meshCount}`);
+    const box = new THREE.Box3().setFromObject(rig.root);
+    assert.ok(box.min.y >= -0.03 && box.min.y <= 0.03, `barista grounded (${box.min.y.toFixed(3)})`);
+    assert.ok(box.max.y > 1.65 && box.max.y < 1.9, `barista human height (${box.max.y.toFixed(3)})`);
+    rig.dispose();
+  }
+
+  // Coast Coffee replaces generic stump stools & rug with sculpted bistro chairs, wainscot & picture light
+  assert.equal(room.fixtures.filter((f) => f.shape === "cylinder" && f.tint === "#4a3a2c").length, 0, "no generic stump stools");
+  assert.equal(room.fixtures.filter((f) => f.tint === "#5d4a4a").length, 0, "no overlapping generic floor rug");
+  assert.ok(room.fixtures.some((f) => f.tint === "#4a3f38"), "woven runner and doorway mat present");
+  assert.ok(room.fixtures.some((f) => f.tint === "#8c4e2e"), "cognac leather cushions present");
+  assert.ok(room.fixtures.some((f) => f.tint === "#4a3220"), "walnut wainscot & ceiling joists present");
+  assert.ok(room.fixtures.some((f) => f.tint === "#ffe0a3" && f.lit), "brass picture-rail light bar present");
+  const edisonBulbs = room.fixtures.filter((f) => f.tint === "#ffd794" && f.lit);
+  assert.equal(edisonBulbs.length, 4, "four Edison pendants span the bar and pastry case");
+  const gantryShelf = room.fixtures.find((f) => f.tint === "#8a6f52" && Math.abs(f.depth - 2.1) < 0.05);
+  assert.ok(gantryShelf && gantryShelf.y < 1.75, "barista gantry sits cleanly between upper and lower back shelves");
 });

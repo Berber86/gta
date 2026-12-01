@@ -2,13 +2,27 @@ import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import * as THREE from "three";
 import { createPedestrians } from "../src/game/cityLife/pedestrians.ts";
+import { NPC_ADULT_METRICS } from "../src/game/characters/humanoidSkeleton.ts";
+import {
+  ADULT_EYE_RADIUS,
+  createUnifiedHeadNeckTorsoGeometry,
+  recessedEyeOffset,
+} from "../src/game/characters/skinnedHeadAndBody.ts";
 import { NPC_BASE, npcMetrics, resolveNpcProfile } from "../src/game/cityLife/npcProportions.ts";
 import { getNpcSharedGeometries } from "../src/game/cityLife/npcGeometry.ts";
 import { getNpcTextureAtlas } from "../src/game/cityLife/npcTextures.ts";
 import { computeNpcPose } from "../src/game/cityLife/npcPose.ts";
 import { createNpcRig } from "../src/game/cityLife/npcRig.ts";
 import { pedestrianDetail } from "../src/game/cityLife/appearance.ts";
-import { createPartGeometry, MESH_KIND_LIST } from "../src/game/cityLife/bodyGeometry.ts";
+import { createPartGeometry, MESH_KIND_LIST, pedestrianMatrices } from "../src/game/cityLife/bodyGeometry.ts";
+import { bodyMetrics, walkPose } from "../src/game/cityLife/anatomy.ts";
+import {
+  clearActivePedestrians,
+  isCarHornAlertActive,
+  recordActivePedestrian,
+  resolveCrowdSeparation,
+  triggerCarHornAlert,
+} from "../src/game/cityLife/pedestrianProximity.ts";
 
 function assertValidBufferGeo(geo: THREE.BufferGeometry, name: string) {
   const pos = geo.getAttribute("position");
@@ -133,16 +147,22 @@ test("createNpcRig mounts grounded hero-grade articulated figures and supports p
     );
 
     let activeMeshes = 0;
+    let skinnedMeshes = 0;
     let tris = 0;
     rig.root.traverse((obj) => {
       if (obj instanceof THREE.Mesh && obj.visible) {
         activeMeshes++;
+        if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+          skinnedMeshes++;
+          assert.equal((obj as THREE.SkinnedMesh).skeleton.bones.length, 19, "19-bone NPC skeleton");
+        }
         const g = obj.geometry;
         tris += g.index ? g.index.count / 3 : g.attributes.position.count / 3;
       }
     });
-    assert.ok(activeMeshes >= 40, `${archTarget}: rich articulated hierarchy (${activeMeshes} meshes)`);
-    assert.ok(tris >= 15000 && tris <= 26000, `${archTarget}: triangle budget (${tris})`);
+    assert.ok(skinnedMeshes >= 8, `${archTarget}: unified SkinnedMesh rig (${skinnedMeshes} skinned)`);
+    assert.ok(activeMeshes >= 18 && activeMeshes <= 34, `${archTarget}: compact draw-call count (${activeMeshes} meshes)`);
+    assert.ok(tris >= 12000 && tris <= 26000, `${archTarget}: triangle budget (${tris})`);
   }
 
   rig.setRain(true);
@@ -237,7 +257,7 @@ test("createNpcRig lightweight mode eliminates MeshPhysicalMaterial and shadow d
     if (mesh.material instanceof THREE.MeshPhysicalMaterial) physicalCount++;
     if (mesh.castShadow) shadowCount++;
   });
-  assert.ok(meshCount >= 40);
+  assert.ok(meshCount >= 18 && meshCount <= 34);
   assert.equal(physicalCount, 0, "lightweight NPC rig uses MeshStandardMaterial only");
   assert.equal(shadowCount, 0, "lightweight NPC rig avoids expensive per-part shadow draws");
   lite.dispose();
@@ -245,14 +265,200 @@ test("createNpcRig lightweight mode eliminates MeshPhysicalMaterial and shadow d
 
 test("createNpcRig keeps eyes recessed behind orbital plane without bright glare", () => {
   const rig = createNpcRig(null);
-  let eyeGroups = 0;
+  let eyeMeshes = 0;
   rig.root.traverse((obj) => {
-    if (obj.children.length >= 6 && Math.abs(obj.position.x) > 0.02 && obj.position.z > 0.07) {
-      eyeGroups++;
-      assert.ok(obj.position.z <= 0.08, `eye group z (${obj.position.z}) stays naturally recessed`);
+    if ((obj.name === "EyeL" || obj.name === "EyeR") && obj instanceof THREE.Mesh) {
+      eyeMeshes++;
+      assert.ok(obj.position.z <= 0.082, `eye z (${obj.position.z}) stays naturally recessed`);
     }
   });
-  assert.equal(eyeGroups, 2);
+  assert.equal(eyeMeshes, 2);
   rig.dispose();
 });
+
+test("LOD pedestrian torso and coat keep elliptical depth and arms clear of the chest", () => {
+  const metrics = bodyMetrics(1.76, 1.0);
+  const pose = walkPose(metrics, 0.5, false, 1.2, { armSwing: 1, idlePhase: 0, handsInPockets: false, wave: 0 });
+  const detail = pedestrianDetail("medium");
+  const matrices = new Map<string, THREE.Matrix4>();
+  pedestrianMatrices(
+    pose,
+    metrics,
+    { hairStyle: "crop", bag: "none", hasCoat: true, coatLength: 0.75, parts: detail.parts },
+    new THREE.Matrix4(),
+    (part, matrix) => matrices.set(part, matrix.clone()),
+  );
+
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+
+  for (const part of ["chest", "abdomen", "coat"]) {
+    const m = matrices.get(part);
+    assert.ok(m, `${part} matrix emitted`);
+    m.decompose(pos, quat, scale);
+    assert.ok(scale.z < scale.x * 0.8, `${part} has anatomical elliptical depth (${scale.z.toFixed(3)} < ${scale.x.toFixed(3)})`);
+  }
+
+  const coat = matrices.get("coat")!;
+  coat.decompose(pos, quat, scale);
+  const coatTopY = pos.y + scale.y * 0.5;
+  assert.ok(coatTopY < pose.spine.chest.y + 0.08, "coat skirt stays below upper chest/shoulders");
+
+  const leftArm = matrices.get("leftUpperArm")!;
+  const leftPos = new THREE.Vector3();
+  leftArm.decompose(leftPos, quat, scale);
+  assert.ok(Math.abs(leftPos.x) > pose.spine.chestWidth * 0.9, "upper arm stays outboard of chest contour");
+});
+
+test("NPC spherical eyes, vertex-shaded garments, and skin/fabric shaders stay valid in all modes", () => {
+  const shared = getNpcSharedGeometries();
+  shared.eyes.iris.computeBoundingBox();
+  shared.eyes.pupil.computeBoundingBox();
+  const irisDepth = shared.eyes.iris.boundingBox!.max.z - shared.eyes.iris.boundingBox!.min.z;
+  const pupilDepth = shared.eyes.pupil.boundingBox!.max.z - shared.eyes.pupil.boundingBox!.min.z;
+  assert.ok(irisDepth > 0.0005, `spherical iris dome has depth (${irisDepth.toFixed(4)})`);
+  assert.ok(pupilDepth > 0.0001, `spherical pupil dome has depth (${pupilDepth.toFixed(4)})`);
+
+  const people = createPedestrians();
+  for (const lite of [false, true]) {
+    const rig = createNpcRig(null, { lightweight: lite });
+    let sssCount = 0;
+    let fabricCount = 0;
+    for (const archTarget of ["bomber", "blazer", "hoodie", "chic"] as const) {
+      const sample = people.find((p) => resolveNpcProfile(p).archetype === archTarget)!;
+      rig.bindPerson(sample);
+      sssCount = 0;
+      fabricCount = 0;
+      rig.root.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mat = obj.material as THREE.MeshStandardMaterial;
+        if (mat.userData?.skinSss) sssCount++;
+        if (mat.userData?.fabricSheen) fabricCount++;
+        if (obj.visible && mat.vertexColors) {
+          const col = obj.geometry.getAttribute("color");
+          const pos = obj.geometry.getAttribute("position");
+          assert.ok(col && col.count === pos.count, `NPC ${archTarget} (lite=${lite}) vertexColors has color`);
+        }
+      });
+    }
+    assert.ok(sssCount >= 2, `NPC rig (lite=${lite}) enables skin SSS shader`);
+    assert.ok(fabricCount >= 3, `NPC rig (lite=${lite}) enables fabric sheen shader`);
+    rig.dispose();
+  }
+});
+
+test("crowd separation pushes walker clear of sidewalk pedestrians and horn triggers social glance", () => {
+  clearActivePedestrians();
+  recordActivePedestrian(10, -20, 0.30);
+  const separated = resolveCrowdSeparation(10.12, -20.0, 0.35);
+  assert.ok(Math.hypot(separated.x - 10, separated.z + 20) > 0.35, "walker separates smoothly around pedestrian");
+  const clear = resolveCrowdSeparation(14, -20, 0.35);
+  assert.equal(clear.x, 14);
+  assert.equal(clear.z, -20);
+  clearActivePedestrians();
+
+  triggerCarHornAlert(500);
+  assert.equal(isCarHornAlertActive(), true, "horn alert activates briefly for nearby pedestrians");
+
+  const glancing = computeNpcPose({
+    gait: 0,
+    idleTime: 0.4,
+    waiting: false,
+    speed: 1.4,
+    armSwing: 1,
+    handsInPockets: false,
+    feminine: false,
+    wave: 0,
+    lookAtYaw: 0.65,
+    rain: false,
+    socialGlance: 0.85,
+  });
+  assert.ok(glancing.headYaw > 0.45, `social glance turns head toward hero/horn (got ${glancing.headYaw.toFixed(3)})`);
+});
+
+test("NPC pool gender rebind while world-placed and posed preserves character-local boneInverses without vertex spikes", () => {
+  const people = createPedestrians();
+  const male = people.find((p) => !resolveNpcProfile(p).feminine)!;
+  const female = people.find((p) => resolveNpcProfile(p).feminine)!;
+  const rig = createNpcRig(null);
+
+  const assertCompact = (label: string) => {
+    rig.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    let checked = 0;
+    rig.root.traverse((obj) => {
+      if (!(obj instanceof THREE.SkinnedMesh) || !obj.visible) return;
+      obj.skeleton.update();
+      const pos = obj.geometry.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) {
+        obj.getVertexPosition(i, v);
+        assert.ok(Math.hypot(v.x, v.z) < 0.72, `${label}: vertex ${i} radial bound (${Math.hypot(v.x, v.z).toFixed(3)})`);
+        assert.ok(v.y > -0.15 && v.y < 2.25, `${label}: vertex ${i} vertical bound (${v.y.toFixed(3)})`);
+      }
+      checked++;
+    });
+    assert.ok(checked >= 8, `${label}: checked skinned meshes`);
+  };
+
+  rig.root.position.set(35, 0.15, -135);
+  rig.root.rotation.y = 1.85;
+  rig.update(male, 1.4, 2.0, false, 1.0, 0.5, false, 0.7);
+  assertCompact("male waving at street corner");
+
+  rig.root.position.set(-28, 0.15, -90);
+  rig.root.rotation.y = -0.7;
+  rig.update(female, 2.1, 3.1, false, 0.9, -0.4, false, 0.5);
+  assertCompact("rebound male->female at distant street");
+
+  rig.update(male, 3.2, 4.0, false, 1.0, 0.3, false, 0.9);
+  assertCompact("rebound female->male");
+
+  rig.dispose();
+});
+
+test("NPC rigs attach non-shadow-casting ground contact shadows across all tiers", () => {
+  for (const lightweight of [false, true]) {
+    const rig = createNpcRig(null, { lightweight });
+    let contactShadow: THREE.Mesh | null = null;
+    rig.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.name === "ContactShadow") contactShadow = obj;
+    });
+    assert.ok(contactShadow, `NPC rig (lightweight=${lightweight}) has ContactShadow`);
+    assert.equal(contactShadow.castShadow, false);
+    assert.equal(contactShadow.receiveShadow, false);
+    assert.ok(contactShadow.position.y > 0 && contactShadow.position.y < 0.02);
+    rig.dispose();
+  }
+});
+
+test("NPC male and female faces align orbital sockets and brow ridges with eyeballs and 3D brows", () => {
+  for (const fem of [false, true]) {
+    const head = createUnifiedHeadNeckTorsoGeometry(NPC_ADULT_METRICS, fem);
+    const pos = head.getAttribute("position");
+    const eyePos = recessedEyeOffset(NPC_ADULT_METRICS, fem);
+    const eyeY = NPC_ADULT_METRICS.headCenterY + eyePos.y;
+    const eyeFrontZ = eyePos.z + ADULT_EYE_RADIUS * 0.72;
+    const browFrontZ = eyePos.z - (fem ? 0.005 : 0.0005) + 0.0058;
+
+    let dEyeMin = Infinity;
+    let socketZ = 0;
+    let dBrowMin = Infinity;
+    let browHeadZ = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+      if (pz <= 0) continue;
+      const dEye = Math.hypot(px - eyePos.x, py - eyeY);
+      if (dEye < dEyeMin) { dEyeMin = dEye; socketZ = pz; }
+      const dBrow = Math.hypot(px - (eyePos.x + 0.002), py - (eyeY + 0.015));
+      if (dBrow < dBrowMin) { dBrowMin = dBrow; browHeadZ = pz; }
+    }
+    assert.ok(eyeFrontZ > socketZ + 0.004, `NPC (fem=${fem}) eyeball clears orbital floor`);
+    assert.ok(Math.abs(browFrontZ - browHeadZ) <= 0.005, `NPC (fem=${fem}) 3D brow hugs brow ridge (${browFrontZ.toFixed(4)} vs ${browHeadZ.toFixed(4)})`);
+    head.dispose();
+  }
+});
+
+
+
 

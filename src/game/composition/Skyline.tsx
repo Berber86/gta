@@ -3,9 +3,11 @@ import * as THREE from "three";
 import { groupByGrid } from "../performance/sections";
 import { createSkyline, skylineBands, type SkylineBuilding } from "./skyline";
 import { outskirtsHeight } from "../outskirts";
+import { useSettings } from "../settings/store";
+import { surfaceLighting } from "../graphics/surfaceLighting";
 import type { WorldScope } from "../world";
 
-function SkylineCell({ buildings }: { buildings: SkylineBuilding[] }) {
+function SkylineCell({ buildings, windowEmission }: { buildings: SkylineBuilding[]; windowEmission: number }) {
   const bodies = useRef<THREE.InstancedMesh>(null);
   const caps = useRef<THREE.InstancedMesh>(null);
   const windows = useRef<THREE.InstancedMesh>(null);
@@ -55,7 +57,14 @@ function SkylineCell({ buildings }: { buildings: SkylineBuilding[] }) {
       </instancedMesh>
       <instancedMesh ref={windows} args={[undefined, undefined, bands.length]}>
         <planeGeometry />
-        <meshStandardMaterial color="#4c6773" roughness={0.26} metalness={0.48} envMapIntensity={1.55} />
+        <meshStandardMaterial
+          color="#4c6773"
+          emissive="#ffb874"
+          emissiveIntensity={windowEmission * 0.85}
+          roughness={0.22}
+          metalness={0.54}
+          envMapIntensity={1.65}
+        />
       </instancedMesh>
     </>
   );
@@ -153,11 +162,14 @@ function TowerCranes({ scope }: { scope: WorldScope }) {
 
 /** Distant framing objects are sectioned to retain frustum culling. */
 export function Skyline({ scope = "full" }: { scope?: WorldScope }) {
+  const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
+  const weather = useSettings((s) => s.preferences.weather);
+  const windowEmission = surfaceLighting(timeOfDay, weather).windowEmission;
   const cells = useMemo(() => groupByGrid(createSkyline(9006, scope), 200), [scope]);
   return (
     <>
       {cells.map((cell) => (
-        <SkylineCell key={cell.key} buildings={cell.items} />
+        <SkylineCell key={cell.key} buildings={cell.items} windowEmission={windowEmission} />
       ))}
       <TowerCranes scope={scope} />
     </>

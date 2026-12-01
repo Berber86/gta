@@ -1,5 +1,7 @@
-import { useEffect, useCallback, useRef, useState } from "react";
+import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { useGame } from "./store";
+import { traffic } from "./Traffic";
+import { triggerCarHornAlert } from "./cityLife/pedestrianProximity";
 import { inputManager } from "./controls";
 import { walkInputManager, type WalkDigitalControl } from "./player/walkControls";
 import {
@@ -12,7 +14,7 @@ import {
   sideStreetsForScope,
   type WorldScope,
 } from "./world";
-import { PLAZA_SITES } from "./composition/districts";
+import { PLAZA_SITES, createBuildingLots } from "./composition/districts";
 import { useSettings } from "./settings/store";
 import { displaySpeed } from "./settings/preferences";
 import { useNavigation } from "./navigation/store";
@@ -203,6 +205,17 @@ function CameraLookLayer() {
   );
 }
 
+function trafficExitObstacles() {
+  return traffic
+    .filter((t) => Math.abs(t.z) < 5000)
+    .map((t) => ({
+      x: t.x,
+      z: t.z,
+      halfX: t.axis === "x" ? 2.45 : 1.0,
+      halfZ: t.axis === "x" ? 1.0 : 2.45,
+    }));
+}
+
 function useKeyboard() {
   useEffect(() => {
     const drivingMap: Record<string, Key> = {
@@ -257,11 +270,20 @@ function useKeyboard() {
       }
       if (state.phase !== "playing" || state.paused) return;
       if (e.code === "KeyF") {
-        if (!e.repeat) state.toggleVehicle();
+        if (!e.repeat) state.toggleVehicle(trafficExitObstacles());
         e.preventDefault();
         return;
       }
       if (state.playerMode === "driving") {
+        if (e.code === "KeyH") {
+          if (!e.repeat) {
+            soundEngine.unlock();
+            soundEngine.playHorn();
+            triggerCarHornAlert();
+          }
+          e.preventDefault();
+          return;
+        }
         const action = drivingMap[e.code];
         if (action) {
           inputManager.press(action, `key:${e.code}`);
@@ -395,14 +417,44 @@ function MiniMap() {
   const crossStreets = crossStreetsForScope(worldScope);
   const landmarks = LANDMARKS.filter((l) => inWorldScopeXZ(l.x, l.z, worldScope, 0, 0));
   const plazas = PLAZA_SITES.filter((p) => inWorldScopeXZ(p.x, p.z, worldScope, 0, 0));
+  const allBuildings = useMemo(
+    () =>
+      createBuildingLots().filter((b) =>
+        inWorldScopeXZ(b.x, b.z, worldScope, -b.d / 2, -b.w / 2),
+      ),
+    [worldScope],
+  );
+  const visibleBuildings = allBuildings.filter(
+    (b) => Math.abs(b.x - x) < 105 + b.d / 2 && Math.abs(b.z - z) < 90 + b.w / 2,
+  );
   return <div className="hud-card hud-card--map !p-0 overflow-hidden !rounded-xl">
-    <div className="hud-map__title px-2 pt-1 pb-0.5 flex items-center justify-between gap-2 text-[9px] uppercase tracking-[.18em] text-amber-200/95 bg-slate-950/45 border-b border-white/10">
+    <div className="hud-map__title px-2 pt-1 pb-0.5 flex items-center justify-between gap-2 text-[9px] uppercase tracking-[.18em] text-amber-200/95 bg-slate-950/55 border-b border-white/10">
       <span>{worldScope === "district" ? "Квартал" : "Город"} · {playerMode === "walking" ? "пешком" : "свободная езда"}</span>
       <span className="text-[8px] font-black text-emerald-300/90 tracking-widest">С</span>
     </div>
     <svg className="hud-map__svg w-24 h-[68px] sm:w-28 sm:h-20 block" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
       <rect x={x - 140} y={z - 140} width="280" height="280" fill="#182524" />
-      <rect x={-halfWidth} y={roadEnd} width={halfWidth * 2} height={roadStart - roadEnd} fill="#2d3b35" />
+      <rect x={-halfWidth} y={roadEnd} width={halfWidth * 2} height={roadStart - roadEnd} fill="#26332e" />
+      {sideStreets.map((road) => (
+        <g key={`curb-${road}`}>
+          <rect x={road - 11} y={roadEnd} width="22" height={roadStart - roadEnd} fill="#394640" />
+          <rect x={road - 7} y={roadEnd} width="14" height={roadStart - roadEnd} fill="#5e6964" />
+          <line x1={road} y1={roadEnd} x2={road} y2={roadStart} stroke="#d7b25c" strokeOpacity="0.45" strokeWidth="0.8" strokeDasharray="4 4" />
+        </g>
+      ))}
+      {crossStreets.map((road) => (
+        <g key={`cross-${road}`}>
+          <rect x={-halfWidth} y={road - 11} width={halfWidth * 2} height="22" fill="#394640" />
+          <rect x={-halfWidth} y={road - 8} width={halfWidth * 2} height="16" fill="#5e6964" />
+          <line x1={-halfWidth} y1={road} x2={halfWidth} y2={road} stroke="#d7b25c" strokeOpacity="0.4" strokeWidth="0.8" strokeDasharray="4 4" />
+          {sideStreets.map((avenue) => (
+            <g key={`xw-${road}-${avenue}`} opacity="0.5">
+              <line x1={avenue - 6.5} y1={road - 9.5} x2={avenue + 6.5} y2={road - 9.5} stroke="#e7e4d8" strokeWidth="1.2" strokeDasharray="1.8 1.8" />
+              <line x1={avenue - 6.5} y1={road + 9.5} x2={avenue + 6.5} y2={road + 9.5} stroke="#e7e4d8" strokeWidth="1.2" strokeDasharray="1.8 1.8" />
+            </g>
+          ))}
+        </g>
+      ))}
       {plazas.map((plaza) => (
         <rect
           key={plaza.id}
@@ -411,23 +463,50 @@ function MiniMap() {
           width={plaza.width}
           height={plaza.length}
           rx="2.5"
-          fill="#43694a"
+          fill="#3d6145"
           stroke="#678f6c"
           strokeWidth="0.9"
         />
       ))}
-      {sideStreets.map((road) => (
-        <g key={road}>
-          <rect x={road - 7} y={roadEnd} width="14" height={roadStart - roadEnd} fill="#66726c" />
-          <line x1={road} y1={roadEnd} x2={road} y2={roadStart} stroke="#d7b25c" strokeOpacity="0.45" strokeWidth="0.8" strokeDasharray="4 4" />
+      {visibleBuildings.map((b, idx) => (
+        <g key={`${b.x}-${b.z}-${idx}`}>
+          <rect
+            x={b.x - b.d / 2 + 1.2}
+            y={b.z - b.w / 2 + 1.4}
+            width={b.d}
+            height={b.w}
+            rx="1.2"
+            fill="#0e1615"
+            fillOpacity="0.55"
+          />
+          <rect
+            x={b.x - b.d / 2}
+            y={b.z - b.w / 2}
+            width={b.d}
+            height={b.w}
+            rx="1.2"
+            fill={b.h > 22 ? "#1b2422" : "#222c29"}
+            stroke="#4c5e56"
+            strokeWidth="0.7"
+          />
+          {b.d > 10 && b.w > 10 && (
+            <rect
+              x={b.x - b.d / 2 + 2.2}
+              y={b.z - b.w / 2 + 2.2}
+              width={b.d - 4.4}
+              height={b.w - 4.4}
+              rx="0.8"
+              fill={b.h > 22 ? "#283531" : "#2d3b37"}
+            />
+          )}
         </g>
       ))}
-      {crossStreets.map((road) => (
-        <g key={road}>
-          <rect x={-halfWidth} y={road - 8} width={halfWidth * 2} height="16" fill="#66726c" />
-          <line x1={-halfWidth} y1={road} x2={halfWidth} y2={road} stroke="#d7b25c" strokeOpacity="0.4" strokeWidth="0.8" strokeDasharray="4 4" />
+      {Math.abs(-14 - x) < 95 && Math.abs(4.35 - z) < 80 && (
+        <g transform="translate(-14, 4.35)">
+          <circle r="3.4" fill="#d98b3c" stroke="#15201e" strokeWidth="1.0" />
+          <circle r="1.2" fill="#fff3d6" />
         </g>
-      ))}
+      )}
       {route && (
         <>
           <polyline points={route.points.map((point) => `${point.x},${point.z}`).join(" ")} fill="none" stroke="#153738" strokeWidth="4.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -443,6 +522,9 @@ function MiniMap() {
             y={landmark.z + 2}
             fontSize="7"
             fill="#f5f3ea"
+            stroke="#131c1b"
+            strokeWidth="1.6"
+            paintOrder="stroke"
             textAnchor={left ? "end" : "start"}
           >{landmark.name}</text>
         </g>;
@@ -469,7 +551,7 @@ function VehicleActionButton() {
         type="button"
         disabled={!canExitCar}
         onClick={(e) => {
-          useGame.getState().exitCar();
+          useGame.getState().exitCar(trafficExitObstacles());
           e.currentTarget.blur();
         }}
         onContextMenu={(e) => e.preventDefault()}
@@ -558,6 +640,7 @@ function ShopPlaque() {
       <span className="shop-plaque__eyebrow">ВЫ В МАГАЗИНЕ</span>
       <span className="shop-plaque__name">{visit.name}</span>
       <span className="shop-plaque__subtitle">{visit.subtitle}</span>
+      {visit.greeting && <span className="shop-plaque__greeting">«{visit.greeting}»</span>}
     </div>
   );
 }
@@ -715,7 +798,7 @@ export function HUD() {
             >
               В ПУТЬ
             </button>
-            <div className="mt-4 text-[11px] text-white/50">Телефон: держите горизонтально · руль/джойстик, ВЫЙТИ/СЕСТЬ · ПК: WASD / стрелки, Shift — бег, F — авто, M — карта</div>
+            <div className="mt-4 text-[11px] text-white/50">Телефон: держите горизонтально · руль/джойстик, ВЫЙТИ/СЕСТЬ · ПК: WASD / стрелки, Shift — бег, F — авто, H — гудок, M — карта</div>
             <button className="menu-settings" onClick={() => useGame.getState().setSettingsOpen(true)}>Настройки</button>
           </div>
         </div>

@@ -43,20 +43,29 @@ export function paintFace(ctx: CanvasRenderingContext2D, width: number, height: 
     ctx.fillStyle = socket;
     ctx.fillRect(x - w * 0.032, eyeY - h * 0.06, w * 0.064, h * 0.12);
 
-    // Eye: a dark almond with a lighter iris. That is already legible at 20 m and
-    // all that is needed at two.
-    ctx.fillStyle = "#4a4038";
+    // Eye: crisp sclera + iris + pupil + specular catchlight, legible at 20 m and clean at 2 m.
+    ctx.fillStyle = "rgba(248,244,240,0.75)";
     ctx.beginPath();
-    ctx.ellipse(x, eyeY, eyeWidth, eyeHeight, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, eyeY, eyeWidth * 1.08, eyeHeight * 0.88, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#6d5f52";
+    ctx.fillStyle = "#5c4f44";
     ctx.beginPath();
-    ctx.ellipse(x + side * eyeWidth * 0.16, eyeY, eyeWidth * 0.52, eyeHeight * 0.64, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + side * eyeWidth * 0.08, eyeY, eyeWidth * 0.62, eyeHeight * 0.72, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "rgba(250,250,250,0.55)";
+    ctx.fillStyle = "#2b241f";
     ctx.beginPath();
-    ctx.ellipse(x + side * eyeWidth * 0.3, eyeY - eyeHeight * 0.28, eyeWidth * 0.16, eyeHeight * 0.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + side * eyeWidth * 0.10, eyeY, eyeWidth * 0.30, eyeHeight * 0.36, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.72)";
+    ctx.beginPath();
+    ctx.ellipse(x + side * eyeWidth * 0.28, eyeY - eyeHeight * 0.24, eyeWidth * 0.17, eyeHeight * 0.21, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Subtle upper lash line
+    ctx.strokeStyle = "rgba(62,50,42,0.55)";
+    ctx.lineWidth = Math.max(1.5, h * 0.009);
+    ctx.beginPath();
+    ctx.ellipse(x, eyeY, eyeWidth * 1.12, eyeHeight * 0.90, 0, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
 
     // Brow: angled inwards, which is most of what makes a face look alive.
     ctx.strokeStyle = "rgba(86,72,62,0.45)";

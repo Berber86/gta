@@ -48,7 +48,7 @@ function inCross(z: number, margin = 0) {
  */
 /** Street furniture that already owns a patch of pavement. */
 function furnitureBlocks(x: number, z: number): boolean {
-  return BUS_STOPS.some((stop) => Math.abs(stop.side * 9.6 - x) < 2.6 && Math.abs(stop.z - z) < 2.8);
+  return BUS_STOPS.some((stop) => Math.abs(stop.side * 8.85 - x) < 2.6 && Math.abs(stop.z - z) < 2.8);
 }
 
 export function streetTreeFits(

@@ -17,7 +17,16 @@ export type ShopMaterial =
   | "awning-cream"
   /** The striped cloth of the one frontage dressed by hand. */
   | "awning-hero";
-export type PanelKind = "window" | "sign" | "glass" | "valance" | "shutter" | "hero-sign" | "hero-valance";
+export type PanelKind =
+  | "window"
+  | "sign"
+  | "glass"
+  | "valance"
+  | "shutter"
+  | "hero-sign"
+  | "hero-valance"
+  | "hero-blade"
+  | "trade-blade";
 
 /**
  * How far each layer of a frontage stands off the wall plane, in metres.
@@ -131,6 +140,8 @@ export interface StorePanel {
   kind: PanelKind;
   /** Fascia name variant, for the sign panels. */
   sign?: number;
+  /** Optional explicit Y rotation in radians (defaults to direction * PI / 2). */
+  yaw?: number;
 }
 
 /** Warm light spilling from a lit shopfront onto the paving in front of it. */
@@ -427,6 +438,19 @@ export function createStorefront(building: BuildingInput): Storefront | null {
   // between a sign and a black rectangle hanging off the wall.
   addBox(boxes, "frame", "blade-sign", xAt(0.36), bladeY, bladeZ, 0.50, 1.04, 0.06);
   addBox(boxes, style.awning, "blade-face", xAt(0.36), bladeY, bladeZ, 0.44, 0.96, 0.09);
+  for (const [dz, yaw] of [[0.049, 0], [-0.049, Math.PI]] as const) {
+    panels.push({
+      x: xAt(0.36),
+      y: bladeY,
+      z: bladeZ + dz,
+      width: 0.44,
+      height: 0.96,
+      direction,
+      style: styleIndex,
+      kind: "trade-blade",
+      yaw,
+    });
+  }
   addBox(boxes, "brass", "blade-cap", xAt(0.36), bladeY + 0.56, bladeZ, 0.52, 0.06, 0.11);
   for (const dy of [0.5, -0.5]) {
     addBox(boxes, "frame", "blade-arm", xAt(0.31), bladeY + dy, bladeZ, 0.62, 0.045, 0.045);

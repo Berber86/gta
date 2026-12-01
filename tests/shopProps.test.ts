@@ -216,6 +216,24 @@ test("a florist stands her stems in buckets", () => {
   }
 });
 
+test("florist hanging baskets have substantial metal rods and pots instead of hair-thin wires", () => {
+  const florists = rooms.filter((room) => room.kind === "florist");
+  assert.ok(florists.length > 0);
+  for (const room of florists.slice(0, 6)) {
+    const rods = room.fixtures.filter((f) => f.shape === "cylinder" && f.finish === "metal" && f.y > 2.4);
+    assert.ok(rods.length >= 2, "florist hanging baskets include visible metal downrods");
+    for (const rod of rods) {
+      assert.ok(rod.width >= 0.04 && rod.width <= 0.06, `rod width ${rod.width} is visible yet valid`);
+    }
+    const pots = room.fixtures.filter((f) => f.shape === "cylinder" && f.tint === "#a66746" && f.y > 2.2);
+    assert.ok(pots.length >= 2, "hanging baskets carry terracotta pots");
+    const floorGreenBlobs = room.fixtures.filter(
+      (f) => f.shape === "sphere" && ["#4b783c", "#466e38", "#48743a", "#4f7a3f"].includes(f.tint) && f.width >= 0.18,
+    );
+    assert.equal(floorGreenBlobs.length, 0, "florist foliage uses layered leaf sprays rather than green spheres");
+  }
+});
+
 test("every named shape in the plan is one the builder can draw", () => {
   const known = new Set(["box", "sphere", "cylinder", ...PROP_SHAPES]);
   for (const room of rooms.slice(0, 30)) {

@@ -476,34 +476,12 @@ function paintShutter(base: string, tag: string, seed: number): THREE.CanvasText
     ctx.fillStyle = gradient;
     ctx.fillRect(x, top, 2 + random() * 4, length);
   }
-  // The tag: a few fat strokes and a loop, drawn like a marker over a dark
-  // outline so it reads from across the street. The path is fixed once and
-  // stroked twice, or the outline would wander off the paint.
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  const points: Array<[number, number, number, number]> = [];
-  let px = width * 0.18;
-  let py = height * 0.52;
-  for (let i = 0; i < 5; i++) {
-    const nx = px + 40 + random() * 60;
-    const ny = height * 0.38 + random() * height * 0.24;
-    points.push([px + 20 + random() * 30, py + (random() - 0.5) * 90, nx, ny]);
-    px = nx;
-    py = ny;
-  }
-  const strokeTag = (colour: string, weight: number) => {
-    ctx.strokeStyle = colour;
-    ctx.lineWidth = weight;
-    ctx.beginPath();
-    ctx.moveTo(width * 0.18, height * 0.52);
-    for (const [qx, qy, ex, ey] of points) ctx.quadraticCurveTo(qx, qy, ex, ey);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(width * 0.72, height * 0.5, 46, 30, -0.2, 0, Math.PI * 2);
-    ctx.stroke();
-  };
-  strokeTag("rgba(22,20,18,0.5)", 22);
-  strokeTag(tag, 12);
+  // Subtle stencil stripe and architectural notice plate instead of bright squiggles.
+  rect(ctx, "rgba(28,30,32,0.22)", 0, height * 0.48, width, 42);
+  ctx.fillStyle = tag;
+  ctx.globalAlpha = 0.28;
+  ctx.fillRect(width * 0.14, height * 0.51, width * 0.72, 10);
+  ctx.globalAlpha = 1;
   // A notice taped up at eye level, the way a closed shop explains itself.
   rect(ctx, "rgba(232,226,208,0.9)", width * 0.5 - 58, height * 0.66, 116, 74);
   for (let line = 0; line < 5; line++) {
@@ -627,6 +605,99 @@ function paintShopPlaster(): THREE.CanvasTexture {
   }
   const tex = asTexture(s.canvas);
   tex.anisotropy = 8;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/**
+ * Neutral fine timber/stone grain for interior fixtures (counters, tabletops,
+ * shelving, chairs). Kept bright and neutral (#ebe6dd base) so vertex colours
+ * retain each trade's wood, stone, pastry, or book tint without darkening.
+ */
+function paintFixtureGrain(): THREE.CanvasTexture {
+  const s = surface(256, 256);
+  const { ctx, width, height } = s;
+  rect(ctx, "#ece8e0", 0, 0, width, height);
+  const r = new Random(9181);
+
+  for (let y = 0; y < height; y += 8) {
+    const shade = r.chance(0.5) ? "rgba(255,252,246,0.08)" : "rgba(62,48,34,0.07)";
+    rect(ctx, shade, 0, y, width, 4 + r.next() * 4);
+  }
+
+  for (let i = 0; i < 95; i++) {
+    const y = r.next() * height;
+    const alpha = 0.05 + r.next() * 0.08;
+    ctx.strokeStyle = r.chance(0.32)
+      ? `rgba(255,252,244,${alpha * 0.85})`
+      : `rgba(68,52,36,${alpha})`;
+    ctx.lineWidth = 0.8 + r.next() * 1.1;
+    const drift1 = (r.next() - 0.5) * 7;
+    const drift2 = (r.next() - 0.5) * 7;
+    for (const oy of [-height, 0, height]) {
+      ctx.beginPath();
+      ctx.moveTo(0, y + oy);
+      ctx.bezierCurveTo(
+        width * 0.33,
+        y + oy + drift1,
+        width * 0.66,
+        y + oy + drift2,
+        width,
+        y + oy,
+      );
+      ctx.stroke();
+    }
+  }
+
+  for (let i = 0; i < 650; i++) {
+    const x = r.next() * width;
+    const y = r.next() * height;
+    const sz = 1 + r.next() * 1.6;
+    ctx.fillStyle = r.chance(0.45)
+      ? `rgba(255,253,248,${0.03 + r.next() * 0.05})`
+      : `rgba(54,42,30,${0.03 + r.next() * 0.06})`;
+    ctx.fillRect(x, y, sz, sz);
+    if (x < 3) ctx.fillRect(x + width, y, sz, sz);
+    if (y < 3) ctx.fillRect(x, y + height, sz, sz);
+  }
+
+  const tex = asTexture(s.canvas);
+  tex.anisotropy = 8;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/**
+ * Paired roughness map for interior fixtures so lacquered wood, stone tops,
+ * and shelving catch soft specular highlights under pendant lamps instead of
+ * looking like uniform matte plastic.
+ */
+function paintFixtureRoughness(): THREE.CanvasTexture {
+  const s = surface(256, 256);
+  const { ctx, width, height } = s;
+  rect(ctx, "#bdbdbd", 0, 0, width, height);
+  const r = new Random(9203);
+  for (let y = 0; y < height; y += 6) {
+    const v = 158 + Math.round(r.next() * 58);
+    rect(ctx, `rgba(${v},${v},${v},0.42)`, 0, y, width, 4 + r.next() * 3);
+  }
+  for (let i = 0; i < 90; i++) {
+    const y = r.next() * height;
+    const v = r.chance(0.5) ? 142 : 216;
+    ctx.strokeStyle = `rgba(${v},${v},${v},0.28)`;
+    ctx.lineWidth = 1 + r.next() * 1.4;
+    const d1 = (r.next() - 0.5) * 6;
+    const d2 = (r.next() - 0.5) * 6;
+    for (const oy of [-height, 0, height]) {
+      ctx.beginPath();
+      ctx.moveTo(0, y + oy);
+      ctx.bezierCurveTo(width * 0.33, y + oy + d1, width * 0.66, y + oy + d2, width, y + oy);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(s.canvas);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.anisotropy = 4;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
@@ -759,7 +830,7 @@ export function paintHeroAwning(): THREE.CanvasTexture {
  * the valance land on the stripes of the canvas above it.
  */
 export function paintHeroValance(): THREE.CanvasTexture {
-  const s = surface(256, 96);
+  const s = surface(512, 128);
   const { ctx, width, height } = s;
   const GREEN = "#315645";
   const CREAM = "#e4d8bd";
@@ -768,39 +839,46 @@ export function paintHeroValance(): THREE.CanvasTexture {
   // order that puts a green stripe under a green stripe along the whole hem.
   rect(ctx, GREEN, 0, 0, half, height);
   rect(ctx, CREAM, half, 0, half, height);
-  // The seam between the panels, and the weave.
-  rect(ctx, "rgba(22,18,15,0.30)", half - 2, 0, 4, height);
-  for (let x = 0; x < width; x += 5) rect(ctx, "rgba(18,16,14,0.06)", x, 0, 1, height);
-  // Shade under the awning edge, light on the hem.
+  // The seam between the panels, and subtle woven threads.
+  rect(ctx, "rgba(22,18,15,0.28)", half - 3, 0, 6, height);
+  for (let x = 0; x < width; x += 8) rect(ctx, "rgba(18,16,14,0.05)", x, 0, 2, height);
+  // Shade under the awning edge, soft highlight toward the hem.
   const fold = ctx.createLinearGradient(0, 0, 0, height);
-  fold.addColorStop(0, "rgba(18,14,12,0.40)");
-  fold.addColorStop(0.45, "rgba(0,0,0,0)");
-  fold.addColorStop(1, "rgba(255,250,240,0.16)");
+  fold.addColorStop(0, "rgba(18,14,12,0.42)");
+  fold.addColorStop(0.38, "rgba(0,0,0,0)");
+  fold.addColorStop(1, "rgba(255,250,240,0.14)");
   ctx.fillStyle = fold;
   ctx.fillRect(0, 0, width, height);
-  // Tension rod at the top.
-  rect(ctx, "rgba(24,20,18,0.55)", 0, 0, width, 3);
-  // Two scallops per canvas, repeated across the frontage: the hem follows the
-  // panels, one arc per stripe.
+  // Tension rod binding at the top.
+  rect(ctx, "rgba(24,20,18,0.65)", 0, 0, width, 6);
+
+  // Gentle shallow scalloped hem: rounded downward lobes with ~16px arch
+  // depth instead of deep 64px cutouts that chew away the stripes at mobile DPR.
+  const lobeBase = height - 18;
   ctx.globalCompositeOperation = "destination-out";
-  for (let i = 0; i < 2; i++) {
-    ctx.beginPath();
-    ctx.arc(half / 2 + i * half, height, half / 2, Math.PI, 0);
-    ctx.closePath();
-    ctx.fill();
-  }
+  ctx.beginPath();
+  ctx.moveTo(0, lobeBase);
+  ctx.quadraticCurveTo(half * 0.5, height + 14, half, lobeBase);
+  ctx.quadraticCurveTo(half * 1.5, height + 14, width, lobeBase);
+  ctx.lineTo(width, height);
+  ctx.lineTo(0, height);
+  ctx.closePath();
+  ctx.fill();
+
+  // Warm cream/gold braided trim tracing the scalloped bottom hem cleanly.
   ctx.globalCompositeOperation = "source-over";
-  ctx.strokeStyle = "rgba(250,244,230,0.32)";
-  ctx.lineWidth = 1.4;
-  for (let i = 0; i < 2; i++) {
-    ctx.beginPath();
-    ctx.arc(half / 2 + i * half, height - 5, half / 2 - 4, Math.PI, 0);
-    ctx.stroke();
-  }
+  ctx.strokeStyle = "rgba(244,235,216,0.72)";
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(0, lobeBase - 2);
+  ctx.quadraticCurveTo(half * 0.5, height + 11, half, lobeBase - 2);
+  ctx.quadraticCurveTo(half * 1.5, height + 11, width, lobeBase - 2);
+  ctx.stroke();
+
   const tex = asTexture(s.canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  // The hem spans the same frontage as the canvas it hangs from, so it takes the
-  // same number of repeats and every scallop sits under a stripe.
+  tex.wrapS = THREE.RepeatWrapping;
+  // Clamp vertically so the transparent bottom hem never wraps onto the top edge.
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.repeat.set(8, 1);
   return tex;
 }
@@ -817,9 +895,11 @@ export function createStoreTextures(): {
   shutters: THREE.CanvasTexture[];
   /** Warm spill from the windows, laid on the paving. */
   spill: THREE.CanvasTexture;
-  /** Shop interiors: boards underfoot and plaster on the walls. */
+  /** Shop interiors: boards underfoot, plaster on walls, and grain on fixtures. */
   floor: THREE.CanvasTexture;
   plaster: THREE.CanvasTexture;
+  fixture: THREE.CanvasTexture;
+  fixtureRoughness: THREE.CanvasTexture;
   /** Chalk menus, hanging signs and price cards, in one atlas. */
   boards: THREE.CanvasTexture;
   /** The hand-drawn fascia of the dressed café. */
@@ -827,6 +907,10 @@ export function createStoreTextures(): {
   /** The striped cloth and its scalloped hem, cut to match that fascia. */
   heroAwning: THREE.CanvasTexture;
   heroValance: THREE.CanvasTexture;
+  /** Painted double-sided hanging blade sign for Coast Coffee. */
+  heroBlade: THREE.CanvasTexture;
+  /** Painted double-sided hanging blade signs per trade style. */
+  tradeBlades: THREE.CanvasTexture[];
 } {
   const windows: THREE.CanvasTexture[] = [];
   const signs: THREE.CanvasTexture[][] = [];
@@ -871,10 +955,14 @@ export function createStoreTextures(): {
     spill: paintShopSpill(),
     floor: paintShopFloor(),
     plaster: paintShopPlaster(),
+    fixture: paintFixtureGrain(),
+    fixtureRoughness: paintFixtureRoughness(),
     boards: paintShopBoards(),
     heroSign: paintHeroSign(),
     heroAwning: paintHeroAwning(),
     heroValance: paintHeroValance(),
+    heroBlade: paintHeroBlade(),
+    tradeBlades: SHOP_STYLES.map(paintTradeBlade),
   };
 }
 
@@ -1253,6 +1341,221 @@ export function paintHeroSign(): THREE.CanvasTexture {
     ctx.lineTo(to, h * 0.78);
     ctx.stroke();
   }
+
+  const texture = asTexture(target.canvas);
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+/**
+ * Painted double-sided hanging blade sign for Coast Coffee: forest-green
+ * enamel, brass pinstripe border, cup emblem and legible lettering.
+ */
+export function paintHeroBlade(): THREE.CanvasTexture {
+  const target = surface(256, 512);
+  const { ctx, width: w, height: h } = target;
+  const brass = "#c9a46a";
+
+  const body = ctx.createLinearGradient(0, 0, 0, h);
+  body.addColorStop(0, "#193128");
+  body.addColorStop(0.45, "#234437");
+  body.addColorStop(1, "#152921");
+  ctx.fillStyle = body;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = brass;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(12, 12, w - 24, h - 24);
+  ctx.strokeStyle = "rgba(201,164,106,0.45)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(22, 22, w - 44, h - 44);
+
+  // Brass emblem ring + coffee cup silhouette
+  const cx = w / 2;
+  const cy = 152;
+  ctx.strokeStyle = brass;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = "#f0e6d2";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(cx - 30, cy - 14);
+  ctx.lineTo(cx + 18, cy - 14);
+  ctx.quadraticCurveTo(cx + 16, cy + 20, cx - 6, cy + 20);
+  ctx.quadraticCurveTo(cx - 28, cy + 20, cx - 30, cy - 14);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx + 26, cy + 2, 13, -Math.PI / 2.2, Math.PI / 2.2);
+  ctx.stroke();
+
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = "rgba(240,230,210,0.8)";
+  for (const dx of [-14, 2]) {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx, cy - 24);
+    ctx.bezierCurveTo(cx + dx - 8, cy - 36, cx + dx + 8, cy - 44, cx + dx, cy - 56);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = brass;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(cx - 32, cy + 32);
+  ctx.quadraticCurveTo(cx - 16, cy + 42, cx, cy + 32);
+  ctx.quadraticCurveTo(cx + 16, cy + 22, cx + 32, cy + 32);
+  ctx.stroke();
+
+  // Lettering
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#f4ebd8";
+  ctx.font = "700 44px Georgia, 'Times New Roman', serif";
+  ctx.fillText("COAST", cx, 294);
+  ctx.font = "700 38px Georgia, 'Times New Roman', serif";
+  ctx.fillText("COFFEE", cx, 346);
+
+  ctx.strokeStyle = "rgba(201,164,106,0.55)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(46, 386);
+  ctx.lineTo(w - 46, 386);
+  ctx.stroke();
+
+  ctx.fillStyle = brass;
+  ctx.font = "600 22px Georgia, 'Times New Roman', serif";
+  ctx.fillText("EST. 1998", cx, 422);
+
+  const texture = asTexture(target.canvas);
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+/**
+ * Painted double-sided hanging blade sign per shop trade so every shopfront on
+ * the street carries crisp emblem signage instead of a blank box.
+ */
+export function paintTradeBlade(style: ShopStyle): THREE.CanvasTexture {
+  const target = surface(256, 512);
+  const { ctx, width: w, height: h } = target;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, style.background);
+  grad.addColorStop(1, "#1c1f20");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = style.accent;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(12, 12, w - 24, h - 24);
+  ctx.strokeStyle = "rgba(255,255,255,0.22)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(22, 22, w - 44, h - 44);
+
+  const cx = w / 2;
+  const cy = 165;
+  ctx.strokeStyle = style.accent;
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = style.foreground;
+  ctx.fillStyle = style.foreground;
+  ctx.lineWidth = 5;
+  if (style.kind === "cafe") {
+    ctx.beginPath();
+    ctx.moveTo(cx - 26, cy - 10);
+    ctx.lineTo(cx + 18, cy - 10);
+    ctx.quadraticCurveTo(cx + 14, cy + 20, cx - 4, cy + 20);
+    ctx.quadraticCurveTo(cx - 24, cy + 20, cx - 26, cy - 10);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + 22, cy + 4, 11, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
+  } else if (style.kind === "market") {
+    ctx.beginPath();
+    ctx.arc(cx, cy + 6, 24, 0, Math.PI);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx - 8, cy - 8, 9, 0, Math.PI * 2);
+    ctx.arc(cx + 10, cy - 6, 8, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (style.kind === "books") {
+    ctx.beginPath();
+    ctx.moveTo(cx - 32, cy - 16);
+    ctx.lineTo(cx, cy - 8);
+    ctx.lineTo(cx + 32, cy - 16);
+    ctx.lineTo(cx + 32, cy + 20);
+    ctx.lineTo(cx, cy + 26);
+    ctx.lineTo(cx - 32, cy + 20);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - 8);
+    ctx.lineTo(cx, cy + 26);
+    ctx.stroke();
+  } else if (style.kind === "florist") {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 26);
+    ctx.lineTo(cx, cy - 8);
+    ctx.stroke();
+    for (const [dx, dy] of [[0, -22], [-14, -10], [14, -10]] as const) {
+      ctx.beginPath();
+      ctx.arc(cx + dx, cy + dy, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (style.kind === "diner") {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      const r = i % 2 === 0 ? 30 : 13;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.arc(cx - 14, cy + 16, 10, 0, Math.PI * 2);
+    ctx.arc(cx + 14, cy + 16, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, cy + 8);
+    ctx.lineTo(cx + 14, cy - 26);
+    ctx.moveTo(cx + 8, cy + 8);
+    ctx.lineTo(cx - 14, cy - 26);
+    ctx.stroke();
+  }
+
+  const label: Record<ShopStyle["kind"], [string, string]> = {
+    cafe: ["ESPRESSO", "ROASTERY"],
+    market: ["MARKET", "GROCERY"],
+    books: ["BOOKS", "PRINTS"],
+    florist: ["FLOWERS", "BOTANICAL"],
+    diner: ["DINER", "ALL DAY"],
+    tailor: ["ATELIER", "TAILORING"],
+  };
+  const [title, sub] = label[style.kind];
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = style.foreground;
+  ctx.font = "700 34px Georgia, 'Times New Roman', serif";
+  ctx.fillText(title, cx, 314);
+  ctx.strokeStyle = style.accent;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(46, 356);
+  ctx.lineTo(w - 46, 356);
+  ctx.stroke();
+  ctx.fillStyle = style.accent;
+  ctx.font = "600 22px Georgia, 'Times New Roman', serif";
+  ctx.fillText(sub, cx, 394);
 
   const texture = asTexture(target.canvas);
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;

@@ -112,22 +112,22 @@ export function createBackwardsCapParts(): {
   crown.setIndex(indices);
   crown.computeVertexNormals();
 
-  // Wide full-bodied curved baseball visor growing cleanly out of the rear crown rim (-Z)
-  const visorGeo = new THREE.BoxGeometry(0.166, 0.0086, 0.124, 10, 1, 6);
+  // Compact curved baseball visor growing cleanly out of the rear crown rim (-Z)
+  const visorGeo = new THREE.BoxGeometry(0.156, 0.0080, 0.092, 10, 1, 6);
   const vPos = visorGeo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < vPos.count; i++) {
     const x = vPos.getX(i);
     const y = vPos.getY(i);
     const z = vPos.getZ(i);
-    const backT = (0.062 - z) / 0.124;
-    const nx = x / 0.083;
-    const roundWidth = Math.sqrt(Math.max(0.76, 1 - Math.pow(backT, 2.2) * 0.22));
+    const backT = Math.max(0, Math.min(1, (0.046 - z) / 0.092));
+    const nx = x / 0.078;
+    const roundWidth = Math.sqrt(Math.max(0.72, 1 - Math.pow(backT, 2.1) * 0.26));
     const sx = x * roundWidth;
-    const archY = -nx * nx * 0.016 * (0.30 + backT * 0.70) - backT * 0.016;
+    const archY = -nx * nx * 0.015 * (0.30 + backT * 0.70) - backT * 0.020;
     const zRound = z - (1 - roundWidth) * 0.004;
     vPos.setXYZ(i, sx, y + archY, zRound);
   }
-  visorGeo.translate(0, cyCap + 0.015, czCap - rzCap - 0.012);
+  visorGeo.translate(0, cyCap + 0.012, czCap - rzCap + 0.004);
   visorGeo.computeVertexNormals();
 
   // Flush flat woven strap tucked cleanly inside the front keyhole arch

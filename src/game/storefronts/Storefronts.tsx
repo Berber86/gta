@@ -14,6 +14,7 @@ interface MaterialDefinition {
   color: string;
   roughness: number;
   metalness: number;
+  envMapIntensity?: number;
   transparent?: boolean;
   opacity?: number;
   depthWrite?: boolean;
@@ -29,7 +30,7 @@ const MATERIALS: Record<ShopMaterial, MaterialDefinition> = {
   frame: { color: "#364042", roughness: 0.45, metalness: 0.65 },
   stone: { color: "#cabfa9", roughness: 0.91, metalness: 0.02 },
   brass: { color: "#c4a26a", roughness: 0.36, metalness: 0.72 },
-  door: { color: "#122127", roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.24, depthWrite: false },
+  door: { color: "#d8eaef", roughness: 0.04, metalness: 0.24, envMapIntensity: 1.65, transparent: true, opacity: 0.15, depthWrite: false },
   "awning-red": { color: "#ffffff", roughness: 0.93, metalness: 0 },
   "awning-green": { color: "#ffffff", roughness: 0.93, metalness: 0 },
   "awning-blue": { color: "#ffffff", roughness: 0.93, metalness: 0 },
@@ -63,18 +64,19 @@ function BoxBatch({
     mesh.current.computeBoundingSphere();
   }, [batch]);
   const material = MATERIALS[batch.material];
-  const castShadow = !material.transparent && (high || batch.material.startsWith("awning") || batch.material === "stone");
+  const castShadow = !material.transparent && (high || batch.material.startsWith("awning"));
   // Transparent leaves have no depth write, and an instanced batch cannot be
   // sorted per shop, so the blending order is pinned instead of guessed: the
   // glazed door draws before the shopfront pane in front of it.
   const order = material.transparent ? 1 : 0;
-  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow={castShadow} receiveShadow={!material.transparent} renderOrder={order}>
+  return <instancedMesh ref={mesh} args={[undefined, undefined, batch.boxes.length]} castShadow={castShadow} receiveShadow={high && !material.transparent} renderOrder={order}>
     <boxGeometry />
     <meshStandardMaterial
       color={material.color}
       map={map ?? null}
       metalness={material.metalness}
       roughness={material.roughness}
+      envMapIntensity={material.envMapIntensity ?? 1}
       transparent={material.transparent}
       opacity={material.opacity ?? 1}
       depthWrite={material.depthWrite ?? true}
@@ -88,7 +90,7 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
   const steel = batch.kind === "shutter";
   // The fascia name is lit from within at night: the sign's own canvas supplies
   // the letters, so only the paint glows and the board stays dark.
-  const sign = batch.kind === "sign" || batch.kind === "hero-sign";
+  const sign = batch.kind === "sign" || batch.kind === "hero-sign" || batch.kind === "hero-blade" || batch.kind === "trade-blade";
   const time = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
   const emission = surfaceLighting(time, weather).shopEmission;
@@ -98,7 +100,7 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
     const transform = new THREE.Object3D();
     batch.panels.forEach((panel, index) => {
       transform.position.set(panel.x, panel.y, panel.z);
-      transform.rotation.set(0, panel.direction * Math.PI / 2, 0);
+      transform.rotation.set(0, panel.yaw ?? (panel.direction * Math.PI) / 2, 0);
       transform.scale.set(panel.width, panel.height, 1);
       transform.updateMatrix();
       mesh.current!.setMatrixAt(index, transform.matrix);
@@ -110,21 +112,20 @@ function PanelBatch({ batch, texture }: { batch: StorePanelBatch; texture?: THRE
     <planeGeometry />
     <meshStandardMaterial
       map={texture ?? null}
-      color={glass ? "#c3d6de" : "#ffffff"}
-      roughness={glass ? 0.07 : fabric ? 0.92 : steel ? 0.52 : batch.kind === "window" ? 0.11 : 0.85}
-      // A pane is a hint of a reflection, not a milky sheet: at 0.62 metalness
-      // and 2.1 env intensity the glass mirrored the sky hard enough that the
-      // room behind it read as a blank beige panel.
-      metalness={glass ? 0.28 : steel ? 0.55 : batch.kind === "window" ? 0.22 : 0}
-      envMapIntensity={glass ? 0.85 : batch.kind === "window" ? 1.65 : steel ? 1.1 : 0.9}
-      transparent={glass || fabric}
-      alphaTest={fabric ? 0.45 : 0}
+      color={glass ? "#dcecf0" : "#ffffff"}
+      roughness={glass ? 0.03 : fabric ? 0.92 : steel ? 0.52 : batch.kind === "window" ? 0.11 : 0.85}
+      // Clear architectural shopfront glass: crisp sky & street reflections at
+      // grazing angles while keeping the warm interior legible inside.
+      metalness={glass ? 0.30 : steel ? 0.55 : batch.kind === "window" ? 0.22 : 0}
+      envMapIntensity={glass ? 1.95 : batch.kind === "window" ? 1.65 : steel ? 1.1 : 0.9}
+      transparent={glass}
+      alphaTest={fabric ? 0.5 : 0}
       side={fabric ? THREE.DoubleSide : THREE.FrontSide}
       opacity={glass ? 0.14 : 1}
       depthWrite={!glass}
       emissive={batch.kind === "window" ? "#ffdcb0" : sign ? "#fff0d2" : "#000000"}
       emissiveMap={batch.kind === "window" || sign ? texture ?? null : null}
-      emissiveIntensity={batch.kind === "window" ? emission * 0.34 : sign ? emission * 0.55 : 0}
+      emissiveIntensity={batch.kind === "window" ? emission * 0.42 : sign ? emission * 0.92 : 0}
     />
   </instancedMesh>;
 }
@@ -197,7 +198,7 @@ function ShopLamps({ windows }: { windows: readonly StorePanelBatch[] }) {
  * A-boards. Three instanced primitives carry every shop's stand, coloured per
  * instance from the plan.
  */
-function Forecourt({ batches }: { batches: readonly ForecourtBatch[] }) {
+function Forecourt({ batches, high }: { batches: readonly ForecourtBatch[]; high: boolean }) {
   const parts = useMemo(() => batches.flatMap((batch) => batch.parts), [batches]);
   const boxes = useMemo(() => parts.filter((part) => part.shape === "box"), [parts]);
   const cylinders = useMemo(() => parts.filter((part) => part.shape === "cylinder"), [parts]);
@@ -228,15 +229,15 @@ function Forecourt({ batches }: { batches: readonly ForecourtBatch[] }) {
     place(sphereRef.current, spheres);
   }, [boxes, cylinders, spheres]);
   return <>
-    <instancedMesh ref={boxRef} args={[undefined, undefined, Math.max(1, boxes.length)]} castShadow receiveShadow>
+    <instancedMesh ref={boxRef} args={[undefined, undefined, Math.max(1, boxes.length)]} castShadow={high} receiveShadow={high}>
       <boxGeometry />
       <meshStandardMaterial color="#ffffff" roughness={0.82} />
     </instancedMesh>
-    <instancedMesh ref={cylinderRef} args={[undefined, undefined, Math.max(1, cylinders.length)]} castShadow receiveShadow>
+    <instancedMesh ref={cylinderRef} args={[undefined, undefined, Math.max(1, cylinders.length)]} castShadow={high} receiveShadow={high}>
       <cylinderGeometry args={[0.5, 0.42, 1, 9]} />
       <meshStandardMaterial color="#ffffff" roughness={0.6} metalness={0.32} />
     </instancedMesh>
-    <instancedMesh ref={sphereRef} args={[undefined, undefined, Math.max(1, spheres.length)]} castShadow>
+    <instancedMesh ref={sphereRef} args={[undefined, undefined, Math.max(1, spheres.length)]} castShadow={high}>
       <icosahedronGeometry args={[0.5, 1]} />
       <meshStandardMaterial color="#ffffff" roughness={0.78} flatShading />
     </instancedMesh>
@@ -270,12 +271,12 @@ function ShopPools({ batches, spill }: { batches: readonly LightPoolBatch[]; spi
     if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true;
     mesh.current.computeBoundingSphere();
   }, [pools]);
-  return <instancedMesh ref={mesh} args={[undefined, undefined, Math.max(1, pools.length)]} renderOrder={5} frustumCulled={false}>
+  return <instancedMesh ref={mesh} args={[undefined, undefined, Math.max(1, pools.length)]} renderOrder={5}>
     <planeGeometry />
     <meshBasicMaterial
       map={spill}
       transparent
-      opacity={Math.min(1, emission * 0.95)}
+      opacity={Math.min(1, emission * 1.15)}
       blending={THREE.AdditiveBlending}
       depthWrite={false}
       polygonOffset
@@ -298,6 +299,10 @@ function panelTexture(
       return textures.heroSign;
     case "hero-valance":
       return textures.heroValance;
+    case "hero-blade":
+      return textures.heroBlade;
+    case "trade-blade":
+      return textures.tradeBlades[batch.style] ?? textures.tradeBlades[0];
     case "window":
       return textures.windows[batch.style];
     case "valance":
@@ -311,8 +316,8 @@ function panelTexture(
 
 export function Storefronts({ buildings }: { buildings: readonly BuildingInput[] }) {
   const quality = useQuality();
-  // Wider sections mean fewer instanced meshes on the tiers that need it.
-  const sectionSize = quality.tier === "high" ? 100 : 220;
+  // Shorter sections on mobile tiers let culling shed shops behind/down the avenue.
+  const sectionSize = quality.tier === "high" ? 100 : 120;
   // Rooms are cut finer than street furniture so culling can drop the ones
   // behind the player instead of holding the whole avenue of shelves.
   const interiorSectionSize = 60;
@@ -329,6 +334,17 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       ...Object.values(textures.awnings),
       ...Object.values(textures.valances),
       ...textures.shutters,
+      textures.spill,
+      textures.floor,
+      textures.plaster,
+      textures.fixture,
+      textures.fixtureRoughness,
+      textures.boards,
+      textures.heroSign,
+      textures.heroAwning,
+      textures.heroValance,
+      textures.heroBlade,
+      ...textures.tradeBlades,
     ];
     for (const texture of all) texture.dispose();
   }, [textures]);
@@ -347,21 +363,31 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       </SectionGroup>
     ))}
     {batches.panels.map((batch) => (
-      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={260} from={batch.from} to={batch.to}>
+      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 260 : 140} from={batch.from} to={batch.to}>
         <PanelBatch
           batch={batch}
           texture={panelTexture(batch, textures)}
         />
       </SectionGroup>
     ))}
-    <ShopLamps windows={windows} />
-    {batches.pools.length ? <ShopPools batches={batches.pools} spill={textures.spill} /> : null}
+    {windows.map((batch) => (
+      <SectionGroup key={`lamps-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 160 : 85} from={batch.from} to={batch.to}>
+        <ShopLamps windows={[batch]} />
+      </SectionGroup>
+    ))}
+    {batches.pools.map((batch) => (
+      <SectionGroup key={`pools-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 200 : 100} from={batch.from} to={batch.to}>
+        <ShopPools batches={[batch]} spill={textures.spill} />
+      </SectionGroup>
+    ))}
     {batches.interiors.length ? (
       <>
         <Interiors
           batches={batches.interiors}
           floorTexture={textures.floor}
           plasterTexture={textures.plaster}
+          fixtureTexture={textures.fixture}
+          fixtureRoughnessTexture={textures.fixtureRoughness}
           boardTexture={textures.boards}
           sectionSize={interiorSectionSize}
         />
@@ -370,7 +396,7 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
     ) : null}
     {batches.props.map((batch) => (
       <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} from={batch.from} to={batch.to}>
-        <Forecourt batches={[batch]} />
+        <Forecourt batches={[batch]} high={quality.tier === "high"} />
       </SectionGroup>
     ))}
   </>;

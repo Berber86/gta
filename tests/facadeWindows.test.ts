@@ -269,3 +269,27 @@ test("two neighbours in the same style get different windows", () => {
   const crowded = layoutFacadeWindows({ ...fixture({ z: -70 }), w: 18 }, "masonry")!;
   assert.deepEqual(alone.openings, crowded.openings);
 });
+
+test("walk-in shop openings cut through the ground floor of the facade panel", () => {
+  const windows = layoutFacadeWindows(fixture({ w: 18 }), "masonry")!;
+  const shopOpening = { zMin: -5.5, zMax: 5.5, height: 2.95 };
+  const panel = buildFacadePanel(windows, 7.2, 12.8, undefined, shopOpening);
+  const centres = triangleCentres(panel);
+  assert.ok(centres.length > 0, "upper masonry and side piers still exist");
+  for (const centre of centres) {
+    const insideShopBay =
+      centre.z > shopOpening.zMin + 1e-4 &&
+      centre.z < shopOpening.zMax - 1e-4 &&
+      centre.y < shopOpening.height - 1e-4;
+    assert.equal(insideShopBay, false, `facade panel covered shop opening at z=${centre.z.toFixed(2)}, y=${centre.y.toFixed(2)}`);
+  }
+  assert.ok(
+    centres.some((c) => c.z < shopOpening.zMin && c.y < 1.5),
+    "left masonry pier still reaches the sidewalk",
+  );
+  assert.ok(
+    centres.some((c) => c.y > shopOpening.height && c.y < windows.rhythm.firstSill),
+    "masonry band above the shopfront fascia stays intact",
+  );
+  panel.dispose();
+});

@@ -110,22 +110,72 @@ function holeCells(windows: FacadeWindows): Set<string> {
  * couple of centimetres in front of the original box so it covers the painted
  * windows underneath without fighting them for depth.
  */
-export function buildFacadePanel(windows: FacadeWindows, tileW: number, tileH: number, tint?: THREE.Color): THREE.BufferGeometry {
+export function buildFacadePanel(
+  windows: FacadeWindows,
+  tileW: number,
+  tileH: number,
+  tint?: THREE.Color,
+  shopOpening?: { zMin: number; zMax: number; height: number },
+): THREE.BufferGeometry {
   if (!(tileW > 0) || !(tileH > 0)) throw new Error("Facade tile dimensions must be positive");
   const builder = new MeshBuilder();
-  const { columns, rows, faceX, facing, zStart } = windows;
+  const { columns, rows, faceX, facing, zStart, zEnd, height } = windows;
   const holes = holeCells(windows);
+
+  let cols = columns;
+  let rowEdges = rows;
+  let openZ0 = 0;
+  let openZ1 = 0;
+  let openTop = 0;
+  const hasShopOpening = Boolean(
+    shopOpening &&
+      shopOpening.height > 0 &&
+      Math.min(zEnd, shopOpening.zMax) > Math.max(zStart, shopOpening.zMin) + 1e-4,
+  );
+  if (hasShopOpening && shopOpening) {
+    openZ0 = Math.max(zStart, shopOpening.zMin);
+    openZ1 = Math.min(zEnd, shopOpening.zMax);
+    openTop = Math.min(height, shopOpening.height);
+    const addUnique = (arr: number[], value: number) => {
+      if (!arr.some((v) => Math.abs(v - value) < 1e-4)) arr.push(value);
+    };
+    cols = [...columns];
+    addUnique(cols, openZ0);
+    addUnique(cols, openZ1);
+    cols.sort((a, b) => a - b);
+
+    rowEdges = [...rows];
+    addUnique(rowEdges, openTop);
+    rowEdges.sort((a, b) => a - b);
+  }
+
   const x = faceX + facing * PANEL_PROUD;
   const white = tint ?? new THREE.Color(1, 1, 1);
   const normal: Vec3 = [facing, 0, 0];
-  for (let i = 0; i < columns.length - 1; i++) {
-    for (let j = 0; j < rows.length - 1; j++) {
-      if (holes.has(`${i}:${j}`)) continue;
-      const z0 = columns[i];
-      const z1 = columns[i + 1];
-      const y0 = rows[j];
-      const y1 = rows[j + 1];
-      if (z1 - z0 <= 1e-5 || y1 - y0 <= 1e-5) continue;
+  for (let i = 0; i < cols.length - 1; i++) {
+    const z0 = cols[i];
+    const z1 = cols[i + 1];
+    if (z1 - z0 <= 1e-5) continue;
+    const zc = (z0 + z1) / 2;
+    for (let j = 0; j < rowEdges.length - 1; j++) {
+      const y0 = rowEdges[j];
+      const y1 = rowEdges[j + 1];
+      if (y1 - y0 <= 1e-5) continue;
+      const yc = (y0 + y1) / 2;
+      if (
+        hasShopOpening &&
+        zc > openZ0 + 1e-4 &&
+        zc < openZ1 - 1e-4 &&
+        yc > 1e-4 &&
+        yc < openTop - 1e-4
+      ) {
+        continue;
+      }
+      if (holes.size > 0) {
+        const colIdx = columns.findIndex((_, idx) => idx < columns.length - 1 && zc >= columns[idx] - 1e-4 && zc <= columns[idx + 1] + 1e-4);
+        const rowIdx = rows.findIndex((_, idx) => idx < rows.length - 1 && yc >= rows[idx] - 1e-4 && yc <= rows[idx + 1] + 1e-4);
+        if (colIdx >= 0 && rowIdx >= 0 && holes.has(`${colIdx}:${rowIdx}`)) continue;
+      }
       const corners: Vec3[] = [
         [x, y0, z0],
         [x, y0, z1],

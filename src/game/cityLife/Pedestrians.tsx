@@ -11,6 +11,12 @@ import { faceTexture } from "./faceTexture";
 import { useQuality } from "../performance/QualityContext";
 import { createNpcRig, type NpcRig } from "./npcRig";
 import { getNpcTextureAtlas } from "./npcTextures";
+import { clearActivePedestrians, isCarHornAlertActive, recordActivePedestrian } from "./pedestrianProximity";
+import {
+  getCharacterContactShadowGeometry,
+  getCharacterContactShadowTexture,
+} from "../characters/contactShadow";
+import { applyHeroFabricSheenShader, applyHeroSkinSssShader } from "../player/heroShaders";
 import type { WorldScope } from "../world";
 
 const MAX_VISIBLE = 48;
@@ -19,9 +25,9 @@ const VISIBILITY_RADIUS = 120;
 const PAVEMENT_TOP = 0.15;
 
 const NEAR_POOL_BY_TIER = {
-  high: { poolSize: 8, radius: 40 },
-  medium: { poolSize: 6, radius: 34 },
-  low: { poolSize: 2, radius: 18 },
+  high: { poolSize: 14, radius: 52 },
+  medium: { poolSize: 8, radius: 34 },
+  low: { poolSize: 4, radius: 22 },
 } as const;
 
 function maxInstancesForKind(kind: MeshKind, maxPeople: number): number {
@@ -72,6 +78,23 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
 
   const nearGroupRef = useRef<THREE.Group>(null);
   const nearPoolRef = useRef<NpcRig[]>([]);
+  const shadowMeshRef = useRef<THREE.InstancedMesh>(null);
+  const shadowDummy = useMemo(() => new THREE.Object3D(), []);
+  const shadowMat = useMemo(() => {
+    const tex = getCharacterContactShadowTexture();
+    return new THREE.MeshBasicMaterial({
+      color: 0x16120e,
+      map: tex,
+      transparent: true,
+      opacity: tex ? 0.38 : 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+  }, []);
+  const shadowGeo = useMemo(() => getCharacterContactShadowGeometry(), []);
+  useLayoutEffect(() => () => shadowMat.dispose(), [shadowMat]);
   const meshes = useRef<Partial<Record<MeshKind, THREE.InstancedMesh>>>({});
   const elapsed = useRef(0);
   const refresh = useRef(1);
@@ -94,6 +117,56 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
   useLayoutEffect(() => () => {
     for (const geometry of geometries.values()) geometry.dispose();
   }, [geometries]);
+
+  const crowdMaterials = useMemo(() => {
+    const env = gl.capabilities.isWebGL2 ? 0.52 : 0.36;
+    const mats = new Map<MeshKind, THREE.MeshStandardMaterial>();
+    for (const kind of kinds) {
+      const isSkin = kind === "head" || kind === "neck" || kind === "hand";
+      const isCloth = kind === "shell" || kind === "cuff";
+      const mat = new THREE.MeshStandardMaterial({
+        map:
+          kind === "head"
+            ? face
+            : isCloth
+              ? atlas?.cotton.map ?? null
+              : kind === "hair"
+                ? atlas?.hair.map ?? null
+                : kind === "foot" || kind === "bag"
+                  ? atlas?.leather.map ?? null
+                  : null,
+        roughness: isSkin ? 0.72 : kind === "hair" ? 0.56 : kind === "foot" ? 0.58 : 0.84,
+        metalness: 0.02,
+        vertexColors: true,
+        envMapIntensity: kind === "head" ? 0.36 : env,
+      });
+      if (isSkin) applyHeroSkinSssShader(mat);
+      else if (isCloth) applyHeroFabricSheenShader(mat, 0xc8ccd4);
+      mats.set(kind, mat);
+    }
+    return mats;
+  }, [kinds, face, atlas, gl]);
+
+  useLayoutEffect(() => {
+    for (const [kind, mat] of crowdMaterials) {
+      const isSkin = kind === "head" || kind === "neck" || kind === "hand";
+      mat.roughness = rain
+        ? isSkin
+          ? 0.44
+          : 0.52
+        : isSkin
+          ? 0.72
+          : kind === "hair"
+            ? 0.56
+            : kind === "foot"
+              ? 0.58
+              : 0.84;
+    }
+  }, [crowdMaterials, rain]);
+
+  useLayoutEffect(() => () => {
+    for (const mat of crowdMaterials.values()) mat.dispose();
+  }, [crowdMaterials]);
 
   // Build pooled hero-grade articulated NPC rigs for the near crowd zone
   useLayoutEffect(() => {
@@ -191,7 +264,12 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
     const pool = nearPoolRef.current;
     const activeSlots = new Set<number>();
     for (const kind of kinds) counts.current[kind] = 0;
+    let farShadowCount = 0;
+    const shadowMesh = shadowMeshRef.current;
     const updateColors = colorsDirty.current;
+    const gameMode = useGame.getState().playerMode;
+    const hornAlert = isCarHornAlertActive();
+    clearActivePedestrians();
 
     const rigOptions: RigOptions = { armSwing: 1, idlePhase: 0 };
 
@@ -201,6 +279,9 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
       const dx = focus.x - position.x;
       const dz = focus.z - position.z;
       const near = Math.hypot(dx, dz);
+      if (near < 18) {
+        recordActivePedestrian(position.x, position.z, 0.30 * person.build);
+      }
 
       let wave = 0;
       if (person.greets && !position.waiting) {
@@ -211,7 +292,7 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
 
       const rigSlot = nearAssign.current.get(person.id);
       if (rigSlot !== undefined && rigSlot < pool.length) {
-        // Near field: Hero-surpassing sculpted articulated rig
+        // Near field: Unified 19-bone SkinnedMesh adult
         activeSlots.add(rigSlot);
         const rig = pool[rigSlot];
         rig.root.visible = true;
@@ -220,7 +301,14 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
         // move, square to the glass when the walk has become a window shop.
         rig.root.rotation.set(0, position.facing, 0);
 
-        const lookAtYaw = Math.atan2(dx, dz) - position.facing;
+        const rawYaw = Math.atan2(dx, dz) - position.facing;
+        const lookAtYaw = Math.atan2(Math.sin(rawYaw), Math.cos(rawYaw));
+        const socialGlance =
+          hornAlert && near < 18
+            ? 0.85
+            : gameMode === "walking" && near < 6.5
+              ? (1 - near / 6.5) * 0.58
+              : 0;
         rig.update(
           person,
           position.gait,
@@ -229,15 +317,23 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
           wave,
           lookAtYaw,
           rain,
+          socialGlance,
         );
         continue;
       }
 
       // Mid / far field: Sculpted instanced LOD crowd
+      if (shadowMesh && farShadowCount < maxVisible) {
+        shadowDummy.position.set(position.x, PAVEMENT_TOP + 0.006, position.z);
+        shadowDummy.rotation.set(0, position.facing, 0);
+        shadowDummy.scale.set(0.50 * person.build, 1, 0.44 * person.build);
+        shadowDummy.updateMatrix();
+        shadowMesh.setMatrixAt(farShadowCount++, shadowDummy.matrix);
+      }
       const metrics = metricsFor(person);
-      walker.position.set(position.x, PAVEMENT_TOP - (rain ? 0.02 : 0), position.z);
+      walker.position.set(position.x, PAVEMENT_TOP, position.z);
       walker.rotation.set(0, position.facing, 0);
-      walker.scale.set(1, rain ? 0.985 : 1, 1);
+      walker.scale.set(1, 1, 1);
       walker.updateMatrix();
       rigOptions.armSwing = person.armSwing;
       rigOptions.idlePhase = person.idlePhase;
@@ -279,12 +375,25 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
       mesh.instanceMatrix.needsUpdate = true;
       if (updateColors && mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
+    if (shadowMesh) {
+      shadowMesh.count = farShadowCount;
+      shadowMesh.instanceMatrix.needsUpdate = true;
+    }
     colorsDirty.current = false;
   });
 
   return (
     <group>
       <group ref={nearGroupRef} />
+      <instancedMesh
+        ref={shadowMeshRef}
+        args={[shadowGeo, shadowMat, maxVisible]}
+        castShadow={false}
+        receiveShadow={false}
+        renderOrder={1}
+        frustumCulled={false}
+        matrixAutoUpdate={false}
+      />
       {kinds.map((kind) => (
         <instancedMesh
           key={kind}
@@ -292,22 +401,12 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
             if (mesh) meshes.current[kind] = mesh;
             else delete meshes.current[kind];
           }}
-          args={[geometries.get(kind), undefined, maxInstancesForKind(kind, maxVisible)]}
+          args={[geometries.get(kind), crowdMaterials.get(kind), maxInstancesForKind(kind, maxVisible)]}
           castShadow={detail.castShadows}
           receiveShadow={false}
           frustumCulled={false}
           matrixAutoUpdate={false}
-        >
-          {kind === "head" ? (
-            <meshStandardMaterial map={face} roughness={rain ? 0.56 : 0.78} metalness={0} envMapIntensity={0.4} />
-          ) : (
-            <meshStandardMaterial
-              roughness={rain ? 0.58 : 0.84}
-              metalness={0.02}
-              envMapIntensity={gl.capabilities.isWebGL2 ? 0.6 : 0.4}
-            />
-          )}
-        </instancedMesh>
+        />
       ))}
     </group>
   );

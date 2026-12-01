@@ -26,7 +26,7 @@ import { BUS_STOPS, streetPlanters, streetTrees } from "../composition/streetTre
 import { createStreetLights } from "../graphics/streetLights.ts";
 import { createUtilityPoles, createWarningSigns } from "../composition/utilityLines.ts";
 import { createSpeedSigns } from "../graphics/streetDetails.ts";
-import { createStorefront, shopName, type Storefront } from "../storefronts/layout.ts";
+import { createStorefront, shopName, type ShopKind, type Storefront } from "../storefronts/layout.ts";
 
 export const PLAYER_RADIUS = 0.34;
 export const PLAYER_CAR_HALF_WIDTH = 1.08;
@@ -66,7 +66,7 @@ const SHOP_DOOR_WIDTH = 1.25;
 export interface ShopRoom extends BoxObstacle {
   name: string;
   subtitle: string;
-  kind: string;
+  kind: ShopKind;
   direction: -1 | 1;
   wallX: number;
 }
@@ -198,7 +198,7 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
 
   // Sidewalk shelters, planters, trees, lamp posts
   for (const stop of BUS_STOPS) {
-    boxes.push(box(stop.side * 9.6, stop.z, 0.78, 1.9));
+    boxes.push(box(stop.side * 8.85, stop.z, 0.72, 1.9));
   }
   for (const planter of streetPlanters(883)) {
     boxes.push(box(planter.x, planter.z, 0.52 * planter.size, 0.52 * planter.size));

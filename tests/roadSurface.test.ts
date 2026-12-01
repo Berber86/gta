@@ -162,7 +162,11 @@ test("utility covers are deterministic, on asphalt and away from intersections",
   }
 });
 
-test("arterial and cross asphalt recipes expose distinct mineral aggregate and normal relief", () => {
+test("arterial and cross asphalt recipes expose distinct mineral aggregate and normal relief without tone mismatch", () => {
   assert.ok(ARTERIAL_ASPHALT.aggregate >= 24 && ARTERIAL_ASPHALT.normalStrength >= 2.0);
   assert.ok(CROSS_ASPHALT.aggregate >= 24 && CROSS_ASPHALT.normalStrength >= 2.0);
+  const artLum = (ARTERIAL_ASPHALT.base[0] + ARTERIAL_ASPHALT.base[1] + ARTERIAL_ASPHALT.base[2]) / 3;
+  const crossLum = (CROSS_ASPHALT.base[0] + CROSS_ASPHALT.base[1] + CROSS_ASPHALT.base[2]) / 3;
+  assert.ok(Math.abs(artLum - crossLum) <= 3, `cross and arterial asphalt match tone (${artLum.toFixed(1)} vs ${crossLum.toFixed(1)})`);
+  assert.ok(Math.abs(ARTERIAL_ASPHALT.roughness - CROSS_ASPHALT.roughness) <= 8);
 });

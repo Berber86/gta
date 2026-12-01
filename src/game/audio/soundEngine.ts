@@ -188,14 +188,15 @@ class ProceduralSoundEngine {
       return;
     }
 
-    // Subtle city & rain wash
-    const ambLevel = params.raining ? 0.14 : 0.045;
-    const ambFreq = params.raining ? 1150 : 380;
+    // Subtle city, rain, and high-speed road wind wash
+    const speedNorm = params.driving ? Math.min(1, params.speedAbs / 52) : 0;
+    const windBoost = params.driving ? Math.max(0, speedNorm - 0.25) * 0.09 : 0;
+    const ambLevel = (params.raining ? 0.14 : 0.045) + windBoost;
+    const ambFreq = (params.raining ? 1150 : 380) + speedNorm * 680;
     this.ambientGain.gain.setTargetAtTime(ambLevel, now, 0.2);
     this.ambientFilter.frequency.setTargetAtTime(ambFreq, now, 0.2);
 
     if (params.driving) {
-      const speedNorm = Math.min(1, params.speedAbs / 52);
       // Simulated 5-gear RPM saw wave so cruising accelerates through gears cleanly
       const gearProgress = (speedNorm * 4.4) % 1;
       const baseHz = 44 + speedNorm * 68 + gearProgress * 34 + params.throttle * 18;
@@ -315,6 +316,72 @@ class ProceduralSoundEngine {
     g.connect(this.master);
     src.start(now);
     src.stop(now + 0.07);
+  }
+
+  /** Classic dual-tone boulevard horn tap. */
+  playHorn(): void {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 1450;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(0.16, now + 0.018);
+    g.gain.setValueAtTime(0.15, now + 0.16);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+    filter.connect(g);
+    g.connect(this.master);
+    for (const freq of [392, 493.88]) {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(freq, now);
+      osc.connect(filter);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    }
+  }
+
+  /** Pneumatic ratchet burst + clean two-tone service bay confirmation chime. */
+  playRepair(): void {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    if (this.noiseBuffer) {
+      for (const offset of [0, 0.09]) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 1650;
+        bp.Q.value = 2.6;
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.18, now + offset);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.065);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(this.master);
+        src.start(now + offset);
+        src.stop(now + offset + 0.07);
+      }
+    }
+    for (const [freq, offset] of [
+      [587.33, 0.18],
+      [880.0, 0.27],
+    ] as const) {
+      const osc = ctx.createOscillator();
+      const cg = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + offset);
+      cg.gain.setValueAtTime(0.0001, now + offset);
+      cg.gain.exponentialRampToValueAtTime(0.11, now + offset + 0.01);
+      cg.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.34);
+      osc.connect(cg);
+      cg.connect(this.master);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.36);
+    }
   }
 }
 

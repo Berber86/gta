@@ -31,6 +31,10 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, createPalmWellGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
 import { useQuality } from "./performance/QualityContext";
+import {
+  getCharacterContactShadowGeometry,
+  getCharacterContactShadowTexture,
+} from "./characters/contactShadow";
 import { createCanopyMaterial, createLeafSprayMaterial, updateCanopySun } from "./vegetation/canopyMaterial";
 import { createCanopyMassGeometry, createLeafSprayGeometry, createShrubMassGeometry } from "./vegetation/palmGeometry";
 import { signalClock, signalPhase } from "./trafficSignals";
@@ -160,48 +164,72 @@ function Pavements({ scope }: { scope: WorldScope }) {
     () => new THREE.MeshStandardMaterial({ color: "#b7b0a5", map: stoneStuccoTexture(), roughness: 0.88 }),
     [],
   );
+  const contactShadowMat = useMemo(
+    () => new THREE.MeshBasicMaterial({ color: "#181614", transparent: true, opacity: 0.18, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }),
+    [],
+  );
+  const stripMats = useMemo(() => {
+    const cache = new Map<THREE.Texture, THREE.MeshStandardMaterial>();
+    return tiles.map((tex) => {
+      let mat = cache.get(tex);
+      if (!mat) {
+        mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88 });
+        cache.set(tex, mat);
+      }
+      return mat;
+    });
+  }, [tiles]);
+  const crossMats = useMemo(() => {
+    const cache = new Map<THREE.Texture, THREE.MeshStandardMaterial>();
+    return crossTiles.map((tex) => {
+      let mat = cache.get(tex);
+      if (!mat) {
+        mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88 });
+        cache.set(tex, mat);
+      }
+      return mat;
+    });
+  }, [crossTiles]);
 
   useEffect(() => () => {
     curbMat.dispose();
+    contactShadowMat.dispose();
+    for (const mat of new Set([...stripMats, ...crossMats])) mat.dispose();
     for (const texture of new Set([...tiles, ...crossTiles])) texture.dispose();
-  }, [curbMat, tiles, crossTiles]);
+  }, [curbMat, contactShadowMat, stripMats, crossMats, tiles, crossTiles]);
 
   return (
     <group>
       {strips.map((strip, index) => (
-        <group key={strip.id}>
-          <mesh position={[strip.x, 0.075, strip.z]} receiveShadow castShadow>
+        <SectionGroup key={strip.id} z={strip.z} range={175}>
+          <mesh position={[strip.x, 0.075, strip.z]} receiveShadow material={stripMats[index]}>
             <boxGeometry args={[strip.width, 0.15, strip.length]} />
-            <meshStandardMaterial map={tiles[index]} roughness={0.88} />
           </mesh>
-          <mesh position={[strip.x - strip.side * (strip.width / 2 - 0.05), 0.075, strip.z]} receiveShadow>
+          <mesh position={[strip.x - strip.side * (strip.width / 2 - 0.05), 0.075, strip.z]} receiveShadow material={curbMat}>
             <boxGeometry args={[0.1, 0.15, strip.length]} />
-            <primitive object={curbMat} attach="material" />
           </mesh>
           {/* Grounding contact shadow strip where storefront facades meet the sidewalk */}
-          <mesh position={[strip.x + strip.side * (strip.width / 2 - 0.12), 0.1519, strip.z]} rotation-x={-Math.PI / 2}>
+          <mesh position={[strip.x + strip.side * (strip.width / 2 - 0.12), 0.1519, strip.z]} rotation-x={-Math.PI / 2} material={contactShadowMat}>
             <planeGeometry args={[0.24, strip.length]} />
-            <meshBasicMaterial color="#181614" transparent opacity={0.18} depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
           </mesh>
-        </group>
+        </SectionGroup>
       ))}
       {crossWalkways.map((item, index) => (
-        <group key={item.key}>
-          <mesh position={[item.x, 0.075, item.z]} receiveShadow>
+        <SectionGroup key={item.key} z={item.z} range={175}>
+          <mesh position={[item.x, 0.075, item.z]} receiveShadow material={crossMats[index]}>
             <boxGeometry args={[item.width, 0.15, 1.44]} />
-            <meshStandardMaterial map={crossTiles[index]} roughness={0.88} />
           </mesh>
-          <mesh position={[item.x, 0.075, item.z - item.sz * 0.67]} receiveShadow>
+          <mesh position={[item.x, 0.075, item.z - item.sz * 0.67]} receiveShadow material={curbMat}>
             <boxGeometry args={[item.width, 0.15, 0.1]} />
-            <primitive object={curbMat} attach="material" />
           </mesh>
-        </group>
+        </SectionGroup>
       ))}
       {corners.map((corner) => (
-        <mesh key={`${corner.x}-${corner.z}`} position={[corner.x, 0.075, corner.z]} rotation-y={corner.yaw} receiveShadow>
-          <cylinderGeometry args={[2.4, 2.4, 0.15, 14, 1, false, 0, Math.PI / 2]} />
-          <primitive object={curbMat} attach="material" />
-        </mesh>
+        <SectionGroup key={`${corner.x}-${corner.z}`} z={corner.z} range={175}>
+          <mesh position={[corner.x, 0.075, corner.z]} rotation-y={corner.yaw} receiveShadow material={curbMat}>
+            <cylinderGeometry args={[2.4, 2.4, 0.15, 14, 1, false, 0, Math.PI / 2]} />
+          </mesh>
+        </SectionGroup>
       ))}
       {/* Paved urban apron under flanking north/south edge buildings in single-district mode */}
       {scope === "district" && [-1, 1].flatMap((sx) => [
@@ -236,7 +264,32 @@ function Road({ scope }: { scope: WorldScope }) {
   const gl = useThree((state) => state.gl);
   const anisotropy = supportedAnisotropy(gl.capabilities.getMaxAnisotropy());
   const arterial = useMemo(() => createAsphaltMaps("arterial", 2, roadLen / 7, anisotropy), [anisotropy, roadLen]);
-  const cross = useMemo(() => createAsphaltMaps("cross", halfW * 2 / 7, CROSS_HALF * 2 / 7, anisotropy), [anisotropy, halfW]);
+  const cross = useMemo(() => createAsphaltMaps("cross", 1, 1, anisotropy), [anisotropy]);
+  const crossArmSpans = useMemo(() => {
+    const sorted = [...sideStreets].sort((a, b) => a - b);
+    const spans: Array<{ x: number; w: number; geo: THREE.PlaneGeometry }> = [];
+    const addSpan = (x0: number, x1: number) => {
+      const w = x1 - x0;
+      if (w <= 0.2) return;
+      const geo = new THREE.PlaneGeometry(w, CROSS_HALF * 2);
+      const uv = geo.getAttribute("uv") as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) * (w / 7), uv.getY(i) * ((CROSS_HALF * 2) / 7));
+      }
+      uv.needsUpdate = true;
+      spans.push({ x: (x0 + x1) * 0.5, w, geo });
+    };
+    let cursor = -halfW;
+    for (const avenue of sorted) {
+      addSpan(cursor, avenue - 7);
+      cursor = Math.max(cursor, avenue + 7);
+    }
+    addSpan(cursor, halfW);
+    return spans;
+  }, [sideStreets, halfW]);
+  useEffect(() => () => {
+    for (const arm of crossArmSpans) arm.geo.dispose();
+  }, [crossArmSpans]);
   const groundTex = useMemo(() => {
     const t = sidewalkTexture().clone();
     t.needsUpdate = true;
@@ -390,7 +443,7 @@ function Road({ scope }: { scope: WorldScope }) {
 
   const zc = zStart - roadLen / 2;
   const roadMat = (
-    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.48, 0.48)} roughnessMap={arterial.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
+    <meshStandardMaterial map={arterial.color} normalMap={arterial.normal} normalScale={new THREE.Vector2(0.34, 0.34)} roughnessMap={arterial.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
   );
   return (
     <group>
@@ -398,13 +451,12 @@ function Road({ scope }: { scope: WorldScope }) {
         <planeGeometry args={[14, roadLen]} />
         {roadMat}
       </mesh>
-      {/* cross streets */}
-      {crossStreets.map((c) => (
-        <mesh key={c} rotation-x={-Math.PI / 2} position={[0, 0.004, c]} receiveShadow>
-          <planeGeometry args={[halfW * 2, CROSS_HALF * 2]} />
-          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.48, 0.48)} roughnessMap={cross.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
+      {/* cross street arms join flush at avenue curbs without overlapping across the avenue */}
+      {crossStreets.flatMap((c) => crossArmSpans.map((arm, idx) => (
+        <mesh key={`${c}-arm-${idx}`} rotation-x={-Math.PI / 2} position={[arm.x, 0.001, c]} geometry={arm.geo} receiveShadow>
+          <meshStandardMaterial map={cross.color} normalMap={cross.normal} normalScale={new THREE.Vector2(0.34, 0.34)} roughnessMap={cross.roughness} color={surface.asphaltTint} roughness={surface.asphaltRoughness} metalness={surface.asphaltMetalness} envMapIntensity={surface.asphaltEnvironment} />
         </mesh>
-      ))}
+      )))}
       {/* Side avenues only render in full-city mode. */}
       {sideStreets.filter((x) => x !== 0).map((x) => <group key={x}>
         <mesh rotation-x={-Math.PI / 2} position={[x, 0.001, zc]} receiveShadow>
@@ -476,15 +528,15 @@ function Road({ scope }: { scope: WorldScope }) {
         <planeGeometry args={[3.2, 0.7]} />
         <meshStandardMaterial color="#e4e4dc" map={paintWear} roughness={0.78} />
       </instancedMesh>
-      <instancedMesh ref={tireSheenRef} args={[undefined, undefined, Math.max(1, tireTracks.length)]} receiveShadow>
+      <instancedMesh ref={tireSheenRef} args={[undefined, undefined, Math.max(1, tireTracks.length)]}>
         <planeGeometry />
         <meshStandardMaterial
-          color="#1f2124"
+          color="#1a1c1f"
           transparent
-          opacity={weather === "rain" ? 0.34 : 0.2}
-          roughness={weather === "rain" ? 0.14 : 0.24}
-          metalness={0.05}
-          envMapIntensity={weather === "rain" ? 1.85 : 1.45}
+          opacity={weather === "rain" ? 0.28 : 0.14}
+          roughness={weather === "rain" ? 0.16 : 0.62}
+          metalness={0}
+          envMapIntensity={weather === "rain" ? 1.35 : 0.50}
           depthWrite={false}
           polygonOffset
           polygonOffsetFactor={-1}
@@ -584,15 +636,82 @@ function Buildings({ scope }: { scope: WorldScope }) {
     return byV;
   }, [data]);
 
+  const seamPiers = useMemo(() => {
+    const out: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [];
+    const rows = new Map<string, B[]>();
+    for (const b of data) {
+      const ave = Math.round(b.x / 68) * 68;
+      const dx = b.x - ave;
+      const side = Math.sign(dx);
+      if (side === 0) continue;
+      if (Math.abs(Math.abs(dx) - b.d / 2 - 11.3) >= 0.85) continue;
+      const key = `${ave}:${side}`;
+      const list = rows.get(key) ?? [];
+      list.push(b);
+      rows.set(key, list);
+    }
+    for (const [key, row] of rows.entries()) {
+      const [aveStr, sideStr] = key.split(":");
+      const ave = Number(aveStr);
+      const side = Number(sideStr);
+      row.sort((a, b) => a.z - b.z);
+      for (let i = 0; i < row.length - 1; i++) {
+        const a = row[i];
+        const b = row[i + 1];
+        const gap = (b.z - b.w / 2) - (a.z + a.w / 2);
+        if (gap <= 0.05 || gap >= 1.85) continue;
+        const h = Math.min(a.h, b.h);
+        const faceA = Math.abs(a.x - ave) - a.d / 2;
+        const faceB = Math.abs(b.x - ave) - b.d / 2;
+        const back = Math.max(faceA, faceB) + 0.38;
+        out.push({
+          x: ave + side * back,
+          y: h / 2,
+          z: (a.z + a.w / 2 + b.z - b.w / 2) / 2,
+          sx: 0.72,
+          sy: h,
+          sz: gap + 0.14,
+        });
+      }
+    }
+    return out;
+  }, [data]);
+
   return (
     <>
       <RooftopDetails list={data.filter(usesOriginalRoof)} />
       <ArchitectureDetails buildings={data} />
+      <StreetSeamPiers piers={seamPiers} />
       <Storefronts buildings={data} />
       {Object.entries(groups).map(([v, list]) => (
         <BuildingGroup key={v} variant={+v} list={list} openings={openings} />
       ))}
     </>
+  );
+}
+
+const seamPierMat = new THREE.MeshStandardMaterial({ color: "#5e544a", roughness: 0.94, metalness: 0.02 });
+
+function StreetSeamPiers({ piers }: { piers: ReadonlyArray<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    piers.forEach((p, i) => {
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(p.sx, p.sy, p.sz);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+  }, [piers]);
+  if (!piers.length) return null;
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, piers.length]} material={seamPierMat}>
+      <boxGeometry />
+    </instancedMesh>
   );
 }
 
@@ -687,12 +806,13 @@ function RooftopDetails({ list }: { list: B[] }) {
       mesh.computeBoundingSphere();
     }
   }, [items]);
+  const high = useQuality().tier === "high";
   const capacity = (count: number) => Math.max(1, count);
   return <>
-    <instancedMesh ref={walls} args={[undefined, undefined, capacity(items.walls.length)]} material={parapetMat} castShadow><boxGeometry /></instancedMesh>
-    <instancedMesh ref={units} args={[undefined, undefined, capacity(items.units.length)]} material={acMat} castShadow><boxGeometry /></instancedMesh>
-    <instancedMesh ref={tanks} args={[undefined, undefined, capacity(items.tanks.length)]} material={tankMat} castShadow><cylinderGeometry args={[1, 1, 1, 12]} /></instancedMesh>
-    <instancedMesh ref={caps} args={[undefined, undefined, capacity(items.caps.length)]} material={tankMat} castShadow><coneGeometry args={[1, 1, 12]} /></instancedMesh>
+    <instancedMesh ref={walls} args={[undefined, undefined, capacity(items.walls.length)]} material={parapetMat} castShadow={high}><boxGeometry /></instancedMesh>
+    <instancedMesh ref={units} args={[undefined, undefined, capacity(items.units.length)]} material={acMat} castShadow={high}><boxGeometry /></instancedMesh>
+    <instancedMesh ref={tanks} args={[undefined, undefined, capacity(items.tanks.length)]} material={tankMat} castShadow={high}><cylinderGeometry args={[1, 1, 1, 12]} /></instancedMesh>
+    <instancedMesh ref={caps} args={[undefined, undefined, capacity(items.caps.length)]} material={tankMat} castShadow={high}><coneGeometry args={[1, 1, 12]} /></instancedMesh>
     <instancedMesh ref={legs} args={[undefined, undefined, capacity(items.legs.length)]} material={acMat}><boxGeometry /></instancedMesh>
   </>;
 }
@@ -752,7 +872,7 @@ function BuildingDetails({ list, variant, high }: { list: B[]; variant: number; 
   }, [items]);
   if (!items.length) return null;
   return <>
-    <instancedMesh ref={slabs} args={[undefined, undefined, items.length]} material={balconySlab} castShadow receiveShadow><boxGeometry args={[1.1, 0.16, 2.5]} /></instancedMesh>
+    <instancedMesh ref={slabs} args={[undefined, undefined, items.length]} material={balconySlab} castShadow={high} receiveShadow={high}><boxGeometry args={[1.1, 0.16, 2.5]} /></instancedMesh>
     <instancedMesh ref={rails} args={[undefined, undefined, items.length]} material={balconyRail} castShadow={high}><boxGeometry args={[0.07, 0.08, 2.4]} /></instancedMesh>
     <instancedMesh ref={supports} args={[undefined, undefined, items.length * 2]} material={balconyRail}><boxGeometry args={[0.07, 0.84, 0.07]} /></instancedMesh>
   </>;
@@ -770,7 +890,7 @@ function BuildingDetails({ list, variant, high }: { list: B[]; variant: number; 
 const trimMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02, envMapIntensity: 1.0 });
 /** Dressed-stone tones the surrounds are drawn from; the style mixes them its way. */
 const STONE_TONES = ["#e8dfcd", "#dccfb8", "#d0c1a6", "#c4ad91", "#b6a390", "#d9d2c6", "#aca79e", "#cd9a7f", "#9fa8a2", "#b9b0a0"];
-const glassMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 0.55, envMapIntensity: 1.35 });
+const glassMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.72, envMapIntensity: 1.85 });
 
 interface FacadeBatch {
   key: number;
@@ -794,13 +914,14 @@ function mergeOrNull(list: THREE.BufferGeometry[]): THREE.BufferGeometry | null 
   return merged;
 }
 
-function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: {
+function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial, openings }: {
   list: B[];
   variant: number;
   tileW: number;
   tileH: number;
   material: THREE.Material;
   litMaterial: THREE.Material;
+  openings: Map<B, WallOpening>;
 }) {
   const batches = useMemo<FacadeBatch[]>(() => {
     const bySection = new Map<number, B[]>();
@@ -829,7 +950,7 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: 
           .lerp(surround, 0.4)
           .multiplyScalar(0.94 + ((seed >>> 11) % 13) / 100);
         const tint = buildingTint(building);
-        panels.push(buildFacadePanel(windows, tileW, tileH, new THREE.Color(tint[0], tint[1], tint[2])));
+        panels.push(buildFacadePanel(windows, tileW, tileH, new THREE.Color(tint[0], tint[1], tint[2]), openings.get(building)));
         trims.push(buildWindowTrim(windows, stone, joinery));
         dark.push(buildWindowGlass(windows, buildingSeed(building), false));
         lit.push(buildWindowGlass(windows, buildingSeed(building), true));
@@ -844,7 +965,7 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: 
       });
     }
     return out;
-  }, [list, variant, tileW, tileH]);
+  }, [list, variant, tileW, tileH, openings]);
 
   useEffect(() => () => {
     for (const batch of batches) {
@@ -855,11 +976,12 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial }: 
     }
   }, [batches]);
 
+  const high = useQuality().tier === "high";
   return <>
     {batches.map((batch) => (
-      <SectionGroup key={batch.key} z={batch.z} range={360} from={batch.z - 50} to={batch.z + 50}>
-        {batch.panels ? <mesh geometry={batch.panels} material={material} castShadow receiveShadow /> : null}
-        {batch.trim ? <mesh geometry={batch.trim} material={trimMaterial} castShadow receiveShadow /> : null}
+      <SectionGroup key={batch.key} z={batch.z} range={high ? 360 : 220} from={batch.z - 50} to={batch.z + 50}>
+        {batch.panels ? <mesh geometry={batch.panels} material={material} castShadow={high} receiveShadow={high} /> : null}
+        {batch.trim ? <mesh geometry={batch.trim} material={trimMaterial} castShadow={high} receiveShadow={high} /> : null}
         {batch.dark ? <mesh geometry={batch.dark} material={glassMaterial} /> : null}
         {batch.lit ? <mesh geometry={batch.lit} material={litMaterial} /> : null}
       </SectionGroup>
@@ -951,7 +1073,7 @@ function BuildingGroup({
   // the same mesh only starts to glow when the sun goes down.
   const litGlassMaterial = useMemo(() => new THREE.MeshStandardMaterial({
     vertexColors: true, color: new THREE.Color("#39424b"), emissive: new THREE.Color("#ffb373"),
-    emissiveIntensity: 0, roughness: 0.18, metalness: 0.5, envMapIntensity: 1.2,
+    emissiveIntensity: 0, roughness: 0.12, metalness: 0.62, envMapIntensity: 1.65,
   }), []);
   const emission = surfaceLighting(time, weather).windowEmission;
   useLayoutEffect(() => {
@@ -981,9 +1103,9 @@ function BuildingGroup({
   return (
     <>
       <BuildingDetails list={list} variant={variant} high={quality.tier === "high"} />
-      {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={360} from={batch.z - 50} to={batch.z + 50}>
-        <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow />
-        <mesh geometry={batch.roofs} material={roofMat} receiveShadow />
+      {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={quality.tier === "high" ? 360 : 230} from={batch.z - 50} to={batch.z + 50}>
+        <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow={quality.tier === "high"} />
+        <mesh geometry={batch.roofs} material={roofMat} receiveShadow={quality.tier === "high"} />
       </SectionGroup>)}
       <FacadeOpenings
         list={list}
@@ -992,6 +1114,7 @@ function BuildingGroup({
         tileH={wall.tileH}
         material={wallMaterial}
         litMaterial={litGlassMaterial}
+        openings={openings}
       />
       <FacadeDressing list={list} high={quality.tier === "high"} />
     </>
@@ -1017,9 +1140,14 @@ function Palms({ tier, scope }: { tier: QualityTier; scope: WorldScope }) {
 function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
   const fronds = Math.min(PALM_FRONDS, qualityProfile(tier).palmFronds);
   const frond = useMemo(() => frondTexture(), []);
+  const frondDepth = useMemo(
+    () => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: frond, alphaTest: 0.5 }),
+    [frond],
+  );
   const bark = useMemo(() => barkTexture(true), []);
   const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
-  const isWarmSun = timeOfDay === "sunset" || timeOfDay === "morning";
+  const rain = useSettings((state) => state.preferences.weather) === "rain";
+  const isWarmSun = !rain && (timeOfDay === "sunset" || timeOfDay === "morning");
   const isNight = timeOfDay === "night";
   const detail = useMemo(() => frondDetail(tier), [tier]);
   const frondGeometry = useMemo(() => createPalmFrondGeometry(detail.segments, {
@@ -1031,11 +1159,12 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
   const wellGeometry = useMemo(() => createPalmWellGeometry(), []);
   const crownGeometry = useMemo(() => createPalmCrownGeometry(), []);
   useEffect(() => () => {
+    frondDepth.dispose();
     frondGeometry.dispose();
     trunkGeometry.dispose();
     wellGeometry.dispose();
     crownGeometry.dispose();
-  }, [detail, frondGeometry, trunkGeometry, wellGeometry, crownGeometry]);
+  }, [detail, frondDepth, frondGeometry, trunkGeometry, wellGeometry, crownGeometry]);
   const trunks = useRef<THREE.InstancedMesh>(null);
   const wells = useRef<THREE.InstancedMesh>(null);
   const frondMesh = useRef<THREE.InstancedMesh>(null);
@@ -1081,24 +1210,24 @@ function PalmBatch({ items, tier }: { items: PalmItem[]; tier: QualityTier }) {
 
   return (
     <>
-      <instancedMesh ref={trunks} args={[trunkGeometry, undefined, Math.max(1, items.length)]} castShadow receiveShadow>
+      <instancedMesh ref={trunks} args={[trunkGeometry, undefined, Math.max(1, items.length)]} castShadow={tier !== "low"} receiveShadow={tier === "high"}>
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={wells} args={[wellGeometry, undefined, Math.max(1, items.length)]} receiveShadow>
+      <instancedMesh ref={wells} args={[wellGeometry, undefined, Math.max(1, items.length)]} receiveShadow={tier === "high"}>
         <meshStandardMaterial vertexColors roughness={0.96} />
       </instancedMesh>
       <instancedMesh ref={crowns} args={[crownGeometry, undefined, Math.max(1, items.length)]} castShadow={tier === "high"}>
         <meshStandardMaterial vertexColors roughness={0.95} />
       </instancedMesh>
-      <instancedMesh ref={frondMesh} args={[frondGeometry, undefined, Math.max(1, items.length * PALM_FRONDS)]} castShadow={tier !== "low"}>
+      <instancedMesh ref={frondMesh} args={[frondGeometry, undefined, Math.max(1, items.length * PALM_FRONDS)]} castShadow={tier === "high"} customDepthMaterial={frondDepth}>
         <meshStandardMaterial
           map={frond}
           alphaTest={0.5}
           side={THREE.DoubleSide}
-          roughness={0.72}
-          emissive={isNight ? "#0d1a0d" : isWarmSun ? "#758c30" : "#3a5c22"}
+          roughness={rain ? 0.42 : 0.72}
+          emissive={isNight ? "#0d1a0d" : rain ? "#1d2e18" : isWarmSun ? "#758c30" : "#3a5c22"}
           emissiveMap={frond}
-          emissiveIntensity={isNight ? 0.05 : isWarmSun ? 0.34 : 0.14}
+          emissiveIntensity={isNight ? 0.05 : rain ? 0.08 : isWarmSun ? 0.34 : 0.14}
         />
       </instancedMesh>
     </>
@@ -1286,10 +1415,10 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
   const castCanopyShadow = quality.tier === "high";
   return (
     <>
-      <instancedMesh ref={wells} args={[wellGeo, undefined, Math.max(1, items.length)]} receiveShadow>
+      <instancedMesh ref={wells} args={[wellGeo, undefined, Math.max(1, items.length)]} receiveShadow={quality.tier === "high"}>
         <meshStandardMaterial vertexColors roughness={0.95} />
       </instancedMesh>
-      <instancedMesh ref={trunks} args={[undefined, undefined, Math.max(1, items.length)]} castShadow receiveShadow>
+      <instancedMesh ref={trunks} args={[undefined, undefined, Math.max(1, items.length)]} castShadow={quality.tier === "high"} receiveShadow={quality.tier === "high"}>
         <cylinderGeometry args={[0.24, 0.44, 5.5, 8]} />
         <meshStandardMaterial map={bark} roughness={1} />
       </instancedMesh>
@@ -1322,13 +1451,15 @@ function TreeBatch({ items, section, tier }: { items: StreetTree[]; section: num
 /* ----------------------------------------------------------------- lamps */
 const poleMat = new THREE.MeshStandardMaterial({ color: "#3b3f45", roughness: 0.5, metalness: 0.7 });
 function Lamps({ scope }: { scope: WorldScope }) {
+  const high = useQuality().tier === "high";
   const poles = useRef<THREE.InstancedMesh>(null);
   const arms = useRef<THREE.InstancedMesh>(null);
   const heads = useRef<THREE.InstancedMesh>(null);
   const items = useMemo(() => createStreetLights().filter((l) => inWorldScopeXZ(l.x, l.z, scope, -2, -2)), [scope]);
   const poolRef = useRef<THREE.InstancedMesh>(null);
+  const haloRef = useRef<THREE.InstancedMesh>(null);
   // One soft radial sprite, reused by every lamp: the pool of light the sodium
-  // head actually throws on the asphalt after dark.
+  // head actually throws on the asphalt after dark, plus an overhead bulb halo.
   const pool = useMemo(() => getVehicleGlowTexture(), []);
   const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
   const weather = useSettings((state) => state.preferences.weather);
@@ -1364,10 +1495,24 @@ function Lamps({ scope }: { scope: WorldScope }) {
       poolRef.current.instanceMatrix.needsUpdate = true;
       poolRef.current.computeBoundingSphere();
     }
+    if (haloRef.current) {
+      items.forEach((l, i) => {
+        dummy.position.set(l.x - l.side * 3.1, PAVEMENT_TOP + 8.38, l.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(2.4, 1.8, 1);
+        dummy.updateMatrix();
+        haloRef.current!.setMatrixAt(i * 2, dummy.matrix);
+        dummy.rotation.set(0, Math.PI / 2, 0);
+        dummy.updateMatrix();
+        haloRef.current!.setMatrixAt(i * 2 + 1, dummy.matrix);
+      });
+      haloRef.current.instanceMatrix.needsUpdate = true;
+      haloRef.current.computeBoundingSphere();
+    }
   }, [items]);
   return (
     <>
-      <instancedMesh ref={poles} args={[undefined, undefined, Math.max(1, items.length)]} material={poleMat} castShadow>
+      <instancedMesh ref={poles} args={[undefined, undefined, Math.max(1, items.length)]} material={poleMat} castShadow={high}>
         <cylinderGeometry args={[0.08, 0.15, 9, 8]} />
       </instancedMesh>
       <instancedMesh ref={arms} args={[undefined, undefined, Math.max(1, items.length)]} material={poleMat}>
@@ -1378,18 +1523,35 @@ function Lamps({ scope }: { scope: WorldScope }) {
         <meshStandardMaterial color="#fff2d0" emissive="#ffd890" emissiveIntensity={0.2 + lampIntensity * 2.5} />
       </instancedMesh>
       {pool && (
-        <instancedMesh ref={poolRef} args={[undefined, undefined, Math.max(1, items.length)]} renderOrder={1}>
-          <planeGeometry args={[1, 1]} />
-          <meshBasicMaterial
-            map={pool}
-            color="#ffcf92"
-            transparent
-            opacity={lampIntensity * 0.55}
-            blending={THREE.AdditiveBlending}
-            depthWrite={false}
-            toneMapped={false}
-          />
-        </instancedMesh>
+        <>
+          <instancedMesh ref={poolRef} args={[undefined, undefined, Math.max(1, items.length)]} renderOrder={1}>
+            <planeGeometry args={[1, 1]} />
+            <meshBasicMaterial
+              map={pool}
+              color="#ffcf92"
+              transparent
+              opacity={lampIntensity * 0.58}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </instancedMesh>
+          {lampIntensity > 0.05 && (
+            <instancedMesh ref={haloRef} args={[undefined, undefined, Math.max(1, items.length * 2)]} renderOrder={2}>
+              <planeGeometry args={[1, 1]} />
+              <meshBasicMaterial
+                map={pool}
+                color="#ffe1a8"
+                transparent
+                opacity={lampIntensity * 0.34}
+                blending={THREE.AdditiveBlending}
+                depthWrite={false}
+                side={THREE.DoubleSide}
+                toneMapped={false}
+              />
+            </instancedMesh>
+          )}
+        </>
       )}
     </>
   );
@@ -1443,7 +1605,7 @@ function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
       phases.current[index] = phase;
       const active = phase === "red" ? 0 : phase === "yellow" ? 1 : 2;
       for (let k = 0; k < 3; k++) {
-        tint.copy(colors[k]).multiplyScalar(k === active ? 2 : 0.12);
+        tint.copy(colors[k]).multiplyScalar(k === active ? 2.5 : 0.12);
         bulbs.current!.setColorAt(index * 3 + k, tint);
       }
       changed = true;
@@ -1451,7 +1613,7 @@ function TrafficSignals({ lights }: { lights: SignalFixture[] }) {
     if (changed && bulbs.current.instanceColor) bulbs.current.instanceColor.needsUpdate = true;
   });
   return <>
-    <instancedMesh ref={poles} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow><cylinderGeometry args={[0.1, 0.14, 6, 8]} /></instancedMesh>
+    <instancedMesh ref={poles} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow={high}><cylinderGeometry args={[0.1, 0.14, 6, 8]} /></instancedMesh>
     <instancedMesh ref={arms} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow={high}><boxGeometry args={[6.4, 0.14, 0.14]} /></instancedMesh>
     <instancedMesh ref={housings} args={[undefined, undefined, Math.max(1, lights.length)]} material={poleMat} castShadow={high}><boxGeometry args={[0.44, 1.26, 0.32]} /></instancedMesh>
     <instancedMesh ref={visors} args={[undefined, undefined, Math.max(1, lights.length * 3)]}><boxGeometry args={[0.32, 0.06, 0.22]} /><meshStandardMaterial color="#1f2326" roughness={0.55} metalness={0.4} /></instancedMesh>
@@ -1606,11 +1768,11 @@ function StreetProps({ scope }: { scope: WorldScope }) {
         <cylinderGeometry args={[0.24, 0.37, 0.16, 10]} />
         <meshStandardMaterial color="#1f2d24" roughness={0.58} metalness={0.42} />
       </instancedMesh>
-      <instancedMesh ref={cabinets} args={[undefined, undefined, Math.max(1, items.cb.length)]} castShadow receiveShadow>
+      <instancedMesh ref={cabinets} args={[undefined, undefined, Math.max(1, items.cb.length)]} castShadow={high} receiveShadow={high}>
         <boxGeometry args={[0.56, 1.32, 0.88]} />
         <meshStandardMaterial color="#586359" roughness={0.62} metalness={0.38} />
       </instancedMesh>
-      <instancedMesh ref={cabinetPads} args={[undefined, undefined, Math.max(1, items.cb.length)]} receiveShadow>
+      <instancedMesh ref={cabinetPads} args={[undefined, undefined, Math.max(1, items.cb.length)]} receiveShadow={high}>
         <boxGeometry args={[0.68, 0.1, 1.02]} />
         <meshStandardMaterial color="#9c9487" roughness={0.92} metalness={0} />
       </instancedMesh>
@@ -1690,43 +1852,53 @@ function SidewalkFurniture({ scope }: { scope: WorldScope }) {
       pots.current.instanceMatrix.needsUpdate = true;
       shrubs.current.instanceMatrix.needsUpdate = true;
       shrubSprays.current.instanceMatrix.needsUpdate = true;
+      pots.current.computeBoundingSphere();
+      shrubs.current.computeBoundingSphere();
+      shrubSprays.current.computeBoundingSphere();
     }
   }, [planters]);
   return <group>
-    <instancedMesh ref={pots} args={[undefined, undefined, Math.max(1, planters.length)]} material={planterStone} castShadow={high} receiveShadow>
+    <instancedMesh ref={pots} args={[undefined, undefined, Math.max(1, planters.length)]} material={planterStone} castShadow={high} receiveShadow={high}>
       <boxGeometry args={[1, 0.55, 1]} />
     </instancedMesh>
     <instancedMesh ref={shrubs} args={[shrubGeo, shrubMat, Math.max(1, planters.length)]} castShadow={high} />
     <instancedMesh ref={shrubSprays} args={[shrubSprayGeo, shrubSprayMat, Math.max(1, planters.length * 3)]} />
     {stops.map(({ side, z }) => (
-      <group key={z} position={[side * 9.6, 0.15, z]}>
-        <mesh position={[side * 0.67, 1.45, 0]} material={shelterGlass}>
+      <group key={z} position={[side * 8.85, 0.15, z]}>
+        <mesh position={[side * 0.60, 1.45, 0]} material={shelterGlass}>
           <boxGeometry args={[0.04, 2.4, 3.5]} />
         </mesh>
         {[-1.75, 1.75].map((end) => <group key={end} position={[0, 0, end]}>
-          {[-0.65, 0.65].map((x) => <mesh key={x} position={[x, 1.4, 0]} material={shelterFrame} castShadow={high}>
+          {[-0.58, 0.58].map((x) => <mesh key={x} position={[x, 1.4, 0]} material={shelterFrame} castShadow={high}>
             <boxGeometry args={[0.07, 2.8, 0.07]} />
           </mesh>)}
           <mesh position={[0, 1.45, 0]} material={shelterGlass}>
-            <boxGeometry args={[1.3, 2.3, 0.04]} />
+            <boxGeometry args={[1.16, 2.3, 0.04]} />
           </mesh>
         </group>)}
-        <mesh position={[0, 2.85, 0]} material={shelterFrame} castShadow>
-          <boxGeometry args={[1.55, 0.14, 3.8]} />
+        <mesh position={[0, 2.85, 0]} material={shelterFrame} castShadow={high}>
+          <boxGeometry args={[1.42, 0.14, 3.8]} />
         </mesh>
-        <mesh position={[-side * 0.78, 2.85, 0]} material={billboardSteel}>
+        <mesh position={[-side * 0.71, 2.85, 0]} material={billboardSteel}>
           <boxGeometry args={[0.04, 0.18, 3.84]} />
         </mesh>
-        <mesh position={[side * 0.3, 0.65, 0]} material={benchWood} castShadow={high}>
-          <boxGeometry args={[0.52, 0.1, 2.3]} />
+        <mesh position={[side * 0.28, 0.65, 0]} material={benchWood} castShadow={high}>
+          <boxGeometry args={[0.50, 0.1, 2.3]} />
         </mesh>
-        <mesh position={[side * 0.52, 0.96, 0]} material={benchWood} castShadow={high}>
+        <mesh position={[side * 0.48, 0.96, 0]} material={benchWood} castShadow={high}>
           <boxGeometry args={[0.08, 0.32, 2.3]} />
         </mesh>
-        {[-0.85, 0.85].map((zOff) => <mesh key={zOff} position={[side * 0.3, 0.35, zOff]} material={shelterFrame}>
+        {[-0.85, 0.85].map((zOff) => <mesh key={zOff} position={[side * 0.28, 0.35, zOff]} material={shelterFrame}>
           <boxGeometry args={[0.08, 0.6, 0.08]} />
         </mesh>)}
+        <mesh position={[0, 1.55, 1.76]} material={shelterFrame}>
+          <boxGeometry args={[1.12, 1.62, 0.04]} />
+        </mesh>
         <mesh position={[0, 1.55, 1.79]}>
+          <planeGeometry args={[1.05, 1.55]} />
+          <meshStandardMaterial map={ad} roughness={0.75} />
+        </mesh>
+        <mesh position={[0, 1.55, 1.73]} rotation-y={Math.PI}>
           <planeGeometry args={[1.05, 1.55]} />
           <meshStandardMaterial map={ad} roughness={0.75} />
         </mesh>
@@ -1788,24 +1960,42 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
     tex.anisotropy = 4;
     return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, side: THREE.DoubleSide });
   }, []);
+  const patioShadowGeo = useMemo(() => getCharacterContactShadowGeometry(), []);
+  const patioShadowMat = useMemo(() => {
+    const tex = getCharacterContactShadowTexture();
+    return new THREE.MeshBasicMaterial({
+      color: 0x16120e,
+      map: tex,
+      transparent: true,
+      opacity: tex ? 0.36 : 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+  }, []);
   useEffect(() => () => {
     umbrellaMat.map?.dispose();
     umbrellaMat.dispose();
-  }, [umbrellaMat]);
+    patioShadowMat.dispose();
+  }, [umbrellaMat, patioShadowMat]);
   return (
     <group>
       {/* Bistro patio terrace tucked cleanly in the sunny pocket north of Clock Square */}
-      <mesh position={[-14.3, 0.035, -46]} rotation-x={-Math.PI / 2} receiveShadow>
+      <SectionGroup z={-46} range={200} from={-56} to={-36}>
+      <mesh position={[-14.3, 0.035, -46]} rotation-x={-Math.PI / 2} receiveShadow={high}>
         <planeGeometry args={[5.8, 15.2]} />
         <meshStandardMaterial color="#b3a38c" roughness={0.9} />
       </mesh>
+      </SectionGroup>
       {/* Sunlit cream stucco plinths + wrought-iron rails + overflowing dark-green hedges beside Clock Square */}
       {[
         { z: -46, len: 14.4 },
         { z: -88.8, len: 4.4 },
       ].map((seg) => (
-        <group key={seg.z} position={[-17.1, 0, seg.z]}>
-          <mesh position={[0, 0.36, 0]} material={stuccoWallMat} castShadow receiveShadow>
+        <SectionGroup key={seg.z} z={seg.z} range={200} from={seg.z - seg.len / 2} to={seg.z + seg.len / 2}>
+        <group position={[-17.1, 0, seg.z]}>
+          <mesh position={[0, 0.36, 0]} material={stuccoWallMat} castShadow={high} receiveShadow={high}>
             <boxGeometry args={[0.42, 0.72, seg.len]} />
           </mesh>
           <mesh position={[0, 0.74, 0]} material={stuccoCapMat} castShadow={high}>
@@ -1829,6 +2019,7 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
             />
           ))}
         </group>
+        </SectionGroup>
       ))}
       {/* Sunlit LA-style cream stucco garden walls & overflowing hedge foliage */}
       {stuccoWalls.map((wall, idx) => {
@@ -1836,8 +2027,9 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
         const span = horiz ? wall.lenX : wall.lenZ;
         const hedgeCount = wall.hedge ? Math.max(2, Math.floor(span / 2.6)) : 0;
         return (
-          <group key={idx} position={[wall.x, 0, wall.z]}>
-            <mesh position={[0, wall.height / 2, 0]} material={stuccoWallMat} castShadow receiveShadow>
+          <SectionGroup key={idx} z={wall.z} range={200} from={wall.z - wall.lenZ / 2} to={wall.z + wall.lenZ / 2}>
+          <group position={[wall.x, 0, wall.z]}>
+            <mesh position={[0, wall.height / 2, 0]} material={stuccoWallMat} castShadow={high} receiveShadow={high}>
               <boxGeometry args={[wall.lenX, wall.height, wall.lenZ]} />
             </mesh>
             <mesh position={[0, wall.height + 0.05, 0]} material={stuccoCapMat} castShadow={high}>
@@ -1862,10 +2054,13 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
               );
             })}
           </group>
+          </SectionGroup>
         );
       })}
       {bistroTables.map((z) => (
-        <group key={z} position={[-14.1, 0.035, z]}>
+        <SectionGroup key={z} z={z} range={200} from={z - 2} to={z + 2}>
+        <group position={[-14.1, 0.035, z]}>
+          <mesh position={[0, 0.005, 0]} scale={[1.12, 1, 1.12]} geometry={patioShadowGeo} material={patioShadowMat} renderOrder={1} />
           <mesh position={[0, 0.72, 0]} material={patioTableMat} castShadow={high}>
             <cylinderGeometry args={[0.52, 0.52, 0.06, 16]} />
           </mesh>
@@ -1875,7 +2070,7 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
           <mesh position={[0, 1.25, 0]} material={ironFenceMat}>
             <cylinderGeometry args={[0.03, 0.03, 2.35, 8]} />
           </mesh>
-          <mesh position={[0, 2.35, 0]} material={umbrellaMat} castShadow>
+          <mesh position={[0, 2.35, 0]} material={umbrellaMat} castShadow={high}>
             <coneGeometry args={[1.25, 0.48, 8]} />
           </mesh>
           <mesh position={[0, 2.61, 0]} material={patioFinialMat}>
@@ -1893,6 +2088,7 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
           ))}
           {[-0.78, 0.78].map((dz) => (
             <group key={dz} position={[0, 0, dz]}>
+              <mesh position={[0, 0.005, 0]} scale={[0.46, 1, 0.46]} geometry={patioShadowGeo} material={patioShadowMat} renderOrder={1} />
               <mesh position={[0, 0.44, 0]} material={ironFenceMat} castShadow={high}>
                 <cylinderGeometry args={[0.22, 0.22, 0.05, 10]} />
               </mesh>
@@ -1902,10 +2098,12 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
             </group>
           ))}
         </group>
+        </SectionGroup>
       ))}
       {/* Wrought-iron alley gates across mid-block alley mouths */}
       {gateAlleys.map((g, idx) => (
-        <group key={idx} position={[g.x, 0, g.z]}>
+        <SectionGroup key={idx} z={g.z} range={200} from={g.z - 2} to={g.z + 2}>
+        <group position={[g.x, 0, g.z]}>
           {[-g.width / 2, g.width / 2].map((dx) => (
             <mesh key={dx} position={[dx, 0.85, 0]} material={stuccoWallMat} castShadow={high}>
               <boxGeometry args={[0.38, 1.7, 0.38]} />
@@ -1923,6 +2121,7 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
             </mesh>
           ))}
         </group>
+        </SectionGroup>
       ))}
     </group>
   );
@@ -1936,13 +2135,17 @@ function StreetSigns({ scope }: { scope: WorldScope }) {
   const sideStreets = useMemo(() => sideStreetsForScope(scope), [scope]);
   const crossList = useMemo(() => crossStreetsForScope(scope), [scope]);
   return <group>
-    {crossList.flatMap((z, intersection) => sideStreets.map((avenue) => <group key={`${z}-${avenue}`} position={[avenue - 7.5, PAVEMENT_TOP, z + CROSS_HALF + 1]}>
-      <mesh position={[0, 2.1, 0]} material={poleMat} castShadow={high}><cylinderGeometry args={[0.055, 0.08, 4.2, 7]} /></mesh>
-      <mesh position={[0, 4.05, 0]}><boxGeometry args={[2.8, 0.5, 0.09]} /><meshStandardMaterial color="#315b4a" roughness={0.7} /></mesh>
-      <mesh position={[0, 4.05, 0.05]}><planeGeometry args={[2.72, 0.46]} /><meshStandardMaterial map={boulevard} /></mesh>
-      <mesh position={[0, 3.55, 0]} rotation-y={Math.PI / 2}><boxGeometry args={[2.4, 0.46, 0.09]} /><meshStandardMaterial color="#315b4a" roughness={0.7} /></mesh>
-      <mesh position={[0.05, 3.55, 0]} rotation-y={Math.PI / 2}><planeGeometry args={[2.32, 0.42]} /><meshStandardMaterial map={cross[intersection]} /></mesh>
-    </group>))}
+    {crossList.map((z, intersection) => (
+      <SectionGroup key={z} z={z} range={180} from={z - 10} to={z + 10}>
+        {sideStreets.map((avenue) => <group key={`${z}-${avenue}`} position={[avenue - 7.5, PAVEMENT_TOP, z + CROSS_HALF + 1]}>
+          <mesh position={[0, 2.1, 0]} material={poleMat} castShadow={high}><cylinderGeometry args={[0.055, 0.08, 4.2, 7]} /></mesh>
+          <mesh position={[0, 4.05, 0]}><boxGeometry args={[2.8, 0.5, 0.09]} /><meshStandardMaterial color="#315b4a" roughness={0.7} /></mesh>
+          <mesh position={[0, 4.05, 0.05]}><planeGeometry args={[2.72, 0.46]} /><meshStandardMaterial map={boulevard} /></mesh>
+          <mesh position={[0, 3.55, 0]} rotation-y={Math.PI / 2}><boxGeometry args={[2.4, 0.46, 0.09]} /><meshStandardMaterial color="#315b4a" roughness={0.7} /></mesh>
+          <mesh position={[0.05, 3.55, 0]} rotation-y={Math.PI / 2}><planeGeometry args={[2.32, 0.42]} /><meshStandardMaterial map={cross[intersection]} /></mesh>
+        </group>)}
+      </SectionGroup>
+    ))}
   </group>;
 }
 
@@ -1954,8 +2157,12 @@ const serviceShutter = new THREE.MeshStandardMaterial({ color: "#767d80", roughn
 function DistrictAutoServiceBay() {
   const high = useQuality().tier === "high";
   const sign = useMemo(() => billboardTexture(["AUTO SERVICE", "FREE REPAIR · OPEN"], "#204443", "#f6e5bf"), []);
+  const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
+  const weather = useSettings((s) => s.preferences.weather);
+  const lampIntensity = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
   useEffect(() => () => sign.dispose(), [sign]);
   return (
+    <SectionGroup z={-142.5} range={220} from={-150} to={-135}>
     <group position={[40, 0, -142.5]}>
       {/* Paved concrete forecourt + yellow service bay stripes */}
       <mesh position={[0, 0.03, 0.5]} rotation-x={-Math.PI / 2} receiveShadow>
@@ -1968,6 +2175,11 @@ function DistrictAutoServiceBay() {
           <meshStandardMaterial color="#dfa933" roughness={0.78} />
         </mesh>
       ))}
+      {/* Glowing diagnostic repair zone ring in front of the service island */}
+      <mesh position={[0, 0.042, 4.65]} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[1.95, 2.25, 28]} />
+        <meshStandardMaterial color="#5be6cc" emissive="#42d6ba" emissiveIntensity={0.85} roughness={0.35} transparent opacity={0.82} />
+      </mesh>
       {/* Raised fuel/diagnostic island at z = -140.4 (local z = +2.1) */}
       <mesh position={[0, 0.09, 2.1]} material={serviceCream} receiveShadow castShadow={high}>
         <boxGeometry args={[8.6, 0.18, 1.35]} />
@@ -1981,7 +2193,7 @@ function DistrictAutoServiceBay() {
       {/* Two vintage-modern service dispensers */}
       {[-1.9, 1.9].map((x) => (
         <group key={x} position={[x, 0.18, 2.1]}>
-          <mesh position={[0, 0.85, 0]} material={serviceTeal} castShadow>
+          <mesh position={[0, 0.85, 0]} material={serviceTeal} castShadow={high}>
             <boxGeometry args={[0.85, 1.7, 0.54]} />
           </mesh>
           <mesh position={[0, 1.28, 0.28]}>
@@ -1995,11 +2207,11 @@ function DistrictAutoServiceBay() {
       ))}
       {/* Canopy columns & illuminated fascia */}
       {[-4.2, 4.2].map((x) => (
-        <mesh key={x} position={[x, 2.15, 2.1]} material={serviceCream} castShadow>
+        <mesh key={x} position={[x, 2.15, 2.1]} material={serviceCream} castShadow={high}>
           <boxGeometry args={[0.28, 4.1, 0.28]} />
         </mesh>
       ))}
-      <mesh position={[0, 4.45, 2.1]} material={serviceTeal} castShadow>
+      <mesh position={[0, 4.45, 2.1]} material={serviceTeal} castShadow={high}>
         <boxGeometry args={[11.6, 0.65, 5.2]} />
       </mesh>
       <mesh position={[0, 4.78, 2.1]} material={serviceAccent}>
@@ -2007,7 +2219,7 @@ function DistrictAutoServiceBay() {
       </mesh>
       <mesh position={[0, 4.45, 4.72]}>
         <planeGeometry args={[7.4, 0.58]} />
-        <meshStandardMaterial map={sign} roughness={0.62} />
+        <meshStandardMaterial map={sign} emissive="#fff0cc" emissiveMap={sign} emissiveIntensity={0.25 + lampIntensity * 0.65} roughness={0.62} />
       </mesh>
       {/* Under-canopy warm ceiling lamps */}
       {[-2.8, 0, 2.8].map((x) => (
@@ -2017,7 +2229,7 @@ function DistrictAutoServiceBay() {
         </mesh>
       ))}
       {/* Rear garage bay with shutter door */}
-      <mesh position={[0, 2.4, -3.1]} material={serviceCream} castShadow receiveShadow>
+      <mesh position={[0, 2.4, -3.1]} material={serviceCream} castShadow={high} receiveShadow={high}>
         <boxGeometry args={[14.4, 4.8, 4.2]} />
       </mesh>
       <mesh position={[-2.4, 1.65, -0.98]} material={serviceShutter}>
@@ -2039,6 +2251,7 @@ function DistrictAutoServiceBay() {
         </mesh>
       ))}
     </group>
+    </SectionGroup>
   );
 }
 
@@ -2058,6 +2271,11 @@ function ServiceSign({ scope }: { scope: WorldScope }) {
       <planeGeometry args={[3.65, 1.4]} />
       <meshStandardMaterial map={sign} roughness={0.7} />
     </mesh>
+    {/* Repair stop pad on East Ave service turnout */}
+    <mesh position={[-7.6, 0.04, 9]} rotation-x={-Math.PI / 2}>
+      <ringGeometry args={[2.1, 2.45, 28]} />
+      <meshStandardMaterial color="#5be6cc" emissive="#42d6ba" emissiveIntensity={0.85} roughness={0.35} transparent opacity={0.82} />
+    </mesh>
   </group>;
 }
 
@@ -2066,6 +2284,9 @@ const billboardSteel = new THREE.MeshStandardMaterial({ color: "#32373b", roughn
 
 function Billboards({ scope }: { scope: WorldScope }) {
   const high = useQuality().tier === "high";
+  const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
+  const weather = useSettings((s) => s.preferences.weather);
+  const lampIntensity = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
   const t1 = useMemo(() => billboardTexture(["FOR LEASE", "CALL 555-0109"]), []);
   const t2 = useMemo(() => billboardTexture(["VINEWOOD", "DINER · OPEN 24H"], "#1b2a44", "#ffd166"), []);
   const t3 = useMemo(() => billboardTexture(["SOLAR TOWER", "EAST DISTRICT"], "#2d604b", "#ffffff"), []);
@@ -2082,14 +2303,22 @@ function Billboards({ scope }: { scope: WorldScope }) {
   return (
     <>
       {boards.map((b, i) => (
-        <group key={i} position={[b.x, b.y, b.z]} rotation-y={b.ry}>
+        <SectionGroup key={i} z={b.z} range={180}>
+        <group position={[b.x, b.y, b.z]} rotation-y={b.ry}>
           <mesh castShadow={high}>
             <boxGeometry args={[8.4, 4.4, 0.3]} />
             <meshStandardMaterial color="#2a2f33" roughness={0.72} metalness={0.32} />
           </mesh>
           <mesh position={[0, 0, 0.17]}>
             <planeGeometry args={[8, 4]} />
-            <meshStandardMaterial map={b.t} roughness={0.68} metalness={0.04} />
+            <meshStandardMaterial
+              map={b.t}
+              emissive="#ffe8be"
+              emissiveMap={b.t}
+              emissiveIntensity={lampIntensity * 0.68}
+              roughness={0.64}
+              metalness={0.04}
+            />
           </mesh>
           {/* Inner bevel molding strips framing the vinyl face */}
           <mesh position={[0, 2.08, 0.2]} material={billboardSteel}><boxGeometry args={[8.24, 0.14, 0.08]} /></mesh>
@@ -2108,12 +2337,19 @@ function Billboards({ scope }: { scope: WorldScope }) {
               <mesh position={[lx, 2.26, 0.85]} material={billboardSteel}>
                 <cylinderGeometry args={[0.11, 0.14, 0.16, 8]} />
               </mesh>
+              {lampIntensity > 0.05 && (
+                <mesh position={[lx, 2.18, 0.82]} rotation-x={Math.PI / 2}>
+                  <circleGeometry args={[0.1, 8]} />
+                  <meshBasicMaterial color="#ffe5a6" toneMapped={false} />
+                </mesh>
+              )}
             </group>
           ))}
           <mesh position={[0, -2.32, 0.45]} material={billboardSteel}>
             <boxGeometry args={[8.4, 0.08, 0.65]} />
           </mesh>
         </group>
+        </SectionGroup>
       ))}
     </>
   );
@@ -2121,11 +2357,12 @@ function Billboards({ scope }: { scope: WorldScope }) {
 
 /* ------------------------------------------------------ city landmarks */
 function Landmarks() {
+  const high = useQuality().tier === "high";
   const towerSign = useMemo(() => billboardTexture(["SOLAR TOWER", "SUNSET CITY"], "#243a48", "#f6e4bd"), []);
   const arcadeSign = useMemo(() => billboardTexture(["ARCADIA", "CULTURAL CENTRE"], "#664d40", "#f6e4bd"), []);
   return <>
     <group position={[LANDMARKS[0].x, 0, LANDMARKS[0].z]}>
-      <mesh position={[0, 0.1, 0]} receiveShadow><boxGeometry args={[30, 0.2, 38]} /><meshStandardMaterial color="#a69d8a" roughness={0.9} /></mesh>
+      <mesh position={[0, 0.1, 0]} receiveShadow={high}><boxGeometry args={[30, 0.2, 38]} /><meshStandardMaterial color="#a69d8a" roughness={0.9} /></mesh>
       <group position={[0, 0, 0]}>
         {[[24, 8, 28], [19, 25, 22], [14, 42, 16], [8, 54, 10]].map(([w, h, d], i) =>
           <Monument key={i} kind="tower" width={w} height={h} depth={d} plinth={i === 0 ? 1.2 : 0} />)}
@@ -2138,7 +2375,7 @@ function Landmarks() {
       <mesh position={[-12.1, 5.3, 0]} rotation-y={-Math.PI / 2}><planeGeometry args={[10, 2.6]} /><meshStandardMaterial map={towerSign} /></mesh>
     </group>
     <group position={[LANDMARKS[1].x, 0, LANDMARKS[1].z]}>
-      <mesh position={[0, 0.1, 0]} receiveShadow><boxGeometry args={[32, 0.2, 40]} /><meshStandardMaterial color="#aba493" roughness={0.95} /></mesh>
+      <mesh position={[0, 0.1, 0]} receiveShadow={high}><boxGeometry args={[32, 0.2, 40]} /><meshStandardMaterial color="#aba493" roughness={0.95} /></mesh>
       <Monument kind="hall" width={18} height={18} depth={24} plinth={0.9} />
       {[-1, 1].map((side) => <mesh key={side} position={[9.5, 9, side * 11]} castShadow><boxGeometry args={[3, 18, 3]} /><meshStandardMaterial color="#d7c9ad" roughness={0.75} /></mesh>)}
       <mesh position={[9.5, 18, 0]} rotation-y={Math.PI / 2} castShadow>
@@ -2208,13 +2445,14 @@ function CurbZones({ scope }: { scope: WorldScope }) {
     place(yellowRef.current, yellowZones);
   }, [redZones, yellowZones]);
 
+  const high = useQuality().tier === "high";
   return (
     <>
-      <instancedMesh ref={redRef} args={[undefined, undefined, Math.max(1, redZones.length)]} receiveShadow>
+      <instancedMesh ref={redRef} args={[undefined, undefined, Math.max(1, redZones.length)]} receiveShadow={high}>
         <boxGeometry />
         <meshStandardMaterial color="#b93529" map={curbMap} roughness={0.86} />
       </instancedMesh>
-      <instancedMesh ref={yellowRef} args={[undefined, undefined, Math.max(1, yellowZones.length)]} receiveShadow>
+      <instancedMesh ref={yellowRef} args={[undefined, undefined, Math.max(1, yellowZones.length)]} receiveShadow={high}>
         <boxGeometry />
         <meshStandardMaterial color="#d49b28" map={curbMap} roughness={0.86} />
       </instancedMesh>
@@ -2307,10 +2545,10 @@ function UtilityNetwork({ scope }: { scope: WorldScope }) {
 
   return (
     <>
-      <instancedMesh ref={poleRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={timberMat} castShadow receiveShadow>
+      <instancedMesh ref={poleRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={timberMat} castShadow={high} receiveShadow={high}>
         <cylinderGeometry args={[0.11, 0.17, 1, 8]} />
       </instancedMesh>
-      <instancedMesh ref={collarRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={poleMat} receiveShadow>
+      <instancedMesh ref={collarRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={poleMat} receiveShadow={high}>
         <cylinderGeometry args={[0.185, 0.21, 0.1, 8]} />
       </instancedMesh>
       <instancedMesh ref={armRef} args={[undefined, undefined, Math.max(1, poles.length)]} material={timberMat} castShadow={high}>

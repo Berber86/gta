@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { createPigeons, pigeonPose } from "./pigeons";
 import { pigeonBodyGeometry, pigeonWingGeometry } from "./pigeonGeometry";
 import { car, player, useGame } from "../store";
+import { useQuality } from "../performance/QualityContext";
+import { isCarHornAlertActive } from "./pedestrianProximity";
 import type { WorldScope } from "../world";
 
 const bodyMaterial = () => new THREE.MeshStandardMaterial({
@@ -18,6 +20,7 @@ const bodyMaterial = () => new THREE.MeshStandardMaterial({
  * and one clock: nothing here allocates per frame.
  */
 export function Pigeons({ scope = "full" }: { scope?: WorldScope }) {
+  const high = useQuality().tier === "high";
   const birds = useMemo(() => createPigeons(5107, scope), [scope]);
   const bodyRef = useRef<THREE.InstancedMesh>(null);
   const wingLeftRef = useRef<THREE.InstancedMesh>(null);
@@ -56,6 +59,7 @@ export function Pigeons({ scope = "full" }: { scope?: WorldScope }) {
     dirZ: new Float32Array(birds.length),
   }), [birds]);
 
+  const elapsedRef = useRef(0);
   const scratch = useMemo(() => ({
     transform: new THREE.Object3D(),
     base: new THREE.Matrix4(),
@@ -67,15 +71,17 @@ export function Pigeons({ scope = "full" }: { scope?: WorldScope }) {
     euler: new THREE.Euler(0, 0, 0, "YXZ"),
   }), []);
 
-  useFrame(({ clock }) => {
-    const elapsed = clock.getElapsedTime();
+  useFrame((_, rawDt) => {
+    const game = useGame.getState();
+    if (!game.paused) elapsedRef.current += Math.min(rawDt, 0.05);
+    const elapsed = elapsedRef.current;
     // A pigeon's whole job in a city is to get out of the way. A car at speed
-    // flushes the flock from further off than someone on foot, which is exactly
-    // how it works in the street.
-    const walking = useGame.getState().playerMode === "walking";
+    // or a tapped horn flushes the flock from further off than someone on foot.
+    const walking = game.playerMode === "walking";
     const focus = walking ? player : car;
-    const moving = walking ? Math.abs(player.speed) > 0.4 : Math.abs(car.speed) > 0.8;
-    const reach = walking ? 2.6 : 3.2 + Math.min(4, Math.abs(car.speed) * 0.55);
+    const hornFlush = !walking && game.phase === "playing" && isCarHornAlertActive();
+    const moving = walking ? Math.abs(player.speed) > 0.4 : Math.abs(car.speed) > 0.8 || hornFlush;
+    const reach = hornFlush ? 15.5 : walking ? 2.6 : 3.2 + Math.min(4, Math.abs(car.speed) * 0.55);
     const bodyMesh = bodyRef.current;
     const leftMesh = wingLeftRef.current;
     const rightMesh = wingRightRef.current;
@@ -143,7 +149,7 @@ export function Pigeons({ scope = "full" }: { scope?: WorldScope }) {
   });
 
   return <group>
-    <instancedMesh ref={bodyRef} args={[body, materials.body, Math.max(1, birds.length)]} castShadow receiveShadow frustumCulled={false} />
+    <instancedMesh ref={bodyRef} args={[body, materials.body, Math.max(1, birds.length)]} castShadow={high} receiveShadow={high} frustumCulled={false} />
     <instancedMesh ref={wingLeftRef} args={[leftWing, materials.wing, Math.max(1, birds.length)]} frustumCulled={false} />
     <instancedMesh ref={wingRightRef} args={[rightWing, materials.wing, Math.max(1, birds.length)]} frustumCulled={false} />
   </group>;

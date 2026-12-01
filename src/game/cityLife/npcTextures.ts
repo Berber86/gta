@@ -1,4 +1,9 @@
 import * as THREE from "three";
+import {
+  createHeadAlbedoMap,
+  createHumanEyeTexture,
+  createSharedSkinReliefMaps,
+} from "../characters/skinTextures.ts";
 
 export interface NpcMaterialMaps {
   map: THREE.CanvasTexture;
@@ -9,9 +14,11 @@ export interface NpcMaterialMaps {
 export interface NpcTextureAtlas {
   faceClean: THREE.CanvasTexture;
   faceStubble: THREE.CanvasTexture;
+  skinNormal: THREE.CanvasTexture;
   skinBump: THREE.CanvasTexture;
   skinRoughness: THREE.CanvasTexture;
   iris: THREE.CanvasTexture;
+  hair: NpcMaterialMaps;
   cotton: NpcMaterialMaps;
   denim: NpcMaterialMaps;
   suit: NpcMaterialMaps;
@@ -45,159 +52,37 @@ function toTex(c: HTMLCanvasElement, color: boolean, repeat = 1): THREE.CanvasTe
   return t;
 }
 
-/**
- * Neutral near-white base skin detail map so multiplying by any `outfit.skin` hex
- * produces natural facial warmth, orbital depth, lips, blush, and optional 5-o'clock stubble.
- * UV convention from `npcLoftRings`: u=0.5 front (+Z), v=0.54 eyes (canvasY=0.46), v=0.31 lips (canvasY=0.69).
- */
-function buildFaceDetailTexture(withStubble: boolean): THREE.CanvasTexture {
-  const w = 1024;
-  const h = 1024;
-  const [c, ctx] = makeCanvas(w, h);
-  const rng = makePrng(withStubble ? 4199 : 2117);
+function buildHairMaps(): NpcMaterialMaps {
+  const [ac, aCtx] = makeCanvas(256, 256);
+  const [bc, bCtx] = makeCanvas(256, 256);
+  const [rc, rCtx] = makeCanvas(256, 256);
+  const rng = makePrng(5142);
 
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, w, h);
-
-  // Sub-chin shadow & forehead warmth
-  const vert = ctx.createLinearGradient(0, 0, 0, h);
-  vert.addColorStop(0.0, "rgba(215,200,192,0.16)");
-  vert.addColorStop(0.75, "rgba(255,255,255,0)");
-  vert.addColorStop(0.88, "rgba(150,120,108,0.20)");
-  vert.addColorStop(1.0, "rgba(120,92,82,0.34)");
-  ctx.fillStyle = vert;
-  ctx.fillRect(0, 0, w, h);
-
-  // Soft healthy rose blush on cheeks & nasal bridge
-  for (const [ux, vy, r, alpha] of [
-    [0.50, 0.51, 0.055, 0.14],
-    [0.415, 0.515, 0.068, 0.12],
-    [0.585, 0.515, 0.068, 0.12],
-  ] as const) {
-    const g = ctx.createRadialGradient(ux * w, vy * h, 2, ux * w, vy * h, r * w);
-    g.addColorStop(0, `rgba(235,155,145,${alpha})`);
-    g.addColorStop(1, "rgba(235,155,145,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect((ux - r) * w, (vy - r) * h, r * 2 * w, r * 2 * h);
-  }
-
-  // Eye socket ambient shading & lash rim
-  for (const ux of [0.4475, 0.5525]) {
-    const ex = ux * w;
-    const ey = 0.46 * h;
-    const sock = ctx.createRadialGradient(ex, ey, 4, ex, ey, 38);
-    sock.addColorStop(0, "rgba(120,104,96,0.30)");
-    sock.addColorStop(0.65, "rgba(148,132,124,0.14)");
-    sock.addColorStop(1, "rgba(148,132,124,0)");
-    ctx.fillStyle = sock;
-    ctx.beginPath();
-    ctx.ellipse(ex, ey, 38, 22, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Nostril crevice shadow
-  for (const dx of [-10, 10]) {
-    ctx.fillStyle = "rgba(110,85,78,0.42)";
-    ctx.beginPath();
-    ctx.ellipse(w * 0.5 + dx, h * 0.606, 6.2, 4.0, dx > 0 ? -0.25 : 0.25, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Lips (soft natural multiply shade + crisp lip parting crease)
-  ctx.fillStyle = "rgba(205,142,138,0.68)";
-  ctx.beginPath();
-  ctx.moveTo(w * 0.464, h * 0.692);
-  ctx.quadraticCurveTo(w * 0.486, h * 0.672, w * 0.500, h * 0.680);
-  ctx.quadraticCurveTo(w * 0.514, h * 0.672, w * 0.536, h * 0.692);
-  ctx.quadraticCurveTo(w * 0.500, h * 0.718, w * 0.464, h * 0.692);
-  ctx.fill();
-
-  ctx.strokeStyle = "rgba(120,76,72,0.62)";
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(w * 0.464, h * 0.692);
-  ctx.quadraticCurveTo(w * 0.500, h * 0.697, w * 0.536, h * 0.692);
-  ctx.stroke();
-
-  if (withStubble) {
-    ctx.fillStyle = "rgba(95,86,82,0.12)";
-    ctx.beginPath();
-    ctx.ellipse(w * 0.50, h * 0.785, w * 0.132, h * 0.088, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    for (let i = 0; i < 4200; i++) {
-      const u = 0.34 + rng() * 0.32;
-      const cy = 0.63 + rng() * 0.24;
-      const d = Math.abs(u - 0.5);
-      const inLip = d < 0.044 && cy > 0.665 && cy < 0.722;
-      const inMustache = d < 0.045 && cy >= 0.632 && cy <= 0.672;
-      const inJaw = d < 0.14 && cy > 0.722 && cy < 0.855 - d * 0.55;
-      if (inLip || (!inMustache && !inJaw)) continue;
-      ctx.fillStyle = rng() > 0.35 ? "rgba(75,68,64,0.34)" : "rgba(105,94,88,0.22)";
-      ctx.fillRect(u * w, cy * h, 1.5, 2.2);
-    }
-  }
-
-  return toTex(c, true);
-}
-
-function buildSkinMicroMaps(): { bump: THREE.CanvasTexture; rough: THREE.CanvasTexture } {
-  const [bc, bCtx] = makeCanvas(512, 512);
-  const [rc, rCtx] = makeCanvas(512, 512);
-  const rng = makePrng(7781);
-
+  aCtx.fillStyle = "#ececec";
+  aCtx.fillRect(0, 0, 256, 256);
   bCtx.fillStyle = "#808080";
-  bCtx.fillRect(0, 0, 512, 512);
-  rCtx.fillStyle = "#989898";
-  rCtx.fillRect(0, 0, 512, 512);
+  bCtx.fillRect(0, 0, 256, 256);
+  rCtx.fillStyle = "#7a7a7a";
+  rCtx.fillRect(0, 0, 256, 256);
 
-  for (const [ux, vy, rad, col] of [
-    [0.5, 0.35, 0.12, "rgba(110,110,110,0.45)"],
-    [0.5, 0.51, 0.05, "rgba(92,92,92,0.55)"],
-    [0.42, 0.51, 0.06, "rgba(116,116,116,0.4)"],
-    [0.58, 0.51, 0.06, "rgba(116,116,116,0.4)"],
-  ] as const) {
-    const g = rCtx.createRadialGradient(ux * 512, vy * 512, 2, ux * 512, vy * 512, rad * 512);
-    g.addColorStop(0, col);
-    g.addColorStop(1, "rgba(152,152,152,0)");
-    rCtx.fillStyle = g;
-    rCtx.fillRect(0, 0, 512, 512);
+  // Fine longitudinal hair strands & silky roughness variation
+  for (let i = 0; i < 420; i++) {
+    const x = rng() * 256;
+    const w = 0.9 + rng() * 1.6;
+    const bright = rng() > 0.48;
+    aCtx.fillStyle = bright ? "rgba(255,255,255,0.16)" : "rgba(45,42,40,0.14)";
+    aCtx.fillRect(x, 0, w, 256);
+    bCtx.fillStyle = bright ? "#9c9c9c" : "#646464";
+    bCtx.fillRect(x, 0, w, 256);
+    rCtx.fillStyle = bright ? "#6c6c6c" : "#8c8c8c";
+    rCtx.fillRect(x, 0, w, 256);
   }
 
-  for (let i = 0; i < 14000; i++) {
-    const tone = rng() > 0.5 ? 116 : 138;
-    bCtx.fillStyle = `rgb(${tone},${tone},${tone})`;
-    bCtx.fillRect(rng() * 512, rng() * 512, 1.3, 1.3);
-  }
-
-  return { bump: toTex(bc, false), rough: toTex(rc, false) };
-}
-
-function buildIrisTexture(): THREE.CanvasTexture {
-  const [c, ctx] = makeCanvas(256, 256);
-  const rng = makePrng(9912);
-  // Neutral bright radial fiber pattern so material color tints iris naturally
-  ctx.fillStyle = "#d8d8d8";
-  ctx.fillRect(0, 0, 256, 256);
-
-  const g = ctx.createRadialGradient(128, 128, 22, 128, 128, 124);
-  g.addColorStop(0.0, "#f2f2f2");
-  g.addColorStop(0.55, "#c6c6c6");
-  g.addColorStop(0.88, "#6a6a6a");
-  g.addColorStop(1.0, "#3a3a3a");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 256, 256);
-
-  for (let i = 0; i < 120; i++) {
-    const a = (i / 120) * Math.PI * 2 + rng() * 0.03;
-    ctx.strokeStyle = rng() > 0.45 ? "rgba(255,255,255,0.45)" : "rgba(50,50,50,0.35)";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(128 + Math.cos(a) * 28, 128 + Math.sin(a) * 28);
-    ctx.lineTo(128 + Math.cos(a) * 118, 128 + Math.sin(a) * 118);
-    ctx.stroke();
-  }
-  return toTex(c, true);
+  return {
+    map: toTex(ac, true, 2),
+    bumpMap: toTex(bc, false, 2),
+    roughnessMap: toTex(rc, false, 2),
+  };
 }
 
 function buildFabricMaps(kind: "cotton" | "denim" | "suit" | "leather"): NpcMaterialMaps {
@@ -285,10 +170,21 @@ export function getNpcTextureAtlas(): NpcTextureAtlas | null {
   if (typeof document === "undefined") return null;
   if (cachedAtlas) return cachedAtlas;
 
-  const faceClean = buildFaceDetailTexture(false);
-  const faceStubble = buildFaceDetailTexture(true);
-  const { bump: skinBump, rough: skinRoughness } = buildSkinMicroMaps();
-  const iris = buildIrisTexture();
+  const faceClean = createHeadAlbedoMap({
+    baseHex: "#ffffff",
+    feminine: false,
+    stubble: false,
+    seed: 2117,
+  });
+  const faceStubble = createHeadAlbedoMap({
+    baseHex: "#ffffff",
+    feminine: false,
+    stubble: true,
+    seed: 4199,
+  });
+  const { normalMap: skinNormal, roughnessMap: skinRoughness } = createSharedSkinReliefMaps();
+  const iris = createHumanEyeTexture("#644e39");
+  const hair = buildHairMaps();
   const cotton = buildFabricMaps("cotton");
   const denim = buildFabricMaps("denim");
   const suit = buildFabricMaps("suit");
@@ -303,9 +199,11 @@ export function getNpcTextureAtlas(): NpcTextureAtlas | null {
   cachedAtlas = {
     faceClean,
     faceStubble,
-    skinBump,
+    skinNormal,
+    skinBump: skinNormal,
     skinRoughness,
     iris,
+    hair,
     cotton,
     denim,
     suit,
@@ -313,9 +211,10 @@ export function getNpcTextureAtlas(): NpcTextureAtlas | null {
     dispose: () => {
       faceClean.dispose();
       faceStubble.dispose();
-      skinBump.dispose();
+      skinNormal.dispose();
       skinRoughness.dispose();
       iris.dispose();
+      disposeMaps(hair);
       disposeMaps(cotton);
       disposeMaps(denim);
       disposeMaps(suit);

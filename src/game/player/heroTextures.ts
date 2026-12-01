@@ -1,8 +1,14 @@
 import * as THREE from "three";
+import {
+  createHeadAlbedoMap,
+  createHumanEyeTexture,
+  createSharedSkinReliefMaps,
+} from "../characters/skinTextures.ts";
 
 export interface TextureTriplet {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
+  normalMap?: THREE.CanvasTexture;
   roughnessMap: THREE.CanvasTexture;
 }
 
@@ -45,154 +51,46 @@ function toTexture(canvas: HTMLCanvasElement, color: boolean, repeat = 1): THREE
   return tex;
 }
 
-function createHeadSkinTextures(): TextureTriplet {
-  const w = 512;
-  const h = 512;
-  const [albedoC, aCtx] = makeCanvas(w, h);
-  const [bumpC, bCtx] = makeCanvas(512, 512);
-  const [roughC, rCtx] = makeCanvas(512, 512);
-  const rng = makePrng(7319);
-
-  // Neutral warm tan skin carrier (facial features & stubble are painted cleanly into SDF vertex colors)
-  aCtx.fillStyle = "#d9a280";
-  aCtx.fillRect(0, 0, w, h);
-
-  bCtx.fillStyle = "#808080";
-  bCtx.fillRect(0, 0, 512, 512);
-  // Matte dry human skin roughness (~0.82 so roughness: 1.0 never renders plastic/greasy!)
-  rCtx.fillStyle = "#d0d0d0";
-  rCtx.fillRect(0, 0, 512, 512);
-
-  for (let i = 0; i < 12000; i++) {
-    const px = rng() * 512;
-    const py = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,222,196,0.035)" : "rgba(130,74,50,0.04)";
-    aCtx.fillRect(px, py, 2, 2);
-    const tone = rng() > 0.5 ? 118 : 138;
-    bCtx.fillStyle = `rgb(${tone},${tone},${tone})`;
-    bCtx.fillRect(px, py, 1.3, 1.3);
-  }
-
+function createHeadSkinTextures(relief: {
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+}): TextureTriplet {
+  const map = createHeadAlbedoMap({
+    baseHex: "#d49a77",
+    feminine: false,
+    stubble: true,
+    seed: 7319,
+  });
   return {
-    map: toTexture(albedoC, true),
-    bumpMap: toTexture(bumpC, false),
-    roughnessMap: toTexture(roughC, false),
+    map,
+    bumpMap: relief.normalMap,
+    normalMap: relief.normalMap,
+    roughnessMap: relief.roughnessMap,
   };
 }
 
-function createBodySkinTextures(): TextureTriplet {
-  const [albedoC, aCtx] = makeCanvas(512, 512);
-  const [bumpC, bCtx] = makeCanvas(256, 256);
-  const [roughC, rCtx] = makeCanvas(256, 256);
+function createBodySkinTextures(relief: {
+  normalMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+}): TextureTriplet {
+  const [albedoC, aCtx] = makeCanvas(256, 256);
   const rng = makePrng(9021);
-
-  const grad = aCtx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, "#cf9573");
-  grad.addColorStop(0.5, "#d89f7d");
-  grad.addColorStop(1.0, "#cb906e");
-  aCtx.fillStyle = grad;
-  aCtx.fillRect(0, 0, 512, 512);
-
-  // Subtle tonal warmth, collarbone/pectoral occlusion & muscle definition
-  const clavShade = aCtx.createRadialGradient(256, 220, 12, 256, 220, 180);
-  clavShade.addColorStop(0, "rgba(255,222,194,0.12)");
-  clavShade.addColorStop(0.65, "rgba(180,115,82,0.06)");
-  clavShade.addColorStop(1, "rgba(110,62,42,0.14)");
-  aCtx.fillStyle = clavShade;
-  aCtx.fillRect(0, 0, 512, 512);
-
-  for (let i = 0; i < 4200; i++) {
-    const x = rng() * 512;
-    const y = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,220,192,0.014)" : "rgba(130,74,50,0.015)";
-    aCtx.fillRect(x, y, 1.5, 1.5);
+  aCtx.fillStyle = "#d49a77";
+  aCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2400; i++) {
+    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,220,192,0.02)" : "rgba(130,74,50,0.02)";
+    aCtx.fillRect(rng() * 256, rng() * 256, 2, 2);
   }
-
-  bCtx.fillStyle = "#808080";
-  bCtx.fillRect(0, 0, 256, 256);
-  // Natural dry matte skin roughness (~0.83) — avoids shiny latex/plastic highlights under sunset lights
-  rCtx.fillStyle = "#d4d4d4";
-  rCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 7000; i++) {
-    const px = rng() * 256;
-    const py = rng() * 256;
-    const v = 120 + Math.floor(rng() * 18);
-    bCtx.fillStyle = `rgb(${v},${v},${v})`;
-    bCtx.fillRect(px, py, 1.2, 1.2);
-  }
-
   return {
     map: toTexture(albedoC, true),
-    bumpMap: toTexture(bumpC, false),
-    roughnessMap: toTexture(roughC, false),
+    bumpMap: relief.normalMap,
+    normalMap: relief.normalMap,
+    roughnessMap: relief.roughnessMap,
   };
 }
 
 function createEyeballTexture(): THREE.CanvasTexture {
-  // Polar-mapped texture matching SphereGeometry rotated +PI/2 around X:
-  // top rows (y = 0) sit squarely on the forward +Z apex of the eyeball.
-  const w = 256;
-  const h = 128;
-  const [c, ctx] = makeCanvas(w, h);
-  const rng = makePrng(1402);
-
-  // Clean natural off-white sclera so eye corners read crisply inside almond eyelids
-  ctx.fillStyle = "#efeae4";
-  ctx.fillRect(0, 0, w, h);
-
-  // Subtle sclera limb shading & capillary warmth toward the back/corners
-  const scleraShade = ctx.createLinearGradient(0, h * 0.18, 0, h);
-  scleraShade.addColorStop(0.0, "rgba(239,234,228,0)");
-  scleraShade.addColorStop(0.45, "rgba(182,154,144,0.12)");
-  scleraShade.addColorStop(1.0, "rgba(140,104,96,0.32)");
-  ctx.fillStyle = scleraShade;
-  ctx.fillRect(0, h * 0.18, w, h * 0.82);
-
-  // Subtle sclera capillaries
-  ctx.strokeStyle = "rgba(166,76,66,0.14)";
-  ctx.lineWidth = 1.0;
-  for (let i = 0; i < 16; i++) {
-    const x = rng() * w;
-    ctx.beginPath();
-    ctx.moveTo(x, h * 0.92);
-    ctx.quadraticCurveTo(x + (rng() - 0.5) * 14, h * 0.52, x + (rng() - 0.5) * 18, h * 0.24);
-    ctx.stroke();
-  }
-
-  // Iris band (0..0.28 * h from pole): crisp hazel-brown iris + dark limbal ring + visible sclera margin
-  const irisRows = Math.round(h * 0.28);
-  for (let y = 0; y <= irisRows; y++) {
-    const t = y / irisRows;
-    if (t < 0.36) {
-      // Crisp deep black pupil
-      ctx.fillStyle = "#08090c";
-    } else if (t > 0.84) {
-      // Dark collagen condensation limbal ring
-      ctx.fillStyle = "#18100c";
-    } else {
-      // Textured warm hazel-brown stroma
-      const s = 0.72 + 0.26 * Math.sin((t - 0.36) * 14);
-      const r = Math.round(98 * s);
-      const g = Math.round(68 * s);
-      const b = Math.round(46 * s);
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
-    }
-    ctx.fillRect(0, y, w, 1);
-  }
-
-  // Radial iris fibers
-  for (let x = 0; x < w; x += 3) {
-    ctx.fillStyle = x % 6 === 0 ? "rgba(156,110,72,0.28)" : "rgba(18,12,8,0.34)";
-    ctx.fillRect(x, Math.round(irisRows * 0.38), 1.4, Math.round(irisRows * 0.46));
-  }
-
-  // Subtle corner corneal catchlight at upper-left iris edge
-  ctx.fillStyle = "rgba(255,252,246,0.58)";
-  ctx.beginPath();
-  ctx.arc(w * 0.35, irisRows * 0.46, 3.0, 0, Math.PI * 2);
-  ctx.fill();
-
-  return toTexture(c, true);
+  return createHumanEyeTexture("#5a402c");
 }
 
 function createTankTextures(): TextureTriplet {
@@ -201,67 +99,57 @@ function createTankTextures(): TextureTriplet {
   const [roughC, rCtx] = makeCanvas(512, 512);
   const rng = makePrng(5510);
 
-  // Relaxed stone-oatmeal cotton jersey. The old sheet painted a 4 px stripe
-  // grid plus five horizontal crease bands, which moired into a plaid blanket
-  // at gameplay distance. A jersey knit has no grid: only soft vertical wales,
-  // heather grain and slow, irregular shade drift.
+  // Tailored heathered charcoal-slate cotton rib tank top: sharp silhouette
+  // contrast against warm skin and interior plaster, with subtle vertical
+  // knit wales and soft natural heathering.
   const grad = aCtx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0.0, "#d8d1c4");
-  grad.addColorStop(0.5, "#d2caba");
-  grad.addColorStop(1.0, "#c8bfae");
+  grad.addColorStop(0.0, "#3b4048");
+  grad.addColorStop(0.5, "#343940");
+  grad.addColorStop(1.0, "#2d3238");
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, 512, 512);
 
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 512, 512);
-  rCtx.fillStyle = "#e8e8e8";
+  rCtx.fillStyle = "#e6e6e6";
   rCtx.fillRect(0, 0, 512, 512);
 
-  // Vertical wales: one source column of knit, drawn with hand-wobble so the
-  // frequency never lines up into a checkerboard with the geometry.
+  // Vertical ribbed knit wales with subtle hand-wobble.
   let x = 0;
   while (x < 512) {
     const w = 1 + (rng() > 0.72 ? 1 : 0);
-    const darkness = 0.010 + rng() * 0.014;
-    aCtx.fillStyle = `rgba(96,88,76,${darkness.toFixed(3)})`;
+    const tone = rng() > 0.45 ? "rgba(255,255,255,0.032)" : "rgba(12,14,18,0.065)";
+    aCtx.fillStyle = tone;
     aCtx.fillRect(x, 0, w, 512);
-    bCtx.fillStyle = rng() > 0.5 ? "#848484" : "#7a7a7a";
+    bCtx.fillStyle = rng() > 0.5 ? "#878787" : "#787878";
     bCtx.fillRect(x, 0, w, 512);
     x += w + 1 + Math.floor(rng() * 2);
   }
 
-  // Slow irregular shade drift: the fabric looking different in the folds.
-  for (let i = 0; i < 26; i++) {
+  // Slow irregular shade drift in folds.
+  for (let i = 0; i < 24; i++) {
     const cx = rng() * 512;
     const cy = rng() * 512;
     const r = 30 + rng() * 90;
     const g = aCtx.createRadialGradient(cx, cy, 0, cx, cy, r);
     const dark = rng() > 0.5;
-    g.addColorStop(0, dark ? "rgba(108,98,84,0.085)" : "rgba(255,252,244,0.07)");
+    g.addColorStop(0, dark ? "rgba(14,16,20,0.09)" : "rgba(180,190,205,0.05)");
     g.addColorStop(1, "rgba(0,0,0,0)");
     aCtx.fillStyle = g;
     aCtx.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
 
-  // Heather grain.
-  for (let i = 0; i < 14000; i++) {
+  // Heather cotton grain.
+  for (let i = 0; i < 12000; i++) {
     const px = rng() * 512;
     const py = rng() * 512;
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,252,244,0.05)" : "rgba(106,97,83,0.05)";
+    aCtx.fillStyle = rng() > 0.5 ? "rgba(210,218,228,0.045)" : "rgba(12,14,18,0.055)";
     aCtx.fillRect(px, py, 1, 1);
-    const tone = rng() > 0.5 ? 126 : 134;
+    const tone = rng() > 0.5 ? 125 : 135;
     bCtx.fillStyle = `rgb(${tone},${tone},${tone})`;
     bCtx.fillRect(px, py, 1, 1);
-    rCtx.fillStyle = rng() > 0.5 ? "#e2e2e2" : "#efefef";
+    rCtx.fillStyle = rng() > 0.5 ? "#e0e0e0" : "#ededed";
     rCtx.fillRect(px, py, 1, 1);
-  }
-
-  // Faint slubs (thicker yarn) — enough to break the surface up close.
-  for (let i = 0; i < 90; i++) {
-    const px = rng() * 512;
-    const py = rng() * 512;
-    aCtx.fillStyle = "rgba(255,251,242,0.10)";
-    aCtx.fillRect(px, py, 1 + rng() * 2, 3 + rng() * 9);
   }
 
   return {
@@ -385,19 +273,19 @@ function createSneakerTextures(): TextureTriplet {
   const [roughC, rCtx] = makeCanvas(512, 512);
   const rng = makePrng(4471);
 
-  // Chalk white tumbled leather with subtle slate/olive side quarter stripe
-  aCtx.fillStyle = "#ece9e1";
+  // Tailored charcoal-slate nubuck sneaker with warm sand-olive heel accent
+  aCtx.fillStyle = "#484d54";
   aCtx.fillRect(0, 0, 512, 512);
 
-  // Subtle dark olive-charcoal heel & collar accent band (top & rear UV)
-  aCtx.fillStyle = "#3f4638";
+  // Subtle warm olive-sand heel & collar accent band (top & rear UV)
+  aCtx.fillStyle = "#5a5f50";
   aCtx.fillRect(0, 0, 512, 72);
-  aCtx.fillStyle = "#626a58";
+  aCtx.fillStyle = "#363a40";
   aCtx.fillRect(0, 180, 512, 26);
 
   bCtx.fillStyle = "#808080";
   bCtx.fillRect(0, 0, 512, 512);
-  rCtx.fillStyle = "#989898"; // tumbled leather semi-matte
+  rCtx.fillStyle = "#c8c8c8"; // matte nubuck suede
   rCtx.fillRect(0, 0, 512, 512);
 
   for (let i = 0; i < 6000; i++) {
@@ -467,8 +355,9 @@ function createWatchDialTexture(): THREE.CanvasTexture {
 export function createHeroTextures(): HeroTexturePack | null {
   if (typeof document === "undefined") return null;
 
-  const head = createHeadSkinTextures();
-  const bodySkin = createBodySkinTextures();
+  const relief = createSharedSkinReliefMaps();
+  const head = createHeadSkinTextures(relief);
+  const bodySkin = createBodySkinTextures(relief);
   const eyeball = createEyeballTexture();
   const tank = createTankTextures();
   const shorts = createShortsTextures();
@@ -479,6 +368,7 @@ export function createHeroTextures(): HeroTexturePack | null {
   const disposeTriplet = (t: TextureTriplet) => {
     t.map.dispose();
     t.bumpMap.dispose();
+    t.normalMap?.dispose();
     t.roughnessMap.dispose();
   };
 

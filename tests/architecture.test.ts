@@ -240,6 +240,8 @@ test("blocks off the shopfront line get a real front door and ground windows", (
     assert.equal(doors.length, 1, `${design.style} needs one front door`);
     assert.equal(role("entrance-step").length, 1);
     assert.equal(role("entrance-head").length, 1);
+    assert.equal(role("entrance-jamb").length, 2, "entrance needs left and right dressed jambs");
+    assert.equal(role("entrance-transom").length, 1, "entrance needs glazed transom");
     const [door] = doors;
     assert.ok(door.y - door.height / 2 >= 0, "door stands on the pavement");
     assert.ok(Math.abs(door.z - input.z) + door.depth / 2 <= input.w / 2, "door fits the frontage");
@@ -251,6 +253,7 @@ test("blocks off the shopfront line get a real front door and ground windows", (
       assert.ok(Math.abs(window.z - door.z) > door.depth / 2 + window.depth / 2, "glazing clears the door");
     }
     assert.ok(role("ground-sill").length === role("ground-window").length);
+    assert.ok(role("ground-mullion").length === role("ground-window").length);
   }
   // A building on the shopfront line keeps its storefront and gets no second door.
   const shopfront = designBuilding(fixture(2, { x: 20 }));

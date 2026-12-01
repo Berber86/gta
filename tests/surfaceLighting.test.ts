@@ -53,8 +53,14 @@ test("surface look has finite, physically bounded material settings for every mo
     const look = surfaceLighting(time, weather);
     for (const value of Object.values(look)) if (typeof value === "number") assert.ok(Number.isFinite(value) && value >= 0);
     assert.ok(look.asphaltRoughness <= 1);
-    assert.ok(look.asphaltMetalness <= 1);
+    assert.equal(look.asphaltMetalness <= 1, true);
     assert.match(look.asphaltTint, /^#[0-9a-f]{6}$/i);
     assert.deepEqual(look, surfaceLighting(time, weather));
+  }
+  // Clear-weather sunlit asphalt stays matte enough to avoid washed-out specular glare patches.
+  for (const time of ["morning", "day", "sunset"] as const) {
+    const dry = surfaceLighting(time, "clear");
+    assert.ok(dry.asphaltRoughness >= 0.70, `${time} dry asphalt stays matte (${dry.asphaltRoughness})`);
+    assert.ok(dry.asphaltEnvironment <= 1.10, `${time} dry asphalt env reflection stays controlled (${dry.asphaltEnvironment})`);
   }
 });

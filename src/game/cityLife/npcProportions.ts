@@ -1,3 +1,4 @@
+import { NPC_ADULT_METRICS } from "../characters/humanoidSkeleton.ts";
 import type { Pedestrian } from "./pedestrians.ts";
 
 export type NpcArchetype = "bomber" | "blazer" | "hoodie" | "chic";
@@ -44,28 +45,28 @@ export interface NpcMetrics {
   footLength: number;
 }
 
-/** Canonical 1.0x reference stature (1.76 m) before per-person height/build scaling. */
+/** Canonical 1.0x adult 8-head reference stature (1.78 m) before per-person height/build scaling. */
 export const NPC_BASE = {
-  height: 1.76,
-  ankleY: 0.086,
-  kneeY: 0.492,
-  hipY: 0.922,
-  hipHalfSpan: 0.095,
-  waistY: 1.055,
-  chestY: 1.280,
-  shoulderY: 1.412,
-  shoulderHalfSpan: 0.178,
-  neckBaseY: 1.464,
-  headCenterY: 1.616,
-  headRadiusX: 0.088,
-  headRadiusY: 0.106,
-  headRadiusZ: 0.101,
-  thighLength: 0.922 - 0.492,
-  shinLength: 0.492 - 0.086,
-  upperArmLength: 0.288,
-  forearmLength: 0.254,
-  handLength: 0.174,
-  footLength: 0.268,
+  height: NPC_ADULT_METRICS.totalHeight,
+  ankleY: NPC_ADULT_METRICS.ankleY,
+  kneeY: NPC_ADULT_METRICS.kneeY,
+  hipY: NPC_ADULT_METRICS.hipY,
+  hipHalfSpan: NPC_ADULT_METRICS.hipHalfSpan,
+  waistY: NPC_ADULT_METRICS.waistY,
+  chestY: NPC_ADULT_METRICS.chestY,
+  shoulderY: NPC_ADULT_METRICS.shoulderY,
+  shoulderHalfSpan: NPC_ADULT_METRICS.shoulderHalfSpan,
+  neckBaseY: NPC_ADULT_METRICS.neckBaseY,
+  headCenterY: NPC_ADULT_METRICS.headCenterY,
+  headRadiusX: NPC_ADULT_METRICS.headRadiusX,
+  headRadiusY: NPC_ADULT_METRICS.headRadiusY,
+  headRadiusZ: NPC_ADULT_METRICS.headRadiusZ,
+  thighLength: NPC_ADULT_METRICS.thighLength,
+  shinLength: NPC_ADULT_METRICS.shinLength,
+  upperArmLength: NPC_ADULT_METRICS.upperArmLength,
+  forearmLength: NPC_ADULT_METRICS.forearmLength,
+  handLength: 0.172,
+  footLength: 0.256,
 } as const;
 
 const EYE_COLORS = ["#6b7c59", "#4f6d82", "#5d4332", "#75603e", "#3d4e5a", "#664c38"] as const;

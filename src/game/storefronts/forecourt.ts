@@ -40,7 +40,6 @@ const FLOWERS = ["#c94f5a", "#e08a3c", "#d9c249", "#b45c9a", "#e6e0d2", "#a8483f
 const PRODUCE = ["#c9702a", "#7f9c34", "#b8352f", "#d8a83a", "#5c7f3a"];
 const BOOKS = ["#3f5d6b", "#7a4a3a", "#55603f", "#6d4b6a", "#8a7440"];
 const WOOD = "#8a623e";
-const SLATE = "#33463e";
 
 function clearOfDoor(z: number, doorZ: number, half: number): boolean {
   return Math.abs(z - doorZ) > DOOR_CLEARANCE + half;
@@ -203,38 +202,59 @@ export function planForecourt(shop: Storefront, seed: number): ForecourtPart[] {
         }
       }
     } else {
-      // An A-board: two leaves leaning together, dark slate, chalk on the face.
-      const height = random.range(0.62, 0.76);
+      // An A-board: two leaves leaning together into an A-frame (/\) with a dark slate face and chalk header.
+      const height = random.range(0.64, 0.78);
       const pitch = 0.19;
       for (const face of [-1, 1] as const) {
         parts.push({
           id: `${id}-board-${face}`,
           kind: "board",
           shape: "box",
-          x: x + face * 0.075,
+          x: x + face * 0.068,
           y: PAVEMENT_TOP + height / 2,
           z: zz,
-          width: 0.035,
+          width: 0.032,
           height,
-          depth: 0.5,
-          roll: face * pitch * -shop.direction,
-          tint: SLATE,
+          depth: 0.48,
+          // +X leaf leans -X at top (+pitch around Z); -X leaf leans +X at top (-pitch around Z)
+          roll: face * pitch,
+          tint: "#6d5034",
         });
       }
+      // Dark slate inset + chalk writing lines on the street-facing leaf
+      const streetRoll = shop.direction * pitch;
+      const slateY = height * 0.56;
+      const slateOff = (slateY - height / 2) * Math.sin(pitch);
       parts.push({
-        id: `${id}-chalk`,
+        id: `${id}-slate`,
         kind: "board",
         shape: "box",
-        // Pinned to the street-facing leaf, at the same lean.
-        x: x + shop.direction * 0.094,
-        y: PAVEMENT_TOP + height * 0.56,
+        x: x + shop.direction * (0.068 - slateOff + 0.017),
+        y: PAVEMENT_TOP + slateY,
         z: zz,
-        width: 0.004,
-        height: height * 0.5,
-        depth: 0.36,
-        roll: -pitch * shop.direction,
-        tint: "#d8d2bc",
+        width: 0.008,
+        height: height * 0.62,
+        depth: 0.39,
+        roll: streetRoll,
+        tint: "#242c30",
       });
+      for (let line = 0; line < 3; line++) {
+        const lineY = height * (0.69 - line * 0.11);
+        const lineOff = (lineY - height / 2) * Math.sin(pitch);
+        parts.push({
+          id: `${id}-chalk-${line}`,
+          kind: "board",
+          shape: "box",
+          x: x + shop.direction * (0.068 - lineOff + 0.022),
+          y: PAVEMENT_TOP + lineY,
+          z: zz,
+          width: 0.004,
+          height: line === 0 ? 0.026 : 0.016,
+          depth: line === 0 ? 0.28 : 0.22 - line * 0.03,
+          roll: streetRoll,
+          tint: line === 0 ? "#e8e1cc" : "#c8c2af",
+        });
+      }
     }
   }
   return parts;

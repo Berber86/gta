@@ -54,6 +54,23 @@ export function meshKindFor(part: BodyPart): MeshKind {
 
 export const MESH_KIND_LIST: readonly MeshKind[] = ["head", "hair", "neck", "hand", "foot", "shell", "cuff", "bag"];
 
+function shadeGeometryY(
+  geo: THREE.BufferGeometry,
+  shadeFn: (x: number, y: number, z: number) => number,
+): THREE.BufferGeometry {
+  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const s = Math.max(0.65, Math.min(1.05, shadeFn(pos.getX(i), pos.getY(i), pos.getZ(i))));
+    const lin = Math.pow(s, 2.2);
+    col[i * 3] = lin;
+    col[i * 3 + 1] = lin;
+    col[i * 3 + 2] = lin;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+
 /** Unit geometry per kind; instances scale it. */
 export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): THREE.BufferGeometry {
   const segments = detail.segments;
@@ -74,12 +91,27 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
         pos.setXYZ(i, x * 0.85 * jawTaper, y * 1.08, z * 0.96 + Math.max(0, chin) + Math.max(0, nose));
       }
       geometry.computeVertexNormals();
-      return geometry;
+      return shadeGeometryY(geometry, () => 1.0);
     }
     case "hair": {
       const segU = Math.max(8, segments + 4);
       const segV = Math.max(5, segments);
-      return new THREE.SphereGeometry(1, segU, segV, 0, Math.PI * 2, 0, Math.PI * 0.60);
+      const geometry = new THREE.SphereGeometry(1, segU, segV, 0, Math.PI * 2, 0, Math.PI * 0.62);
+      const pos = geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        let x = pos.getX(i);
+        let y = pos.getY(i);
+        let z = pos.getZ(i);
+        // Subtle crown loft + natural sideburn/nape taper so hair reads as layered locks, not a helmet
+        const frontWave = z > 0.3 && y > 0.15 ? 0.08 * (1 - Math.abs(x)) : 0;
+        const strand = 1 + 0.025 * Math.sin(Math.atan2(z, x) * 9);
+        y += frontWave;
+        x *= strand;
+        z *= strand;
+        pos.setXYZ(i, x, y, z);
+      }
+      geometry.computeVertexNormals();
+      return shadeGeometryY(geometry, (_x, y) => 0.84 + 0.16 * Math.min(1, Math.max(0, (y + 0.2) / 1.1)));
     }
     case "neck":
     case "shell":
@@ -96,16 +128,17 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
       }
       const geometry = new THREE.LatheGeometry(profile, rad);
       geometry.computeVertexNormals();
-      return geometry;
+      if (kind === "neck") return shadeGeometryY(geometry, () => 1.0);
+      return shadeGeometryY(geometry, (_x, y) => 0.92 + 0.08 * (1 - Math.abs(y) * 1.4));
     }
     case "hand": {
       const geometry = new THREE.SphereGeometry(1, Math.max(6, segments), Math.max(5, segments - 1));
       geometry.scale(0.68, 1.05, 0.90);
       geometry.computeVertexNormals();
-      return geometry;
+      return shadeGeometryY(geometry, () => 1.0);
     }
     case "foot": {
-      // Sculpted sneaker unit volume spanning [-0.5..+0.5] with rounded toe (+Z) & contoured instep
+      // Sculpted sneaker unit volume spanning [-0.5..+0.5] with rounded toe (+Z), sole flare & contoured instep
       const geo = new THREE.BoxGeometry(1, 1, 1, 4, 3, 6);
       const pos = geo.attributes.position as THREE.BufferAttribute;
       for (let i = 0; i < pos.count; i++) {
@@ -113,20 +146,18 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
         let y = pos.getY(i);
         const z = pos.getZ(i);
         const frontT = Math.max(0, z + 0.5);
-        // Taper toe width and curve top toe box downward
         const toeNarrow = frontT > 0.68 ? 1 - Math.pow((frontT - 0.68) / 0.32, 1.6) * 0.34 : 1;
-        x *= toeNarrow * (0.94 - Math.max(0, y) * 0.14);
+        const soleFlare = y < -0.18 ? 1.06 : 1.0;
+        x *= toeNarrow * soleFlare * (0.94 - Math.max(0, y) * 0.14);
         if (y > 0) {
-          // Drop height forward across instep to sleek toe bumper
           y *= Math.max(0.42, 1.0 - frontT * 0.56);
         } else if (z > 0.35) {
-          // Slight sneaker toe spring lift
           y += (z - 0.35) * 0.45;
         }
         pos.setXYZ(i, x, y, z);
       }
       geo.computeVertexNormals();
-      return geo;
+      return shadeGeometryY(geo, (_x, y) => (y < -0.18 ? 0.78 : 0.92 + 0.08 * (y + 0.5)));
     }
     case "bag": {
       const geo = new THREE.BoxGeometry(1, 1, 1, 4, 4, 3);
@@ -140,7 +171,7 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
         pos.setXYZ(i, x * topTaper * corner, y * (0.92 + 0.08 * corner), z * corner);
       }
       geo.computeVertexNormals();
-      return geo;
+      return shadeGeometryY(geo, (_x, y) => 0.88 + 0.12 * (y + 0.5));
     }
   }
 }
@@ -152,7 +183,14 @@ export function createPartGeometry(kind: MeshKind, detail: PedestrianDetail): TH
  * barrels overlap and the joint closes itself, which is cheaper and steadier than
  * hanging a sphere on every joint.
  */
-function between(from: Point3, to: Point3, radius: number, radiusEnd = radius, overlap = 0.82): THREE.Matrix4 {
+function between(
+  from: Point3,
+  to: Point3,
+  radius: number,
+  radiusEnd = radius,
+  overlap = 0.82,
+  depthScale = 1,
+): THREE.Matrix4 {
   a.set(from.x, from.y, from.z);
   b.set(to.x, to.y, to.z);
   axis.subVectors(b, a);
@@ -160,7 +198,7 @@ function between(from: Point3, to: Point3, radius: number, radiusEnd = radius, o
   if (length < 1e-4) {
     quaternion.identity();
     centre.set(from.x, from.y, from.z);
-    size.set(radius, 1e-3, radius);
+    size.set(radius, 1e-3, radius * depthScale);
     return local.compose(centre, quaternion, size);
   }
   const unit = axis.divideScalar(length);
@@ -172,7 +210,8 @@ function between(from: Point3, to: Point3, radius: number, radiusEnd = radius, o
   b.addScaledVector(unit, reachEnd);
   centre.addVectors(a, b).multiplyScalar(0.5);
   quaternion.setFromUnitVectors(up, unit);
-  size.set((radius + radiusEnd) / 2, a.distanceTo(b), (radius + radiusEnd) / 2);
+  const meanR = (radius + radiusEnd) / 2;
+  size.set(meanR, a.distanceTo(b), meanR * depthScale);
   return local.compose(centre, quaternion, size);
 }
 
@@ -246,16 +285,16 @@ export function pedestrianMatrices(
     write(part, result.multiplyMatrices(world, matrix));
   };
   const hipX = (side: -1 | 1) => pose.hip.x + side * spine.hipWidth * 0.46;
-  // The shoulder joint sits inside the deltoid, not at the outer edge of the
-  // torso, so the sleeve overlaps the chest instead of floating beside it.
-  const armX = (side: -1 | 1) => spine.chest.x + side * spine.chestWidth * 0.86;
+  // Place shoulders outboard of the chest contour so sleeves & arms never get
+  // buried inside the torso or jacket barrel.
+  const armX = (side: -1 | 1) => spine.chest.x + side * spine.chestWidth * 1.02;
 
-  // Trunk: three shells stacked along the spine, tapering waist to shoulders.
-  emit("pelvis", between(spine.hip, spine.waist, spine.hipWidth, spine.hipWidth * 0.94));
-  emit("abdomen", between(spine.waist, spine.chest, spine.waistWidth, spine.chestWidth * 0.86));
+  // Trunk: three elliptical shells stacked along the spine (width > chest depth).
+  emit("pelvis", between(spine.hip, spine.waist, spine.hipWidth, spine.hipWidth * 0.94, 0.82, 0.64));
+  emit("abdomen", between(spine.waist, spine.chest, spine.waistWidth, spine.chestWidth * 0.86, 0.82, 0.62));
   // The chest tapers to a collar narrower than the skull: a barrel that stays
   // shoulder-wide all the way to the neck reads as a bucket with a head in it.
-  emit("chest", between(spine.chest, spine.neck, spine.chestWidth * 1.04, spine.headRadius * 0.78));
+  emit("chest", between(spine.chest, spine.neck, spine.chestWidth * 1.0, spine.headRadius * 0.78, 0.82, 0.62));
   emit("neck", between(spine.neck, spine.head, spine.headRadius * 0.34, spine.headRadius * 0.38));
 
   // Head, turned and tilted on the neck.
@@ -310,16 +349,17 @@ export function pedestrianMatrices(
   }
 
   if (appearance.hasCoat) {
-    // One volume from the shoulders to the hem, flaring a little on the way down.
-    // Two shells, one per leg, read as shorts; starting at the waist read as a
-    // bathrobe. A coat hangs off the shoulders or it is not a coat.
+    // Tailored elliptical coat skirt from waist down past the hips so the chest,
+    // shoulders and swinging arms stay cleanly sculpted above it.
     const reach = Math.max(0.35, Math.min(1, appearance.coatLength));
-    const hemY = pose.hip.y - metrics.thigh * (0.15 + reach * 0.5);
+    const hemY = pose.hip.y - metrics.thigh * (0.15 + reach * 0.46);
     emit("coat", between(
-      { x: spine.chest.x, y: spine.chest.y - spine.headRadius * 0.2, z: spine.chest.z },
+      { x: spine.waist.x, y: spine.waist.y + 0.04, z: spine.waist.z },
       { x: pose.hip.x, y: hemY, z: pose.hip.z },
-      spine.chestWidth * 0.98,
-      spine.hipWidth * 1.06,
+      spine.waistWidth * 0.96,
+      spine.hipWidth * 1.08,
+      0.82,
+      0.66,
     ));
   }
 

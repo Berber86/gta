@@ -65,7 +65,7 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     // Half resolution over a tight 80 m frustum is a ~64 mm texel: enough for a
     // kerb and a wheel, which is what the reference frames show.
     shadowScale: 0.5,
-    shadowUpdatesPerSecond: 18,
+    shadowUpdatesPerSecond: 10,
     palmFronds: 11,
     trafficDetails: true,
     trafficShadows: false,
@@ -82,7 +82,7 @@ export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
     // shadow in the street was a soft blob. Medium resolution keeps the kerb line
     // readable; the update rate, not the texel, is what a phone can afford to cut.
     shadowScale: 0.5,
-    shadowUpdatesPerSecond: 8,
+    shadowUpdatesPerSecond: 5,
     // A crown of nine fronds still reads as a palm in silhouette.
     palmFronds: 9,
     trafficDetails: false,

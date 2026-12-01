@@ -97,20 +97,42 @@ export function npcLoftRings(
   return geo;
 }
 
+export function applyNpcVertexShade(
+  geo: THREE.BufferGeometry,
+  shadeAt: (p: THREE.Vector3) => number,
+): THREE.BufferGeometry {
+  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+  const col = new Float32Array(pos.count * 3);
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const s = Math.max(0.55, Math.min(1.06, shadeAt(v)));
+    const lin = Math.pow(s, 2.2);
+    col[i * 3] = lin;
+    col[i * 3 + 1] = lin;
+    col[i * 3 + 2] = lin;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+
 export function mergeNpcGeometries(list: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
   const valid = list.filter((g) => g.getAttribute("position")?.count > 0);
   if (valid.length === 0) return new THREE.BufferGeometry();
 
   let totalVerts = 0;
   let totalIdx = 0;
+  let anyColors = false;
   for (const g of valid) {
     totalVerts += g.getAttribute("position").count;
     totalIdx += g.index ? g.index.count : g.getAttribute("position").count;
+    if (g.getAttribute("color")) anyColors = true;
   }
 
   const posOut = new Float32Array(totalVerts * 3);
   const normOut = new Float32Array(totalVerts * 3);
   const uvOut = new Float32Array(totalVerts * 2);
+  const colOut = anyColors ? new Float32Array(totalVerts * 3) : null;
   const idxOut = new Uint32Array(totalIdx);
 
   let vOffset = 0;
@@ -121,6 +143,7 @@ export function mergeNpcGeometries(list: readonly THREE.BufferGeometry[]): THREE
     const pos = g.getAttribute("position") as THREE.BufferAttribute;
     const norm = g.getAttribute("normal") as THREE.BufferAttribute;
     const uv = g.getAttribute("uv") as THREE.BufferAttribute | undefined;
+    const col = g.getAttribute("color") as THREE.BufferAttribute | undefined;
 
     for (let i = 0; i < pos.count; i++) {
       const vo = (vOffset + i) * 3;
@@ -131,6 +154,12 @@ export function mergeNpcGeometries(list: readonly THREE.BufferGeometry[]): THREE
       normOut[vo] = norm.getX(i);
       normOut[vo + 1] = norm.getY(i);
       normOut[vo + 2] = norm.getZ(i);
+
+      if (colOut) {
+        colOut[vo] = col ? col.getX(i) : 1;
+        colOut[vo + 1] = col ? col.getY(i) : 1;
+        colOut[vo + 2] = col ? col.getZ(i) : 1;
+      }
 
       const uvo = (vOffset + i) * 2;
       uvOut[uvo] = uv ? uv.getX(i) : 0.5;
@@ -155,6 +184,7 @@ export function mergeNpcGeometries(list: readonly THREE.BufferGeometry[]): THREE
   out.setAttribute("position", new THREE.BufferAttribute(posOut, 3));
   out.setAttribute("normal", new THREE.BufferAttribute(normOut, 3));
   out.setAttribute("uv", new THREE.BufferAttribute(uvOut, 2));
+  if (colOut) out.setAttribute("color", new THREE.BufferAttribute(colOut, 3));
   out.setIndex(new THREE.BufferAttribute(idxOut, 1));
   return out;
 }
@@ -328,6 +358,11 @@ export function createNpcEarGeometry(side: -1 | 1): THREE.BufferGeometry {
     pos.setXYZ(i, x, y, zShift);
   }
   helix.computeVertexNormals();
+  applyNpcVertexShade(helix, (p) => {
+    const r = Math.hypot(p.y / 1.35, p.z / 0.85);
+    const concha = p.x * side > 0 && r < 0.013 ? (0.013 - r) / 0.013 : 0;
+    return 1.0 - concha * 0.22;
+  });
   return helix;
 }
 
@@ -346,7 +381,7 @@ export function createNpcEyebrowGeometry(side: -1 | 1, feminine: boolean): THREE
   return geo;
 }
 
-/** Layered 3D eye parts: sclera globe, 3D iris ring, pupil core, specular cornea cap, eyelids + lash line. */
+/** Layered 3D eye parts: sclera globe, spherical 3D iris dome, pupil core, specular cornea cap, eyelids + lash line. */
 export function createNpcEyeGeometries(): {
   sclera: THREE.BufferGeometry;
   iris: THREE.BufferGeometry;
@@ -357,13 +392,32 @@ export function createNpcEyeGeometries(): {
   lashRim: THREE.BufferGeometry;
 } {
   const sclera = new THREE.SphereGeometry(0.0110, 16, 12);
+  applyNpcVertexShade(sclera, (p) => {
+    const front = Math.max(0, p.z / 0.0110);
+    const edgeShade = (1 - front) * 0.26;
+    const upperLidAO = Math.max(0, p.y / 0.0110) * 0.14;
+    return 1.0 - edgeShade - upperLidAO;
+  });
 
-  // Convex 3D iris disc facing +Z sitting cleanly on front pole of sclera
-  const iris = new THREE.CircleGeometry(0.0054, 18);
-  iris.translate(0, 0, 0.0108);
+  // Curved spherical iris cap hugging the sclera pole cleanly from any viewing angle
+  const irisR = 0.01112;
+  const irisTheta = 0.56;
+  const irisMaxXY = irisR * Math.sin(irisTheta);
+  const iris = new THREE.SphereGeometry(irisR, 18, 10, 0, Math.PI * 2, 0, irisTheta);
+  iris.rotateX(Math.PI * 0.5);
+  const irisPos = iris.attributes.position as THREE.BufferAttribute;
+  const irisUv = iris.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < irisPos.count; i++) {
+    irisUv.setXY(
+      i,
+      0.5 + irisPos.getX(i) / (2 * irisMaxXY),
+      0.5 + irisPos.getY(i) / (2 * irisMaxXY),
+    );
+  }
+  irisUv.needsUpdate = true;
 
-  const pupil = new THREE.CircleGeometry(0.0024, 14);
-  pupil.translate(0, 0, 0.0110);
+  const pupil = new THREE.SphereGeometry(0.01122, 14, 8, 0, Math.PI * 2, 0, 0.25);
+  pupil.rotateX(Math.PI * 0.5);
 
   // Specular wet cornea cap catching reflections
   const cornea = new THREE.SphereGeometry(0.0114, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.36);
@@ -379,6 +433,7 @@ export function createNpcEyeGeometries(): {
     new THREE.Vector3(0.0105, 0.001, 0.0055),
   ]);
   const lashRim = new THREE.TubeGeometry(lashCurve, 10, 0.0009, 5, false);
+  applyNpcVertexShade(lashRim, () => 1.0);
 
   return { sclera, iris, pupil, cornea, upperLid, lowerLid, lashRim };
 }
@@ -393,34 +448,39 @@ export function createNpcBeardGeometry(): THREE.BufferGeometry {
 
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1);
-    // Hug the lower jawbone & chin cleanly below mouth without masking the lips/cheeks
-    const phi = THREE.MathUtils.lerp(-Math.PI * 0.44, -0.22, t);
-    const y = Math.sin(phi) * ryH - 0.002;
+    // Hug the lower jawbone & chin tightly below mouth without jutting out like a mask
+    const phi = THREE.MathUtils.lerp(-Math.PI * 0.43, -0.25, t);
+    const y = Math.sin(phi) * ryH - 0.001;
     const lat = Math.max(0.14, Math.cos(phi));
-    const cz = 0.009 * (1 - t * 0.5);
+    const cz = 0.007 * (1 - t * 0.5);
     rings.push({
       y,
       cz,
-      rx: rxH * lat * 0.90,
-      rz: rzH * lat * 0.96,
+      rx: rxH * lat * 0.85,
+      rz: rzH * lat * 0.90,
       deform: (theta, out) => {
         const dFront = Math.abs(angleDiff(theta, frontAngle));
         // Taper neatly behind jawline ears
-        if (dFront > 1.25) {
-          out.x *= 0.78;
+        if (dFront > 1.15) {
+          out.x *= 0.74;
           out.z -= 0.018;
         }
-        const chin = gaussian(t, 0.28, 0.26) * gaussian(dFront, 0, 0.26) * 0.013;
-        const jaw = gaussian(dFront, 0.85, 0.28) * 0.007;
+        const chin = gaussian(t, 0.26, 0.24) * gaussian(dFront, 0, 0.24) * 0.0065;
+        const jaw = gaussian(dFront, 0.82, 0.26) * 0.0040;
         // Keep mouth recess open cleanly below lower lip
-        const mouthClear = gaussian(t, 0.92, 0.20) * gaussian(dFront, 0, 0.32) * -0.016;
+        const mouthClear = gaussian(t, 0.90, 0.20) * gaussian(dFront, 0, 0.34) * -0.017;
         const len = Math.max(0.04, Math.hypot(out.x, out.z - cz));
-        out.x += (out.x / len) * (chin + jaw) * 0.55;
+        out.x += (out.x / len) * (chin + jaw) * 0.52;
         out.z += ((out.z - cz) / len) * (chin + jaw + mouthClear);
       },
     });
   }
-  return npcLoftRings(rings, 28, true, false);
+  const beard = npcLoftRings(rings, 28, true, false);
+  applyNpcVertexShade(beard, (p) => {
+    const topFade = Math.max(0, (p.y + 0.025) * 4.5);
+    return 1.0 - Math.min(0.24, topFade * 0.16);
+  });
+  return beard;
 }
 
 /**
@@ -854,17 +914,26 @@ export function createNpcNeckChestSkinGeometry(
     {
       y: NPC_BASE.neckBaseY + 0.014 - dy,
       cz: -0.002,
-      rx: feminine ? 0.053 : 0.062,
-      rz: feminine ? 0.052 : 0.060,
+      rx: feminine ? 0.057 : 0.066,
+      rz: feminine ? 0.055 : 0.063,
       deform: (theta, out) => {
         const dF = angleDiff(theta, frontAngleConst);
         out.z += gaussian(Math.abs(dF), 0.42, 0.22) * 0.004;
       },
     },
-    { y: NPC_BASE.headCenterY - 0.062 - dy, cz: 0.0, rx: feminine ? 0.049 : 0.056, rz: feminine ? 0.050 : 0.058 },
-    { y: topY, cz: 0.002, rx: feminine ? 0.048 : 0.054, rz: feminine ? 0.049 : 0.056 },
+    { y: NPC_BASE.headCenterY - 0.062 - dy, cz: 0.0, rx: feminine ? 0.053 : 0.060, rz: feminine ? 0.053 : 0.061 },
+    { y: topY, cz: 0.002, rx: feminine ? 0.051 : 0.057, rz: feminine ? 0.051 : 0.058 },
   ];
-  return npcLoftRings(rings, 26, true, true);
+  const geo = npcLoftRings(rings, 26, true, true);
+  applyNpcVertexShade(geo, (p) => {
+    const y = p.y + dy;
+    // Keep top neck pure 1.0 so faceMat/head connects seamlessly
+    const neckFade = y > NPC_BASE.neckBaseY + 0.01 ? 0 : Math.min(1, (NPC_BASE.neckBaseY + 0.01 - y) / 0.06);
+    const jugular = gaussian(p.x, 0, 0.030) * gaussian(y, NPC_BASE.shoulderY - 0.01, 0.025) * 0.10;
+    const clavicle = gaussian(Math.abs(p.x), 0.065, 0.032) * gaussian(y, NPC_BASE.shoulderY - 0.02, 0.022) * 0.08;
+    return 1.0 - neckFade * (jugular + clavicle);
+  });
+  return geo;
 }
 const frontAngleConst = Math.PI * 0.5;
 
@@ -915,6 +984,13 @@ export function createNpcTorsoGarments(
       });
     }
     const innerShirt = npcLoftRings(teeRings, 28, true, true);
+    applyNpcVertexShade(innerShirt, (p) => {
+      const y = p.y + dy;
+      const sideAO = gaussian(Math.abs(p.x), 0.125, 0.055) * 0.14;
+      const collarShadow = gaussian(y, NPC_BASE.shoulderY - 0.03, 0.03) * 0.08;
+      const hemShadow = gaussian(y, NPC_BASE.hipY - 0.01, 0.03) * 0.08;
+      return 1.0 - sideAO - collarShadow - hemShadow;
+    });
 
     // Open jacket / blazer shell wrapping back & left/right front panels (open center gap exposes innerShirt!)
     const rows = 15;
@@ -1062,6 +1138,13 @@ export function createNpcTorsoGarments(
 
     const outerGarment = mergeNpcGeometries(outerParts);
     for (const g of outerParts) g.dispose();
+    applyNpcVertexShade(outerGarment, (p) => {
+      const y = p.y + dy;
+      const armpit = gaussian(Math.abs(p.x), 0.165, 0.045) * gaussian(y, NPC_BASE.chestY + 0.03, 0.06) * 0.16;
+      const waistCrease = gaussian(y, NPC_BASE.waistY, 0.05) * 0.06;
+      const hem = gaussian(y, jacketBottom + 0.02, 0.035) * 0.10;
+      return 1.0 - armpit - waistCrease - hem;
+    });
     const trim = trimParts.length ? mergeNpcGeometries(trimParts) : null;
     for (const g of trimParts) g.dispose();
     const hardware = hwParts.length ? mergeNpcGeometries(hwParts) : null;
@@ -1125,6 +1208,13 @@ export function createNpcTorsoGarments(
     body.dispose();
     hood.dispose();
     pocket.dispose();
+    applyNpcVertexShade(outerGarment, (p) => {
+      const y = p.y + dy;
+      const armpit = gaussian(Math.abs(p.x), 0.16, 0.045) * gaussian(y, NPC_BASE.chestY + 0.03, 0.055) * 0.16;
+      const underHood = gaussian(y, NPC_BASE.shoulderY - 0.015, 0.035) * (p.z < 0.05 ? 0.12 : 0.06);
+      const pocketEdge = gaussian(y, NPC_BASE.waistY - 0.065, 0.024) * gaussian(p.x, 0, 0.10) * (p.z > 0.08 ? 0.14 : 0);
+      return 1.0 - armpit - underHood - pocketEdge;
+    });
 
     // Ribbed bottom cuff + two drawstrings + metallic aglets
     const hemRing = new THREE.TorusGeometry(0.155, 0.014, 8, 28);
@@ -1202,14 +1292,14 @@ export function createNpcTorsoGarments(
   const makeStrap = (side: -1 | 1) =>
     loftStrapAlongCurve(
       [
-        new THREE.Vector3(side * 0.088, NPC_BASE.shoulderY - 0.072 - dy, 0.086),
-        new THREE.Vector3(side * 0.086, NPC_BASE.shoulderY - 0.022 - dy, 0.068),
-        new THREE.Vector3(side * 0.084, NPC_BASE.shoulderY + 0.010 - dy, 0.020),
-        new THREE.Vector3(side * 0.084, NPC_BASE.shoulderY + 0.008 - dy, -0.026),
-        new THREE.Vector3(side * 0.088, NPC_BASE.shoulderY - 0.072 - dy, -0.076),
+        new THREE.Vector3(side * 0.072, NPC_BASE.shoulderY - 0.068 - dy, 0.078),
+        new THREE.Vector3(side * 0.070, NPC_BASE.shoulderY - 0.024 - dy, 0.056),
+        new THREE.Vector3(side * 0.068, NPC_BASE.shoulderY + 0.004 - dy, 0.015),
+        new THREE.Vector3(side * 0.068, NPC_BASE.shoulderY + 0.002 - dy, -0.024),
+        new THREE.Vector3(side * 0.072, NPC_BASE.shoulderY - 0.068 - dy, -0.068),
       ],
-      0.018,
-      0.0065,
+      0.016,
+      0.0055,
       14,
       8,
     );
@@ -1219,6 +1309,12 @@ export function createNpcTorsoGarments(
   chicBody.dispose();
   sL.dispose();
   sR.dispose();
+  applyNpcVertexShade(outerGarment, (p) => {
+    const y = p.y + dy;
+    const underBust = gaussian(y, NPC_BASE.chestY - 0.045, 0.032) * (p.z > 0.04 ? 0.12 : 0.05);
+    const armpit = gaussian(Math.abs(p.x), 0.135, 0.038) * gaussian(y, NPC_BASE.chestY + 0.02, 0.045) * 0.14;
+    return 1.0 - underBust - armpit;
+  });
 
   // Layered gold chain necklace + subtle circular pendant
   const neckChain = new THREE.TubeGeometry(
@@ -1267,6 +1363,12 @@ export function createNpcPelvisBottomParts(
     { y: topY, cz: 0.006, rx: 0.138 * (feminine ? 0.92 : 1.01), rz: 0.092 },
   ];
   const cloth = npcLoftRings(rings, 28, true, true);
+  applyNpcVertexShade(cloth, (p) => {
+    const fly = gaussian(p.x, 0, 0.024) * gaussian(p.y, -0.02, 0.045) * (p.z > 0.06 ? 0.14 : 0);
+    const waistShadow = gaussian(p.y, topY - 0.02, 0.022) * 0.10;
+    const seatShadow = gaussian(p.y, -0.065, 0.028) * 0.09;
+    return 1.0 - fly - waistShadow - seatShadow;
+  });
 
   const beltY = topY - 0.016;
   const beltRadius = 0.141 * (feminine ? 0.93 : 1.01);
@@ -1284,6 +1386,7 @@ export function createNpcPelvisBottomParts(
   }
   const belt = mergeNpcGeometries(loopParts);
   for (const g of loopParts) g.dispose();
+  applyNpcVertexShade(belt, () => 1.0);
 
   const buckle = new THREE.BoxGeometry(0.034, 0.025, 0.010);
   buckle.translate(0, beltY, 0.006 + beltRadius * 0.69);
@@ -1327,6 +1430,7 @@ export function createNpcLegParts(
       });
     }
     const upperLegCloth = npcLoftRings(sleeveRings, 22, false, true);
+    applyNpcVertexShade(upperLegCloth, (p) => 1.0 - gaussian(p.y, -0.24, 0.03) * 0.12);
 
     // Smooth seamless thigh down to patella cap
     const thighRings: NpcLoftRing[] = [];
@@ -1342,6 +1446,7 @@ export function createNpcLegParts(
       });
     }
     const thighSkin = npcLoftRings(thighRings, 20, true, true);
+    applyNpcVertexShade(thighSkin, (p) => 1.0 - gaussian(p.y, -0.23, 0.04) * 0.12);
 
     const shinRings: NpcLoftRing[] = [];
     for (let i = 0; i < 15; i++) {
@@ -1357,6 +1462,7 @@ export function createNpcLegParts(
       });
     }
     const shinSkin = npcLoftRings(shinRings, 20, true, true);
+    applyNpcVertexShade(shinSkin, (p) => 1.0 - gaussian(p.y, -0.02, 0.035) * (p.z < 0 ? 0.12 : 0.04));
     const sock = npcLoftRings(
       [
         { y: -shinLen - 0.012, rx: 0.040, rz: 0.043 },
@@ -1366,6 +1472,7 @@ export function createNpcLegParts(
       true,
       true,
     );
+    applyNpcVertexShade(sock, () => 1.0);
     return { upperLegCloth, thighSkin, shinCloth: null, shinSkin, sock };
   }
 
@@ -1405,6 +1512,11 @@ export function createNpcLegParts(
     flap.dispose();
     upperLegCloth = merged;
   }
+  applyNpcVertexShade(upperLegCloth, (p) => {
+    const topShadow = gaussian(p.y, -0.02, 0.04) * 0.10;
+    const kneeCrease = gaussian(p.y, -thighLen + 0.01, 0.04) * 0.09;
+    return 1.0 - topShadow - kneeCrease;
+  });
 
   const lowerRings: NpcLoftRing[] = [];
   for (let i = 0; i < 14; i++) {
@@ -1437,6 +1549,11 @@ export function createNpcLegParts(
     cuff.dispose();
     shinCloth = merged;
   }
+  applyNpcVertexShade(shinCloth, (p) => {
+    const kneeCrease = gaussian(p.y, -0.015, 0.04) * (p.z < 0 ? 0.12 : 0.05);
+    const hemCrease = gaussian(p.y, -shinLen + 0.04, 0.035) * 0.09;
+    return 1.0 - kneeCrease - hemCrease;
+  });
 
   const sock = npcLoftRings(
     [
@@ -1447,6 +1564,7 @@ export function createNpcLegParts(
     true,
     true,
   );
+  applyNpcVertexShade(sock, () => 1.0);
   return { upperLegCloth, thighSkin: null, shinCloth, shinSkin: null, sock };
 }
 
@@ -1487,6 +1605,11 @@ export function createNpcArmParts(
       });
     }
     const upperArmSkin = npcLoftRings(uRings, 18, true, true);
+    applyNpcVertexShade(upperArmSkin, (p) => {
+      const inner = (p.x * side < 0 ? 0.08 : 0);
+      const elbow = gaussian(p.y, -uLen + 0.015, 0.028) * (p.z > 0 ? 0.08 : 0.03);
+      return 1.0 - inner - elbow;
+    });
 
     const fRings: NpcLoftRing[] = [];
     for (let i = 0; i < 13; i++) {
@@ -1502,6 +1625,7 @@ export function createNpcArmParts(
       });
     }
     const forearmSkin = npcLoftRings(fRings, 18, true, true);
+    applyNpcVertexShade(forearmSkin, (p) => 1.0 - gaussian(p.y, 0.0, 0.03) * (p.z > 0 ? 0.08 : 0.03));
     return { upperArmCloth: null, upperArmSkin, forearmCloth: null, forearmSkin };
   }
 
@@ -1530,6 +1654,11 @@ export function createNpcArmParts(
     });
   }
   const upperArmCloth = npcLoftRings(uRings, 18, true, true);
+  applyNpcVertexShade(upperArmCloth, (p) => {
+    const inner = (p.x * side < 0 ? 0.10 : 0);
+    const elbow = gaussian(p.y, -uLen + 0.015, 0.03) * 0.08;
+    return 1.0 - inner - elbow;
+  });
 
   const fRings: NpcLoftRing[] = [];
   for (let i = 0; i < 13; i++) {
@@ -1558,6 +1687,11 @@ export function createNpcArmParts(
     cuff.dispose();
     forearmCloth = merged;
   }
+  applyNpcVertexShade(forearmCloth, (p) => {
+    const elbow = gaussian(p.y, 0.0, 0.032) * 0.10;
+    const cuffShade = gaussian(p.y, -fLen + 0.025, 0.020) * 0.08;
+    return 1.0 - elbow - cuffShade;
+  });
 
   return { upperArmCloth, upperArmSkin: null, forearmCloth, forearmSkin: null };
 }
@@ -1598,6 +1732,7 @@ export function createNpcHandParts(side: -1 | 1, feminine: boolean): {
   const palmAndThumb = mergeNpcGeometries([palm, thumb]);
   palm.dispose();
   thumb.dispose();
+  applyNpcVertexShade(palmAndThumb, (p) => 0.94 + 0.06 * Math.min(1, Math.max(0, (p.y + 0.07) / 0.06)));
 
   // Four distinct tapered sculpted fingers (Index, Middle, Ring, Pinky)
   const fingerSpecs: ReadonlyArray<{ zOff: number; len: number; r: number }> = [
@@ -1623,6 +1758,7 @@ export function createNpcHandParts(side: -1 | 1, feminine: boolean): {
   }
   const fingers = mergeNpcGeometries(fingerGeos);
   for (const g of fingerGeos) g.dispose();
+  applyNpcVertexShade(fingers, (p) => 0.94 + 0.06 * Math.min(1, Math.max(0, (p.y + 0.06) / 0.05)));
 
   return { palmAndThumb, fingers, knuckleY };
 }
@@ -1710,21 +1846,31 @@ export function createNpcFootwearParts(archetype: NpcArchetype): {
     true,
   );
 
+  applyNpcVertexShade(upper, (p) => {
+    const soleEdge = gaussian(p.y, groundY + midH, 0.012) * 0.14;
+    const tongue = gaussian(p.y, groundY + 0.066, 0.018) * gaussian(p.z, 0.075, 0.035) * 0.10;
+    return 1.0 - soleEdge - tongue;
+  });
+
   if (isLoafer) {
     // Sleek loafer vamp strap across instep
     const pennyStrap = new THREE.BoxGeometry(0.082, 0.007, 0.022);
     pennyStrap.translate(0, groundY + 0.056, 0.074);
+    applyNpcVertexShade(pennyStrap, () => 1.0);
     return { outsole, midsole, upper, laces: pennyStrap };
   }
 
   const laceBars: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 4; i++) {
     const t = i / 3;
-    const bar = new THREE.CylinderGeometry(0.0025, 0.0025, 0.044, 6);
-    bar.rotateZ(Math.PI / 2);
-    bar.rotateY(i % 2 === 0 ? 0.24 : -0.24);
-    bar.translate(0, groundY + THREE.MathUtils.lerp(0.054, 0.080, t), THREE.MathUtils.lerp(0.106, 0.058, t));
-    laceBars.push(bar);
+    for (const s of [-1, 1]) {
+      const bar = new THREE.CylinderGeometry(0.0022, 0.0022, 0.046, 6);
+      bar.rotateZ(Math.PI / 2);
+      bar.rotateY(s * 0.40);
+      bar.rotateX(-0.20);
+      bar.translate(0, groundY + THREE.MathUtils.lerp(0.054, 0.080, t), THREE.MathUtils.lerp(0.106, 0.058, t));
+      laceBars.push(bar);
+    }
   }
   const laces = mergeNpcGeometries(laceBars);
   for (const g of laceBars) g.dispose();
@@ -1872,6 +2018,7 @@ export function createWristWatchParts(side: -1 | 1): {
   const strap = new THREE.TorusGeometry(0.032, 0.0055, 6, 16);
   strap.rotateX(Math.PI / 2);
   strap.scale(0.84, 1.0, 1.06);
+  applyNpcVertexShade(strap, () => 1.0);
   const bezel = new THREE.CylinderGeometry(0.013, 0.013, 0.006, 12);
   bezel.rotateZ(Math.PI / 2);
   bezel.translate(side * 0.026, 0, 0);

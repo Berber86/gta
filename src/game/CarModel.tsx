@@ -9,6 +9,9 @@ import { useQuality } from "./performance/QualityContext";
 export interface CarModelHandle {
   setWheels: (spin: number, steer: number) => void;
   setBrake: (on: boolean) => void;
+  setReverse?: (on: boolean) => void;
+  setTurnSignal?: (dir: -1 | 0 | 1) => void;
+  setHighBeam?: (on: boolean) => void;
   group: THREE.Group | null;
 }
 
@@ -42,6 +45,7 @@ const sharedMats = {
   }),
   trim: new THREE.MeshStandardMaterial({ color: "#121417", roughness: 0.55, metalness: 0.25 }),
   chrome: new THREE.MeshStandardMaterial({ color: "#e4e7ec", roughness: 0.15, metalness: 0.96, envMapIntensity: 1.4 }),
+  rotor: new THREE.MeshStandardMaterial({ color: "#767b82", roughness: 0.34, metalness: 0.82 }),
   rubber: new THREE.MeshStandardMaterial({ color: "#111214", roughness: 0.94 }),
   rim: new THREE.MeshStandardMaterial({ color: "#c2c6ce", roughness: 0.22, metalness: 0.95, envMapIntensity: 1.3 }),
   headLamp: new THREE.MeshStandardMaterial({
@@ -61,6 +65,7 @@ function Headlight({ x, y, z }: { x: number; y: number; z: number }) {
     l.target.position.set(x * 1.6, -0.45, z + 24);
     return l;
   }, [x, y, z]);
+  useEffect(() => () => light.dispose(), [light]);
   return (
     <>
       <primitive object={light} />
@@ -94,10 +99,16 @@ function Wheel({
       </mesh>
       {detail && alloyGeo && (
         <>
+          <mesh position={[side * (width * 0.45), 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.rotor}>
+            <cylinderGeometry args={[rimR * 0.72, rimR * 0.72, 0.016, 14]} />
+          </mesh>
           <mesh position={[side * (width * 0.505), 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.trim}>
             <cylinderGeometry args={[rimR, rimR, 0.014, 16]} />
           </mesh>
           <mesh geometry={alloyGeo} material={sharedMats.rim} />
+          <mesh position={[side * (width * 0.52), 0, 0]} rotation-z={Math.PI / 2} material={sharedMats.chrome}>
+            <cylinderGeometry args={[rimR * 0.16, rimR * 0.16, 0.014, 10]} />
+          </mesh>
         </>
       )}
     </group>
@@ -111,6 +122,9 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
   const group = useRef<THREE.Group>(null);
   const wheels = useRef<THREE.Group[]>([]);
   const tailMat = useRef<THREE.MeshStandardMaterial>(null);
+  const reverseMat = useRef<THREE.MeshStandardMaterial>(null);
+  const blinkLMat = useRef<THREE.MeshStandardMaterial>(null);
+  const blinkRMat = useRef<THREE.MeshStandardMaterial>(null);
   const tailSpriteL = useRef<THREE.Sprite>(null);
   const tailSpriteR = useRef<THREE.Sprite>(null);
 
@@ -172,6 +186,13 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
       if (tailSpriteL.current) tailSpriteL.current.scale.set(scale, scale * 0.55, 1);
       if (tailSpriteR.current) tailSpriteR.current.scale.set(scale, scale * 0.55, 1);
     },
+    setReverse(on) {
+      if (reverseMat.current) reverseMat.current.emissiveIntensity = on ? 3.2 : 0;
+    },
+    setTurnSignal(dir) {
+      if (blinkLMat.current) blinkLMat.current.emissiveIntensity = dir === 1 ? 3.4 : 0;
+      if (blinkRMat.current) blinkRMat.current.emissiveIntensity = dir === -1 ? 3.4 : 0;
+    },
     get group() {
       return group.current;
     },
@@ -210,6 +231,40 @@ export const CarModel = forwardRef<CarModelHandle, Props>(function CarModel(
             />
           </mesh>
           <mesh geometry={variant.plate} material={sharedMats.plate} />
+          {/* Reverse white lamps & amber corner turn indicators */}
+          <mesh position={[0, d.taillightY - 0.08, d.taillightZ]}>
+            <boxGeometry args={[0.38, 0.045, 0.025]} />
+            <meshStandardMaterial
+              ref={reverseMat}
+              color="#d8e0e8"
+              emissive="#f4f9ff"
+              emissiveIntensity={0}
+              roughness={0.2}
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh position={[d.taillightSpan + 0.08, d.taillightY - 0.02, d.taillightZ + 0.02]}>
+            <boxGeometry args={[0.08, 0.06, 0.04]} />
+            <meshStandardMaterial
+              ref={blinkLMat}
+              color="#4f2a06"
+              emissive="#ff9f1c"
+              emissiveIntensity={0}
+              roughness={0.22}
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh position={[-(d.taillightSpan + 0.08), d.taillightY - 0.02, d.taillightZ + 0.02]}>
+            <boxGeometry args={[0.08, 0.06, 0.04]} />
+            <meshStandardMaterial
+              ref={blinkRMat}
+              color="#4f2a06"
+              emissive="#ff9f1c"
+              emissiveIntensity={0}
+              roughness={0.22}
+              toneMapped={false}
+            />
+          </mesh>
 
           {/* Subtle GTA-style headlight & brake corona sprites in low-light/sunset */}
           {glowTex && detail && lowLight && (

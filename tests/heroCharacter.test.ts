@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import * as THREE from "three";
+import { HERO_ADULT_METRICS } from "../src/game/characters/humanoidSkeleton.ts";
+import {
+  ADULT_EYE_RADIUS,
+  createAdultEyelidGeometry,
+  createUnifiedHeadNeckTorsoGeometry,
+  recessedEyeOffset,
+} from "../src/game/characters/skinnedHeadAndBody.ts";
+import { createSkinnedHeroClothing } from "../src/game/characters/skinnedClothing.ts";
 import { HERO_PROPORTIONS } from "../src/game/player/heroProportions.ts";
 import {
   createBackwardsCapParts,
@@ -24,6 +32,7 @@ import {
 } from "../src/game/player/heroGeometry.ts";
 import { computeHeroPose } from "../src/game/player/heroPose.ts";
 import { createHeroRig } from "../src/game/player/heroRig.ts";
+import { applyHeroFabricSheenShader, applyHeroSkinSssShader } from "../src/game/player/heroShaders.ts";
 import { createHeroTextures } from "../src/game/player/heroTextures.ts";
 
 function assertValidGeometry(geo: THREE.BufferGeometry, name: string) {
@@ -117,21 +126,34 @@ test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain
   assert.ok(box.max.y > 1.76 && box.max.y < 1.85, `hero total height ~1.81m (got ${box.max.y.toFixed(4)})`);
 
   let meshCount = 0;
+  let skinnedCount = 0;
   let triangleCount = 0;
+  let contactShadowFound = false;
   rig.root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
     if (!mesh.isMesh) return;
     meshCount += 1;
+    if (mesh.name === "ContactShadow") {
+      contactShadowFound = true;
+      assert.equal(mesh.castShadow, false, "contact shadow disc never casts directional shadows");
+      assert.equal(mesh.receiveShadow, false, "contact shadow disc never receives directional shadows");
+      return;
+    }
+    if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+      skinnedCount += 1;
+      assert.equal((mesh as THREE.SkinnedMesh).skeleton.bones.length, 19, "19-bone humanoid skeleton");
+    }
     assert.equal(mesh.castShadow, true, "hero meshes cast directional shadows");
     const idx = mesh.geometry.index;
     const pos = mesh.geometry.getAttribute("position");
     triangleCount += idx ? idx.count / 3 : pos.count / 3;
   });
+  assert.equal(contactShadowFound, true, "hero rig attaches ground contact shadow");
 
-  assert.ok(meshCount >= 35, `expected rich multi-part mesh hierarchy (got ${meshCount})`);
-  // The hero is a single on-screen character: its budget is raised to 30k for the
-  // sculpted SDF head (~6.2k) and five-digit hands, while every crowd NPC stays
-  // capped at 26k in npcCrowd.test.ts so the many-instance case still fits.
+  assert.ok(skinnedCount >= 10, `expected unified SkinnedMesh body & wardrobe (got ${skinnedCount})`);
+  assert.ok(meshCount >= 18 && meshCount <= 28, `expected compact skinned hierarchy (got ${meshCount})`);
+  // The hero is a single on-screen character: its budget is capped at 30k while
+  // crowd NPCs stay lower so many-instance draws remain mobile-friendly.
   assert.ok(triangleCount <= 30000, `triangle budget mobile-friendly (got ${triangleCount})`);
 
   // Rain wetness toggle & relaxed natural blink pose update cleanly
@@ -159,11 +181,34 @@ test("hero rig assembles full hierarchy, grounds sneakers near y=0, handles rain
     if (Math.abs(sPos.getY(i)) <= 0.05) chestSkinR = Math.max(chestSkinR, Math.hypot(sPos.getX(i), sPos.getZ(i)));
   }
   assert.ok(maxTankR > chestSkinR, `tank upper chest (${maxTankR.toFixed(3)}) clears chest skin (${chestSkinR.toFixed(3)})`);
+  // Tank body preserves vertex colors across mergeGeometries (prevents black-body / bright-strap mismatch)
+  const tankColors = tank.body.getAttribute("color");
+  assert.ok(tankColors && tankColors.count === tPos.count, "merged tank body retains vertex colors");
+  for (const [label, strap] of [["leftStrap", tank.leftStrap], ["rightStrap", tank.rightStrap]] as const) {
+    const nAttr = strap.getAttribute("normal");
+    let avgNy = 0;
+    for (let i = 0; i < nAttr.count; i++) avgNy += nAttr.getY(i);
+    assert.ok(avgNy / nAttr.count > 0.5, `${label} normals point upward (${(avgNy / nAttr.count).toFixed(2)})`);
+  }
   tank.body.dispose();
   tank.leftStrap.dispose();
   tank.rightStrap.dispose();
   tank.neckTrim.dispose();
   skin.dispose();
+
+  // Lower neck vertices of sculpted head blend smoothly to pure white (matching bodySkinMat)
+  // and torso neck top stays neatly inside the scaled head neck to prevent collar seams.
+  const headGeo = createHeroHeadGeometry();
+  const hPos = headGeo.getAttribute("position");
+  const hCol = headGeo.getAttribute("color");
+  let minNeckCol = 1;
+  for (let i = 0; i < hPos.count; i++) {
+    if (hPos.getY(i) < -0.115) {
+      minNeckCol = Math.min(minNeckCol, hCol.getX(i), hCol.getY(i), hCol.getZ(i));
+    }
+  }
+  assert.ok(minNeckCol >= 0.99, `lower neck vertex color should be neutral >=0.99, got ${minNeckCol.toFixed(3)}`);
+  headGeo.dispose();
 
   rig.dispose();
 });
@@ -217,6 +262,9 @@ test("createHeroRig lightweight mode replaces physical shaders with standard mat
     if (mat instanceof THREE.MeshPhysicalMaterial) litePhysical++;
     if (mat.userData?.skinSss) liteSkinSss++;
     if (mat.userData?.fabricSheen) liteFabricSheen++;
+    if (mat instanceof THREE.MeshStandardMaterial) {
+      assert.equal(mat.bumpMap, null, "lightweight hero omits bumpMap derivative overhead");
+    }
     if (mesh.castShadow) liteShadows++;
   });
 
@@ -224,9 +272,151 @@ test("createHeroRig lightweight mode replaces physical shaders with standard mat
   assert.equal(litePhysical, 0, "lightweight tier avoids MeshPhysicalMaterial");
   assert.ok(liteSkinSss > 0, "lightweight tier retains custom wrapped-diffuse SSS skin shader");
   assert.ok(liteFabricSheen > 0, "lightweight tier retains custom fabric micro-sheen shader");
-  assert.ok(liteMeshes >= 35, "lightweight hero keeps full silhouette hierarchy");
+  assert.ok(liteMeshes >= 18 && liteMeshes <= 28, "lightweight hero keeps unified skinned silhouette");
   assert.ok(liteShadows > 10 && liteShadows < fullShadows, "lightweight hero prunes micro shadow meshes");
+
+  // Every mesh with vertexColors enabled must carry a matching color attribute,
+  // and upper eyelids stay flattened to match the almond eyeball z-depth.
+  for (const rig of [full, lite]) {
+    rig.eyelidL.geometry.computeBoundingBox();
+    const lidDepth = rig.eyelidL.geometry.boundingBox!.max.z - rig.eyelidL.geometry.boundingBox!.min.z;
+    assert.ok(lidDepth < 0.018, "eyelids hug recessed almond eyeballs");
+    rig.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      const mat = obj.material as THREE.MeshStandardMaterial;
+      if (mat.vertexColors) {
+        const col = obj.geometry.getAttribute("color");
+        const pos = obj.geometry.getAttribute("position");
+        assert.ok(col && col.count === pos.count, "vertexColors material mesh has matching color attribute");
+      }
+    });
+  }
 
   full.dispose();
   lite.dispose();
 });
+
+test("hero skin SSS and fabric sheen shaders inject valid GLSL into Three.js standard and physical shaders", () => {
+  for (const [label, Mat, baseFrag] of [
+    ["standard", THREE.MeshStandardMaterial, THREE.ShaderLib.standard.fragmentShader],
+    ["physical", THREE.MeshPhysicalMaterial, THREE.ShaderLib.physical.fragmentShader],
+  ] as const) {
+    const skin = new Mat({ color: 0xd9a280 });
+    applyHeroSkinSssShader(skin);
+    const skinShader = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: baseFrag,
+    };
+    skin.onBeforeCompile(skinShader as never, null as never);
+    assert.ok(skinShader.fragmentShader.includes("charWrap"), `${label} skin shader injects charWrap SSS`);
+    assert.ok(skinShader.fragmentShader.includes("charSss"), `${label} skin shader injects charSss tint`);
+    assert.ok(skinShader.fragmentShader.includes("charRim"), `${label} skin shader injects dermal rim`);
+    assert.equal(skinShader.fragmentShader.includes("#include <lights_physical_pars_fragment>"), false);
+    skin.dispose();
+
+    const fabric = new Mat({ color: 0x3b4048 });
+    applyHeroFabricSheenShader(fabric, 0x8a929e);
+    const fabricShader = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.standard.vertexShader,
+      fragmentShader: baseFrag,
+    };
+    fabric.onBeforeCompile(fabricShader as never, null as never);
+    assert.ok(fabricShader.fragmentShader.includes("uFabricSheenTint"), `${label} fabric declares tint uniform`);
+    assert.ok(fabricShader.fragmentShader.includes("charFabricRim"), `${label} fabric injects grazing rim`);
+    fabric.dispose();
+  }
+});
+
+test("hero headAndTorso avoids arm-bone wing weights and tank clears torso skin with zero clipping", () => {
+  const rig = createHeroRig(null);
+  rig.root.position.set(16, 0.15, -42);
+  rig.root.rotation.y = 0.8;
+  rig.applyPose(computeHeroPose(1.3, 6.2, 1.0, 0.4, 0.2));
+  rig.root.updateMatrixWorld(true);
+
+  const headAndTorso = rig.root.getObjectByName("HeroHeadAndTorso") as THREE.SkinnedMesh;
+  assert.ok(headAndTorso && headAndTorso.isSkinnedMesh, "HeroHeadAndTorso skinned mesh found");
+  const si = headAndTorso.geometry.getAttribute("skinIndex");
+  const sw = headAndTorso.geometry.getAttribute("skinWeight");
+  for (let i = 0; i < si.count; i++) {
+    for (let k = 0; k < 4; k++) {
+      const b = si.getComponent(i, k);
+      const w = sw.getComponent(i, k);
+      const isArmBone = (b >= 6 && b <= 8) || (b >= 10 && b <= 12);
+      assert.ok(!(isArmBone && w > 1e-4), `vertex ${i} on headAndTorso has zero arm-bone weight`);
+    }
+  }
+
+  const v = new THREE.Vector3();
+  headAndTorso.skeleton.update();
+  for (let i = 0; i < headAndTorso.geometry.getAttribute("position").count; i++) {
+    headAndTorso.getVertexPosition(i, v);
+    assert.ok(Math.hypot(v.x, v.z) < 0.45, `deformed hero torso vertex stays compact (r=${Math.hypot(v.x, v.z).toFixed(3)})`);
+  }
+  rig.dispose();
+
+  const body = createUnifiedHeadNeckTorsoGeometry(HERO_ADULT_METRICS, false);
+  const cloth = createSkinnedHeroClothing(HERO_ADULT_METRICS);
+  const bPos = body.getAttribute("position");
+  const tPos = cloth.tank.getAttribute("position");
+  for (let i = 0; i < tPos.count; i++) {
+    const tx = tPos.getX(i), ty = tPos.getY(i), tz = tPos.getZ(i);
+    if (ty < 1.07 || ty > 1.38 || Math.hypot(tx, tz) < 0.05) continue;
+    const ta = Math.atan2(tx, tz);
+    for (let j = 0; j < bPos.count; j++) {
+      const by = bPos.getY(j);
+      if (Math.abs(by - ty) > 0.022) continue;
+      const bx = bPos.getX(j), bz = bPos.getZ(j);
+      let da = Math.atan2(bx, bz) - ta;
+      while (da > Math.PI) da -= Math.PI * 2;
+      while (da < -Math.PI) da += Math.PI * 2;
+      if (Math.abs(da) <= 0.12) {
+        assert.ok(Math.hypot(tx, tz) - Math.hypot(bx, bz) > 0.001, `tank vertex clears torso skin at y=${ty.toFixed(3)}`);
+      }
+    }
+  }
+  body.dispose();
+  cloth.tank.dispose();
+  cloth.shorts.dispose();
+  cloth.belt.dispose();
+  cloth.buckle.dispose();
+});
+
+test("hero eye sockets reveal recessed eyeballs & eyelids while eyelids keep neutral skin UVs", () => {
+  const body = createUnifiedHeadNeckTorsoGeometry(HERO_ADULT_METRICS, false);
+  const pos = body.getAttribute("position");
+  const eyePos = recessedEyeOffset(HERO_ADULT_METRICS, false);
+  const eyeY = HERO_ADULT_METRICS.headCenterY + eyePos.y;
+  const eyeFrontZ = eyePos.z + ADULT_EYE_RADIUS * 0.72;
+
+  let nearestEyeDist = Infinity;
+  let socketZ = 0;
+  let noseTipZ = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    if (pz <= 0) continue;
+    const dEye = Math.hypot(px - eyePos.x, py - eyeY);
+    if (dEye < nearestEyeDist) {
+      nearestEyeDist = dEye;
+      socketZ = pz;
+    }
+    if (Math.abs(px) < 0.012 && Math.abs(py - (HERO_ADULT_METRICS.headCenterY - 0.025)) < 0.01) {
+      noseTipZ = Math.max(noseTipZ, pz);
+    }
+  }
+  assert.ok(eyeFrontZ - socketZ > 0.004, `eyeball protrudes cleanly from orbital floor (${eyeFrontZ.toFixed(4)} vs ${socketZ.toFixed(4)})`);
+  assert.ok(eyeFrontZ < noseTipZ - 0.015, `eyeball remains recessed behind nasal bridge (${eyeFrontZ.toFixed(4)} < ${noseTipZ.toFixed(4)})`);
+
+  const lids = createAdultEyelidGeometry();
+  for (const [label, geo] of [["upperLid", lids.upper], ["lowerLid", lids.lower]] as const) {
+    const uv = geo.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) {
+      assert.ok(Math.abs(uv.getX(i) - 0.10) < 1e-4 && Math.abs(uv.getY(i) - 0.02) < 1e-4, `${label} pins neutral skin UV`);
+    }
+    geo.dispose();
+  }
+  body.dispose();
+});
+

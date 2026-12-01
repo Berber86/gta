@@ -193,25 +193,25 @@ function BinsAndPiles({ plan, high }: { plan: StreetLitterPlan; high: boolean })
   }, [drums, steel, bagPiles, cardboard, crates, bagIndex, cardIndex, crateIndex]);
 
   return <>
-    <instancedMesh ref={drumRef} args={[undefined, materials.drum, Math.max(1, drums.length)]} castShadow={high} receiveShadow>
+    <instancedMesh ref={drumRef} args={[undefined, materials.drum, Math.max(1, drums.length)]} castShadow={high} receiveShadow={high}>
       <cylinderGeometry args={[0.27, 0.24, 0.8, 10]} />
     </instancedMesh>
     <instancedMesh ref={drumLidRef} args={[undefined, materials.lid, Math.max(1, drums.length)]} castShadow={high}>
       <cylinderGeometry args={[0.29, 0.29, 0.06, 10]} />
     </instancedMesh>
-    <instancedMesh ref={steelRef} args={[undefined, materials.steel, Math.max(1, steel.length)]} castShadow={high} receiveShadow>
+    <instancedMesh ref={steelRef} args={[undefined, materials.steel, Math.max(1, steel.length)]} castShadow={high} receiveShadow={high}>
       <boxGeometry args={[0.46, 0.84, 0.4]} />
     </instancedMesh>
     <instancedMesh ref={steelLidRef} args={[undefined, materials.lid, Math.max(1, steel.length)]} castShadow={high}>
       <boxGeometry args={[0.5, 0.06, 0.44]} />
     </instancedMesh>
-    <instancedMesh ref={bagRef} args={[undefined, materials.bags, Math.max(1, bagCount)]} castShadow={high} receiveShadow>
+    <instancedMesh ref={bagRef} args={[undefined, materials.bags, Math.max(1, bagCount)]} castShadow={high} receiveShadow={high}>
       <icosahedronGeometry args={[0.32, 1]} />
     </instancedMesh>
-    <instancedMesh ref={cardboardRef} args={[undefined, materials.cardboard, Math.max(1, cardboardCount)]} castShadow={high} receiveShadow>
+    <instancedMesh ref={cardboardRef} args={[undefined, materials.cardboard, Math.max(1, cardboardCount)]} castShadow={high} receiveShadow={high}>
       <boxGeometry args={[0.66, 0.055, 0.86]} />
     </instancedMesh>
-    <instancedMesh ref={crateRef} args={[undefined, materials.crate, Math.max(1, crateCount)]} castShadow={high} receiveShadow>
+    <instancedMesh ref={crateRef} args={[undefined, materials.crate, Math.max(1, crateCount)]} castShadow={high} receiveShadow={high}>
       <boxGeometry args={[0.4, 0.28, 0.3]} />
     </instancedMesh>
   </>;

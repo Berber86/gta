@@ -77,31 +77,36 @@ export function repairPatchTexture(seed = 311): THREE.CanvasTexture {
   return tex(element);
 }
 
-/** A replacement slab: cleaner concrete, one joint, a slightly different grey. */
+/** A replacement slab: weathered concrete blended subtly into the surrounding pavers. */
 export function replacedSlabTexture(seed = 512): THREE.CanvasTexture {
   const [element, ctx] = canvas(128);
   const random = new Random(seed);
-  ctx.fillStyle = "#c3bdb0";
+  ctx.fillStyle = "#7a7872";
   ctx.fillRect(0, 0, 128, 128);
   const img = ctx.getImageData(0, 0, 128, 128);
   for (let i = 0; i < img.data.length; i += 4) {
-    const n = (random.next() - 0.5) * 18;
+    const n = (random.next() - 0.5) * 20;
     img.data[i] += n;
     img.data[i + 1] += n;
     img.data[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
-  for (let i = 0; i < 320; i++) {
-    ctx.fillStyle = random.chance(0.5) ? "rgba(255,252,244,0.14)" : "rgba(52,46,38,0.1)";
+  for (let i = 0; i < 340; i++) {
+    ctx.fillStyle = random.chance(0.5) ? "rgba(240,236,226,0.10)" : "rgba(44,40,34,0.14)";
     ctx.fillRect(random.range(0, 128), random.range(0, 128), random.range(1, 2.6), random.range(1, 2.2));
   }
-  // Joint: darker on the slab edge, with a thin highlight behind it.
-  ctx.fillStyle = "rgba(58,52,44,0.45)";
-  ctx.fillRect(0, 0, 128, 4);
-  ctx.fillRect(0, 0, 4, 128);
-  ctx.fillStyle = "rgba(250,246,236,0.22)";
-  ctx.fillRect(0, 4, 128, 1.6);
-  ctx.fillRect(4, 0, 1.6, 128);
+  // Hairline perimeter joint without harsh bright edges.
+  ctx.strokeStyle = "rgba(42,38,32,0.42)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(1.5, 1.5, 125, 125);
+  // Soften the outer 6px margin so replaced concrete feathers smoothly onto the slab grid.
+  ctx.globalCompositeOperation = "destination-out";
+  const edge = ctx.createRadialGradient(64, 64, 46, 64, 64, 84);
+  edge.addColorStop(0, "rgba(0,0,0,0)");
+  edge.addColorStop(0.75, "rgba(0,0,0,0.22)");
+  edge.addColorStop(1, "rgba(0,0,0,0.85)");
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, 128, 128);
   return tex(element);
 }
 

@@ -66,11 +66,30 @@ function RendererSize({ onSize }: { onSize: (size: { width: number; height: numb
  */
 function ShadowFollow({ target, profile, tier }: { target: React.RefObject<THREE.DirectionalLight | null>; profile: AtmosphereProfile; tier: QualityTier }) {
   const extent = shadowExtent(profile);
-  const mapSize = shadowMapSize(qualityProfile(tier), 2048);
+  const quality = qualityProfile(tier);
+  const mapSize = shadowMapSize(quality, 2048);
   const texel = (extent * 2) / mapSize;
-  useFrame(() => {
+  const accumulator = useRef(0);
+  useLayoutEffect(() => {
     const light = target.current;
     if (!light) return;
+    const focus = focusPosition();
+    const anchorX = Math.round(focus.x / texel) * texel;
+    const anchorZ = Math.round(focus.z / texel) * texel;
+    const direction = shadowDirection(profile.sunDirection);
+    light.position.set(anchorX + direction.x * 70, direction.y * 70, anchorZ + direction.z * 70);
+    light.target.position.set(anchorX, 0, anchorZ);
+    light.target.updateMatrixWorld();
+  }, [target, profile, texel]);
+  useFrame((_, delta) => {
+    const light = target.current;
+    if (!light) return;
+    if (tier !== "high") {
+      accumulator.current += Math.min(delta, 0.1);
+      const interval = 1 / Math.max(1, quality.shadowUpdatesPerSecond);
+      if (accumulator.current < interval) return;
+      accumulator.current = 0;
+    }
     // Snap the anchor to the texel grid in light space; without this the whole
     // shadow map shimmers as the car creeps forward.
     const focus = focusPosition();
@@ -101,16 +120,20 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
     c.near = 5;
     c.far = 260;
     c.updateProjectionMatrix();
-    l.shadow.bias = -0.0004;
+    l.shadow.bias = tier === "low" ? -0.0007 : -0.0004;
     l.shadow.normalBias = 0.035;
     l.shadow.needsUpdate = true;
-  }, [profile]);
+  }, [profile, tier]);
   return (
     <>
       <ShadowController target={sun} tier={tier} />
       <ShadowFollow target={sun} profile={profile} tier={tier} />
       <directionalLight ref={sun} color={profile.sunColor} intensity={profile.sunIntensity} position={[shadowDirection(profile.sunDirection).x * 70, shadowDirection(profile.sunDirection).y * 70, shadowDirection(profile.sunDirection).z * 70]} castShadow />
-      <hemisphereLight color={profile.skyColor} groundColor={profile.groundColor} intensity={profile.hemisphereIntensity} />
+      <hemisphereLight
+        color={profile.skyColor}
+        groundColor={profile.groundColor}
+        intensity={tier === "high" ? profile.hemisphereIntensity : profile.hemisphereIntensity * 1.08}
+      />
       <SkyFill profile={profile} />
       <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
       <PlayerCar headlights={quality.pointLights.headlights} />
@@ -119,7 +142,7 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
   );
 }
 
-function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
+function ProceduralEnvironment({ profile, tier }: { profile: AtmosphereProfile; tier: QualityTier }) {
   const grad = useMemo(() => createSkyTexture(profile), [profile]);
   const sun = useMemo(() => {
     const direction = normalizedDirection(profile.sunDirection);
@@ -129,7 +152,7 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
   useEffect(() => () => grad.dispose(), [grad]);
   const reflection = surfaceLighting(profile.id, useSettings((state) => state.preferences.weather));
   return (
-    <Environment resolution={128} frames={1} background={false}>
+    <Environment resolution={tier === "high" ? 128 : 64} frames={1} background={false}>
       <mesh scale={200}>
         <sphereGeometry args={[1, 32, 16]} />
         <meshBasicMaterial map={grad} side={THREE.BackSide} />
@@ -141,6 +164,8 @@ function ProceduralEnvironment({ profile }: { profile: AtmosphereProfile }) {
       {/* Lateral boulevard warm reflection strips give vehicle flanks & windows GTA V canyon highlights. */}
       <Lightformer form="rect" intensity={0.58} color={profile.sunGlow} scale={[180, 12, 1]} position={[-110, 9, 0]} rotation-y={Math.PI / 2} />
       <Lightformer form="rect" intensity={0.46} color={profile.skyMiddle} scale={[180, 12, 1]} position={[110, 9, 0]} rotation-y={-Math.PI / 2} />
+      {/* Ground-plane bounce keeps car sills, chrome trim, and glass from reflecting bright sky from underneath. */}
+      <Lightformer form="rect" intensity={0.28} color={profile.skyGround} scale={[260, 260, 1]} position={[0, -45, 0]} rotation-x={-Math.PI / 2} />
     </Environment>
   );
 }
@@ -182,7 +207,7 @@ function Effects({ tier, bloom }: { tier: QualityTier; bloom: number }) {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {quality.ao ? <N8AO aoRadius={1.22} intensity={1.65} distanceFalloff={0.95} quality="low" halfRes color="#1a1008" /> : <></>}
-      <Bloom resolutionScale={0.5} intensity={bloom * 0.9 * quality.bloom} luminanceThreshold={1.04} luminanceSmoothing={0.26} mipmapBlur radius={0.7} />
+      <Bloom resolutionScale={0.5} intensity={bloom * 0.96 * quality.bloom} luminanceThreshold={0.98} luminanceSmoothing={0.26} mipmapBlur radius={0.74} />
       {/* EffectComposer forces gl.toneMapping = NoToneMapping; apply ACES Filmic here (ToneMappingMode.ACES_FILMIC = 6) so high tier matches medium/low. */}
       <ToneMapping mode={6} />
       <HueSaturation saturation={0.07} />
@@ -237,11 +262,11 @@ export function Scene() {
     (profile.streetLights >= 0.5 || (tier === "high" && profile.streetLights > 0));
   return (
     <Canvas
-      shadows="soft"
+      shadows={tier === "high" ? "soft" : tier === "medium" ? "percentage" : "basic"}
       dpr={ratio}
       camera={{ fov: 60, near: 0.3, far: 1600, position: [0, 3, 8] }}
       gl={{
-        antialias: true,
+        antialias: tier !== "low",
         powerPreference: "high-performance",
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 0.95,
@@ -269,7 +294,7 @@ export function Scene() {
         horizonPower={profile.horizonPower}
       />
       <Suspense fallback={null}>
-        <ProceduralEnvironment key={`${timeOfDay}-${weather}`} profile={profile} />
+        <ProceduralEnvironment key={`${timeOfDay}-${weather}-${tier}`} profile={profile} tier={tier} />
         <CloudCover profile={profile} count={tierQuality.clouds * CLOUDS_PER_SLOT} cells={tier === "high" ? 2 : 1} />
         <Lighting profile={profile} tier={tier} />
         {enableLampPointLights && <CityIllumination key={worldScope} intensity={profile.streetLights} tier={tier} scope={worldScope} />}
