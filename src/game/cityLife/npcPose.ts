@@ -48,6 +48,7 @@ export interface NpcPoseInput {
   wave: number;
   lookAtYaw: number;
   rain: boolean;
+  socialGlance?: number;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -85,10 +86,11 @@ export function computeNpcPose(input: NpcPoseInput): NpcPose {
   const torsoYaw = -Math.sin(input.gait) * (input.feminine ? 0.065 : 0.095) * swingScale * move;
   const torsoRoll = -idleSway * 0.020;
 
-  // Head look: gazes around when waiting, turns slightly toward player when waving
+  // Head look: gazes around when waiting, turns naturally toward player on close approach/horn/wave
   const waitGlance = Math.sin(input.idleTime * 0.62) * 0.24 * (1 - move);
   const walkGlance = Math.sin(input.idleTime * 0.38) * 0.08 * move;
-  const headYaw = lerp(waitGlance + walkGlance - torsoYaw * 0.45, clamp(input.lookAtYaw, -0.75, 0.75), input.wave);
+  const engage = Math.max(input.wave, clamp(input.socialGlance ?? 0, 0, 1));
+  const headYaw = lerp(waitGlance + walkGlance - torsoYaw * 0.45, clamp(input.lookAtYaw, -0.75, 0.75), engage);
   const headPitch = -torsoPitch * 0.65 + (input.rain ? 0.06 : Math.sin(input.idleTime * 0.55) * 0.025);
 
   const solveLeg = (phase: number, side: -1 | 1): NpcLegAngles => {

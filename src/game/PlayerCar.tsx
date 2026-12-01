@@ -144,6 +144,8 @@ export function PlayerCar({ headlights = true }: { headlights?: boolean }) {
     model.current?.setWheels(car.wheelSpin, car.steerVis);
     model.current?.setBrake(isDrivingMode && brake > 0 && car.speed > 0.5);
     model.current?.setReverse?.(isDrivingMode && (car.speed < -0.5 || (brake > 0 && car.speed <= 0.5)));
+    const blinkOn = isDrivingMode && Math.abs(steerIn) > 0.32 && Math.sin(performance.now() * 0.011) > 0;
+    model.current?.setTurnSignal?.(blinkOn ? (steerIn > 0 ? 1 : -1) : 0);
     soundEngine.updateFrame({
       active: st.phase === "playing" && !st.paused,
       driving: isDrivingMode,

@@ -10,6 +10,13 @@ import { createNpcRig } from "../src/game/cityLife/npcRig.ts";
 import { pedestrianDetail } from "../src/game/cityLife/appearance.ts";
 import { createPartGeometry, MESH_KIND_LIST, pedestrianMatrices } from "../src/game/cityLife/bodyGeometry.ts";
 import { bodyMetrics, walkPose } from "../src/game/cityLife/anatomy.ts";
+import {
+  clearActivePedestrians,
+  isCarHornAlertActive,
+  recordActivePedestrian,
+  resolveCrowdSeparation,
+  triggerCarHornAlert,
+} from "../src/game/cityLife/pedestrianProximity.ts";
 
 function assertValidBufferGeo(geo: THREE.BufferGeometry, name: string) {
   const pos = geo.getAttribute("position");
@@ -333,6 +340,35 @@ test("NPC spherical eyes, vertex-shaded garments, and skin/fabric shaders stay v
     assert.ok(fabricCount >= 3, `NPC rig (lite=${lite}) enables fabric sheen shader`);
     rig.dispose();
   }
+});
+
+test("crowd separation pushes walker clear of sidewalk pedestrians and horn triggers social glance", () => {
+  clearActivePedestrians();
+  recordActivePedestrian(10, -20, 0.30);
+  const separated = resolveCrowdSeparation(10.12, -20.0, 0.35);
+  assert.ok(Math.hypot(separated.x - 10, separated.z + 20) > 0.35, "walker separates smoothly around pedestrian");
+  const clear = resolveCrowdSeparation(14, -20, 0.35);
+  assert.equal(clear.x, 14);
+  assert.equal(clear.z, -20);
+  clearActivePedestrians();
+
+  triggerCarHornAlert(500);
+  assert.equal(isCarHornAlertActive(), true, "horn alert activates briefly for nearby pedestrians");
+
+  const glancing = computeNpcPose({
+    gait: 0,
+    idleTime: 0.4,
+    waiting: false,
+    speed: 1.4,
+    armSwing: 1,
+    handsInPockets: false,
+    feminine: false,
+    wave: 0,
+    lookAtYaw: 0.65,
+    rain: false,
+    socialGlance: 0.85,
+  });
+  assert.ok(glancing.headYaw > 0.45, `social glance turns head toward hero/horn (got ${glancing.headYaw.toFixed(3)})`);
 });
 
 

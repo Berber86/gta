@@ -50,6 +50,7 @@ export interface NpcRig {
     wave: number,
     lookAtYaw: number,
     rain: boolean,
+    socialGlance?: number,
   ) => void;
   dispose: () => void;
 }
@@ -659,6 +660,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
     wave: number,
     lookAtYaw: number,
     rain: boolean,
+    socialGlance = 0,
   ): void => {
     if (boundId !== person.id) {
       bindPerson(person);
@@ -675,6 +677,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       wave,
       lookAtYaw,
       rain,
+      socialGlance,
     });
     applyPose(pose);
   };

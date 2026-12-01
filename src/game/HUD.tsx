@@ -1,5 +1,7 @@
 import { useEffect, useCallback, useMemo, useRef, useState } from "react";
 import { useGame } from "./store";
+import { traffic } from "./Traffic";
+import { triggerCarHornAlert } from "./cityLife/pedestrianProximity";
 import { inputManager } from "./controls";
 import { walkInputManager, type WalkDigitalControl } from "./player/walkControls";
 import {
@@ -203,6 +205,17 @@ function CameraLookLayer() {
   );
 }
 
+function trafficExitObstacles() {
+  return traffic
+    .filter((t) => Math.abs(t.z) < 5000)
+    .map((t) => ({
+      x: t.x,
+      z: t.z,
+      halfX: t.axis === "x" ? 2.45 : 1.0,
+      halfZ: t.axis === "x" ? 1.0 : 2.45,
+    }));
+}
+
 function useKeyboard() {
   useEffect(() => {
     const drivingMap: Record<string, Key> = {
@@ -257,7 +270,7 @@ function useKeyboard() {
       }
       if (state.phase !== "playing" || state.paused) return;
       if (e.code === "KeyF") {
-        if (!e.repeat) state.toggleVehicle();
+        if (!e.repeat) state.toggleVehicle(trafficExitObstacles());
         e.preventDefault();
         return;
       }
@@ -266,6 +279,7 @@ function useKeyboard() {
           if (!e.repeat) {
             soundEngine.unlock();
             soundEngine.playHorn();
+            triggerCarHornAlert();
           }
           e.preventDefault();
           return;
@@ -537,7 +551,7 @@ function VehicleActionButton() {
         type="button"
         disabled={!canExitCar}
         onClick={(e) => {
-          useGame.getState().exitCar();
+          useGame.getState().exitCar(trafficExitObstacles());
           e.currentTarget.blur();
         }}
         onContextMenu={(e) => e.preventDefault()}

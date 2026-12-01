@@ -8,6 +8,7 @@ import { useQuality } from "./performance/QualityContext";
 import { useSettings } from "./settings/store";
 import { recordDriving, recordImpact } from "./telemetry/store";
 import { soundEngine } from "./audio/soundEngine";
+import { resolveCrowdSeparation } from "./cityLife/pedestrianProximity";
 import { shopkeeperGreeting } from "./storefronts/shopkeepers";
 import { createHeroTextures } from "./player/heroTextures";
 import { createHeroRig } from "./player/heroRig";
@@ -166,8 +167,13 @@ export function PlayerCharacter() {
       const stepZ = player.z + moveZ * player.speed * dt;
       const vehiclePose = { x: car.x, z: car.z, heading: car.heading };
       const resolved = resolveWalkMove(player.x, player.z, stepX, stepZ, PLAYER_RADIUS, vehiclePose, st.worldScope);
-      player.x = resolved.x;
-      player.z = resolved.z;
+      const crowd = resolveCrowdSeparation(resolved.x, resolved.z, PLAYER_RADIUS);
+      const safeCrowd =
+        crowd.x !== resolved.x || crowd.z !== resolved.z
+          ? resolveWalkMove(resolved.x, resolved.z, crowd.x, crowd.z, PLAYER_RADIUS, vehiclePose, st.worldScope)
+          : resolved;
+      player.x = safeCrowd.x;
+      player.z = safeCrowd.z;
 
       // Traffic collisions on foot
       player.hitCooldown = Math.max(0, player.hitCooldown - dt);

@@ -11,6 +11,7 @@ import { faceTexture } from "./faceTexture";
 import { useQuality } from "../performance/QualityContext";
 import { createNpcRig, type NpcRig } from "./npcRig";
 import { getNpcTextureAtlas } from "./npcTextures";
+import { clearActivePedestrians, isCarHornAlertActive, recordActivePedestrian } from "./pedestrianProximity";
 import { applyHeroFabricSheenShader, applyHeroSkinSssShader } from "../player/heroShaders";
 import type { WorldScope } from "../world";
 
@@ -20,9 +21,9 @@ const VISIBILITY_RADIUS = 120;
 const PAVEMENT_TOP = 0.15;
 
 const NEAR_POOL_BY_TIER = {
-  high: { poolSize: 8, radius: 40 },
-  medium: { poolSize: 5, radius: 26 },
-  low: { poolSize: 2, radius: 18 },
+  high: { poolSize: 14, radius: 52 },
+  medium: { poolSize: 8, radius: 34 },
+  low: { poolSize: 4, radius: 22 },
 } as const;
 
 function maxInstancesForKind(kind: MeshKind, maxPeople: number): number {
@@ -243,6 +244,9 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
     const activeSlots = new Set<number>();
     for (const kind of kinds) counts.current[kind] = 0;
     const updateColors = colorsDirty.current;
+    const gameMode = useGame.getState().playerMode;
+    const hornAlert = isCarHornAlertActive();
+    clearActivePedestrians();
 
     const rigOptions: RigOptions = { armSwing: 1, idlePhase: 0 };
 
@@ -252,6 +256,9 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
       const dx = focus.x - position.x;
       const dz = focus.z - position.z;
       const near = Math.hypot(dx, dz);
+      if (near < 18) {
+        recordActivePedestrian(position.x, position.z, 0.30 * person.build);
+      }
 
       let wave = 0;
       if (person.greets && !position.waiting) {
@@ -262,7 +269,7 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
 
       const rigSlot = nearAssign.current.get(person.id);
       if (rigSlot !== undefined && rigSlot < pool.length) {
-        // Near field: Hero-surpassing sculpted articulated rig
+        // Near field: Unified 19-bone SkinnedMesh adult
         activeSlots.add(rigSlot);
         const rig = pool[rigSlot];
         rig.root.visible = true;
@@ -271,7 +278,14 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
         // move, square to the glass when the walk has become a window shop.
         rig.root.rotation.set(0, position.facing, 0);
 
-        const lookAtYaw = Math.atan2(dx, dz) - position.facing;
+        const rawYaw = Math.atan2(dx, dz) - position.facing;
+        const lookAtYaw = Math.atan2(Math.sin(rawYaw), Math.cos(rawYaw));
+        const socialGlance =
+          hornAlert && near < 18
+            ? 0.85
+            : gameMode === "walking" && near < 6.5
+              ? (1 - near / 6.5) * 0.58
+              : 0;
         rig.update(
           person,
           position.gait,
@@ -280,6 +294,7 @@ export function Pedestrians({ scope = "full" }: { scope?: WorldScope }) {
           wave,
           lookAtYaw,
           rain,
+          socialGlance,
         );
         continue;
       }
