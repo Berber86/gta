@@ -195,40 +195,52 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
   wristCord: THREE.BufferGeometry;
   necklace: THREE.BufferGeometry;
 } {
-  const tankTopBodyY = m.chestY + 0.056; // 1.394 m -> straps & scoops stay cleanly above 1.38 m chest band
-  const tankYs = [
-    m.waistY - 0.095,
-    m.waistY - 0.035,
-    m.waistY + 0.035,
-    m.chestY - 0.075,
-    m.chestY - 0.015,
-    m.chestY + 0.025,
-    tankTopBodyY,
-  ];
-
-  const tankRings: LoftRingDef[] = tankYs.map((y, idx) => {
-    const isTop = idx === tankYs.length - 1;
-    const isHem = idx === 0;
+  // True GTA-VI athletic A-shirt tank top:
+  // - Deep sculpted armscye cutouts (dropping to chestY - 0.064 under both armpits so deltoids NEVER clip!)
+  // - Classic U-scoop chest & athletic back scoop exposing clavicles, sternal notch & curb chain
+  // - Relaxed untucked curved shirttail hem draping naturally over top of olive cargo shorts
+  const tankNumRings = 9;
+  const tankRings: LoftRingDef[] = Array.from({ length: tankNumRings }, (_, idx) => {
+    const v = idx / (tankNumRings - 1);
     return {
-      y,
+      y: lerp(m.waistY - 0.095, m.chestY + 0.060, v),
       rx: 0.16,
       rz: 0.11,
       deform: (theta, out) => {
         const dF = Math.abs(angleDiff(theta, FRONT));
         const dB = Math.abs(angleDiff(theta, -FRONT));
-        const rib = Math.sin(theta * 38) * 0.0008;
-        const waistFold = gaussian(y, m.waistY - 0.02, 0.055) * Math.sin(theta * 7 + 0.8) * 0.0024;
-        const clearance = 0.0145 + (isHem ? 0.0035 : 0) + rib + Math.max(0, waistFold);
+        const dSide = Math.min(Math.abs(theta), Math.abs(Math.abs(theta) - Math.PI));
 
-        const frontScoop = isTop ? -gaussian(dF, 0, 0.32) * 0.024 : 0;
-        const backScoop = isTop ? -gaussian(dB, 0, 0.30) * 0.020 : 0;
-        const armholeDip =
-          isTop ? -gaussian(Math.min(Math.abs(theta), Math.abs(Math.abs(theta) - Math.PI)), 0, 0.40) * 0.018 : 0;
+        // Curved untucked bottom shirttail hem (slightly longer front/back, higher at hip sides)
+        const yBot = m.waistY - 0.080 - Math.pow(Math.sin(dSide), 1.6) * 0.024;
 
-        const wy = y + frontScoop + backScoop + armholeDip;
-        // Take max skin radius across [wy - 0.022, wy] so upper chest slope never touches inner tank surface
+        // Piecewise peak-aligned neckline & deep athletic armscye profile:
+        // Exact single apex at dStrap = 0.50 (x = +-0.084 m) meeting shoulder straps with zero extra peaks!
+        const dStrap = 0.50;
+        const frontPeakY = m.chestY + 0.056;
+        const backPeakY = m.chestY + 0.048;
+        let yTop: number;
+        if (dF <= dStrap) {
+          yTop = frontPeakY - 0.056 * Math.pow(Math.cos((dF / dStrap) * Math.PI * 0.5), 1.65);
+        } else if (dB <= dStrap) {
+          yTop = backPeakY - 0.054 * Math.pow(Math.cos((dB / dStrap) * Math.PI * 0.5), 1.65);
+        } else {
+          const sideSpan = Math.PI * 0.5 - dStrap;
+          const uArm = Math.max(0, Math.min(1, 1 - dSide / sideSpan));
+          const strapEdgeY = lerp(backPeakY, frontPeakY, Math.sin(theta) * 0.5 + 0.5);
+          yTop = lerp(strapEdgeY, m.chestY - 0.066, Math.pow(Math.sin(uArm * Math.PI * 0.5), 1.55));
+        }
+
+        const wy = lerp(yBot, yTop, v);
+        const drapeFold = (1 - smoothstep(0.0, 0.55, v)) * (Math.sin(theta * 5 + 0.6) * 0.0020);
+        // Extra flare near bottom hem so untucked shirt clears cargo shorts waistband & belt cleanly
+        const hemFlare = (1 - smoothstep(0.0, 0.28, v)) * 0.011;
+        // Subtle 3D raised ribbed binding along neckline & armhole edge
+        const bindingRim = smoothstep(0.88, 1.0, v) * 0.0016;
+        const clearance = 0.0145 + hemFlare + bindingRim + Math.max(0, drapeFold);
+
         const s0 = evaluateTorsoSkinContour(m, false, wy, theta, "tank");
-        const sLow = evaluateTorsoSkinContour(m, false, Math.max(m.waistY, wy - 0.024), theta, "tank");
+        const sLow = evaluateTorsoSkinContour(m, false, Math.max(m.hipY, wy - 0.024), theta, "tank");
         const r0 = Math.max(0.05, Math.hypot(s0.x, s0.z));
         const rLow = Math.max(0.05, Math.hypot(sLow.x, sLow.z));
         const rRef = Math.max(r0, rLow);
@@ -241,14 +253,13 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
     };
   });
 
-  const tankBody = buildWatertightLoft(tankRings, 40, false, false);
+  const tankBody = buildWatertightLoft(tankRings, 48, false, false);
   const tankParts: THREE.BufferGeometry[] = [tankBody];
 
-  // Surface-hugging flat ribbed shoulder straps following exact clavicle -> trapezius -> scapula profile!
+  // Seamless clavicle-to-trapezius flat ribbed straps emerging directly from the x = +-0.086 m strap peaks!
   for (const side of [-1, 1] as const) {
     const uCols = 5;
     const vRows = 18;
-    // Sample shoulder top skin profile at x = side * 0.098 across y in [tankTopBodyY .. neckBaseY]
     const findSkinZAt = (wx: number, wy: number, frontSide: boolean): number => {
       let bestZ = frontSide ? 0.08 : -0.08;
       let bestDx = 99;
@@ -266,24 +277,21 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
 
     const outerStrap = buildSheet(uCols, vRows, (u, v, out) => {
       const arch = Math.sin(v * Math.PI);
-      const strapHalfW = lerp(0.021, 0.016, arch);
-      const wx = side * (0.098 + (u - 0.5) * 2 * strapHalfW);
+      const strapHalfW = lerp(0.019, 0.0155, arch);
+      const wx = side * (0.086 + (u - 0.5) * 2 * strapHalfW);
 
-      // Parameterize polar over-shoulder angle psi in [0..PI]: 0 = front chest rim, PI/2 = shoulder crest, PI = rear rim
       const psi = v * Math.PI;
-      const crestY = m.shoulderY + 0.026;
-      const baseFrontY = tankTopBodyY - 0.008;
-      const baseBackY = tankTopBodyY - 0.022;
+      const crestY = m.shoulderY + 0.025;
+      const baseFrontY = m.chestY + 0.050;
+      const baseBackY = m.chestY + 0.044;
       const baseY = lerp(baseFrontY, baseBackY, v);
-      // Smoothly follow anatomical clavicle/trapezius slope: bell curve rises over shoulder crest without bowing out in -Z!
-      const frontRimZ = findSkinZAt(wx, baseFrontY, true) + 0.012;
-      const backRimZ = findSkinZAt(wx, baseBackY, false) - 0.012;
+      const frontRimZ = findSkinZAt(wx, baseFrontY, true) + 0.0135;
+      const backRimZ = findSkinZAt(wx, baseBackY, false) - 0.0135;
       const midZ = (frontRimZ + backRimZ) * 0.5 - arch * 0.010;
       const halfSpanZ = (frontRimZ - backRimZ) * 0.5;
       let wz = midZ + Math.cos(psi) * halfSpanZ;
-      let wy = baseY + Math.pow(Math.sin(psi), 1.65) * (crestY - baseY + 0.009);
+      const wy = baseY + Math.pow(Math.sin(psi), 1.55) * (crestY - baseY + 0.008);
 
-      // Enforce strict >= 10.5 mm radial/vertical clearance over underlying clavicle/shoulder skin!
       const skinSampleY = Math.min(wy, m.shoulderY + 0.036);
       const thHere = Math.atan2(wz, wx);
       const skinHere = evaluateTorsoSkinContour(m, false, skinSampleY, thHere, "tank");
@@ -305,8 +313,8 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
     }
     const iPos = innerStrap.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < iPos.count; i++) {
-      iPos.setY(i, iPos.getY(i) - 0.0022);
-      iPos.setZ(i, iPos.getZ(i) * 0.982);
+      iPos.setY(i, iPos.getY(i) - 0.0020);
+      iPos.setZ(i, iPos.getZ(i) * 0.984);
     }
     innerStrap.computeVertexNormals();
     tankParts.push(outerStrap, innerStrap);
@@ -315,10 +323,10 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
   const tank = mergeSkinnedParts(tankParts);
   for (const g of tankParts) g.dispose();
   applyVertexTone(tank, (p) => {
-    const rib = Math.sin(Math.atan2(p.z, p.x) * 42) * 0.022;
-    const lowerCrease = (1 - smoothstep(m.waistY - 0.09, m.waistY + 0.04, p.y)) * 0.055;
-    const underPec = gaussian(p.y, m.chestY - 0.025, 0.030) * (p.z > 0.05 ? 0.04 : 0);
-    return 0.98 + rib - lowerCrease - underPec;
+    const rib = Math.sin(Math.atan2(p.z, p.x) * 44) * 0.024;
+    const hemDrape = (1 - smoothstep(m.waistY - 0.10, m.waistY + 0.05, p.y)) * (0.045 + Math.sin(p.x * 38) * 0.022);
+    const underPec = gaussian(p.y, m.chestY - 0.028, 0.028) * (p.z > 0.05 ? 0.045 : 0);
+    return 0.985 + rib - hemDrape - underPec;
   });
   applyHumanoidSkinWeights(tank, m, "torso", false);
 
@@ -416,17 +424,18 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
   for (const g of sockParts) g.dispose();
   applyVertexTone(socks, (p) => 0.95 + Math.sin(Math.atan2(p.z, p.x) * 24) * 0.025);
 
-  // Contoured clavicle-draped curb chain necklace (world space, skinned to torso)
+  // Contoured clavicle-draped curb chain necklace resting cleanly on bare neck/chest skin
   const chainPts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 24; i++) {
-    const th = (i / 24) * Math.PI * 2;
-    const frontDrop = Math.pow(Math.max(0, Math.sin(th)), 1.6);
-    const wy = m.neckBaseY - 0.014 - frontDrop * 0.056;
+  for (let i = 0; i < 28; i++) {
+    const th = (i / 28) * Math.PI * 2;
+    const frontDrop = Math.pow(Math.max(0, Math.sin(th)), 1.75);
+    const backHigh = Math.pow(Math.max(0, -Math.sin(th)), 1.4);
+    const wy = m.neckBaseY - 0.010 + backHigh * 0.008 - frontDrop * 0.062;
     const skin = evaluateTorsoSkinContour(m, false, wy, th, "tank");
-    const r = Math.max(0.04, Math.hypot(skin.x, skin.z));
-    chainPts.push(new THREE.Vector3(skin.x + (skin.x / r) * 0.0055, wy, skin.z + (skin.z / r) * 0.006));
+    const r = Math.max(0.035, Math.hypot(skin.x, skin.z));
+    chainPts.push(new THREE.Vector3(skin.x + (skin.x / r) * 0.0026, wy + 0.0018, skin.z + (skin.z / r) * 0.0028));
   }
-  const necklace = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(chainPts, true), 28, 0.0023, 6, true);
+  const necklace = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(chainPts, true), 32, 0.0021, 6, true);
   applyVertexTone(necklace, () => 0.98);
   applyHumanoidSkinWeights(necklace, m, "torso", false);
 
@@ -447,14 +456,19 @@ export function createSkinnedHeroClothing(m: HumanoidMetrics): {
   applyVertexTone(watch, () => 0.94);
   applyHumanoidSkinWeights(watch, m, "armL", false);
 
-  // Fitted right woven paracord wristband (world space at right wrist, skinned to armR)
-  const cPts: THREE.Vector3[] = [];
-  for (let i = 0; i <= 16; i++) {
-    const th = (i / 16) * Math.PI * 2;
-    cPts.push(new THREE.Vector3(-m.shoulderHalfSpan + Math.cos(th) * 0.0210, wristY - 0.002, Math.sin(th) * 0.0295));
+  // Fitted right double-strand braided paracord wristband (world space at right wrist, skinned to armR)
+  const cordParts: THREE.BufferGeometry[] = [];
+  for (const [dy, rad] of [[-0.004, 0.0038], [0.004, 0.0034]] as const) {
+    const cPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 16; i++) {
+      const th = (i / 16) * Math.PI * 2;
+      cPts.push(new THREE.Vector3(-m.shoulderHalfSpan + Math.cos(th) * 0.0212, wristY + dy, Math.sin(th) * 0.0298));
+    }
+    cordParts.push(loftCurveStrap(cPts, rad, 0.0024, 16, 6, 1.0));
   }
-  const wristCord = loftCurveStrap(cPts, 0.0055, 0.0022, 16, 6, 1.0);
-  applyVertexTone(wristCord, () => 0.84);
+  const wristCord = mergeSkinnedParts(cordParts);
+  for (const g of cordParts) g.dispose();
+  applyVertexTone(wristCord, (p) => 0.80 + Math.sin(p.z * 180) * 0.08);
   applyHumanoidSkinWeights(wristCord, m, "armR", false);
 
   return { tank, shorts, belt, buckle, socks, watch, wristCord, necklace };
@@ -540,25 +554,20 @@ export function createSkinnedNpcWardrobe(
   const neckCollarRx = feminine ? 0.056 : 0.066;
   const neckCollarRz = feminine ? 0.054 : 0.062;
 
-  let innerShirt: THREE.BufferGeometry | null = null;
-  if (archetype === "bomber" || archetype === "blazer") {
-    const shirtRings: LoftRingDef[] = [
-      { y: m.waistY - 0.065, rx: 0.146 * waistMul, rz: 0.098 },
-      { y: m.waistY + 0.02, rx: 0.144 * waistMul, rz: 0.096 },
-      { y: m.chestY, rx: 0.158 * shoulderMul, rz: 0.106, cz: 0.002 },
-      { y: m.shoulderY - 0.025, rx: 0.162 * shoulderMul, rz: 0.096, cz: -0.002 },
-      { y: m.shoulderY + 0.016, rx: 0.128 * shoulderMul, rz: 0.076, cz: -0.010 },
-      { y: m.neckBaseY - 0.008, rx: neckCollarRx + 0.006, rz: neckCollarRz + 0.006, cz: -0.017 },
-      { y: m.neckBaseY + 0.006, rx: neckCollarRx + 0.004, rz: neckCollarRz + 0.004, cz: -0.017 },
-    ];
-    innerShirt = buildWatertightLoft(shirtRings, 26, true, true);
-    applyVertexTone(innerShirt, (p) => {
-      const placket = archetype === "blazer" && p.z > 0.05 && Math.abs(p.x) < 0.014 ? 0.91 : 0.97;
-      return placket - gaussian(p.y, m.neckBaseY - 0.008, 0.016) * 0.06;
-    });
-    applyHumanoidSkinWeights(innerShirt, m, "torso", feminine);
-  }
+  const evalLoftFrontZ = (rings: readonly LoftRingDef[], wx: number, wy: number): number => {
+    let i = 0;
+    while (i < rings.length - 2 && wy > rings[i + 1].y) i++;
+    const r0 = rings[i];
+    const r1 = rings[Math.min(rings.length - 1, i + 1)];
+    const t = r1.y > r0.y ? Math.max(0, Math.min(1, (wy - r0.y) / (r1.y - r0.y))) : 0;
+    const rx = lerp(r0.rx, r1.rx, t);
+    const rz = lerp(r0.rz, r1.rz, t);
+    const cz = lerp(r0.cz ?? 0, r1.cz ?? 0, t);
+    const nx = Math.min(0.96, Math.abs(wx) / Math.max(0.02, rx));
+    return cz + rz * Math.sqrt(Math.max(0.04, 1 - nx * nx));
+  };
 
+  let innerShirt: THREE.BufferGeometry | null = null;
   const outerParts: THREE.BufferGeometry[] = [];
   let trim: THREE.BufferGeometry | null = null;
   let hardware: THREE.BufferGeometry | null = null;
@@ -566,95 +575,116 @@ export function createSkinnedNpcWardrobe(
   if (archetype === "bomber") {
     const jacketRings: LoftRingDef[] = [
       { y: m.waistY - 0.065, rx: 0.156 * waistMul, rz: 0.108 },
-      { y: m.waistY - 0.030, rx: 0.166 * waistMul, rz: 0.116 },
-      { y: m.chestY - 0.02, rx: 0.174 * shoulderMul, rz: 0.120, cz: 0.002 },
-      { y: m.shoulderY - 0.020, rx: 0.180 * shoulderMul, rz: 0.108, cz: -0.002 },
-      { y: m.shoulderY + 0.020, rx: 0.144 * shoulderMul, rz: 0.086, cz: -0.010 },
+      { y: m.waistY - 0.028, rx: 0.165 * waistMul, rz: 0.116 },
+      { y: m.chestY - 0.025, rx: 0.172 * shoulderMul, rz: 0.120, cz: 0.002 },
+      { y: m.shoulderY - 0.032, rx: 0.176 * shoulderMul, rz: 0.108, cz: -0.001 },
+      { y: m.shoulderY - 0.004, rx: 0.166 * shoulderMul, rz: 0.096, cz: -0.005 },
+      { y: m.shoulderY + 0.022, rx: 0.132 * shoulderMul, rz: 0.080, cz: -0.011 },
       { y: m.neckBaseY - 0.004, rx: neckCollarRx + 0.014, rz: neckCollarRz + 0.013, cz: -0.017 },
-      { y: m.neckBaseY + 0.014, rx: neckCollarRx + 0.011, rz: neckCollarRz + 0.010, cz: -0.017 },
+      { y: m.neckBaseY + 0.012, rx: neckCollarRx + 0.011, rz: neckCollarRz + 0.010, cz: -0.017 },
     ];
-    for (const r of jacketRings) {
-      const yRing = r.y;
-      r.deform = (th, out) => {
-        const dF = Math.abs(angleDiff(th, FRONT));
-        const openWidth = yRing > m.shoulderY ? 0.36 : 0.28;
-        if (dF < openWidth) {
-          const edgeBlend = smoothstep(openWidth, openWidth * 0.72, dF);
-          out.x *= lerp(1.0, 0.86, edgeBlend);
-          out.z = (r.cz ?? 0) + (out.z - (r.cz ?? 0)) * lerp(1.0, 0.82, edgeBlend);
-        }
-      };
-    }
-    const body = buildWatertightLoft(jacketRings, 32, true, true);
+    const body = buildWatertightLoft(jacketRings, 36, true, true);
     applyHumanoidSkinWeights(body, m, "torso", feminine);
     outerParts.push(body);
     outerParts.push(buildGarmentSleeve(m, 1, feminine, true, false));
     outerParts.push(buildGarmentSleeve(m, -1, feminine, true, false));
 
-    // Ribbed bomber collar & waistband trim
-    const collarPts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 14; i++) {
-      const th = lerp(FRONT + 0.34, Math.PI * 2 + FRONT - 0.34, i / 14);
+    // Crisp zero-clipping 3D crew-neck V-inset tee panel at open collar throat (y = chestY + 0.042 .. neckBaseY + 0.006)
+    const vBotY = m.chestY + 0.042;
+    const vTopY = m.neckBaseY + 0.006;
+    const vMaxHalfW = (neckCollarRx + 0.004) * 0.62;
+    innerShirt = buildSheet(10, 10, (u, v, out) => {
+      const s = (u - 0.5) * 2; // -1..+1
+      const halfW = lerp(0.0025, vMaxHalfW, Math.pow(v, 0.88));
+      const wx = s * halfW;
+      // Subtle curved crew-neck collar dip across top edge
+      const collarDip = smoothstep(0.75, 1.0, v) * (1 - s * s) * 0.010;
+      const wy = lerp(vBotY, vTopY, v) - collarDip;
+      const edgeTuck = Math.pow(Math.abs(s), 4) * 0.0012;
+      const wz = evalLoftFrontZ(jacketRings, wx, wy) + 0.0024 - edgeTuck;
+      out.set(wx, wy, wz);
+    });
+    applyVertexTone(innerShirt, (p) => 0.96 - gaussian(p.y, vTopY - 0.008, 0.014) * 0.06);
+    applyHumanoidSkinWeights(innerShirt, m, "torso", feminine);
+
+    // Sculpted 3D folded overshirt/bomber collar & V-lapel trim framing the tee inset cleanly
+    const collarPts: THREE.Vector3[] = [
+      new THREE.Vector3(0.006, vBotY + 0.004, evalLoftFrontZ(jacketRings, 0.006, vBotY + 0.004) + 0.004),
+      new THREE.Vector3(vMaxHalfW * 0.62, lerp(vBotY, vTopY, 0.55), evalLoftFrontZ(jacketRings, vMaxHalfW * 0.62, lerp(vBotY, vTopY, 0.55)) + 0.005),
+    ];
+    for (let i = 0; i <= 16; i++) {
+      const th = lerp(FRONT - 0.44, -Math.PI * 1.5 + 0.44, i / 16);
       collarPts.push(
         new THREE.Vector3(
-          Math.cos(th) * (neckCollarRx + 0.013),
-          m.neckBaseY + 0.008,
-          -0.017 + Math.sin(th) * (neckCollarRz + 0.012),
+          Math.cos(th) * (neckCollarRx + 0.014),
+          m.neckBaseY + 0.011,
+          -0.017 + Math.sin(th) * (neckCollarRz + 0.013),
         ),
       );
     }
-    trim = loftCurveStrap(collarPts, 0.010, 0.004, 14, 6, 1.0);
+    collarPts.push(
+      new THREE.Vector3(-vMaxHalfW * 0.62, lerp(vBotY, vTopY, 0.55), evalLoftFrontZ(jacketRings, -vMaxHalfW * 0.62, lerp(vBotY, vTopY, 0.55)) + 0.005),
+      new THREE.Vector3(-0.006, vBotY + 0.004, evalLoftFrontZ(jacketRings, -0.006, vBotY + 0.004) + 0.004),
+    );
+    trim = loftCurveStrap(collarPts, 0.010, 0.0042, 22, 6, 1.0);
     applyHumanoidSkinWeights(trim, m, "torso", feminine);
 
-    // Metal zipper tracks along open front edges
-    const zipL = new THREE.BoxGeometry(0.004, 0.36, 0.004);
-    zipL.translate(0.044, m.chestY - 0.04, 0.114);
-    const zipR = new THREE.BoxGeometry(0.004, 0.36, 0.004);
-    zipR.translate(-0.044, m.chestY - 0.04, 0.114);
-    hardware = mergeSkinnedParts([zipL, zipR]);
-    zipL.dispose();
-    zipR.dispose();
+    // Contoured center brushed-metal zipper placket from hem cleanly up to V-neck base
+    const zipPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 8; i++) {
+      const wy = lerp(m.waistY - 0.060, vBotY + 0.002, i / 8);
+      zipPts.push(new THREE.Vector3(0, wy, evalLoftFrontZ(jacketRings, 0, wy) + 0.0022));
+    }
+    hardware = loftCurveStrap(zipPts, 0.0026, 0.0018, 8, 5, 1.0);
     applyHumanoidSkinWeights(hardware, m, "torso", feminine);
   } else if (archetype === "blazer") {
     const blazerRings: LoftRingDef[] = [
       { y: m.hipY - 0.095, rx: 0.168 * hipMul, rz: 0.118 },
       { y: m.waistY - 0.01, rx: 0.158 * waistMul, rz: 0.110 },
       { y: m.chestY, rx: 0.174 * shoulderMul, rz: 0.118, cz: 0.002 },
-      { y: m.shoulderY - 0.015, rx: 0.184 * shoulderMul, rz: 0.108, cz: -0.002 },
-      { y: m.shoulderY + 0.022, rx: 0.148 * shoulderMul, rz: 0.086, cz: -0.010 },
+      { y: lerp(m.chestY, m.shoulderY, 0.55), rx: 0.180 * shoulderMul, rz: 0.115, cz: 0.000 },
+      { y: m.shoulderY - 0.008, rx: 0.178 * shoulderMul, rz: 0.104, cz: -0.004 },
+      { y: lerp(m.shoulderY, m.neckBaseY, 0.65), rx: 0.142 * shoulderMul, rz: 0.084, cz: -0.011 },
       { y: m.neckBaseY + 0.012, rx: neckCollarRx + 0.013, rz: neckCollarRz + 0.012, cz: -0.017 },
     ];
-    for (const r of blazerRings) {
-      const yRing = r.y;
-      r.deform = (th, out) => {
-        const dF = Math.abs(angleDiff(th, FRONT));
-        if (yRing > m.waistY + 0.03) {
-          const vSpan = 0.08 + smoothstep(m.waistY + 0.03, m.neckBaseY, yRing) * 0.30;
-          if (dF < vSpan) {
-            const t = smoothstep(vSpan, vSpan * 0.65, dF);
-            out.z = (r.cz ?? 0) + (out.z - (r.cz ?? 0)) * lerp(1.0, 0.80, t);
-          }
-        }
-      };
-    }
     const body = buildWatertightLoft(blazerRings, 32, true, true);
     applyHumanoidSkinWeights(body, m, "torso", feminine);
     outerParts.push(body);
+
+    // Crisp zero-clipping tailored dress-shirt front V-bib framed cleanly inside the blazer lapels
+    const vBotY = m.waistY + 0.042;
+    const vTopY = m.neckBaseY + 0.008;
+    const vMaxHalfW = (neckCollarRx + 0.008) * 0.72;
+    innerShirt = buildSheet(10, 14, (u, v, out) => {
+      const s = (u - 0.5) * 2;
+      const halfW = lerp(0.002, vMaxHalfW * 0.92, Math.pow(v, 0.90));
+      const wx = s * halfW;
+      const collarDip = smoothstep(0.80, 1.0, v) * (1 - s * s) * 0.008;
+      const wy = lerp(vBotY + 0.012, vTopY, v) - collarDip;
+      const placket = Math.abs(wx) < 0.008 ? 0.0010 : 0;
+      const wz = evalLoftFrontZ(blazerRings, wx, wy) + 0.0068 + placket;
+      out.set(wx, wy, wz);
+    });
+    applyVertexTone(innerShirt, (p) => {
+      const placket = Math.abs(p.x) < 0.009 ? 0.92 : 0.97;
+      return placket - gaussian(p.y, vTopY - 0.008, 0.015) * 0.06;
+    });
+    applyHumanoidSkinWeights(innerShirt, m, "torso", feminine);
 
     const lapelParts: THREE.BufferGeometry[] = [];
     for (const side of [-1, 1] as const) {
       const lapel = loftCurveStrap(
         [
-          new THREE.Vector3(side * 0.016, m.waistY + 0.04, 0.113),
-          new THREE.Vector3(side * 0.046, m.chestY + 0.02, 0.116),
-          new THREE.Vector3(side * 0.068, m.shoulderY - 0.01, 0.086),
-          new THREE.Vector3(side * 0.056, m.neckBaseY + 0.010, 0.032),
+          new THREE.Vector3(side * 0.008, vBotY, evalLoftFrontZ(blazerRings, side * 0.008, vBotY) + 0.0075),
+          new THREE.Vector3(side * (vMaxHalfW * 0.58), lerp(vBotY, vTopY, 0.48), evalLoftFrontZ(blazerRings, side * (vMaxHalfW * 0.58), lerp(vBotY, vTopY, 0.48)) + 0.0085),
+          new THREE.Vector3(side * (vMaxHalfW * 0.98), lerp(vBotY, vTopY, 0.82), evalLoftFrontZ(blazerRings, side * (vMaxHalfW * 0.98), lerp(vBotY, vTopY, 0.82)) + 0.0085),
+          new THREE.Vector3(side * (neckCollarRx + 0.012), m.neckBaseY + 0.011, 0.018),
         ],
-        0.018,
-        0.0045,
-        8,
+        0.015,
+        0.0042,
+        10,
         6,
-        0.85,
+        0.88,
       );
       applyHumanoidSkinWeights(lapel, m, "torso", feminine);
       lapelParts.push(lapel);
@@ -953,3 +983,63 @@ export function createSkinnedApronOverlay(
   applyVertexTone(towel, () => 0.96);
   return { apron, straps, hardware, tape, towel };
 }
+
+/**
+ * Sculpted 3D ribbed fisherman knit beanie with a thick rolled cuff (head-local coordinates, y=0 at eye level)
+ * for the artisan café barista — replaces generic backwards baseball cap dome!
+ */
+export function createKnitBeanieGeometry(m: HumanoidMetrics): {
+  crown: THREE.BufferGeometry;
+  cuff: THREE.BufferGeometry;
+} {
+  const rx = m.headRadiusX * 1.075;
+  const ry = m.headRadiusY * 1.02;
+  const rz = m.headRadiusZ * 1.13;
+  const cz = -0.012;
+
+  const crownRings: LoftRingDef[] = [];
+  const steps = 11;
+  for (let i = 0; i < steps; i++) {
+    const t = i / (steps - 1);
+    const phi = lerp(0.08, Math.PI * 0.495, t);
+    const lat = Math.cos(phi);
+    const y = 0.016 + Math.sin(phi) * ry;
+    crownRings.push({
+      y,
+      cz: cz * lat,
+      rx: rx * lat,
+      rz: rz * lat,
+      deform: (th, out) => {
+        const rib = Math.sin(th * 36) * 0.0014 * lat;
+        const tilt = -Math.sin(th) * 0.014 * (1 - t * 0.65);
+        out.x += Math.cos(th) * rib;
+        out.z += Math.sin(th) * rib;
+        out.y += tilt;
+      },
+    });
+  }
+  const crown = buildWatertightLoft(crownRings, 36, true, true);
+  applyVertexTone(crown, (p) => 0.88 + Math.sin(Math.atan2(p.z - cz, p.x) * 36) * 0.05 + Math.max(0, p.y) * 0.7);
+
+  // Thick rolled 3D fisherman knit cuff sitting cleanly above brow ridge & ears
+  const cuffRings: LoftRingDef[] = [
+    { y: 0.022, cz, rx: rx * 1.01, rz: rz * 1.01 },
+    { y: 0.032, cz, rx: rx * 1.055, rz: rz * 1.050 },
+    { y: 0.048, cz, rx: rx * 1.060, rz: rz * 1.055 },
+    { y: 0.058, cz, rx: rx * 1.015, rz: rz * 1.015 },
+  ];
+  for (const r of cuffRings) {
+    r.deform = (th, out) => {
+      const rib = Math.sin(th * 32) * 0.0018;
+      const tilt = -Math.sin(th) * 0.012;
+      out.x += Math.cos(th) * rib;
+      out.z += Math.sin(th) * rib;
+      out.y += tilt;
+    };
+  }
+  const cuff = buildWatertightLoft(cuffRings, 36, true, true);
+  applyVertexTone(cuff, (p) => 0.94 + Math.sin(Math.atan2(p.z - cz, p.x) * 32) * 0.06);
+
+  return { crown, cuff };
+}
+

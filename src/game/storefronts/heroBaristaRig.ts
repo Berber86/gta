@@ -13,6 +13,7 @@ import {
   shareSkinnedMesh,
 } from "../characters/humanoidSkeleton.ts";
 import {
+  createKnitBeanieGeometry,
   createSkinnedApronOverlay,
   createSkinnedNpcWardrobe,
   createSkinnedSneakers,
@@ -74,6 +75,7 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   const wardrobe = createSkinnedNpcWardrobe(m, "bomber", false);
   const sneakers = createSkinnedSneakers(m, false);
   const apron = createSkinnedApronOverlay(m, false);
+  const beanie = createKnitBeanieGeometry(m);
   const pitcherGeo = createMilkPitcherGeometry();
 
   const makeMat = (params: THREE.MeshPhysicalMaterialParameters) => {
@@ -92,21 +94,21 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   };
 
   const faceMat = makeMat({
-    color: 0xd49674,
+    color: 0xd69d7b,
     map: atlas?.faceStubble ?? null,
     normalMap: lightweight ? null : (atlas?.skinNormal ?? null),
     normalScale: new THREE.Vector2(0.24, 0.24),
     roughnessMap: atlas?.skinRoughness ?? null,
     roughness: 0.74,
     vertexColors: true,
-    sheen: 0.12,
+    sheen: 0.10,
     sheenRoughness: 0.86,
     sheenColor: new THREE.Color(0xdf9f82),
   }) as THREE.MeshStandardMaterial;
   applyCharacterSkinShader(faceMat);
 
   const skinMat = makeMat({
-    color: 0xd29472,
+    color: 0xd69d7b,
     normalMap: lightweight ? null : (atlas?.skinNormal ?? null),
     normalScale: new THREE.Vector2(0.22, 0.22),
     roughnessMap: atlas?.skinRoughness ?? null,
@@ -239,6 +241,7 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   const armsAndLegsMesh = shareSkinnedMesh(core.armsAndLegsLongSleeve, skinMat, skelRig);
   const innerShirtMesh = shareSkinnedMesh(wardrobe.innerShirt!, shirtMat, skelRig);
   const outerShirtMesh = shareSkinnedMesh(wardrobe.outerGarment, overshirtMat, skelRig);
+  const collarTrimMesh = shareSkinnedMesh(wardrobe.trim!, overshirtMat, skelRig);
   const trousersMesh = shareSkinnedMesh(wardrobe.trousers, trouserMat, skelRig);
   const beltMesh = shareSkinnedMesh(wardrobe.belt, leatherMat, skelRig);
   const buckleMesh = shareSkinnedMesh(wardrobe.buckle, brassMat, skelRig);
@@ -255,6 +258,7 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
     armsAndLegsMesh,
     innerShirtMesh,
     outerShirtMesh,
+    collarTrimMesh,
     trousersMesh,
     beltMesh,
     buckleMesh,
@@ -269,9 +273,8 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
 
   const capHair = core.hair.cap;
   const hairMesh = new THREE.Mesh(capHair.crown!, hairMat);
-  const capCrownMesh = new THREE.Mesh(capHair.capCrown!, capMat);
-  const capVisorMesh = new THREE.Mesh(capHair.capVisor!, capMat);
-  const capStrapMesh = new THREE.Mesh(capHair.capStrap!, leatherMat);
+  const beanieCrownMesh = new THREE.Mesh(beanie.crown, capMat);
+  const beanieCuffMesh = new THREE.Mesh(beanie.cuff, capMat);
 
   const eyePos = recessedEyeOffset(m, false);
   const eyeL = new THREE.Mesh(core.eyeball, eyeMat);
@@ -292,18 +295,17 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
   lowerLidR.position.copy(eyeR.position);
 
   const browL = new THREE.Mesh(core.brow, hairMat);
-  browL.position.set(eyePos.x + 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
+  browL.position.set(eyePos.x + 0.002, eyePos.y + 0.015, eyePos.z + 0.0015);
   browL.rotation.z = -0.04;
   const browR = new THREE.Mesh(core.brow, hairMat);
-  browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
+  browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.015, eyePos.z + 0.0015);
   browR.scale.x = -1;
   browR.rotation.z = 0.04;
 
   skelRig.head.add(
     hairMesh,
-    capCrownMesh,
-    capVisorMesh,
-    capStrapMesh,
+    beanieCrownMesh,
+    beanieCuffMesh,
     eyeL,
     eyeR,
     eyelidL,
@@ -405,6 +407,8 @@ export function createBaristaRig(atlas: NpcTextureAtlas | null, lightweight = fa
     apron.hardware.dispose();
     apron.tape.dispose();
     apron.towel.dispose();
+    beanie.crown.dispose();
+    beanie.cuff.dispose();
     pitcherGeo.dispose();
     contactShadow.dispose();
     for (const mat of materials) mat.dispose();

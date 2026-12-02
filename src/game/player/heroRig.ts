@@ -155,7 +155,7 @@ export function createHeroRig(
     useMap: boolean,
   ): THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial => {
     const params: THREE.MeshStandardMaterialParameters = {
-      color: useMap && triplet ? 0xffffff : 0xd19570,
+      color: useMap && triplet ? 0xffffff : 0xd69d7a,
       roughness: 0.72,
       metalness: 0.0,
       vertexColors: true,

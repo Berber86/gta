@@ -56,11 +56,11 @@ function createHeadSkinTextures(relief: {
   roughnessMap: THREE.CanvasTexture;
 }): TextureTriplet {
   const map = createHeadAlbedoMap({
-    baseHex: "#d19570",
+    baseHex: "#d69d7a",
     feminine: false,
-    stubble: 0.26,
+    stubble: 0.36,
     seed: 7319,
-    size: 512,
+    size: 1024,
   });
   return {
     map,
@@ -76,10 +76,11 @@ function createBodySkinTextures(relief: {
 }): TextureTriplet {
   const [albedoC, aCtx] = makeCanvas(256, 256);
   const rng = makePrng(9021);
-  aCtx.fillStyle = "#d19570";
+  // Exact 1:1 sRGB match with createHeadSkinTextures baseHex (#d69d7a) so shoulder/neck/arm transitions are 100% seamless!
+  aCtx.fillStyle = "#d69d7a";
   aCtx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 2400; i++) {
-    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,220,192,0.022)" : "rgba(130,74,50,0.022)";
+  for (let i = 0; i < 2000; i++) {
+    aCtx.fillStyle = rng() > 0.5 ? "rgba(255,226,204,0.016)" : "rgba(140,86,58,0.016)";
     aCtx.fillRect(rng() * 256, rng() * 256, 2, 2);
   }
   return {

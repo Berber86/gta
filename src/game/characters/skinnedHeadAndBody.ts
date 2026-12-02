@@ -285,7 +285,7 @@ export function recessedEyeOffset(m: HumanoidMetrics, feminine: boolean): THREE.
     Math.min(0.0815, feminine ? m.headRadiusZ * 0.80 : m.headRadiusZ * 0.81),
   );
 }
-export const ADULT_EYE_RADIUS = 0.0092;
+export const ADULT_EYE_RADIUS = 0.0094;
 
 export type TorsoGarmentFit = "tank" | "sleeved";
 
@@ -353,17 +353,19 @@ export function evaluateTorsoSkinContour(
   let x = Math.cos(theta) * rx;
   let z = cz + Math.sin(theta) * rz;
 
-  // Sculpted pectorals, sternum valley, clavicle ridge, scapular blades & sternocleidomastoid
-  const chestMask = gaussian(y, m.chestY + 0.02, 0.055) * (garmentFit === "sleeved" ? 0.35 : 1.0);
-  const pec = gaussian(dF, 0.38, 0.25) * (feminine ? 0.010 : 0.011) * chestMask;
-  const sternum = -gaussian(dF, 0, 0.13) * 0.005 * chestMask;
-  const spineGroove = -gaussian(dB, 0, 0.15) * gaussian(y, m.chestY + 0.03, 0.09) * 0.005;
-  const clavicle = gaussian(dF, 0.42, 0.24) * gaussian(y, m.shoulderY - 0.022, 0.018) * 0.0055;
-  const jugularPit = -gaussian(dF, 0, 0.15) * gaussian(y, m.shoulderY - 0.012, 0.018) * 0.0055;
-  const trapLift = gaussian(dFlank, 0.25, 0.35) * gaussian(y, m.shoulderY + 0.022, 0.024) * 0.004;
-  const scm = gaussian(dF, 0.38, 0.18) * gaussian(y, m.neckBaseY + 0.012, 0.026) * 0.0035;
+  // Sculpted pectorals, sternum valley, clavicle collarbones, suprasternal notch & sternocleidomastoid V-tendons
+  const fitScale = garmentFit === "sleeved" ? 0.30 : 1.0;
+  const chestMask = gaussian(y, m.chestY + 0.022, 0.056) * fitScale;
+  const pec = gaussian(dF, 0.40, 0.25) * (feminine ? 0.010 : 0.0135) * chestMask;
+  const lowerPecFold = -gaussian(dF, 0.42, 0.22) * gaussian(y, m.chestY - 0.032, 0.014) * (feminine ? 0.0015 : 0.0038) * fitScale;
+  const sternum = -gaussian(dF, 0, 0.11) * 0.0065 * chestMask;
+  const spineGroove = -gaussian(dB, 0, 0.15) * gaussian(y, m.chestY + 0.03, 0.09) * 0.0055;
+  const clavicle = gaussian(dF, 0.44, 0.25) * gaussian(y, m.shoulderY - 0.018, 0.015) * 0.0072 * fitScale;
+  const jugularPit = -gaussian(dF, 0, 0.13) * gaussian(y, m.shoulderY - 0.008, 0.016) * 0.0070 * fitScale;
+  const trapLift = gaussian(dFlank, 0.25, 0.35) * gaussian(y, m.shoulderY + 0.022, 0.024) * 0.0045;
+  const scm = gaussian(dF, 0.34, 0.15) * gaussian(y, m.neckBaseY + 0.014, 0.028) * 0.0042;
 
-  z += pec + sternum + clavicle + jugularPit + scm - spineGroove;
+  z += pec + lowerPecFold + sternum + clavicle + jugularPit + scm - spineGroove;
   x += Math.cos(theta) * trapLift;
 
   return { x, z };
@@ -434,23 +436,23 @@ function evaluateHeadNeckPoint(
     }
   }
 
-  // 2) Chiseled vertical facial mask & mandible (dy in [-0.104 .. +0.030], front & sides)
-  const chinBot = feminine ? -0.098 : -0.103;
+  // 2) Chiseled vertical facial mask & mandible (dy in [-0.101 .. +0.030], front & sides)
+  const chinBot = feminine ? -0.088 : -0.101;
   const jawMaskY =
     smoothstep(chinBot - 0.014, chinBot + 0.012, dy) *
     (1 - smoothstep(0.010, 0.055, dy));
   // Front-half angular envelope (cheekbones -> gonial jaw corners -> chin)
   const frontMaskA = 1 - smoothstep(1.15, 2.05, absF);
-  // Width tapers cleanly from cheekbone (dy=0) down to gonial jaw (dy=-0.058) to chin (dy=-0.098)
+  // Width tapers cleanly from cheekbone (dy=0) down to gonial jaw (dy=-0.054) to chin
   const hNorm = Math.max(0, Math.min(1, (dy - chinBot) / (0.01 - chinBot)));
-  const jawRx = rxH * lerp(feminine ? 0.56 : 0.66, 0.98, Math.pow(hNorm, 0.58));
+  const jawRx = rxH * lerp(feminine ? 0.50 : 0.66, 0.98, Math.pow(hNorm, feminine ? 0.52 : 0.58));
   // Front projection stays VERTICAL from brow down to chin! Relative to neckAxisZ (-0.017), frontZ +0.085 is r = 0.102!
-  const jawFrontR = (feminine ? 0.096 : 0.101) * lerp(0.95, 1.0, hNorm);
+  const jawFrontR = (feminine ? 0.095 : 0.101) * lerp(0.95, 1.0, hNorm);
   const rJawBase =
     1 / Math.sqrt((cTh * cTh) / (jawRx * jawRx || 1e-6) + (sTh * sTh) / (jawFrontR * jawFrontR || 1e-6));
   // Add crisp gonial jaw corner fullness & square/oval mental chin pad
-  const gonial = gaussian(dy, -0.058, 0.024) * gaussian(absF, 0.96, 0.28) * (feminine ? 0.004 : 0.009);
-  const chinPad = gaussian(dy, chinBot + 0.012, 0.016) * gaussian(absF, 0, feminine ? 0.24 : 0.34) * (feminine ? 0.006 : 0.009);
+  const gonial = gaussian(dy, feminine ? -0.050 : -0.058, 0.022) * gaussian(absF, 0.96, 0.28) * (feminine ? 0.003 : 0.009);
+  const chinPad = gaussian(dy, chinBot + 0.012, 0.015) * gaussian(absF, 0, feminine ? 0.22 : 0.34) * (feminine ? 0.005 : 0.009);
   const rMandible = (rJawBase + gonial + chinPad) * jawMaskY * frontMaskA;
 
   // Smooth C1 anatomical union of cranium + mandible + cervical neck!
@@ -463,9 +465,9 @@ function evaluateHeadNeckPoint(
   const faceMask = smoothstep(chinBot + 0.004, chinBot + 0.022, dy) * (1 - smoothstep(0.055, 0.090, dy));
   if (faceMask > 0.001) {
     // Concave orbital sockets tucked cleanly beneath supraorbital brow ridge
-    const eyeSocket = -gaussian(dy, 0.0085, 0.0115) * gaussian(absF, 0.355, 0.145) * 0.0175;
-    const browRidge = gaussian(dy, 0.0245, 0.0095) * gaussian(absF, 0.28, 0.26) * (feminine ? 0.0028 : 0.0062);
-    const glabella = gaussian(dy, 0.023, 0.008) * gaussian(absF, 0, 0.09) * (feminine ? 0.0015 : 0.0035);
+    const eyeSocket = -gaussian(dy, 0.0085, 0.0115) * gaussian(absF, 0.355, 0.145) * 0.0190;
+    const browRidge = gaussian(dy, 0.0245, 0.0095) * gaussian(absF, 0.28, 0.26) * (feminine ? 0.0028 : 0.0060);
+    const glabella = gaussian(dy, 0.023, 0.008) * gaussian(absF, 0, 0.09) * (feminine ? 0.0018 : 0.0038);
 
     // Malar cheekbones & subtle buccal hollow
     const malar = gaussian(dy, -0.012, 0.016) * gaussian(absF, 0.56, 0.22) * (feminine ? 0.0065 : 0.0055);
@@ -707,46 +709,59 @@ export function createSkinnedArmGeometry(
 
   if (coverage === "bare") {
     rings.push(
-      // Tucked shoulder root inside socket
-      { y: m.shoulderY + 0.022, cx: side * (shoulderSpan - 0.046), cz: -0.004, rx: 0.044 * armScale, rz: 0.048 * armScale },
-      // Sculpted lateral/anterior/posterior deltoid cap
+      // Tucked shoulder root inside socket (medial wall stays strictly >= 0.134 m so it never clips tank armhole!)
+      { y: m.shoulderY + 0.022, cx: side * (shoulderSpan - 0.036), cz: -0.004, rx: 0.038 * armScale, rz: 0.045 * armScale },
+      // Sculpted 3-head lateral/anterior/posterior deltoid cap
       {
-        y: m.shoulderY - 0.006,
-        cx: side * (shoulderSpan - 0.012),
+        y: m.shoulderY - 0.008,
+        cx: side * (shoulderSpan - 0.006),
         cz: -0.002,
-        rx: 0.056 * armScale,
-        rz: 0.059 * armScale,
-        deform: (th, out) => {
-          // Lateral deltoid fullness (+side*X)
-          const lat = side > 0 ? Math.max(0, Math.cos(th)) : Math.max(0, -Math.cos(th));
-          out.x += side * lat * 0.007 * armScale;
-        },
-      },
-      {
-        y: m.shoulderY - 0.052,
-        cx: side * (shoulderSpan + 0.002),
-        cz: -0.001,
-        rx: 0.055 * armScale,
+        rx: 0.053 * armScale,
         rz: 0.058 * armScale,
         deform: (th, out) => {
           const lat = side > 0 ? Math.max(0, Math.cos(th)) : Math.max(0, -Math.cos(th));
-          out.x += side * lat * 0.005 * armScale;
+          const med = side > 0 ? Math.max(0, -Math.cos(th)) : Math.max(0, Math.cos(th));
+          out.x += side * (lat * 0.009 - med * 0.006) * armScale;
         },
       },
-      // Biceps peak (+Z) & triceps horseshoe (-Z)
       {
-        y: m.shoulderY - 0.125,
-        cx: side * shoulderSpan,
-        rx: 0.049 * armScale,
+        y: m.shoulderY - 0.054,
+        cx: side * (shoulderSpan + 0.004),
+        cz: -0.001,
+        rx: 0.054 * armScale,
+        rz: 0.058 * armScale,
+        deform: (th, out) => {
+          const lat = side > 0 ? Math.max(0, Math.cos(th)) : Math.max(0, -Math.cos(th));
+          const med = side > 0 ? Math.max(0, -Math.cos(th)) : Math.max(0, Math.cos(th));
+          out.x += side * (lat * 0.008 - med * 0.007) * armScale;
+        },
+      },
+      // Deltoid-biceps transition & athletic biceps peak (+Z) / triceps horseshoe (-Z)
+      {
+        y: m.shoulderY - 0.112,
+        cx: side * (shoulderSpan + 0.003),
+        rx: 0.048 * armScale,
         rz: 0.054 * armScale,
         deform: (th, out) => {
-          const bicep = Math.max(0, Math.sin(th)) * 0.0055 * armScale;
-          const tricep = Math.max(0, -Math.sin(th)) * 0.0040 * armScale;
+          const med = side > 0 ? Math.max(0, -Math.cos(th)) : Math.max(0, Math.cos(th));
+          out.x -= side * med * 0.004 * armScale;
+          const bicep = Math.max(0, Math.sin(th)) * 0.0065 * armScale;
+          const tricep = Math.max(0, -Math.sin(th)) * 0.0055 * armScale;
           out.z += bicep - tricep;
         },
       },
-      { y: m.shoulderY - 0.205, cx: side * shoulderSpan, rx: 0.044 * armScale, rz: 0.047 * armScale },
-      { y: elbowY + 0.026, cx: side * shoulderSpan, rx: 0.039 * armScale, rz: 0.041 * armScale },
+      {
+        y: m.shoulderY - 0.185,
+        cx: side * (shoulderSpan + 0.001),
+        rx: 0.045 * armScale,
+        rz: 0.050 * armScale,
+        deform: (th, out) => {
+          const bicep = Math.max(0, Math.sin(th)) * 0.0055 * armScale;
+          const tricep = Math.max(0, -Math.sin(th)) * 0.0035 * armScale;
+          out.z += bicep - tricep;
+        },
+      },
+      { y: elbowY + 0.026, cx: side * shoulderSpan, rx: 0.039 * armScale, rz: 0.042 * armScale },
     );
   } else if (coverage === "shortSleeve") {
     // Tucked smoothly inside short-sleeve cuff above biceps
@@ -978,7 +993,7 @@ export function createSkinnedLegGeometry(
  * anatomical vertex-color pupil/iris/limbal-ring/sclera fallback when untextured.
  */
 export function createAdultEyeGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.SphereGeometry(ADULT_EYE_RADIUS, 18, 14);
+  const geo = new THREE.SphereGeometry(ADULT_EYE_RADIUS, 20, 16);
   geo.rotateX(Math.PI * 0.5);
   geo.scale(1.0, 0.96, 0.72);
 
@@ -992,18 +1007,22 @@ export function createAdultEyeGeometry(): THREE.BufferGeometry {
     const z = pos.getZ(i) / (ADULT_EYE_RADIUS * 0.72);
     // Planar corneal UV mapping so (u=0.5, v=0.5) is dead-center on the +Z pupil without polar pinching
     if (z >= 0) {
-      uv.setXY(i, 0.5 + x * 0.48, 0.5 + y * 0.48);
+      uv.setXY(i, 0.5 + x * 0.46, 0.5 + y * 0.46);
     } else {
       uv.setXY(i, 0.04, 0.04);
     }
     const rFront = Math.hypot(x, y);
-    if (z > 0 && rFront < 0.21) {
-      c.setRGB(0.025, 0.025, 0.032); // crisp pupil
-    } else if (z > 0 && rFront < 0.46) {
-      const limbal = rFront > 0.39 ? 0.42 : 1.0;
-      c.setRGB(0.25 * limbal, 0.17 * limbal, 0.10 * limbal); // warm iris + dark limbal ring
+    // Crisp corneal catchlight even in untextured vertex-color fallback
+    const catchDist = Math.hypot(x + 0.16, y - 0.18);
+    if (z > 0 && catchDist < 0.095) {
+      c.setRGB(0.98, 0.98, 1.0);
+    } else if (z > 0 && rFront < 0.23) {
+      c.setRGB(0.022, 0.022, 0.028); // deep pupil
+    } else if (z > 0 && rFront < 0.54) {
+      const limbal = rFront > 0.45 ? 0.36 : 1.0;
+      c.setRGB(0.28 * limbal, 0.19 * limbal, 0.11 * limbal); // warm iris + dark limbal ring
     } else {
-      const lidShade = 0.86 - Math.max(0, y) * 0.22;
+      const lidShade = 0.88 - Math.max(0, y) * 0.24;
       c.setRGB(lidShade, lidShade * 0.97, lidShade * 0.94); // natural shaded sclera
     }
     col[i * 3] = c.r;
@@ -1016,40 +1035,48 @@ export function createAdultEyeGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Sleek almond eyelid hoods hugging the eyeball closely beneath the brow ridge.
+ * Sleek almond tarsal eyelids with a crisp dark upper eyelash margin:
+ * - Wide-open at resting `eyelid.rotation.x = 0.24` (revealing >92% of iris, 100% of pupil & white sclera corners!)
+ * - Closes smoothly across the eye during periodic blinks (`rotation.x -> 1.09`)
  */
 export function createAdultEyelidGeometry(): { upper: THREE.BufferGeometry; lower: THREE.BufferGeometry } {
-  // Pre-rotated by -0.20 rad around X so resting rig rotation.x = 0.24 positions the upper lid naturally over top of sclera
   const upper = new THREE.SphereGeometry(
-    ADULT_EYE_RADIUS * 1.055,
-    14,
+    ADULT_EYE_RADIUS * 1.045,
+    16,
     7,
     0,
     Math.PI,
-    Math.PI * 0.08,
-    Math.PI * 0.38,
+    Math.PI * 0.06,
+    Math.PI * 0.33,
   );
-  upper.scale(1.04, 0.97, 0.74);
-  upper.rotateX(-0.20);
+  upper.scale(1.04, 0.96, 0.73);
+  // Pre-rotated -0.24 rad so resting rig rotation.x = +0.24 places lash margin naturally across top 15% of iris (zero sclera above iris!)
+  upper.rotateX(-0.24);
   const uUv = upper.getAttribute("uv") as THREE.BufferAttribute;
   for (let i = 0; i < uUv.count; i++) uUv.setXY(i, 0.10, 0.02);
   uUv.needsUpdate = true;
-  applyVertexTone(upper, (p) => (p.y < 0.0035 ? 0.74 : 0.94));
+  upper.computeBoundingBox();
+  const minUpperY = upper.boundingBox!.min.y;
+  applyVertexTone(upper, (p) => {
+    // Crisp dark espresso eyelash fringe along the lowest 1.8 mm of the upper eyelid!
+    const lashBlend = smoothstep(minUpperY + 0.0005, minUpperY + 0.0024, p.y);
+    return lerp(0.14, 0.94, lashBlend);
+  });
 
   const lower = new THREE.SphereGeometry(
-    ADULT_EYE_RADIUS * 1.045,
-    12,
-    5,
+    ADULT_EYE_RADIUS * 1.035,
+    14,
+    4,
     0,
     Math.PI,
-    Math.PI * 0.66,
-    Math.PI * 0.28,
+    Math.PI * 0.74,
+    Math.PI * 0.16,
   );
-  lower.scale(1.03, 0.96, 0.73);
+  lower.scale(1.03, 0.96, 0.72);
   const lUv = lower.getAttribute("uv") as THREE.BufferAttribute;
   for (let i = 0; i < lUv.count; i++) lUv.setXY(i, 0.10, 0.02);
   lUv.needsUpdate = true;
-  applyVertexTone(lower, () => 0.95);
+  applyVertexTone(lower, (p) => (p.y > -0.0068 ? 0.84 : 0.95));
   return { upper, lower };
 }
 
@@ -1069,6 +1096,7 @@ function buildFittedHairVolume(
     quiffLoft: number;
     sideThickness: number;
     pulledBack?: boolean;
+    underCap?: boolean;
   },
 ): THREE.BufferGeometry {
   const frontAngle = Math.PI * 0.5;
@@ -1089,9 +1117,21 @@ function buildFittedHairVolume(
       const dB = Math.abs(angleDiff(th, -frontAngle));
       const dEar = Math.min(Math.abs(angleDiff(th, 0.14)), Math.abs(angleDiff(th, Math.PI - 0.14)));
 
-      // Hairline contour: high across forehead, dipping briefly into neat temple sideburns ahead of ear,
-      // arching cleanly OVER the ear, and tapering smoothly down the occipital nape at the back!
-      const foreheadLine = ryH * (opts.pulledBack ? 0.56 : 0.44) * Math.pow(Math.max(0, Math.cos((dF / 0.95) * Math.PI * 0.5)), 1.3);
+      // Hairline contour:
+      // - underCap: low front fringe at y ~ 0.22*ryH so dark hair fills the backwards-cap keyhole arch cleanly!
+      // - crop (!pulledBack): natural masculine horizontal/widow's-peak fringe with slight temple recession
+      // - pulledBack (ponytail): sleek swept-back hairline
+      let foreheadLine: number;
+      if (opts.underCap) {
+        foreheadLine = ryH * 0.20 * (1 - smoothstep(0.55, 0.95, dF));
+      } else if (opts.pulledBack) {
+        foreheadLine = ryH * 0.44 * Math.pow(Math.max(0, Math.cos((dF / 0.95) * Math.PI * 0.5)), 1.15);
+      } else {
+        const templeRecess = gaussian(dF, 0.46, 0.15) * 0.008;
+        const fringeDip = -gaussian(dF, 0, 0.18) * 0.004;
+        const lateralDrop = 1 - smoothstep(0.62, 0.95, dF);
+        foreheadLine = (ryH * 0.34 + templeRecess + fringeDip) * lateralDrop;
+      }
       const earArch = gaussian(dEar, 0, 0.24) * (ryH * 0.16);
       const sideburnDip = -gaussian(dF, 0.98, 0.12) * (opts.pulledBack ? 0.012 : 0.022);
       const napeDrop = opts.napeY * Math.pow(Math.max(0, Math.cos((Math.min(Math.PI, dB) / 1.35) * Math.PI * 0.5)), 1.2);
@@ -1191,13 +1231,14 @@ export function createLayeredHairGeometry(
   };
 
   if (style === "cap") {
-    // Clean tapered low-fade hair hugging nape & subtle temple sideburns, tucked inside capCrown above y=0.012
-    const crown = buildFittedHairVolume(rxH * 0.975, ryH * 0.92, rzH * 0.975, {
+    // Clean tapered low-fade hair hugging nape, temple sideburns & forehead keyhole, tucked cleanly inside capCrown
+    const crown = buildFittedHairVolume(rxH * 1.004, ryH * 0.94, rzH * 1.012, {
       napeY: -0.066,
-      crownLoft: -0.005,
+      crownLoft: -0.004,
       quiffLoft: 0.0,
-      sideThickness: 0.0024,
+      sideThickness: 0.0026,
       pulledBack: true,
+      underCap: true,
     });
     shadeHairRoots(crown, -0.066, ryH);
 
@@ -1220,11 +1261,15 @@ export function createLayeredHairGeometry(
         const u = c / cSegs;
         const theta = -Math.PI * 0.5 + u * Math.PI * 2;
         const dEar = Math.min(Math.abs(angleDiff(theta, 0.12)), Math.abs(angleDiff(theta, Math.PI - 0.12)));
-        const rimTilt = Math.sin(theta) * 0.016;
+        const rimTilt = Math.sin(theta) * 0.014;
         const earCut = gaussian(dEar, 0, 0.28) * 0.013 * (1 - v);
-        const dB = Math.abs(angleDiff(theta, -frontAngle));
-        const keyhole = dB < 0.34 ? (1 - v) * 0.016 * Math.cos((dB / 0.34) * Math.PI * 0.5) : 0;
-        const seam = 1 + 0.0032 * Math.cos(u * Math.PI * 12) * (1 - v * 0.5);
+        // Backwards snapback cap: visor is in back (-Z), so semi-circular snapback keyhole arch faces FORWARD (+Z forehead)!
+        const dFrontKey = Math.abs(angleDiff(theta, frontAngle));
+        const keyhole =
+          dFrontKey < 0.26 && v < 0.28
+            ? (1 - v / 0.28) * 0.018 * Math.cos((dFrontKey / 0.26) * Math.PI * 0.5)
+            : 0;
+        const seam = 1 + 0.0028 * Math.cos(u * Math.PI * 12) * (1 - v * 0.5);
         const y = 0.012 + rimTilt * (1 - v * 0.7) + earCut + keyhole + Math.sin(phi) * ryCap;
         pos.push(
           rxCap * lat * Math.cos(theta) * seam,
@@ -1295,15 +1340,15 @@ export function createLayeredHairGeometry(
     applyVertexTone(capCrown, (p) => 0.88 + Math.max(0, p.y) * 1.0);
     applyVertexTone(capVisor, (p) => (p.y < -0.008 ? 0.80 : 0.97));
 
-    // Rear snapback strap across keyhole above visor
+    // Front snapback adjustment strap bridging across the keyhole arch on the forehead (+Z)
     const strapPts: THREE.Vector3[] = [];
     for (let i = 0; i <= 8; i++) {
-      const th = lerp(-frontAngle - 0.34, -frontAngle + 0.34, i / 8);
-      strapPts.push(new THREE.Vector3(rxCap * 0.99 * Math.cos(th), 0.000, capCz + rzCap * 0.99 * Math.sin(th)));
+      const th = lerp(frontAngle - 0.27, frontAngle + 0.27, i / 8);
+      strapPts.push(new THREE.Vector3(rxCap * 1.002 * Math.cos(th), 0.027, capCz + rzCap * 1.006 * Math.sin(th)));
     }
     const capStrap = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strapPts), 12, 0.0028, 6, false);
     capStrap.scale(1, 1.5, 0.7);
-    applyVertexTone(capStrap, () => 0.86);
+    applyVertexTone(capStrap, () => 0.84);
 
     return { crown, ponytail: null, capCrown, capVisor, capStrap };
   }

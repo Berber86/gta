@@ -475,10 +475,10 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
   lowerLidR.position.copy(eyeR.position);
 
   const browL = new THREE.Mesh(bank.male.core.brow, hairMat);
-  browL.position.set(eyePos.x + 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
+  browL.position.set(eyePos.x + 0.002, eyePos.y + 0.015, eyePos.z + 0.001);
   browL.rotation.z = -0.04;
   const browR = new THREE.Mesh(bank.male.core.brow, hairMat);
-  browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.015, eyePos.z - 0.0005);
+  browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.015, eyePos.z + 0.001);
   browR.scale.x = -1;
   browR.rotation.z = 0.04;
 
@@ -548,7 +548,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       eyelidR.position.copy(eyeR.position);
       lowerLidL.position.copy(eyeL.position);
       lowerLidR.position.copy(eyeR.position);
-      const browZ = ePos.z - (fem ? 0.005 : 0.0005);
+      const browZ = ePos.z + (fem ? -0.003 : 0.001);
       browL.position.set(ePos.x + 0.002, ePos.y + 0.015, browZ);
       browR.position.set(-ePos.x - 0.002, ePos.y + 0.015, browZ);
       ponytailGroup.position.set(0, 0.018, -m.headRadiusZ * (fem ? 0.92 : 0.96));
@@ -634,7 +634,7 @@ export function createNpcRig(atlas: NpcTextureAtlas | null, options: NpcRigOptio
       faceMat.map = targetFace;
       faceMat.needsUpdate = true;
     }
-    bodySkinMat.color.set(person.outfit.skin).multiplyScalar(0.99);
+    bodySkinMat.color.set(person.outfit.skin);
     hairMat.color.set(person.outfit.hair);
     beardMat.color.set(person.outfit.hair).multiplyScalar(0.94);
     shirtMat.color.set(person.outfit.shirt);
