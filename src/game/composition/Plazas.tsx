@@ -1,429 +1,768 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { useGame } from "../store";
 import { PLAZA_SITES, type PlazaSite } from "./districts";
-import { Monument } from "../architecture/Monument";
 import { inWorldScope, type WorldScope } from "../world";
-import { getAtmosphere, weatherLighting } from "../graphics/atmosphere";
+import { useQuality } from "../performance/QualityContext";
 import { useSettings } from "../settings/store";
-import { foliageAlphaTexture, foliageTexture, rng, stoneStuccoTexture } from "../textures";
-import { createLeafSprayGeometry, createShrubMassGeometry } from "../vegetation/palmGeometry";
+import { useGame } from "../store";
+import { getAtmosphere, weatherLighting } from "../graphics/atmosphere";
+import { Monument } from "../architecture/Monument";
+import {
+  barkTexture,
+  foliageTexture,
+  frondTexture,
+  stoneStuccoTexture,
+} from "../textures";
+import { createShrubMassGeometry } from "../vegetation/palmGeometry";
+import {
+  buildClockSquareArchitecture,
+  buildClockSquareVegetation,
+  CLOCK_SQUARE_LIGHT_POOLS,
+  createCivicPlaqueTexture,
+  createClockDialTextures,
+  createClockSquareCourtTextures,
+  createFountainWaterTexture,
+  createSharedPlazaTravertineTexture,
+  createStripedParasolTexture,
+  createWarmLightPoolTexture,
+} from "./clockSquareGeometry";
 
-const stone = new THREE.MeshStandardMaterial({ color: "#cfc3ac", map: stoneStuccoTexture(), roughness: 0.9 });
-const darkStone = new THREE.MeshStandardMaterial({ color: "#989084", map: stoneStuccoTexture(), roughness: 0.94 });
-const metal = new THREE.MeshStandardMaterial({ color: "#4e524e", roughness: 0.48, metalness: 0.62 });
-const bronze = new THREE.MeshStandardMaterial({ color: "#9e7950", roughness: 0.42, metalness: 0.68 });
-const woodSlat = new THREE.MeshStandardMaterial({ color: "#8a623e", roughness: 0.82 });
-const soil = new THREE.MeshStandardMaterial({ color: "#514a3d", roughness: 1 });
+const DIAL_FACES: ReadonlyArray<{
+  pos: [number, number, number];
+  rot: [number, number, number];
+}> = [
+  { pos: [0, 19.34, 2.35], rot: [0, 0, 0] },
+  { pos: [0, 19.34, -2.35], rot: [0, Math.PI, 0] },
+  { pos: [2.35, 19.34, 0], rot: [0, Math.PI / 2, 0] },
+  { pos: [-2.35, 19.34, 0], rot: [0, -Math.PI / 2, 0] },
+];
 
-function makePaving(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Unable to create plaza paving");
-  const r = rng(917);
-  ctx.fillStyle = "#b7aa95";
-  ctx.fillRect(0, 0, 256, 256);
-  // Subtle mineral stone variation per paver tile + crisp mortar seams
-  for (let row = 0; row < 8; row++) {
-    const y = row * 32;
-    for (let col = -1; col < 5; col++) {
-      const x = col * 64 + (row % 2) * 32;
-      const tone = Math.round((r() - 0.5) * 20);
-      ctx.fillStyle = `rgb(${182 + tone},${168 + tone},${146 + tone})`;
-      ctx.fillRect(x + 2, y + 2, 62, 30);
-    }
-    ctx.fillStyle = "rgba(56,50,42,.48)";
-    ctx.fillRect(0, y, 256, 2);
-    for (let col = -1; col < 5; col++) {
-      const x = col * 64 + (row % 2) * 32;
-      ctx.fillRect(x, y, 2, 32);
-    }
-  }
-  // Fine stone aggregate speckles & scattered leaf debris
-  for (let i = 0; i < 420; i++) {
-    ctx.fillStyle = r() > 0.5 ? "rgba(255,248,236,0.1)" : "rgba(48,42,34,0.14)";
-    ctx.fillRect(r() * 256, r() * 256, 1.5, 1.5);
-  }
-  for (let i = 0; i < 16; i++) {
-    ctx.fillStyle = `rgba(${96 + Math.round(r() * 34)},${84 + Math.round(r() * 26)},${56 + Math.round(r() * 18)},0.38)`;
-    ctx.beginPath();
-    ctx.ellipse(r() * 256, r() * 256, 2 + r() * 2, 1 + r() * 1, r() * Math.PI, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(6, 8);
-  texture.anisotropy = 4;
-  return texture;
-}
+const BISTRO_PARASOL_POSITIONS: ReadonlyArray<[number, number, number]> = [
+  [6.35, 2.38, 12.45],
+  [8.55, 2.38, 8.25],
+];
 
-function makeClockFace(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Unable to create clock face");
-  ctx.fillStyle = "#eee5d0";
-  ctx.beginPath();
-  ctx.arc(128, 128, 119, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#765c3e";
-  ctx.lineWidth = 8;
-  ctx.stroke();
-  for (let i = 0; i < 12; i++) {
-    const angle = i * Math.PI / 6;
-    ctx.beginPath();
-    ctx.moveTo(128 + Math.sin(angle) * 86, 128 - Math.cos(angle) * 86);
-    ctx.lineTo(128 + Math.sin(angle) * 101, 128 - Math.cos(angle) * 101);
-    ctx.lineWidth = i % 3 === 0 ? 6 : 3;
-    ctx.stroke();
-  }
-  ctx.strokeStyle = "#383b37";
-  ctx.lineCap = "round";
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(83, 99);
-  ctx.lineTo(128, 128);
-  ctx.lineTo(186, 83);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(128, 128, 7, 0, Math.PI * 2);
-  ctx.fillStyle = "#383b37";
-  ctx.fill();
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
+/**
+ * Hero landmark plaza ("Часовая площадь" / Clock Square):
+ * - 1024px bespoke travertine & 16-point compass-rose mosaic court (+ normal & roughness maps)
+ * - Seamless sloped granite & brass boulevard threshold apron bridging the 11.5 cm sidewalk drop
+ * - 29.65m Spanish-Colonial / Mediterranean Revival Campanile with arched East Portal, rusticated
+ *   quoins, 4-sided illuminated Roman-numeral clock stage with animated 3D bronze hands, open 4-arch
+ *   bell loggia with suspended bronze bell, and octagonal verdigris-copper dome & weathervane
+ * - Western 6-column Pergola Belvedere & classical balustrade closing the mid-block gap, centered
+ *   on an arched wall-fountain & semicircular turquoise reflecting basin with animated streams
+ * - 4 corner chamfered sit-wall planters with towering California fan palms & bougainvillea
+ * - Sunny North-East octagonal "Caffè dell'Orologio" espresso kiosk & striped-parasol bistro terrace
+ * - 8 twin-arm fluted heritage lampposts, 6 contoured slatted park benches & warm evening light pools
+ */
+function ClockSquareLandmark({
+  site,
+  lampGlow,
+  wet,
+}: {
+  site: PlazaSite;
+  lampGlow: number;
+  wet: boolean;
+}) {
+  const tier = useQuality().tier;
+  const high = tier === "high";
+  const allowPointLight = tier !== "low" && lampGlow > 0.08;
 
-function plazaSign(site: PlazaSite): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Unable to create plaza sign");
-  const names = { clock: "CLOCK SQUARE", garden: "SCULPTURE GARDEN", fountain: "FOUNTAIN SQUARE" };
-  ctx.fillStyle = "#405647";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = "#c8b68f";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(6, 6, 500, 116);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#f4e9d6";
-  ctx.font = "bold 40px sans-serif";
-  ctx.fillText(names[site.id], 256, 47, 460);
-  ctx.font = "20px sans-serif";
-  ctx.fillText("SUNSET CITY", 256, 90);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-function SquareBase({ site, texture }: { site: PlazaSite; texture: THREE.Texture }) {
-  const sign = useMemo(() => plazaSign(site), [site]);
-  useEffect(() => () => sign.dispose(), [sign]);
-  const streetSide = -Math.sign(site.x);
-  const signX = streetSide * (site.width / 2 - 0.6);
-  return <>
-    <mesh position={[0, 0.035, 0]} rotation-x={-Math.PI / 2} receiveShadow>
-      <planeGeometry args={[site.width, site.length]} />
-      <meshStandardMaterial map={texture} roughness={0.95} />
-    </mesh>
-    {/* Paved threshold apron bridges x = ±11.3..±13.5 sidewalk edge seamlessly into the plaza */}
-    <mesh position={[streetSide * (site.width / 2 + 1.3), 0.032, 0]} rotation-x={-Math.PI / 2} receiveShadow>
-      <planeGeometry args={[2.8, site.length]} />
-      <meshStandardMaterial map={texture} roughness={0.95} />
-    </mesh>
-    {/* Flush granite threshold strip marks the plaza entry off the boulevard sidewalk */}
-    <mesh position={[streetSide * (site.width / 2 + 0.12), 0.06, 0]} material={darkStone} receiveShadow>
-      <boxGeometry args={[0.24, 0.12, site.length]} />
-    </mesh>
-    {/* Low curb keeps the plaza legible as a place rather than an empty lot. */}
-    {[-1, 1].map((side) => <mesh key={side} position={[0, 0.12, side * (site.length / 2 - 0.15)]} material={darkStone}>
-      <boxGeometry args={[site.width, 0.24, 0.3]} />
-    </mesh>)}
-    <group position={[signX, 0, site.length / 2 - 3.1]}>
-      <mesh position={[0, 1.05, 0]} material={metal}><boxGeometry args={[0.14, 2.1, 0.14]} /></mesh>
-      <mesh position={[0, 2.15, 0]} material={metal}><boxGeometry args={[0.18, 0.75, 3.25]} /></mesh>
-      <mesh position={[streetSide * 0.1, 2.15, 0]} rotation-y={streetSide * Math.PI / 2}>
-        <planeGeometry args={[3.1, 0.67]} /><meshStandardMaterial map={sign} roughness={0.8} />
-      </mesh>
-    </group>
-    <PlazaFurniture site={site} />
-  </>;
-}
-
-/** Frames repeat within each square, but are instanced to keep draw calls down. */
-function PlazaFurniture({ site }: { site: PlazaSite }) {
-  const pots = useRef<THREE.InstancedMesh>(null);
-  const dirt = useRef<THREE.InstancedMesh>(null);
-  const shrubs = useRef<THREE.InstancedMesh>(null);
-  const shrubSprays = useRef<THREE.InstancedMesh>(null);
-  const seats = useRef<THREE.InstancedMesh>(null);
-  const backs = useRef<THREE.InstancedMesh>(null);
-  const legs = useRef<THREE.InstancedMesh>(null);
-  const bollards = useRef<THREE.InstancedMesh>(null);
-  const lampPosts = useRef<THREE.InstancedMesh>(null);
-  const lampGlobes = useRef<THREE.InstancedMesh>(null);
-
-  const foliageTex = useMemo(() => foliageTexture(), []);
-  const foliageAlpha = useMemo(() => foliageAlphaTexture(), []);
-  const shrubGeo = useMemo(() => createShrubMassGeometry(3.1), []);
-  const shrubSprayGeo = useMemo(() => createLeafSprayGeometry(0.85), []);
-  const shrubMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: "#8ba86e", map: foliageTex, roughness: 0.94 }),
-    [foliageTex],
+  const courtTex = useMemo(() => createClockSquareCourtTextures(tier !== "low"), [tier]);
+  const dialTex = useMemo(() => createClockDialTextures(), []);
+  const parasolTex = useMemo(() => createStripedParasolTexture(), []);
+  const waterTex = useMemo(() => createFountainWaterTexture(), []);
+  const lightPoolTex = useMemo(() => createWarmLightPoolTexture(), []);
+  const civicPlaqueTex = useMemo(
+    () => createCivicPlaqueTexture("ЧАСОВАЯ ПЛОЩАДЬ", "CLOCK SQUARE · MCMXXVIII"),
+    [],
   );
-  const shrubSprayMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: "#a4c07e",
-        map: foliageAlpha,
-        alphaTest: 0.42,
-        side: THREE.DoubleSide,
-        roughness: 0.88,
-      }),
-    [foliageAlpha],
+  const cafePlaqueTex = useMemo(
+    () => createCivicPlaqueTexture("CAFFÈ DELL'OROLOGIO", "ESPRESSO · GELATO · PASTICCERIA"),
+    [],
   );
-  useEffect(() => () => {
-    shrubGeo.dispose();
-    shrubSprayGeo.dispose();
-    shrubMat.dispose();
-    shrubSprayMat.dispose();
-  }, [shrubGeo, shrubSprayGeo, shrubMat, shrubSprayMat]);
 
-  const timeOfDay = useSettings((state) => state.preferences.timeOfDay);
-  const weather = useSettings((state) => state.preferences.weather);
-  const lampGlow = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
+  const arch = useMemo(() => buildClockSquareArchitecture(), []);
+  const veg = useMemo(() => buildClockSquareVegetation(tier), [tier]);
 
-  useLayoutEffect(() => {
-    if (!pots.current || !dirt.current || !shrubs.current || !shrubSprays.current || !seats.current || !backs.current || !legs.current || !bollards.current || !lampPosts.current || !lampGlobes.current) return;
-    const object = new THREE.Object3D();
-    let i = 0;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const x = sx * (site.width / 2 - 3);
-      const z = sz * (site.length / 2 - 4);
-      object.rotation.set(0, 0, 0);
-      object.scale.set(1, 1, 1);
-      object.position.set(x, 0.24, z); object.updateMatrix(); pots.current.setMatrixAt(i, object.matrix);
-      object.position.set(x, 0.5, z); object.updateMatrix(); dirt.current.setMatrixAt(i, object.matrix);
-      object.position.set(x, 1.15, z);
-      object.rotation.set(0, i * 1.4, 0);
-      object.scale.set(1.18, 1.04, 1.18);
-      object.updateMatrix();
-      shrubs.current.setMatrixAt(i, object.matrix);
+  const stuccoTex = useMemo(() => stoneStuccoTexture(), []);
+  const palmBarkTex = useMemo(() => barkTexture(true), []);
+  const palmFrondTex = useMemo(() => frondTexture(), []);
+  const shrubTex = useMemo(() => foliageTexture(), []);
 
-      for (let k = 0; k < 4; k++) {
-        const a = i * 1.1 + (k / 4) * Math.PI * 2;
-        object.position.set(x + Math.cos(a) * 0.34, 1.18 + (k === 0 ? 0.26 : 0), z + Math.sin(a) * 0.34);
-        object.rotation.set(0.2 * (k - 1.5), a, 0.16);
-        object.scale.setScalar(1.05 + (k % 2) * 0.18);
-        object.updateMatrix();
-        shrubSprays.current.setMatrixAt(i * 4 + k, object.matrix);
-      }
+  const materials = useMemo(() => {
+    const limestone = new THREE.MeshStandardMaterial({
+      color: "#ebe0cd",
+      map: stuccoTex,
+      roughness: 0.84,
+      metalness: 0.02,
+    });
+    const darkGranite = new THREE.MeshStandardMaterial({
+      color: "#55524e",
+      roughness: 0.62,
+      metalness: 0.08,
+    });
+    const bronze = new THREE.MeshStandardMaterial({
+      color: "#9d7b46",
+      roughness: 0.36,
+      metalness: 0.78,
+    });
+    const copperDome = new THREE.MeshStandardMaterial({
+      color: "#4d7c70",
+      roughness: 0.48,
+      metalness: 0.46,
+    });
+    const wroughtIron = new THREE.MeshStandardMaterial({
+      color: "#292b2e",
+      roughness: 0.48,
+      metalness: 0.68,
+    });
+    const warmWood = new THREE.MeshStandardMaterial({
+      color: "#8f5c38",
+      roughness: 0.74,
+      metalness: 0.04,
+    });
+    const lanternGlass = new THREE.MeshStandardMaterial({
+      color: "#fff3d6",
+      emissive: new THREE.Color("#ffd089"),
+      emissiveIntensity: 0.25,
+      roughness: 0.28,
+      metalness: 0.04,
+    });
+    const planterSoil = new THREE.MeshStandardMaterial({
+      color: "#3d2f22",
+      roughness: 0.96,
+    });
+    const court = new THREE.MeshStandardMaterial({
+      map: courtTex.map,
+      normalMap: courtTex.normalMap,
+      roughnessMap: courtTex.roughnessMap,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 1.0,
+      metalness: 0.04,
+    });
+    const dial = new THREE.MeshStandardMaterial({
+      map: dialTex.map,
+      emissiveMap: dialTex.emissiveMap,
+      emissive: new THREE.Color("#ffe0a3"),
+      emissiveIntensity: 0.1,
+      roughness: 0.42,
+      metalness: 0.06,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    const hand = new THREE.MeshStandardMaterial({
+      color: "#221d18",
+      roughness: 0.32,
+      metalness: 0.76,
+    });
+    const parasol = new THREE.MeshStandardMaterial({
+      map: parasolTex,
+      roughness: 0.82,
+      side: THREE.DoubleSide,
+    });
+    const water = new THREE.MeshStandardMaterial({
+      map: waterTex,
+      color: "#5ad4e6",
+      emissive: new THREE.Color("#1f788c"),
+      emissiveIntensity: 0.18,
+      roughness: 0.14,
+      metalness: 0.18,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const waterJet = new THREE.MeshStandardMaterial({
+      color: "#dff8ff",
+      emissive: new THREE.Color("#8be3f5"),
+      emissiveIntensity: 0.28,
+      roughness: 0.18,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const palmTrunk = new THREE.MeshStandardMaterial({
+      color: "#b79f84",
+      map: palmBarkTex,
+      roughness: 0.92,
+    });
+    const palmCrown = new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.88,
+    });
+    const palmFrond = new THREE.MeshStandardMaterial({
+      color: "#6a8f4e",
+      map: palmFrondTex,
+      alphaTest: 0.42,
+      side: THREE.DoubleSide,
+      roughness: 0.76,
+    });
+    const shrub = new THREE.MeshStandardMaterial({
+      color: "#4f7d44",
+      map: shrubTex,
+      roughness: 0.86,
+    });
+    const bougainvillea = new THREE.MeshStandardMaterial({
+      color: "#d4446c",
+      roughness: 0.78,
+    });
+    const civicPlaque = new THREE.MeshStandardMaterial({
+      map: civicPlaqueTex,
+      roughness: 0.38,
+      metalness: 0.55,
+    });
+    const cafePlaque = new THREE.MeshStandardMaterial({
+      map: cafePlaqueTex,
+      roughness: 0.38,
+      metalness: 0.45,
+    });
+    const lightPool = new THREE.MeshBasicMaterial({
+      map: lightPoolTex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
 
-      // Classic short globe plaza lamp inboard of each planter
-      const lx = sx * (site.width / 2 - 5.4);
-      const lz = sz * (site.length / 2 - 6.2);
-      object.rotation.set(0, 0, 0);
-      object.scale.set(1, 1, 1);
-      object.position.set(lx, 1.65, lz); object.updateMatrix(); lampPosts.current.setMatrixAt(i, object.matrix);
-      object.position.set(lx, 3.35, lz); object.updateMatrix(); lampGlobes.current.setMatrixAt(i, object.matrix);
-      i++;
-    }
-    for (const [seatIndex, side] of [-1, 1].entries()) {
-      const x = side * 7.5;
-      const z = -site.length / 2 + 5;
-      object.rotation.set(0, 0, 0);
-      object.position.set(x, 0.46, z); object.updateMatrix(); seats.current.setMatrixAt(seatIndex, object.matrix);
-      object.position.set(x, 0.78, z - 0.28); object.rotation.set(-0.18, 0, 0); object.updateMatrix(); backs.current.setMatrixAt(seatIndex, object.matrix);
-      object.rotation.set(0, 0, 0);
-      for (const [legIndex, offset] of [-0.95, 0.95].entries()) {
-        object.position.set(x + offset, 0.36, z); object.updateMatrix();
-        legs.current.setMatrixAt(seatIndex * 2 + legIndex, object.matrix);
-      }
-    }
-    const streetX = -Math.sign(site.x) * (site.width / 2 - 0.55);
-    for (let b = 0; b < 7; b++) {
-      const bz = -site.length / 2 + 3.2 + b * ((site.length - 6.4) / 6);
-      object.rotation.set(0, 0, 0);
-      object.position.set(streetX, 0.48, bz);
-      object.updateMatrix();
-      bollards.current.setMatrixAt(b, object.matrix);
-    }
-    for (const mesh of [pots.current, dirt.current, shrubs.current, shrubSprays.current, seats.current, backs.current, legs.current, bollards.current, lampPosts.current, lampGlobes.current]) {
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.computeBoundingSphere();
-    }
-  }, [site]);
+    return {
+      limestone,
+      darkGranite,
+      bronze,
+      copperDome,
+      wroughtIron,
+      warmWood,
+      lanternGlass,
+      planterSoil,
+      court,
+      dial,
+      hand,
+      parasol,
+      water,
+      waterJet,
+      palmTrunk,
+      palmCrown,
+      palmFrond,
+      shrub,
+      bougainvillea,
+      civicPlaque,
+      cafePlaque,
+      lightPool,
+    };
+  }, [
+    stuccoTex,
+    courtTex,
+    dialTex,
+    parasolTex,
+    waterTex,
+    palmBarkTex,
+    palmFrondTex,
+    shrubTex,
+    civicPlaqueTex,
+    cafePlaqueTex,
+    lightPoolTex,
+  ]);
 
-  return <>
-    <instancedMesh ref={pots} args={[undefined, undefined, 4]} material={stone} castShadow receiveShadow><boxGeometry args={[2.7, 0.48, 2.7]} /></instancedMesh>
-    <instancedMesh ref={dirt} args={[undefined, undefined, 4]} material={soil}><boxGeometry args={[2.35, 0.08, 2.35]} /></instancedMesh>
-    <instancedMesh ref={shrubs} args={[shrubGeo, shrubMat, 4]} castShadow />
-    <instancedMesh ref={shrubSprays} args={[shrubSprayGeo, shrubSprayMat, 16]} />
-    <instancedMesh ref={seats} args={[undefined, undefined, 2]} material={woodSlat} castShadow><boxGeometry args={[2.4, 0.1, 0.56]} /></instancedMesh>
-    <instancedMesh ref={backs} args={[undefined, undefined, 2]} material={woodSlat} castShadow><boxGeometry args={[2.4, 0.42, 0.08]} /></instancedMesh>
-    <instancedMesh ref={legs} args={[undefined, undefined, 4]} material={metal} castShadow><boxGeometry args={[0.1, 0.72, 0.62]} /></instancedMesh>
-    <instancedMesh ref={bollards} args={[undefined, undefined, 7]} material={metal} castShadow><cylinderGeometry args={[0.1, 0.13, 0.9, 8]} /></instancedMesh>
-    <instancedMesh ref={lampPosts} args={[undefined, undefined, 4]} material={metal} castShadow><cylinderGeometry args={[0.06, 0.11, 3.2, 8]} /></instancedMesh>
-    <instancedMesh ref={lampGlobes} args={[undefined, undefined, 4]}>
-      <sphereGeometry args={[0.24, 12, 10]} />
-      <meshStandardMaterial color="#fff3d4" emissive="#ffd995" emissiveIntensity={0.25 + lampGlow * 2.6} roughness={0.22} toneMapped={false} />
-    </instancedMesh>
-  </>;
-}
+  // Dynamic time-of-day & rain response
+  useEffect(() => {
+    materials.lanternGlass.emissiveIntensity = 0.22 + lampGlow * 2.15;
+    materials.dial.emissiveIntensity = 0.08 + lampGlow * 1.25;
+    materials.water.emissiveIntensity = 0.14 + lampGlow * 0.52;
+    materials.lightPool.opacity = Math.min(0.62, lampGlow * 0.56);
+    materials.court.roughness = wet ? 0.52 : 1.0;
+    materials.darkGranite.roughness = wet ? 0.32 : 0.62;
+  }, [materials, lampGlow, wet]);
 
-function ClockTower({ face }: { face: THREE.Texture }) {
-  return <>
-    <mesh position={[0, 0.25, 0]} material={darkStone} receiveShadow><boxGeometry args={[8, 0.5, 8]} /></mesh>
-    {/* Subtle inlaid bronze plaza medallion ring framing the clock tower base. */}
-    <mesh position={[0, 0.045, 0]} rotation-x={-Math.PI / 2} material={bronze}>
-      <ringGeometry args={[5.5, 5.95, 48]} />
-    </mesh>
-    <mesh position={[0, 0.043, 0]} rotation-x={-Math.PI / 2} material={darkStone}>
-      <ringGeometry args={[4.4, 5.5, 48]} />
-    </mesh>
-    {/* The shaft carries window courses on all four sides. */}
-    <group position={[0, 0.5, 0]}>
-      <Monument kind="clock" width={4.4} height={16.2} depth={4.4} plinth={0.5} />
-    </group>
-    {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => (
-      <mesh key={`${sx}-${sz}`} position={[sx * 2.22, 8.5, sz * 2.22]} material={darkStone}>
-        <boxGeometry args={[0.24, 15.2, 0.24]} />
-      </mesh>
-    )))}
-    <mesh position={[0, 17.1, 0]} material={darkStone} castShadow><boxGeometry args={[5.2, 0.8, 5.2]} /></mesh>
-    <mesh position={[0, 19.3, 0]} material={stone} castShadow><boxGeometry args={[4.2, 3.6, 4.2]} /></mesh>
-    {/* Clock faces on all 4 sides (±X and ±Z) with bronze bezel frames. */}
-    {[-1, 1].map((side) => (
-      <group key={`x-${side}`} position={[side * 2.13, 19.3, 0]} rotation-y={side * Math.PI / 2}>
-        <mesh>
-          <planeGeometry args={[3, 3]} />
-          <meshStandardMaterial map={face} roughness={0.76} transparent alphaTest={0.5} />
-        </mesh>
-        <mesh position={[0, 0, 0.02]} material={bronze}>
-          <torusGeometry args={[1.48, 0.075, 8, 32]} />
-        </mesh>
-      </group>
-    ))}
-    {[-1, 1].map((side) => (
-      <group key={`z-${side}`} position={[0, 19.3, side * 2.13]} rotation-y={side > 0 ? 0 : Math.PI}>
-        <mesh>
-          <planeGeometry args={[3, 3]} />
-          <meshStandardMaterial map={face} roughness={0.76} transparent alphaTest={0.5} />
-        </mesh>
-        <mesh position={[0, 0, 0.02]} material={bronze}>
-          <torusGeometry args={[1.48, 0.075, 8, 32]} />
-        </mesh>
-      </group>
-    ))}
-    <mesh position={[0, 21.3, 0]} material={darkStone} castShadow><boxGeometry args={[5, 0.45, 5]} /></mesh>
-    <mesh position={[0, 23.3, 0]} material={bronze} castShadow><coneGeometry args={[2.7, 3.8, 4]} /></mesh>
-    <mesh position={[0, 25.5, 0]} material={bronze}><sphereGeometry args={[0.5, 10, 8]} /></mesh>
-  </>;
-}
+  // Clean GPU resource disposal
+  useEffect(() => {
+    return () => {
+      Object.values(arch).forEach((g) => g.dispose());
+    };
+  }, [arch]);
 
-function SculptureGarden() {
-  const foliageTex = useMemo(() => foliageTexture(), []);
-  const foliageAlpha = useMemo(() => foliageAlphaTexture(), []);
-  const shrubGeo = useMemo(() => createShrubMassGeometry(4.1), []);
-  const shrubSprayGeo = useMemo(() => createLeafSprayGeometry(0.68), []);
-  const bushMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: "#8ba86e", map: foliageTex, roughness: 0.94 }),
-    [foliageTex],
-  );
-  const bushSprayMat = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: "#a4c07e",
-        map: foliageAlpha,
-        alphaTest: 0.42,
-        side: THREE.DoubleSide,
-        roughness: 0.88,
-      }),
-    [foliageAlpha],
-  );
-  useEffect(() => () => {
-    shrubGeo.dispose();
-    shrubSprayGeo.dispose();
-    bushMat.dispose();
-    bushSprayMat.dispose();
-  }, [shrubGeo, shrubSprayGeo, bushMat, bushSprayMat]);
+  useEffect(() => {
+    return () => {
+      Object.values(veg).forEach((g) => g.dispose());
+    };
+  }, [veg]);
 
-  return <>
-    <mesh position={[0, 0.18, 0]} material={darkStone}><cylinderGeometry args={[4.8, 5, 0.36, 32]} /></mesh>
-    <mesh position={[0, 0.45, 0]} material={stone}><cylinderGeometry args={[4, 4.5, 0.4, 32]} /></mesh>
-    <mesh position={[0, 1.1, 0]} material={darkStone}><boxGeometry args={[3, 1.2, 3]} /></mesh>
-    <mesh position={[0, 7.3, 0]} rotation-z={0.22} material={bronze} castShadow>
-      <torusGeometry args={[3.6, 0.34, 10, 48]} />
-    </mesh>
-    <mesh position={[0, 7.3, 0]} rotation-y={Math.PI / 2} rotation-z={-0.27} material={bronze} castShadow>
-      <torusGeometry args={[3.6, 0.28, 10, 48]} />
-    </mesh>
-    <mesh position={[0, 7.3, 0]} material={stone}><sphereGeometry args={[1.25, 16, 12]} /></mesh>
-    {[-1, 1].map((side) => <group key={side} position={[side * 7, 0, 5]}>
-      <mesh position={[0, 0.3, 0]} material={stone}><boxGeometry args={[3, 0.6, 6]} /></mesh>
-      <mesh position={[0, 0.64, 0]} material={soil}><boxGeometry args={[2.7, 0.1, 5.7]} /></mesh>
-      {[-1.7, 0, 1.7].map((z, idx) => (
-        <group key={z} position={[0, 1.06, z]} rotation-y={idx * 1.4 + side * 0.7}>
-          <mesh geometry={shrubGeo} material={bushMat} scale={[0.84, 0.78, 0.84]} castShadow />
-          <mesh geometry={shrubSprayGeo} material={bushSprayMat} position={[0, 0.14, 0]} scale={0.96} />
-          <mesh geometry={shrubSprayGeo} material={bushSprayMat} position={[0.16, 0.04, 0.14]} rotation-y={0.9} scale={0.82} />
-        </group>
-      ))}
-    </group>)}
-  </>;
-}
+  useEffect(() => {
+    return () => {
+      courtTex.map.dispose();
+      courtTex.normalMap.dispose();
+      courtTex.roughnessMap.dispose();
+      dialTex.map.dispose();
+      dialTex.emissiveMap.dispose();
+      parasolTex.dispose();
+      waterTex.dispose();
+      lightPoolTex.dispose();
+      civicPlaqueTex.dispose();
+      cafePlaqueTex.dispose();
+      Object.values(materials).forEach((m) => m.dispose());
+    };
+  }, [
+    courtTex,
+    dialTex,
+    parasolTex,
+    waterTex,
+    lightPoolTex,
+    civicPlaqueTex,
+    cafePlaqueTex,
+    materials,
+  ]);
 
-function Fountain() {
-  const stream = useRef<THREE.Group>(null);
-  const plume = useRef<THREE.Mesh>(null);
-  const time = useRef(0);
+  const hourHandRefs = useRef<Array<THREE.Mesh | null>>([]);
+  const minuteHandRefs = useRef<Array<THREE.Mesh | null>>([]);
+  const jetGroupRef = useRef<THREE.Group | null>(null);
+  const clockPhase = useRef(0);
+
   useFrame((_, delta) => {
-    if (useGame.getState().paused) return;
-    time.current += Math.min(delta, 0.05);
-    if (stream.current) {
-      stream.current.rotation.y = time.current * 0.18;
-      stream.current.scale.y = 0.96 + Math.sin(time.current * 6.2) * 0.04;
+    const state = useGame.getState();
+    if (state.paused || state.phase !== "playing") return;
+    const dt = Math.min(delta, 0.05);
+    clockPhase.current += dt;
+    const t = clockPhase.current;
+
+    // Classic watchmaker's 10:10 baseline advancing gently in real time
+    const minuteAngle = -((10 / 60 + t / 180) * Math.PI * 2);
+    const hourAngle = -(((10 + 10 / 60) / 12 + t / 2160) * Math.PI * 2);
+    for (let i = 0; i < 4; i++) {
+      const hh = hourHandRefs.current[i];
+      const mh = minuteHandRefs.current[i];
+      if (hh) hh.rotation.z = hourAngle;
+      if (mh) mh.rotation.z = minuteAngle;
     }
-    if (plume.current) {
-      plume.current.scale.y = 0.94 + Math.sin(time.current * 8.4) * 0.06;
+
+    // Subtle fountain water shimmer & bubbler pulse
+    waterTex.offset.x = (t * 0.045) % 1;
+    waterTex.offset.y = (t * 0.032) % 1;
+    if (jetGroupRef.current) {
+      jetGroupRef.current.scale.y = 0.96 + Math.sin(t * 6.2) * 0.05;
     }
   });
-  return <>
-    <mesh position={[0, 0.3, 0]} material={stone} castShadow receiveShadow><cylinderGeometry args={[6.1, 6.4, 0.6, 32]} /></mesh>
-    <mesh position={[0, 0.61, 0]}><cylinderGeometry args={[5.5, 5.5, 0.06, 32]} /><meshStandardMaterial color="#4e7f8e" metalness={0.22} roughness={0.04} envMapIntensity={2.25} /></mesh>
-    <mesh position={[0, 1.3, 0]} material={stone} castShadow><cylinderGeometry args={[0.65, 1.3, 1.5, 12]} /></mesh>
-    <mesh position={[0, 2.15, 0]} material={stone}><cylinderGeometry args={[2.9, 2.3, 0.35, 24]} /></mesh>
-    <mesh position={[0, 2.7, 0]} material={bronze} castShadow><cylinderGeometry args={[0.25, 0.55, 1, 12]} /></mesh>
-    <group ref={stream}>
-      {[0, 1, 2, 3, 4, 5].map((i) => {
-        const angle = i * Math.PI / 3;
-        return <mesh key={i} position={[Math.cos(angle) * 1.55, 2.0, Math.sin(angle) * 1.55]} rotation-z={Math.cos(angle) * 0.5} rotation-x={-Math.sin(angle) * 0.5}>
-          <cylinderGeometry args={[0.045, 0.075, 1.9, 5]} />
-          <meshBasicMaterial color="#d2eeee" transparent opacity={0.54} depthWrite={false} />
-        </mesh>;
-      })}
+
+  return (
+    <group position={[site.x, 0, site.z]}>
+      {/* 1. Bespoke 24m x 32m Travertine & Compass-Rose Court Slab */}
+      <mesh
+        position={[0, 0.035, 0]}
+        rotation-x={-Math.PI / 2}
+        material={materials.court}
+        receiveShadow
+      >
+        <planeGeometry args={[site.width, site.length]} />
+      </mesh>
+
+      {/* 2. Merged Architectural Stone, Granite, Bronze, Copper, Iron & Wood */}
+      <mesh
+        geometry={arch.limestone}
+        material={materials.limestone}
+        castShadow={high}
+        receiveShadow
+      />
+      <mesh
+        geometry={arch.darkGranite}
+        material={materials.darkGranite}
+        castShadow={high}
+        receiveShadow
+      />
+      <mesh
+        geometry={arch.bronze}
+        material={materials.bronze}
+        castShadow={high}
+      />
+      <mesh
+        geometry={arch.copperDome}
+        material={materials.copperDome}
+        castShadow={high}
+      />
+      <mesh
+        geometry={arch.wroughtIron}
+        material={materials.wroughtIron}
+        castShadow={high}
+      />
+      <mesh
+        geometry={arch.warmWood}
+        material={materials.warmWood}
+        castShadow={high}
+        receiveShadow
+      />
+      <mesh geometry={arch.lanternGlass} material={materials.lanternGlass} />
+      <mesh geometry={arch.planterSoil} material={materials.planterSoil} receiveShadow />
+
+      {/* 3. Illuminated Campanile Shaft Core (window grid & stone facade relief) */}
+      <group position={[0, 4.35, 0]}>
+        <Monument kind="clock" width={4.36} height={12.3} depth={4.36} plinth={0} />
+      </group>
+
+      {/* 4. Four Backlit Roman-Numeral Clock Dials + Animated 3D Hands */}
+      {DIAL_FACES.map((face, idx) => (
+        <group key={idx} position={face.pos} rotation={face.rot}>
+          <mesh material={materials.dial}>
+            <circleGeometry args={[1.26, 36]} />
+          </mesh>
+          <mesh
+            ref={(el) => {
+              hourHandRefs.current[idx] = el;
+            }}
+            position={[0, 0, 0.045]}
+            rotation-z={(2 / 12) * Math.PI * 2}
+            geometry={arch.hourHand}
+            material={materials.hand}
+          />
+          <mesh
+            ref={(el) => {
+              minuteHandRefs.current[idx] = el;
+            }}
+            position={[0, 0, 0.072]}
+            rotation-z={-(10 / 60) * Math.PI * 2}
+            geometry={arch.minuteHand}
+            material={materials.hand}
+          />
+          <mesh position={[0, 0, 0.095]} rotation-x={Math.PI / 2} material={materials.bronze}>
+            <cylinderGeometry args={[0.095, 0.11, 0.05, 14]} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* 5. Western Reflecting Wall-Fountain Pool & Animated Water Streams */}
+      <mesh
+        position={[-9.35, 0.45, 0]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        material={materials.water}
+      >
+        <circleGeometry args={[2.22, 28, -Math.PI * 0.56, Math.PI * 1.12]} />
+      </mesh>
+      <mesh position={[-10.35, 1.21, 0]} rotation-x={-Math.PI / 2} material={materials.water}>
+        <circleGeometry args={[0.58, 16]} />
+      </mesh>
+      <group ref={jetGroupRef}>
+        {/* Lion spout stream into upper catch-bowl */}
+        <mesh position={[-10.38, 1.50, 0]} rotation-z={-0.18} material={materials.waterJet}>
+          <cylinderGeometry args={[0.032, 0.052, 0.62, 8]} />
+        </mesh>
+        {/* Overflow curtain from upper bowl into main reflecting pool */}
+        <mesh position={[-9.82, 0.80, 0]} rotation-z={-0.12} material={materials.waterJet}>
+          <cylinderGeometry args={[0.14, 0.22, 0.72, 12, 1, true]} />
+        </mesh>
+        {/* Twin sparkling pool bubbler plumes */}
+        {[-1.05, 1.05].map((nz) => (
+          <mesh key={nz} position={[-8.55, 0.64, nz]} material={materials.waterJet}>
+            <cylinderGeometry args={[0.025, 0.09, 0.46, 8]} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* 6. Merged Framing California Palms, Planter Shrubs & Pergola Bougainvillea */}
+      <mesh
+        geometry={veg.palmTrunks}
+        material={materials.palmTrunk}
+        castShadow={high}
+        receiveShadow
+      />
+      <mesh geometry={veg.palmCrowns} material={materials.palmCrown} />
+      <mesh
+        geometry={veg.palmFronds}
+        material={materials.palmFrond}
+        castShadow={high}
+      />
+      <mesh
+        geometry={veg.evergreenShrubs}
+        material={materials.shrub}
+        castShadow={high}
+        receiveShadow
+      />
+      <mesh
+        geometry={veg.bougainvilleaBlossoms}
+        material={materials.bougainvillea}
+      />
+
+      {/* 7. Striped Bistro Parasol Canopies & Heritage Bronze Civic Plaques */}
+      {BISTRO_PARASOL_POSITIONS.map(([bx, by, bz], idx) => (
+        <mesh
+          key={idx}
+          position={[bx, by, bz]}
+          material={materials.parasol}
+          castShadow={high}
+        >
+          <coneGeometry args={[1.38, 0.48, 8, 1, true]} />
+        </mesh>
+      ))}
+
+      {/* Boulevard & Plaza-side bronze plaques on the twin entrance piers */}
+      {[-13.7, 13.7].map((pz) => (
+        <group key={pz} position={[11.35, 1.52, pz]}>
+          <mesh position={[0.56, 0, 0]} rotation-y={Math.PI / 2} material={materials.civicPlaque}>
+            <planeGeometry args={[0.88, 0.34]} />
+          </mesh>
+          <mesh position={[-0.56, 0, 0]} rotation-y={-Math.PI / 2} material={materials.civicPlaque}>
+            <planeGeometry args={[0.88, 0.34]} />
+          </mesh>
+        </group>
+      ))}
+      {/* Espresso kiosk name fascia facing the central plaza promenade */}
+      <mesh
+        position={[7.22, 2.58, 10.64]}
+        rotation-y={-Math.PI * 0.62}
+        material={materials.cafePlaque}
+      >
+        <planeGeometry args={[1.18, 0.28]} />
+      </mesh>
+
+      {/* 8. Evening Warm Ground Light Pools & Courtyard PointLight */}
+      {lampGlow > 0.04 &&
+        CLOCK_SQUARE_LIGHT_POOLS.map(([lx, lz, size], idx) => (
+          <mesh
+            key={idx}
+            position={[lx, 0.042, lz]}
+            rotation-x={-Math.PI / 2}
+            material={materials.lightPool}
+            renderOrder={2}
+          >
+            <planeGeometry args={[size, size]} />
+          </mesh>
+        ))}
+      {allowPointLight && (
+        <pointLight
+          position={[4.2, 4.6, 0]}
+          color="#ffd08a"
+          intensity={lampGlow * 1.65}
+          distance={24}
+          decay={2}
+        />
+      )}
     </group>
-    <mesh ref={plume} position={[0, 4.15, 0]}><cylinderGeometry args={[0.04, 0.1, 2.1, 6]} /><meshBasicMaterial color="#d8f2f2" transparent opacity={0.58} depthWrite={false} /></mesh>
-  </>;
+  );
 }
 
+// ============================================================================
+// SHARED CIVIC PLAZAS ("garden" & "fountain" in full-city mode)
+// ============================================================================
+
+function SculptureGarden({ high }: { high: boolean }) {
+  return (
+    <group>
+      {[
+        { x: -4.2, z: -5.4, h: 1.5, r: 0.9, rot: 0.4 },
+        { x: 3.8, z: -1.2, h: 1.9, r: 1.1, rot: 1.1 },
+        { x: -1.4, z: 5.8, h: 1.3, r: 0.8, rot: 2.0 },
+      ].map((p, i) => (
+        <group key={i} position={[p.x, 0.035, p.z]} rotation-y={p.rot}>
+          <mesh position={[0, 0.12, 0]} receiveShadow>
+            <boxGeometry args={[1.72, 0.24, 1.72]} />
+            <meshStandardMaterial color="#5c5852" roughness={0.7} />
+          </mesh>
+          <mesh position={[0, p.h / 2 + 0.16, 0]} castShadow={high} receiveShadow>
+            <boxGeometry args={[1.32, p.h, 1.32]} />
+            <meshStandardMaterial color="#dfd4c1" roughness={0.86} />
+          </mesh>
+          <mesh position={[0, p.h + p.r * 0.72 + 0.18, 0]} rotation={[0.5, 0.3, 0.2]} castShadow={high}>
+            <torusKnotGeometry args={[p.r * 0.55, p.r * 0.17, 48, 10]} />
+            <meshStandardMaterial color="#b48a4e" roughness={0.34} metalness={0.72} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function CivicFountain({ high, waterTex }: { high: boolean; waterTex: THREE.Texture }) {
+  return (
+    <group position={[0, 0.035, 0]}>
+      <mesh position={[0, 0.28, 0]} castShadow={high} receiveShadow>
+        <cylinderGeometry args={[6.4, 6.7, 0.56, 28]} />
+        <meshStandardMaterial color="#dfd4c0" roughness={0.84} />
+      </mesh>
+      <mesh position={[0, 0.46, 0]} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[5.95, 28]} />
+        <meshStandardMaterial
+          map={waterTex}
+          color="#58cee0"
+          roughness={0.14}
+          metalness={0.22}
+          transparent
+          opacity={0.88}
+        />
+      </mesh>
+      <mesh position={[0, 1.25, 0]} castShadow={high}>
+        <cylinderGeometry args={[1.15, 1.55, 1.75, 18]} />
+        <meshStandardMaterial color="#d8ccb8" roughness={0.84} />
+      </mesh>
+      <mesh position={[0, 2.22, 0]} castShadow={high}>
+        <cylinderGeometry args={[2.55, 1.15, 0.42, 22]} />
+        <meshStandardMaterial color="#e6dbc7" roughness={0.82} />
+      </mesh>
+      <mesh position={[0, 3.15, 0]}>
+        <cylinderGeometry args={[0.16, 0.42, 1.55, 12]} />
+        <meshStandardMaterial color="#dff8ff" transparent opacity={0.74} roughness={0.2} />
+      </mesh>
+    </group>
+  );
+}
+
+function StandardCivicPlaza({
+  site,
+  lampGlow,
+}: {
+  site: PlazaSite;
+  lampGlow: number;
+}) {
+  const high = useQuality().tier === "high";
+  const travertine = useMemo(() => createSharedPlazaTravertineTexture(), []);
+  const waterTex = useMemo(() => createFountainWaterTexture(), []);
+  const signTex = useMemo(
+    () => createCivicPlaqueTexture(site.name.toUpperCase(), "SUNSET CITY CIVIC PARK"),
+    [site.name],
+  );
+  const shrubGeo = useMemo(() => createShrubMassGeometry(3.4), []);
+  const shrubTex = useMemo(() => foliageTexture(), []);
+
+  useEffect(() => {
+    return () => {
+      travertine.dispose();
+      waterTex.dispose();
+      signTex.dispose();
+      shrubGeo.dispose();
+    };
+  }, [travertine, waterTex, signTex, shrubGeo]);
+
+  const streetEdgeX = site.x < 0 ? site.width / 2 - 0.6 : -site.width / 2 + 0.6;
+  const rampSign = site.x < 0 ? 1 : -1;
+  const hw = site.width / 2 - 2.4;
+  const hl = site.length / 2 - 2.6;
+
+  return (
+    <group position={[site.x, 0, site.z]}>
+      <mesh position={[0, 0.035, 0]} rotation-x={-Math.PI / 2} receiveShadow>
+        <planeGeometry args={[site.width, site.length]} />
+        <meshStandardMaterial map={travertine} roughness={0.86} />
+      </mesh>
+      {/* Sloped granite threshold ramp bridging plaza (0.035m) to boulevard sidewalk (0.15m) */}
+      <mesh
+        position={[rampSign * (site.width / 2 + 1.1), 0.088, 0]}
+        rotation-z={rampSign * 0.05}
+        receiveShadow
+      >
+        <boxGeometry args={[2.24, 0.06, site.length - 0.6]} />
+        <meshStandardMaterial color="#cfc3ae" roughness={0.84} />
+      </mesh>
+
+      {/* Corner travertine planters with multi-lobed shrubs */}
+      {[
+        [-hw, -hl],
+        [hw, -hl],
+        [-hw, hl],
+        [hw, hl],
+      ].map(([x, z], i) => (
+        <group key={i} position={[x, 0.035, z]}>
+          <mesh position={[0, 0.28, 0]} castShadow={high} receiveShadow>
+            <boxGeometry args={[2.5, 0.56, 2.5]} />
+            <meshStandardMaterial color="#ded2be" roughness={0.86} />
+          </mesh>
+          <mesh position={[0, 0.58, 0]}>
+            <boxGeometry args={[2.68, 0.08, 2.68]} />
+            <meshStandardMaterial color="#5b5752" roughness={0.7} />
+          </mesh>
+          <mesh
+            geometry={shrubGeo}
+            position={[0, 0.96, 0]}
+            scale={[1.45, 1.05, 1.45]}
+            castShadow={high}
+          >
+            <meshStandardMaterial color="#4f7d44" map={shrubTex} roughness={0.86} />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Slatted benches */}
+      {[
+        { x: -hw + 2.8, z: -hl + 0.4, ry: 0 },
+        { x: hw - 2.8, z: -hl + 0.4, ry: 0 },
+        { x: -hw + 2.8, z: hl - 0.4, ry: Math.PI },
+        { x: hw - 2.8, z: hl - 0.4, ry: Math.PI },
+      ].map((b, i) => (
+        <group key={i} position={[b.x, 0.035, b.z]} rotation-y={b.ry}>
+          <mesh position={[0, 0.44, 0]} castShadow={high}>
+            <boxGeometry args={[2.1, 0.08, 0.54]} />
+            <meshStandardMaterial color="#8f5c38" roughness={0.76} />
+          </mesh>
+          <mesh position={[0, 0.72, -0.22]} castShadow={high}>
+            <boxGeometry args={[2.1, 0.36, 0.07]} />
+            <meshStandardMaterial color="#8f5c38" roughness={0.76} />
+          </mesh>
+          {[-0.85, 0, 0.85].map((lx) => (
+            <mesh key={lx} position={[lx, 0.22, 0]}>
+              <boxGeometry args={[0.07, 0.44, 0.5]} />
+              <meshStandardMaterial color="#2a2c2f" roughness={0.5} metalness={0.65} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+
+      {/* Heritage lampposts */}
+      {[
+        [-hw + 0.6, 0],
+        [hw - 0.6, 0],
+        [0, -hl + 0.6],
+        [0, hl - 0.6],
+      ].map(([x, z], i) => (
+        <group key={i} position={[x, 0.035, z]}>
+          <mesh position={[0, 1.95, 0]} castShadow={high}>
+            <cylinderGeometry args={[0.07, 0.12, 3.9, 10]} />
+            <meshStandardMaterial color="#2a2c2f" roughness={0.48} metalness={0.68} />
+          </mesh>
+          <mesh position={[0, 4.02, 0]}>
+            <sphereGeometry args={[0.24, 12, 10]} />
+            <meshStandardMaterial
+              color="#fff3d6"
+              emissive="#ffd089"
+              emissiveIntensity={0.22 + lampGlow * 1.9}
+              roughness={0.28}
+            />
+          </mesh>
+        </group>
+      ))}
+
+      {/* Civic entrance monument sign */}
+      <group position={[streetEdgeX, 0.035, -hl + 2.4]} rotation-y={site.x < 0 ? Math.PI / 2 : -Math.PI / 2}>
+        <mesh position={[0, 0.68, 0]} castShadow={high} receiveShadow>
+          <boxGeometry args={[2.6, 1.36, 0.44]} />
+          <meshStandardMaterial color="#dfd3bf" roughness={0.86} />
+        </mesh>
+        <mesh position={[0, 0.78, 0.23]}>
+          <planeGeometry args={[2.2, 0.78]} />
+          <meshStandardMaterial map={signTex} roughness={0.4} metalness={0.45} />
+        </mesh>
+        <mesh position={[0, 0.78, -0.23]} rotation-y={Math.PI}>
+          <planeGeometry args={[2.2, 0.78]} />
+          <meshStandardMaterial map={signTex} roughness={0.4} metalness={0.45} />
+        </mesh>
+      </group>
+
+      {site.id === "garden" && <SculptureGarden high={high} />}
+      {site.id === "fountain" && <CivicFountain high={high} waterTex={waterTex} />}
+    </group>
+  );
+}
+
+/** Named public squares carved out of the building strip. */
 export function Plazas({ scope = "full" }: { scope?: WorldScope }) {
-  const paving = useMemo(makePaving, []);
-  const clock = useMemo(makeClockFace, []);
-  const sites = useMemo(() => PLAZA_SITES.filter((site) => inWorldScope(site.z, scope, 12)), [scope]);
-  useEffect(() => () => { paving.dispose(); clock.dispose(); }, [paving, clock]);
-  return <>
-    {sites.map((site) => <group key={site.id} position={[site.x, 0, site.z]}>
-      <SquareBase site={site} texture={paving} />
-      {site.id === "clock" && <ClockTower face={clock} />}
-      {site.id === "garden" && <SculptureGarden />}
-      {site.id === "fountain" && <Fountain />}
-    </group>)}
-  </>;
+  const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
+  const weather = useSettings((s) => s.preferences.weather);
+  const lampGlow = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
+  const wet = weather === "rain";
+  const sites = useMemo(
+    () => PLAZA_SITES.filter((site) => inWorldScope(site.z, scope, 12)),
+    [scope],
+  );
+
+  return (
+    <group>
+      {sites.map((site) =>
+        site.id === "clock" ? (
+          <ClockSquareLandmark key={site.id} site={site} lampGlow={lampGlow} wet={wet} />
+        ) : (
+          <StandardCivicPlaza key={site.id} site={site} lampGlow={lampGlow} />
+        ),
+      )}
+    </group>
+  );
 }

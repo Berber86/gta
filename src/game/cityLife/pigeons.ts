@@ -135,19 +135,23 @@ export function createPigeons(seed = 5107, scope: WorldScope = "full"): Pigeon[]
     }
   }
 
-  // Plazas are where people eat lunch, so they get the biggest flocks.
+  // Plazas are where people eat lunch, so they get the biggest flocks on the open
+  // boulevard-side forecourt clear of central towers, fountains and corner planters.
   for (const plaza of PLAZA_SITES) {
     if (!inWorldScopeXZ(plaza.x, plaza.z, scope, -4, -4)) continue;
+    const streetDir = plaza.x < 0 ? 1 : -1;
+    const forecourtMinX = streetDir > 0 ? plaza.x + 4.0 : plaza.x - 10.4;
+    const forecourtMaxX = streetDir > 0 ? plaza.x + 10.4 : plaza.x - 4.0;
     addFlock(
-      plaza.x + random.range(-plaza.width * 0.2, plaza.width * 0.2),
-      plaza.z + random.range(-plaza.length * 0.2, plaza.length * 0.2),
-      2.4,
+      plaza.x + streetDir * random.range(5.6, 8.2),
+      plaza.z + random.range(-3.2, 3.2),
+      2.1,
       random.integer(6, 11),
       {
-        minX: plaza.x - plaza.width / 2 + 1,
-        maxX: plaza.x + plaza.width / 2 - 1,
-        minZ: plaza.z - plaza.length / 2 + 1,
-        maxZ: plaza.z + plaza.length / 2 - 1,
+        minX: forecourtMinX,
+        maxX: forecourtMaxX,
+        minZ: plaza.z - 5.2,
+        maxZ: plaza.z + 5.2,
       },
     );
   }

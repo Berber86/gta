@@ -31,10 +31,6 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { createPalmCrownGeometry, createPalmFrondGeometry, createPalmTrunkGeometry, createPalmWellGeometry, frondDetail, palmFrondPoses, palmTrunkPose } from "./vegetation/palmGeometry";
 import { supportedAnisotropy } from "./performance/quality";
 import { useQuality } from "./performance/QualityContext";
-import {
-  getCharacterContactShadowGeometry,
-  getCharacterContactShadowTexture,
-} from "./characters/contactShadow";
 import { createCanopyMaterial, createLeafSprayMaterial, updateCanopySun } from "./vegetation/canopyMaterial";
 import { createCanopyMassGeometry, createLeafSprayGeometry, createShrubMassGeometry } from "./vegetation/palmGeometry";
 import { signalClock, signalPhase } from "./trafficSignals";
@@ -1787,12 +1783,8 @@ const shelterGlass = new THREE.MeshStandardMaterial({ color: "#527079", roughnes
 const benchWood = new THREE.MeshStandardMaterial({ color: "#765c43", roughness: 0.88 });
 const planterStone = new THREE.MeshStandardMaterial({ color: "#b6afa2", map: stoneStuccoTexture(), roughness: 0.94 });
 const ironFenceMat = new THREE.MeshStandardMaterial({ color: "#2b3033", roughness: 0.52, metalness: 0.72 });
-const patioTableMat = new THREE.MeshStandardMaterial({ color: "#dfd6c4", roughness: 0.65 });
-const patioCupMat = new THREE.MeshStandardMaterial({ color: "#f3eee3", roughness: 0.35 });
-const patioFinialMat = new THREE.MeshStandardMaterial({ color: "#5d432e", roughness: 0.68 });
 const stuccoWallMat = new THREE.MeshStandardMaterial({ color: "#f1e7d3", map: stoneStuccoTexture(), roughness: 0.92 });
 const stuccoCapMat = new THREE.MeshStandardMaterial({ color: "#cfc3ad", map: stoneStuccoTexture(), roughness: 0.88 });
-const deepHedgeMat = new THREE.MeshStandardMaterial({ color: "#76915a", map: foliageTexture(), roughness: 0.96 });
 
 function SidewalkFurniture({ scope }: { scope: WorldScope }) {
   const high = useQuality().tier === "high";
@@ -1929,98 +1921,15 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
     { x: 50.0, z: -120.8, width: 5.6 },
   ], []);
   const stuccoWalls = useMemo(() => [
-    // North Gate north-east garden estate border closing the open gap at x in [26.3, 52.6]
-    { x: 39.45, z: 44.1, lenX: 26.3, lenZ: 0.44, height: 1.55, hedge: true },
-    // Solar Ave north-west L-shaped corner stucco wall + hedge border behind sidewalk
+    // Solar Ave north-west corner stucco wall + hedge border behind sidewalk
     { x: -20.1, z: -120.8, lenX: 16.2, lenZ: 0.44, height: 1.4, hedge: true },
-    { x: -12.0, z: -117.8, lenX: 0.44, lenZ: 6.0, height: 1.4, hedge: true },
     // Solar Ave south lot-seam perimeter walls
     { x: -49.4, z: -139.0, lenX: 6.0, lenZ: 0.42, height: 1.5, hedge: true },
     { x: -29.15, z: -139.0, lenX: 3.7, lenZ: 0.42, height: 1.5, hedge: false },
     { x: 27.5, z: -139.0, lenX: 6.4, lenZ: 0.42, height: 1.5, hedge: true },
   ], []);
-  const bistroTables = useMemo(() => [-49.5, -45.5, -41.5], []);
-  const umbrellaMat = useMemo(() => {
-    const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 128;
-    const ctx = c.getContext("2d")!;
-    // Alternating terracotta and warm cream sunshade panels matching 8 radial cone segments
-    for (let i = 0; i < 8; i++) {
-      ctx.fillStyle = i % 2 === 0 ? "#b85842" : "#eadbc2";
-      ctx.fillRect((i * 256) / 8, 0, 256 / 8 + 1, 128);
-      ctx.fillStyle = "rgba(40, 22, 16, 0.22)";
-      ctx.fillRect((i * 256) / 8, 0, 2, 128);
-    }
-    ctx.fillStyle = "rgba(38, 22, 16, 0.18)";
-    ctx.fillRect(0, 114, 256, 4);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, side: THREE.DoubleSide });
-  }, []);
-  const patioShadowGeo = useMemo(() => getCharacterContactShadowGeometry(), []);
-  const patioShadowMat = useMemo(() => {
-    const tex = getCharacterContactShadowTexture();
-    return new THREE.MeshBasicMaterial({
-      color: 0x16120e,
-      map: tex,
-      transparent: true,
-      opacity: tex ? 0.36 : 0,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
-    });
-  }, []);
-  useEffect(() => () => {
-    umbrellaMat.map?.dispose();
-    umbrellaMat.dispose();
-    patioShadowMat.dispose();
-  }, [umbrellaMat, patioShadowMat]);
   return (
     <group>
-      {/* Bistro patio terrace tucked cleanly in the sunny pocket north of Clock Square */}
-      <SectionGroup z={-46} range={200} from={-56} to={-36}>
-      <mesh position={[-14.3, 0.035, -46]} rotation-x={-Math.PI / 2} receiveShadow={high}>
-        <planeGeometry args={[5.8, 15.2]} />
-        <meshStandardMaterial color="#b3a38c" roughness={0.9} />
-      </mesh>
-      </SectionGroup>
-      {/* Sunlit cream stucco plinths + wrought-iron rails + overflowing dark-green hedges beside Clock Square */}
-      {[
-        { z: -46, len: 14.4 },
-        { z: -88.8, len: 4.4 },
-      ].map((seg) => (
-        <SectionGroup key={seg.z} z={seg.z} range={200} from={seg.z - seg.len / 2} to={seg.z + seg.len / 2}>
-        <group position={[-17.1, 0, seg.z]}>
-          <mesh position={[0, 0.36, 0]} material={stuccoWallMat} castShadow={high} receiveShadow={high}>
-            <boxGeometry args={[0.42, 0.72, seg.len]} />
-          </mesh>
-          <mesh position={[0, 0.74, 0]} material={stuccoCapMat} castShadow={high}>
-            <boxGeometry args={[0.5, 0.08, seg.len + 0.08]} />
-          </mesh>
-          <mesh position={[0, 1.38, 0]} material={ironFenceMat} castShadow={high}>
-            <boxGeometry args={[0.05, 0.06, seg.len]} />
-          </mesh>
-          <mesh position={[0, 0.94, 0]} material={deepHedgeMat} castShadow={high}>
-            <boxGeometry args={[0.68, 0.65, seg.len - 0.3]} />
-          </mesh>
-          {Array.from({ length: Math.max(2, Math.floor(seg.len / 2.2)) }, (_, k) => (
-            <mesh
-              key={k}
-              geometry={hedgeShrubGeo}
-              position={[0.18, 1.15, -seg.len / 2 + 1.1 + k * 2.2]}
-              rotation-y={k * 1.4}
-              scale={0.78}
-              material={hedgeShrubMat}
-              castShadow={high}
-            />
-          ))}
-        </group>
-        </SectionGroup>
-      ))}
       {/* Sunlit LA-style cream stucco garden walls & overflowing hedge foliage */}
       {stuccoWalls.map((wall, idx) => {
         const horiz = wall.lenX >= wall.lenZ;
@@ -2057,49 +1966,6 @@ function DistrictAlleyAndPatioDetails({ high }: { high: boolean }) {
           </SectionGroup>
         );
       })}
-      {bistroTables.map((z) => (
-        <SectionGroup key={z} z={z} range={200} from={z - 2} to={z + 2}>
-        <group position={[-14.1, 0.035, z]}>
-          <mesh position={[0, 0.005, 0]} scale={[1.12, 1, 1.12]} geometry={patioShadowGeo} material={patioShadowMat} renderOrder={1} />
-          <mesh position={[0, 0.72, 0]} material={patioTableMat} castShadow={high}>
-            <cylinderGeometry args={[0.52, 0.52, 0.06, 16]} />
-          </mesh>
-          <mesh position={[0, 0.36, 0]} material={ironFenceMat}>
-            <cylinderGeometry args={[0.04, 0.06, 0.72, 8]} />
-          </mesh>
-          <mesh position={[0, 1.25, 0]} material={ironFenceMat}>
-            <cylinderGeometry args={[0.03, 0.03, 2.35, 8]} />
-          </mesh>
-          <mesh position={[0, 2.35, 0]} material={umbrellaMat} castShadow={high}>
-            <coneGeometry args={[1.25, 0.48, 8]} />
-          </mesh>
-          <mesh position={[0, 2.61, 0]} material={patioFinialMat}>
-            <sphereGeometry args={[0.055, 8, 6]} />
-          </mesh>
-          {[-0.22, 0.22].map((dzCup, ci) => (
-            <group key={dzCup} position={[ci === 0 ? 0.12 : -0.1, 0.755, dzCup]}>
-              <mesh material={patioCupMat}>
-                <cylinderGeometry args={[0.075, 0.055, 0.014, 10]} />
-              </mesh>
-              <mesh position={[0, 0.032, 0]} material={patioCupMat}>
-                <cylinderGeometry args={[0.036, 0.028, 0.052, 10]} />
-              </mesh>
-            </group>
-          ))}
-          {[-0.78, 0.78].map((dz) => (
-            <group key={dz} position={[0, 0, dz]}>
-              <mesh position={[0, 0.005, 0]} scale={[0.46, 1, 0.46]} geometry={patioShadowGeo} material={patioShadowMat} renderOrder={1} />
-              <mesh position={[0, 0.44, 0]} material={ironFenceMat} castShadow={high}>
-                <cylinderGeometry args={[0.22, 0.22, 0.05, 10]} />
-              </mesh>
-              <mesh position={[0, 0.22, 0]} material={ironFenceMat}>
-                <cylinderGeometry args={[0.035, 0.04, 0.44, 6]} />
-              </mesh>
-            </group>
-          ))}
-        </group>
-        </SectionGroup>
-      ))}
       {/* Wrought-iron alley gates across mid-block alley mouths */}
       {gateAlleys.map((g, idx) => (
         <SectionGroup key={idx} z={g.z} range={200} from={g.z - 2} to={g.z + 2}>

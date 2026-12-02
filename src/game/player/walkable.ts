@@ -167,22 +167,73 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
   // Plazas (Plazas.tsx)
   for (const site of PLAZA_SITES) {
     if (site.id === "clock") {
-      boxes.push(box(site.x, site.z, 4, 4));
-    } else if (site.id === "garden") {
-      circles.push({ x: site.x, z: site.z, radius: 5.0 });
-      for (const side of [-1, 1]) {
-        boxes.push(box(site.x + side * 7, site.z + 5, 1.5, 3));
+      // Central Clock Tower stepped podium & shaft
+      boxes.push(box(site.x, site.z, 3.35, 3.35));
+      // 4 corner chamfered travertine palm planters
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          boxes.push(box(site.x + sx * 8.8, site.z + sz * 12.2, 1.66, 1.66));
+        }
       }
-    } else if (site.id === "fountain") {
-      circles.push({ x: site.x, z: site.z, radius: 6.4 });
-    }
-    for (const sx of [-1, 1]) {
+      // Western Pergola Belvedere balustrade wall, colonnade columns & semicircular fountain basin
+      boxes.push(box(site.x - 11.48, site.z, 0.42, 15.6));
+      for (const cz of [-7.5, -4.6, -1.9, 1.9, 4.6, 7.5]) {
+        circles.push({ x: site.x - 9.95, z: site.z + cz, radius: 0.34 });
+      }
+      circles.push({ x: site.x - 9.35, z: site.z, radius: 2.48 });
+      // North & South sculpted stone curbs, corner balustrades & floral troughs
       for (const sz of [-1, 1]) {
-        boxes.push(box(site.x + sx * (site.width / 2 - 3), site.z + sz * (site.length / 2 - 4), 1.35, 1.35));
+        boxes.push(box(site.x - 0.2, site.z + sz * 15.74, 11.4, 0.36));
+        boxes.push(box(site.x - 1.3, site.z + sz * 15.08, 2.25, 0.52));
       }
-    }
-    for (const side of [-1, 1]) {
-      boxes.push(box(site.x + side * 7.5, site.z - site.length / 2 + 5, 1.25, 0.38));
+      // East Boulevard monumental entrance piers & heritage bollards (central 10.4m opening is clear)
+      for (const sz of [-1, 1]) {
+        boxes.push(box(site.x + 11.35, site.z + sz * 13.7, 0.68, 0.68));
+      }
+      for (const bz of [-11.6, -9.6, -7.6, -5.6, 5.6, 7.6, 9.6, 11.6]) {
+        circles.push({ x: site.x + 11.55, z: site.z + bz, radius: 0.22 });
+      }
+      // North-East octagonal Espresso Kiosk & two striped-parasol bistro tables
+      circles.push({ x: site.x + 8.45, z: site.z + 11.15, radius: 1.46 });
+      circles.push({ x: site.x + 6.35, z: site.z + 12.45, radius: 0.68 });
+      circles.push({ x: site.x + 8.55, z: site.z + 8.25, radius: 0.68 });
+      // 6 slatted park benches & 8 twin-arm heritage lampposts
+      boxes.push(box(site.x - 3.8, site.z - 12.7, 1.08, 0.34));
+      boxes.push(box(site.x + 3.6, site.z - 12.7, 1.08, 0.34));
+      boxes.push(box(site.x - 3.8, site.z + 12.7, 1.08, 0.34));
+      boxes.push(box(site.x + 2.6, site.z + 12.7, 1.08, 0.34));
+      boxes.push(box(site.x - 7.4, site.z - 5.3, 0.34, 1.08));
+      boxes.push(box(site.x - 7.4, site.z + 5.3, 0.34, 1.08));
+      for (const [lx, lz] of [
+        [10.2, -5.8],
+        [10.2, 5.8],
+        [3.2, -11.2],
+        [3.2, 11.2],
+        [-6.2, -11.2],
+        [-6.2, 11.2],
+        [-6.8, -3.4],
+        [-6.8, 3.4],
+      ] as const) {
+        circles.push({ x: site.x + lx, z: site.z + lz, radius: 0.28 });
+      }
+    } else {
+      if (site.id === "garden") {
+        circles.push({ x: site.x, z: site.z, radius: 5.0 });
+        for (const side of [-1, 1]) {
+          boxes.push(box(site.x + side * 7, site.z + 5, 1.5, 3));
+        }
+      } else if (site.id === "fountain") {
+        circles.push({ x: site.x, z: site.z, radius: 6.4 });
+      }
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          boxes.push(box(site.x + sx * (site.width / 2 - 2.4), site.z + sz * (site.length / 2 - 2.6), 1.35, 1.35));
+        }
+      }
+      for (const side of [-1, 1]) {
+        boxes.push(box(site.x + side * 6.8, site.z - site.length / 2 + 3.0, 1.1, 0.34));
+        boxes.push(box(site.x + side * 6.8, site.z + site.length / 2 - 3.0, 1.1, 0.34));
+      }
     }
   }
 
@@ -230,12 +281,7 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
   boxes.push(box(40, -140.4, 4.4, 0.75, "district"));
   boxes.push(box(40, -145.6, 7.2, 2.2, "district"));
 
-  // District courtyard hedges, bistro tables, stucco garden walls, and alley gates
-  boxes.push(box(-17.1, -46, 0.36, 7.2, "district"));
-  boxes.push(box(-17.1, -88.8, 0.36, 2.2, "district"));
-  for (const z of [-49.5, -45.5, -41.5]) {
-    circles.push({ x: -14.1, z, radius: 0.56, onlyScope: "district" });
-  }
+  // District stucco garden walls and alley gates
   for (const g of [
     [-28.3, 26.0, 2.6],
     [27.1, 26.0, 3.2],
@@ -246,9 +292,7 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
   ] as const) {
     boxes.push(box(g[0], g[1], g[2], 0.25, "district"));
   }
-  boxes.push(box(39.45, 44.1, 13.15, 0.25, "district"));
   boxes.push(box(-20.1, -120.8, 8.1, 0.25, "district"));
-  boxes.push(box(-12.0, -117.8, 0.25, 3.0, "district"));
   boxes.push(box(-49.4, -139.0, 3.0, 0.25, "district"));
   boxes.push(box(-29.15, -139.0, 1.85, 0.25, "district"));
   boxes.push(box(27.5, -139.0, 3.2, 0.25, "district"));
@@ -515,9 +559,20 @@ export function groundHeightAt(x: number, z: number): number {
   if (Math.abs(x - LANDMARKS[0].x) <= 15 && Math.abs(z - LANDMARKS[0].z) <= 19) return 0.2;
   if (Math.abs(x - LANDMARKS[1].x) <= 16 && Math.abs(z - LANDMARKS[1].z) <= 20) return 0.2;
 
-  // Plaza stone base
+  // Plaza stone base + sloped boulevard threshold ramp bridging sidewalk (0.15m) to plaza (0.035m)
   for (const site of PLAZA_SITES) {
     if (Math.abs(x - site.x) <= site.width / 2 && Math.abs(z - site.z) <= site.length / 2) return 0.035;
+    const innerEdge = Math.abs(site.x) - site.width / 2;
+    const ax = Math.abs(x);
+    if (
+      x * site.x > 0 &&
+      ax >= PAVEMENT_FAR &&
+      ax <= innerEdge &&
+      Math.abs(z - site.z) <= site.length / 2
+    ) {
+      const t = (innerEdge - ax) / (innerEdge - PAVEMENT_FAR);
+      return 0.035 + t * (PAVEMENT_TOP - 0.035);
+    }
   }
 
   return 0;
