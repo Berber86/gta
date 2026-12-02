@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { PLAZA_SITES, type PlazaSite } from "./districts";
 import { inWorldScope, type WorldScope } from "../world";
 import { useQuality } from "../performance/QualityContext";
+import { StreamingSection } from "../performance/StreamingSection";
 import { useSettings } from "../settings/store";
 import { useGame } from "../store";
 import { getAtmosphere, weatherLighting } from "../graphics/atmosphere";
@@ -747,8 +748,10 @@ function StandardCivicPlaza({
 export function Plazas({ scope = "full" }: { scope?: WorldScope }) {
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
+  const tier = useQuality().tier;
   const lampGlow = weatherLighting(getAtmosphere(timeOfDay), weather).streetLights;
   const wet = weather === "rain";
+  const range = tier === "high" ? 340 : 220;
   const sites = useMemo(
     () => PLAZA_SITES.filter((site) => inWorldScope(site.z, scope, 12)),
     [scope],
@@ -756,13 +759,24 @@ export function Plazas({ scope = "full" }: { scope?: WorldScope }) {
 
   return (
     <group>
-      {sites.map((site) =>
-        site.id === "clock" ? (
-          <ClockSquareLandmark key={site.id} site={site} lampGlow={lampGlow} wet={wet} />
-        ) : (
-          <StandardCivicPlaza key={site.id} site={site} lampGlow={lampGlow} />
-        ),
-      )}
+      {sites.map((site) => (
+        // The campanile and the civic squares are the heaviest single objects in the
+        // city; stream them entirely rather than keeping them mounted city-wide.
+        <StreamingSection
+          key={site.id}
+          z={site.z}
+          range={range}
+          from={site.z - site.length / 2 - 8}
+          to={site.z + site.length / 2 + 8}
+          hysteresis={2}
+        >
+          {site.id === "clock" ? (
+            <ClockSquareLandmark site={site} lampGlow={lampGlow} wet={wet} />
+          ) : (
+            <StandardCivicPlaza site={site} lampGlow={lampGlow} />
+          )}
+        </StreamingSection>
+      ))}
     </group>
   );
 }

@@ -9,7 +9,7 @@ import {
   VEHICLE_ARCHETYPES,
   type VehicleArchetype,
 } from "../vehicles/vehicleVariants";
-import { SectionGroup } from "../performance/Culling";
+import { StreamingSection } from "../performance/StreamingSection";
 import { useQuality } from "../performance/QualityContext";
 import { inWorldScopeXZ, type WorldScope } from "../world";
 
@@ -92,10 +92,11 @@ export function ParkedCars({ surfaces, scope = "full" }: { surfaces?: readonly L
   return (
     <>
       {sections.map((section) => (
-        <SectionGroup
+        <StreamingSection
           key={section.section}
           z={(section.section + 0.5) * CAR_SECTION}
           range={240}
+          hysteresis={1.5}
           from={(section.section + 0.5) * CAR_SECTION - CAR_SECTION / 2}
           to={(section.section + 0.5) * CAR_SECTION + CAR_SECTION / 2}
         >
@@ -108,7 +109,7 @@ export function ParkedCars({ surfaces, scope = "full" }: { surfaces?: readonly L
               />
             ) : null,
           )}
-        </SectionGroup>
+        </StreamingSection>
       ))}
     </>
   );

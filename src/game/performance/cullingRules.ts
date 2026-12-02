@@ -111,3 +111,56 @@ export const INTERIOR_SHELL_RANGE = 460;
 export function detailBatchBudget(tier: "low" | "medium" | "high"): number {
   return tier === "high" ? 40 : tier === "medium" ? 24 : 12;
 }
+
+/**
+ * Two-dimensional visibility test for content that sprawls in both x and z
+ * (a skyline cell, a district plate). Squared AABB reject before the hypotenuse.
+ */
+export function cellVisible(
+  cellX: number,
+  cellZ: number,
+  halfExtent: number,
+  cameraX: number,
+  cameraZ: number,
+  range: number,
+): boolean {
+  if (![cellX, cellZ, halfExtent, cameraX, cameraZ, range].every(Number.isFinite) || range <= 0 || halfExtent < 0) {
+    return false;
+  }
+  const dx = Math.max(0, Math.abs(cellX - cameraX) - halfExtent);
+  const dz = Math.max(0, Math.abs(cellZ - cameraZ) - halfExtent);
+  return dx * dx + dz * dz <= range * range;
+}
+
+/** Initial streaming state: mounted, so the first frame renders with content. */
+export const INITIAL_STREAM_STATE: StreamState = { mounted: true, hiddenFor: 0 };
+
+/** Mount/unmount decision state for {@link StreamingSection}-style wrappers. */
+export interface StreamState {
+  mounted: boolean;
+  /** Seconds the subtree has been continuously outside the visibility range. */
+  hiddenFor: number;
+}
+
+/**
+ * True streaming unmount, on top of the hide-only culling the game already
+ * does: a section that stays out of range for `hysteresis` seconds is unmounted
+ * entirely — React tears the subtree down and three.js detaches its draw items
+ * and instances. It remounts as soon as the range is re-entered. Geometry is
+ * retained by the owner's useMemo/state, so a remount only re-links meshes
+ * instead of re-tessellating. The hysteresis stops the boundary ring from
+ * thrashing when the player cruises along the visibility edge. Note this
+ * shrinks CPU traversal and per-frame scene work; GPU residency of the shared
+ * geometries themselves is unchanged.
+ */
+export function nextStreamState(state: StreamState, visible: boolean, dt: number, hysteresis: number): StreamState {
+  if (visible) {
+    return state.mounted && state.hiddenFor === 0 ? state : { mounted: true, hiddenFor: 0 };
+  }
+  if (!state.mounted) return state;
+  const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+  const hiddenFor = state.hiddenFor + step;
+  return hiddenFor >= Math.max(0, hysteresis)
+    ? { mounted: false, hiddenFor: 0 }
+    : { mounted: true, hiddenFor };
+}

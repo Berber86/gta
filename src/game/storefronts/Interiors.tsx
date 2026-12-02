@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { SectionGroup, groupZ } from "../performance/Culling";
+import { StreamingSection } from "../performance/StreamingSection";
 import { heroBaristaRange, interiorDetailRange, INTERIOR_SHELL_RANGE as shellRange, poseUpdateInterval } from "../performance/cullingRules";
 import { useQuality } from "../performance/QualityContext";
 import { focusPosition } from "../store";
@@ -127,7 +128,7 @@ function InteriorSection({
           />
         </mesh>
       ) : null}
-      <SectionGroup z={z} range={interiorCullRange} from={span.from} to={span.to}>
+      <StreamingSection z={z} range={interiorCullRange} from={span.from} to={span.to} hysteresis={1.25}>
       {geometry.shadows ? (
         <mesh geometry={geometry.shadows} renderOrder={0}>
           <meshBasicMaterial
@@ -177,9 +178,9 @@ function InteriorSection({
         </mesh>
       ) : null}
       {baristas.map((b, idx) => (
-        <SectionGroup key={idx} z={b.z} range={baristaCullRange} from={b.z - 6} to={b.z + 6}>
+        <StreamingSection key={idx} z={b.z} range={baristaCullRange} from={b.z - 6} to={b.z + 6} hysteresis={1}>
           <HeroBarista x={b.x} y={b.y} z={b.z} yaw={b.yaw} />
-        </SectionGroup>
+        </StreamingSection>
       ))}
       {geometry.boards ? (
         <mesh geometry={geometry.boards} renderOrder={1}>
@@ -230,7 +231,7 @@ function InteriorSection({
           />
         </mesh>
       ) : null}
-      </SectionGroup>
+      </StreamingSection>
     </SectionGroup>
   );
 }

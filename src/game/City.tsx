@@ -54,6 +54,7 @@ import {
 } from "./world";
 import { qualityProfile, type QualityTier } from "./performance/qualityProfile";
 import { SectionGroup, groupZ } from "./performance/Culling";
+import { StreamingSection } from "./performance/StreamingSection";
 import { roadSectionZ } from "./performance/cullingRules";
 
 const Z_START = ROAD_START;
@@ -197,7 +198,7 @@ function Pavements({ scope }: { scope: WorldScope }) {
   return (
     <group>
       {strips.map((strip, index) => (
-        <SectionGroup key={strip.id} z={strip.z} range={175}>
+        <StreamingSection key={strip.id} z={strip.z} range={175} hysteresis={1}>
           <mesh position={[strip.x, 0.075, strip.z]} receiveShadow material={stripMats[index]}>
             <boxGeometry args={[strip.width, 0.15, strip.length]} />
           </mesh>
@@ -208,24 +209,24 @@ function Pavements({ scope }: { scope: WorldScope }) {
           <mesh position={[strip.x + strip.side * (strip.width / 2 - 0.12), 0.1519, strip.z]} rotation-x={-Math.PI / 2} material={contactShadowMat}>
             <planeGeometry args={[0.24, strip.length]} />
           </mesh>
-        </SectionGroup>
+        </StreamingSection>
       ))}
       {crossWalkways.map((item, index) => (
-        <SectionGroup key={item.key} z={item.z} range={175}>
+        <StreamingSection key={item.key} z={item.z} range={175} hysteresis={1}>
           <mesh position={[item.x, 0.075, item.z]} receiveShadow material={crossMats[index]}>
             <boxGeometry args={[item.width, 0.15, 1.44]} />
           </mesh>
           <mesh position={[item.x, 0.075, item.z - item.sz * 0.67]} receiveShadow material={curbMat}>
             <boxGeometry args={[item.width, 0.15, 0.1]} />
           </mesh>
-        </SectionGroup>
+        </StreamingSection>
       ))}
       {corners.map((corner) => (
-        <SectionGroup key={`${corner.x}-${corner.z}`} z={corner.z} range={175}>
+        <StreamingSection key={`${corner.x}-${corner.z}`} z={corner.z} range={175} hysteresis={1}>
           <mesh position={[corner.x, 0.075, corner.z]} rotation-y={corner.yaw} receiveShadow material={curbMat}>
             <cylinderGeometry args={[2.4, 2.4, 0.15, 14, 1, false, 0, Math.PI / 2]} />
           </mesh>
-        </SectionGroup>
+        </StreamingSection>
       ))}
       {/* Paved urban apron under flanking north/south edge buildings in single-district mode */}
       {scope === "district" && [-1, 1].flatMap((sx) => [
@@ -975,12 +976,12 @@ function FacadeOpenings({ list, variant, tileW, tileH, material, litMaterial, op
   const high = useQuality().tier === "high";
   return <>
     {batches.map((batch) => (
-      <SectionGroup key={batch.key} z={batch.z} range={high ? 360 : 220} from={batch.z - 50} to={batch.z + 50}>
+      <StreamingSection key={batch.key} z={batch.z} range={high ? 360 : 220} from={batch.z - 50} to={batch.z + 50} hysteresis={1.5}>
         {batch.panels ? <mesh geometry={batch.panels} material={material} castShadow={high} receiveShadow={high} /> : null}
         {batch.trim ? <mesh geometry={batch.trim} material={trimMaterial} castShadow={high} receiveShadow={high} /> : null}
         {batch.dark ? <mesh geometry={batch.dark} material={glassMaterial} /> : null}
         {batch.lit ? <mesh geometry={batch.lit} material={litMaterial} /> : null}
-      </SectionGroup>
+      </StreamingSection>
     ))}
   </>;
 }
@@ -1099,10 +1100,10 @@ function BuildingGroup({
   return (
     <>
       <BuildingDetails list={list} variant={variant} high={quality.tier === "high"} />
-      {batches.map((batch) => <SectionGroup key={batch.key} z={batch.z} range={quality.tier === "high" ? 360 : 230} from={batch.z - 50} to={batch.z + 50}>
+      {batches.map((batch) => <StreamingSection key={batch.key} z={batch.z} range={quality.tier === "high" ? 360 : 230} from={batch.z - 50} to={batch.z + 50} hysteresis={1.5}>
         <mesh geometry={batch.walls} material={facadeMaterial} castShadow receiveShadow={quality.tier === "high"} />
         <mesh geometry={batch.roofs} material={roofMat} receiveShadow={quality.tier === "high"} />
-      </SectionGroup>)}
+      </StreamingSection>)}
       <FacadeOpenings
         list={list}
         variant={variant}

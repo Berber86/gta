@@ -6,6 +6,8 @@ import { outskirtsHeight } from "../outskirts";
 import { useSettings } from "../settings/store";
 import { surfaceLighting } from "../graphics/surfaceLighting";
 import type { WorldScope } from "../world";
+import { useQuality } from "../performance/QualityContext";
+import { StreamingSection } from "../performance/StreamingSection";
 
 function SkylineCell({ buildings, windowEmission }: { buildings: SkylineBuilding[]; windowEmission: number }) {
   const bodies = useRef<THREE.InstancedMesh>(null);
@@ -160,17 +162,35 @@ function TowerCranes({ scope }: { scope: WorldScope }) {
   );
 }
 
-/** Distant framing objects are sectioned to retain frustum culling. */
+const SKYLINE_CELL = 200;
+
+/** Distant framing objects are sectioned to retain frustum culling, then streamed out entirely. */
 export function Skyline({ scope = "full" }: { scope?: WorldScope }) {
   const timeOfDay = useSettings((s) => s.preferences.timeOfDay);
   const weather = useSettings((s) => s.preferences.weather);
+  const tier = useQuality().tier;
   const windowEmission = surfaceLighting(timeOfDay, weather).windowEmission;
-  const cells = useMemo(() => groupByGrid(createSkyline(9006, scope), 200), [scope]);
+  const skylineRange = tier === "high" ? 720 : 480;
+  const cells = useMemo(() => groupByGrid(createSkyline(9006, scope), SKYLINE_CELL), [scope]);
   return (
     <>
-      {cells.map((cell) => (
-        <SkylineCell key={cell.key} buildings={cell.items} windowEmission={windowEmission} />
-      ))}
+      {cells.map((cell) => {
+        const [ix, iz] = cell.key.split(":").map(Number);
+        const centerX = (Number.isFinite(ix) ? ix : 0) * SKYLINE_CELL + SKYLINE_CELL / 2;
+        const centerZ = (Number.isFinite(iz) ? iz : 0) * SKYLINE_CELL + SKYLINE_CELL / 2;
+        return (
+          <StreamingSection
+            key={cell.key}
+            x={centerX}
+            z={centerZ}
+            halfExtent={SKYLINE_CELL * 0.75}
+            range={skylineRange}
+            hysteresis={2.5}
+          >
+            <SkylineCell buildings={cell.items} windowEmission={windowEmission} />
+          </StreamingSection>
+        );
+      })}
       <TowerCranes scope={scope} />
     </>
   );

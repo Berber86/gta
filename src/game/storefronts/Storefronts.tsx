@@ -7,7 +7,8 @@ import { createStoreTextures } from "./textures";
 import { stoneStuccoTexture } from "../textures";
 import { surfaceLighting } from "../graphics/surfaceLighting";
 import { useSettings } from "../settings/store";
-import { SectionGroup, groupZ } from "../performance/Culling";
+import { groupZ } from "../performance/Culling";
+import { StreamingSection } from "../performance/StreamingSection";
 import { useQuality } from "../performance/QualityContext";
 
 interface MaterialDefinition {
@@ -358,27 +359,27 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
   };
   return <>
     {batches.boxes.map((batch) => (
-      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} from={batch.from} to={batch.to}>
+      <StreamingSection key={batch.key} z={groupZ(batch.section, sectionSize)} from={batch.from} to={batch.to} hysteresis={1.5}>
         <BoxBatch batch={batch} high={quality.tier === "high"} map={materialMap(batch.material)} />
-      </SectionGroup>
+      </StreamingSection>
     ))}
     {batches.panels.map((batch) => (
-      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 260 : 140} from={batch.from} to={batch.to}>
+      <StreamingSection key={batch.key} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 260 : 140} from={batch.from} to={batch.to} hysteresis={1.25}>
         <PanelBatch
           batch={batch}
           texture={panelTexture(batch, textures)}
         />
-      </SectionGroup>
+      </StreamingSection>
     ))}
     {windows.map((batch) => (
-      <SectionGroup key={`lamps-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 160 : 85} from={batch.from} to={batch.to}>
+      <StreamingSection key={`lamps-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 160 : 85} from={batch.from} to={batch.to} hysteresis={1}>
         <ShopLamps windows={[batch]} />
-      </SectionGroup>
+      </StreamingSection>
     ))}
     {batches.pools.map((batch) => (
-      <SectionGroup key={`pools-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 200 : 100} from={batch.from} to={batch.to}>
+      <StreamingSection key={`pools-${batch.key}`} z={groupZ(batch.section, sectionSize)} range={quality.tier === "high" ? 200 : 100} from={batch.from} to={batch.to} hysteresis={1}>
         <ShopPools batches={[batch]} spill={textures.spill} />
-      </SectionGroup>
+      </StreamingSection>
     ))}
     {batches.interiors.length ? (
       <>
@@ -395,9 +396,9 @@ export function Storefronts({ buildings }: { buildings: readonly BuildingInput[]
       </>
     ) : null}
     {batches.props.map((batch) => (
-      <SectionGroup key={batch.key} z={groupZ(batch.section, sectionSize)} from={batch.from} to={batch.to}>
+      <StreamingSection key={batch.key} z={groupZ(batch.section, sectionSize)} from={batch.from} to={batch.to} hysteresis={1.5}>
         <Forecourt batches={[batch]} high={quality.tier === "high"} />
-      </SectionGroup>
+      </StreamingSection>
     ))}
   </>;
 }
