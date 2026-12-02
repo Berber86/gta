@@ -161,52 +161,81 @@ export const COUNTRYSIDE_PARKING_BAYS: readonly CountrysideParkingBay[] = [
   { id: "lake-parking", minX: 234, maxX: 262, minZ: -362, maxZ: -318 },
 ];
 
+/** Stone beach-access staircases connecting the coastal boardwalk (`y = 0.12 m`) down to the sand. */
+export const BEACH_ACCESS_STAIRS_Z: readonly number[] = [-278, -312, -358, -404, -448];
+
+/** Dramatic offshore granite sea-stacks rising out of the ocean off Cape Sunset. */
+export const OFFSHORE_SEA_STACKS = [
+  { x: -348, z: -512, radius: 5.8, height: 8.6 },
+  { x: -364, z: -538, radius: 7.4, height: 11.8 },
+  { x: -342, z: -556, radius: 4.9, height: 6.9 },
+] as const;
+
 export const COUNTRYSIDE_VILLAS: readonly CountrysideVillaSpec[] = [
-  // Coastal Malibu-style oceanview villas along Ocean Highway
+  // Coastal Malibu-style oceanview villas along Ocean Highway (with private driveways to x = -235)
   {
     id: "coastal-villa-north",
     x: -186,
     z: -302,
-    width: 15,
+    width: 15.5,
     depth: 11,
-    height: 6.8,
+    height: 7.0,
     yaw: -Math.PI / 2,
     style: "coastal",
-    wallColor: "#f0ece3",
-    roofColor: "#485258",
+    wallColor: "#f2eee6",
+    roofColor: "#3e484f",
     trimColor: "#8b623f",
     hasPool: true,
-    poolOffsetX: -12,
-    poolOffsetZ: 0,
+    poolOffsetX: -2.5,
+    poolOffsetZ: -14.2,
+  },
+  {
+    id: "coastal-villa-bay",
+    x: -186,
+    z: -386,
+    width: 16,
+    depth: 11.5,
+    height: 7.1,
+    yaw: -Math.PI / 2,
+    style: "coastal",
+    wallColor: "#ede7dc",
+    roofColor: "#465159",
+    trimColor: "#946842",
+    hasPool: true,
+    poolOffsetX: -2.5,
+    poolOffsetZ: 14.6,
   },
   {
     id: "coastal-villa-mid",
     x: -188,
-    z: -456,
-    width: 16,
+    z: -454,
+    width: 16.5,
     depth: 11.5,
-    height: 7.2,
+    height: 7.3,
     yaw: -Math.PI / 2,
     style: "coastal",
     wallColor: "#ebe4d8",
-    roofColor: "#3e484e",
+    roofColor: "#394349",
     trimColor: "#9a6c45",
     hasPool: true,
-    poolOffsetX: -12.5,
-    poolOffsetZ: 0,
+    poolOffsetX: -2.5,
+    poolOffsetZ: -14.8,
   },
   {
     id: "coastal-villa-south",
     x: -184,
-    z: -492,
-    width: 14,
-    depth: 10.5,
-    height: 6.4,
+    z: -494,
+    width: 15,
+    depth: 11,
+    height: 6.8,
     yaw: -Math.PI / 2,
     style: "mediterranean",
     wallColor: "#ead7be",
     roofColor: "#a25438",
     trimColor: "#6d4c34",
+    hasPool: true,
+    poolOffsetX: -2.0,
+    poolOffsetZ: 14.0,
   },
   // Sunny Hills Country Houses & Estates in the Eastern Valley
   {
@@ -445,6 +474,11 @@ export function isInsideCountrysideWalkRegion(x: number, z: number, radius = 0, 
     return true;
   }
 
+  // 2b. Full 360-degree Cape Sunset Lighthouse stone overlook terrace
+  if (Math.hypot(x - CAPE_LIGHTHOUSE.x, z - CAPE_LIGHTHOUSE.z) <= CAPE_LIGHTHOUSE.terraceRadius - 0.8 - radius) {
+    return true;
+  }
+
   // 3. West Coastal Zone (Villas, Boardwalk, Golden Sand Beach up to shallow surf line x = -323, and Cape Lighthouse)
   if (x >= -323 + radius && x <= -146 - radius && z >= -562 + radius && z <= -220 - radius) {
     return true;
@@ -477,6 +511,17 @@ export function clampToCountrysideRegion(
     return {
       x: Math.max(OCEAN_PIER.tipX + radius, Math.min(-246, x)),
       z: Math.max(OCEAN_PIER.z - OCEAN_PIER.halfWidth + radius, Math.min(OCEAN_PIER.z + OCEAN_PIER.halfWidth - radius, z)),
+    };
+  }
+  // Cape Sunset Lighthouse western overlook terrace
+  const lhDist = Math.hypot(x - CAPE_LIGHTHOUSE.x, z - CAPE_LIGHTHOUSE.z);
+  if (x < -318 && lhDist <= CAPE_LIGHTHOUSE.terraceRadius + 4) {
+    const maxR = CAPE_LIGHTHOUSE.terraceRadius - 0.8 - radius;
+    if (lhDist <= maxR) return { x, z };
+    const k = maxR / (lhDist || 1);
+    return {
+      x: CAPE_LIGHTHOUSE.x + (x - CAPE_LIGHTHOUSE.x) * k,
+      z: CAPE_LIGHTHOUSE.z + (z - CAPE_LIGHTHOUSE.z) * k,
     };
   }
   // West coast & causeways
@@ -538,12 +583,31 @@ export function createCountrysideObstacles(): {
       minZ: v.z - halfZ,
       maxZ: v.z + halfZ,
     });
+    // Attached side garage wing on coastal villas (opposite side from pool)
+    if (v.x < -150) {
+      const garageSign = (v.poolOffsetZ ?? -1) < 0 ? 1 : -1;
+      const gz = v.z + garageSign * (halfZ + 2.9);
+      boxes.push({
+        minX: v.x - halfX * 0.82,
+        maxX: v.x + halfX * 0.65,
+        minZ: gz - 3.0,
+        maxZ: gz + 3.0,
+      });
+    }
     if (v.hasPool) {
       const px = v.x + (v.poolOffsetX ?? 0);
       const pz = v.z + (v.poolOffsetZ ?? 0);
-      boxes.push({ minX: px - 3.6, maxX: px + 3.6, minZ: pz - 5.2, maxZ: pz + 5.2 });
+      boxes.push({ minX: px - 3.8, maxX: px + 3.8, minZ: pz - 5.4, maxZ: pz + 5.4 });
     }
   }
+
+  // Pier-side Gelato & Tackle Kiosk on the north apron of Ocean Pier (leaves 5.2 m clear deck)
+  boxes.push({
+    minX: -294.2,
+    maxX: -289.8,
+    minZ: OCEAN_PIER.z + 1.55,
+    maxZ: OCEAN_PIER.z + 3.75,
+  });
 
   // Country red barn, grain silo & windmill tower
   boxes.push({
@@ -614,10 +678,17 @@ export function countrysideGroundHeight(x: number, z: number): number | null {
     return 0.12;
   }
 
-  // 3. Cape Sunset Lighthouse headland stone terrace
+  // 3. Cape Sunset Lighthouse headland stone terrace & stone approach ramp from parking
   const lhDist = Math.hypot(x - CAPE_LIGHTHOUSE.x, z - CAPE_LIGHTHOUSE.z);
+  if (lhDist <= CAPE_LIGHTHOUSE.terraceRadius) {
+    return CAPE_LIGHTHOUSE.terraceY;
+  }
+  if (x >= -287 && x <= -266 && z >= -529.5 && z <= -521.5) {
+    const t = smoothstep01((-266 - x) / 21);
+    return 0.04 + t * (CAPE_LIGHTHOUSE.terraceY - 0.04);
+  }
   if (lhDist <= CAPE_LIGHTHOUSE.terraceRadius + 8) {
-    const t = 1 - smoothstep01((lhDist - (CAPE_LIGHTHOUSE.terraceRadius - 5)) / 13);
+    const t = 1 - smoothstep01((lhDist - CAPE_LIGHTHOUSE.terraceRadius) / 8);
     return 0.04 + t * (CAPE_LIGHTHOUSE.terraceY - 0.04);
   }
 

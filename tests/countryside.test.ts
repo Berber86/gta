@@ -111,11 +111,19 @@ test("beaches, ocean pier, country villas, and emerald lake dock have accurate w
   assert.equal(isWalkable(-282, -355, PLAYER_RADIUS, null, "full"), true);
   assert.equal(isWalkable(-282, -355, PLAYER_RADIUS, null, "district"), false);
 
-  // Wooden Ocean Pier is walkable all the way out over the ocean at y = 1.35 m, while deep water beside it blocks
+  // Wooden Ocean Pier is walkable all the way out over the ocean at y = 1.35 m, while north-apron kiosk & deep water block
   assert.equal(isWalkable(OCEAN_HIGHWAY_X - 30, OCEAN_PIER.z, PLAYER_RADIUS, null, "full"), true);
+  assert.equal(isWalkable(-292, OCEAN_PIER.z - 1.2, PLAYER_RADIUS, null, "full"), true, "pier south promenade past kiosk stays clear");
+  assert.equal(isWalkable(-292, OCEAN_PIER.z + 2.65, PLAYER_RADIUS, null, "full"), false, "pier gelato kiosk blocks walking");
   assert.equal(isWalkable(OCEAN_PIER.tipX + 4, OCEAN_PIER.z, PLAYER_RADIUS, null, "full"), true);
   assert.equal(groundHeightAt(OCEAN_PIER.tipX + 4, OCEAN_PIER.z), OCEAN_PIER.deckY);
   assert.equal(isWalkable(-350, OCEAN_PIER.z - 12, PLAYER_RADIUS, null, "full"), false, "deep ocean beside pier must block walking");
+
+  // Cape Sunset Lighthouse western cliffside overlook terrace is walkable 360 degrees & approach ramp climbs smoothly
+  assert.equal(isWalkable(CAPE_LIGHTHOUSE.x - 17.5, CAPE_LIGHTHOUSE.z, PLAYER_RADIUS, null, "full"), true);
+  assert.equal(groundHeightAt(CAPE_LIGHTHOUSE.x - 17.5, CAPE_LIGHTHOUSE.z), CAPE_LIGHTHOUSE.terraceY);
+  const rampMidY = groundHeightAt(-276.5, -525.5);
+  assert.ok(rampMidY > 0.45 && rampMidY < CAPE_LIGHTHOUSE.terraceY, "stone lighthouse approach ramp climbs smoothly");
 
   // Emerald Lake fishing dock is walkable at y = 0.46 m, while open lake water blocks
   assert.equal(isWalkable(EMERALD_LAKE.dockMaxX - 2, EMERALD_LAKE.z, PLAYER_RADIUS, null, "full"), true);
@@ -123,9 +131,14 @@ test("beaches, ocean pier, country villas, and emerald lake dock have accurate w
   assert.equal(isWalkable(EMERALD_LAKE.x + 8, EMERALD_LAKE.z, PLAYER_RADIUS, null, "full"), false, "deep lake water must block walking");
   assert.equal(isWalkable(VALLEY_HIGHWAY_X + 20, -165, PLAYER_RADIUS, null, "full"), true, "estate grounds should be walkable");
 
-  // Solid countryside buildings block walking in full mode
+  // Solid countryside buildings & pools block walking, while coastal villa driveways remain clear
+  const coastalVillas = COUNTRYSIDE_VILLAS.filter((v) => v.x < -150);
+  assert.equal(coastalVillas.length, 4, "expected 4 coastal Malibu villas along Ocean Highway");
   for (const villa of COUNTRYSIDE_VILLAS) {
     assert.equal(isWalkable(villa.x, villa.z, PLAYER_RADIUS, null, "full"), false, `${villa.id} interior must block`);
+    if (villa.x < -150) {
+      assert.equal(isWalkable(villa.x - 14, villa.z, PLAYER_RADIUS, null, "full"), true, `${villa.id} forecourt must be walkable`);
+    }
   }
   assert.equal(isWalkable(COUNTRY_BARN.x, COUNTRY_BARN.z, PLAYER_RADIUS, null, "full"), false);
   assert.equal(isWalkable(CAPE_LIGHTHOUSE.x, CAPE_LIGHTHOUSE.z, PLAYER_RADIUS, null, "full"), false);
