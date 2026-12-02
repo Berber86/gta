@@ -22,6 +22,9 @@ import {
   dampAngle,
   dampScalar,
   JOG_SPEED,
+  shortestAngleDelta,
+  solveWalkCameraRig,
+  stepWalkCameraPitch,
   stepWalkCameraYaw,
   targetWalkSpeed,
   walkCameraDistance,
@@ -142,7 +145,7 @@ export function PlayerCharacter() {
         intent.magnitude,
         dt,
       );
-      player.camPitch = THREE.MathUtils.clamp(player.camPitch + dpitch, 0.08, 0.72);
+      player.camPitch = stepWalkCameraPitch(player.camPitch, intent.camTilt, dpitch, dt);
 
       const desiredSpeed = targetWalkSpeed(intent.magnitude, intent.sprint);
       player.speed = dampScalar(player.speed, desiredSpeed, intent.magnitude > 0 ? 14 : 18, dt);
@@ -250,31 +253,33 @@ export function PlayerCharacter() {
         );
       }
 
-      // Third-person walking camera framed slightly above chest/head
+      // Third-person walking camera with continuous skyward tilt for tall landmarks
       const baseDist = walkCameraDistance(preferences.camera);
-      const horiz = safeCameraDistance(player.x, player.z, player.camYaw, Math.cos(player.camPitch) * baseDist, st.worldScope);
-      const vert = Math.sin(player.camPitch) * baseDist;
-      camTarget.set(
-        player.x + Math.sin(player.camYaw) * horiz,
-        player.y + 1.40 + vert,
-        player.z + Math.cos(player.camYaw) * horiz,
-      );
+      const camRig = solveWalkCameraRig({
+        playerX: player.x,
+        playerY: player.y,
+        playerZ: player.z,
+        camYaw: player.camYaw,
+        camPitch: player.camPitch,
+        baseDist,
+        resolveHoriz: (desiredHoriz) =>
+          safeCameraDistance(player.x, player.z, player.camYaw, desiredHoriz, st.worldScope),
+        groundAt: (wx, wz) => groundHeightAt(wx, wz),
+        insideInterior: shopRoomAt(player.x, player.z) !== null,
+      });
+      camTarget.set(camRig.camX, camRig.camY, camRig.camZ);
       shake.current = Math.max(0, shake.current - dt * 2.2);
       const k = 1 - Math.exp(-dt * 10);
       camera.position.lerp(camTarget, k);
       // In a shop the boom has nowhere to go: once it is shorter than the
       // player's own shoulders, step out of the shot rather than fill it with
       // the back of a head.
-      if (root.current) root.current.visible = horiz > 0.95;
+      if (root.current) root.current.visible = camRig.horiz > 0.95;
       if (shake.current > 0) {
         camera.position.x += (Math.random() - 0.5) * shake.current * 0.22;
         camera.position.y += (Math.random() - 0.5) * shake.current * 0.16;
       }
-      lookTarget.set(
-        player.x - Math.sin(player.camYaw) * 1.2,
-        player.y + 1.34,
-        player.z - Math.cos(player.camYaw) * 1.2,
-      );
+      lookTarget.set(camRig.lookX, camRig.lookY, camRig.lookZ);
       camera.lookAt(lookTarget);
 
       const cam = camera as THREE.PerspectiveCamera;
@@ -296,6 +301,12 @@ export function PlayerCharacter() {
       player.speed / JOG_SPEED,
       turnHint.current,
     );
+    if (player.camPitch < 0) {
+      const fwdAlign = Math.max(0, Math.cos(shortestAngleDelta(player.heading, player.camYaw)));
+      const upGaze = Math.min(0.95, -player.camPitch) * fwdAlign;
+      pose.neckPitch -= upGaze * 0.16;
+      pose.headPitch -= upGaze * 0.28;
+    }
     heroRig.applyPose(pose);
   });
 

@@ -52,6 +52,93 @@ export function walkCameraDistance(mode: CameraMode): number {
   return 3.9;
 }
 
+/** Negative camPitch aims skyward (up to ~64 deg up); positive camPitch orbits overhead looking down. */
+export const WALK_CAM_PITCH_MIN = -1.12;
+export const WALK_CAM_PITCH_MAX = 0.80;
+
+export function stepWalkCameraPitch(
+  camPitch: number,
+  camTilt: -1 | 0 | 1,
+  dpitch: number,
+  dt: number,
+): number {
+  const base = Number.isFinite(camPitch) ? camPitch : 0.28;
+  const delta = (Number.isFinite(dpitch) ? dpitch : 0) + camTilt * 1.65 * Math.max(0, Number.isFinite(dt) ? dt : 0);
+  return clamp(base + delta, WALK_CAM_PITCH_MIN, WALK_CAM_PITCH_MAX);
+}
+
+export interface WalkCameraRigParams {
+  playerX: number;
+  playerY: number;
+  playerZ: number;
+  camYaw: number;
+  camPitch: number;
+  baseDist: number;
+  /** Ray-clamped horizontal boom clearance from `(playerX, playerZ)`. */
+  resolveHoriz: (desiredHoriz: number) => number;
+  /** Surface ground elevation under a world `(x, z)` point so upward tilt never dips below paving. */
+  groundAt: (x: number, z: number) => number;
+  /** True when inside a shop interior so overhead pitch stays under the ceiling. */
+  insideInterior?: boolean;
+}
+
+export interface WalkCameraRigResult {
+  camX: number;
+  camY: number;
+  camZ: number;
+  lookX: number;
+  lookY: number;
+  lookZ: number;
+  horiz: number;
+}
+
+/**
+ * Continuous third-person walking camera solver:
+ * - Positive `camPitch` orbits above the player looking slightly down.
+ * - Negative `camPitch` glides into a low-angle over-the-shoulder shot and tilts `lookY`
+ *   smoothly skyward (up to ~65° elevation) without ever clipping below the ground surface.
+ */
+export function solveWalkCameraRig(params: WalkCameraRigParams): WalkCameraRigResult {
+  const pitch = clamp(
+    Number.isFinite(params.camPitch) ? params.camPitch : 0.28,
+    WALK_CAM_PITCH_MIN,
+    WALK_CAM_PITCH_MAX,
+  );
+  const yaw = Number.isFinite(params.camYaw) ? params.camYaw : 0;
+  const sinYaw = Math.sin(yaw);
+  const cosYaw = Math.cos(yaw);
+
+  const upT = pitch < 0 ? clamp(-pitch / -WALK_CAM_PITCH_MIN, 0, 1) : 0;
+  const desiredHoriz =
+    pitch >= 0
+      ? Math.cos(pitch) * params.baseDist
+      : params.baseDist * (1 - 0.38 * upT);
+
+  const horiz = Math.max(0, params.resolveHoriz(desiredHoriz));
+  const camX = params.playerX + sinYaw * horiz;
+  const camZ = params.playerZ + cosYaw * horiz;
+
+  const pivotY = params.playerY + 1.40;
+  let rawCamY =
+    pitch >= 0
+      ? pivotY + Math.sin(pitch) * params.baseDist
+      : pivotY + Math.sin(pitch) * Math.min(params.baseDist * 0.24, 0.88);
+  if (params.insideInterior) {
+    rawCamY = Math.min(rawCamY, params.playerY + 2.65);
+  }
+  const camGroundY = params.groundAt(camX, camZ);
+  const camY = Math.max(rawCamY, camGroundY + 0.38);
+
+  const aheadDist = 1.2;
+  const lookX = params.playerX - sinYaw * aheadDist;
+  const lookZ = params.playerZ - cosYaw * aheadDist;
+  const rayHoriz = horiz + aheadDist;
+  const skyLift = pitch < 0 ? Math.tan(-pitch) * rayHoriz : 0;
+  const lookY = params.playerY + 1.34 + skyLift;
+
+  return { camX, camY, camZ, lookX, lookY, lookZ, horiz };
+}
+
 export function stepWalkCameraYaw(
   camYaw: number,
   camTurn: -1 | 0 | 1,

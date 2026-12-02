@@ -5,7 +5,9 @@ export type WalkDigitalControl =
   | "right"
   | "sprint"
   | "camLeft"
-  | "camRight";
+  | "camRight"
+  | "camUp"
+  | "camDown";
 
 export interface WalkInputState {
   joyX: number;
@@ -17,6 +19,8 @@ export interface WalkInputState {
   sprint: boolean;
   camLeft: boolean;
   camRight: boolean;
+  camUp: boolean;
+  camDown: boolean;
   lookYawDelta: number;
   lookPitchDelta: number;
 }
@@ -32,6 +36,8 @@ export function makeWalkInputState(): WalkInputState {
     sprint: false,
     camLeft: false,
     camRight: false,
+    camUp: false,
+    camDown: false,
     lookYawDelta: 0,
     lookPitchDelta: 0,
   };
@@ -46,6 +52,8 @@ export class WalkInputManager {
     sprint: new Set(),
     camLeft: new Set(),
     camRight: new Set(),
+    camUp: new Set(),
+    camDown: new Set(),
   };
 
   private readonly state: WalkInputState;
@@ -131,7 +139,7 @@ export class WalkInputManager {
   }
 
   private actions(): readonly WalkDigitalControl[] {
-    return ["forward", "backward", "left", "right", "sprint", "camLeft", "camRight"];
+    return ["forward", "backward", "left", "right", "sprint", "camLeft", "camRight", "camUp", "camDown"];
   }
 }
 
@@ -147,6 +155,8 @@ export interface WalkIntent {
   localY: number;
   sprint: boolean;
   camTurn: -1 | 0 | 1;
+  /** -1 = tilt up toward sky, +1 = tilt down toward ground. */
+  camTilt: -1 | 0 | 1;
 }
 
 const JOYSTICK_DEADZONE = 0.12;
@@ -178,9 +188,10 @@ export function computeWalkIntent(state: WalkInputState, camYaw: number): WalkIn
   }
 
   const camTurn = ((state.camLeft ? 1 : 0) - (state.camRight ? 1 : 0)) as -1 | 0 | 1;
+  const camTilt = ((state.camDown ? 1 : 0) - (state.camUp ? 1 : 0)) as -1 | 0 | 1;
 
   if (magnitude <= 1e-4) {
-    return { dirX: 0, dirZ: 0, magnitude: 0, localX: 0, localY: 0, sprint: state.sprint, camTurn };
+    return { dirX: 0, dirZ: 0, magnitude: 0, localX: 0, localY: 0, sprint: state.sprint, camTurn, camTilt };
   }
 
   const yaw = Number.isFinite(camYaw) ? camYaw : 0;
@@ -201,6 +212,7 @@ export function computeWalkIntent(state: WalkInputState, camYaw: number): WalkIn
     localY,
     sprint: state.sprint,
     camTurn,
+    camTilt,
   };
 }
 

@@ -189,7 +189,7 @@ function CameraLookLayer() {
         const dy = e.clientY - pointer.current.y;
         pointer.current.x = e.clientX;
         pointer.current.y = e.clientY;
-        walkInputManager.addLookDelta(-dx * 0.0058, dy * 0.0042);
+        walkInputManager.addLookDelta(-dx * 0.0058, dy * 0.0056);
       }}
       onPointerUp={(e) => {
         if (pointer.current?.id === e.pointerId) pointer.current = null;
@@ -242,6 +242,10 @@ function useKeyboard() {
       ShiftRight: "sprint",
       KeyQ: "camLeft",
       KeyE: "camRight",
+      KeyR: "camUp",
+      PageUp: "camUp",
+      KeyC: "camDown",
+      PageDown: "camDown",
     };
     const clearKeyboard = () => {
       inputManager.clearPrefix("key:");

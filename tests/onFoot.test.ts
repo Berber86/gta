@@ -19,9 +19,13 @@ import {
   EXIT_CAR_MAX_SPEED,
   JOG_SPEED,
   playerWalkPose,
+  solveWalkCameraRig,
   SPRINT_SPEED,
+  stepWalkCameraPitch,
   stepWalkCameraYaw,
   targetWalkSpeed,
+  WALK_CAM_PITCH_MAX,
+  WALK_CAM_PITCH_MIN,
   WALK_MIN_SPEED,
 } from "../src/game/player/walkSimulation.ts";
 import { bodyMetrics } from "../src/game/cityLife/anatomy.ts";
@@ -287,3 +291,60 @@ test("a shop door is a hole you can walk through, and the glass is not", async (
   }
   assert.ok(entered > shops.length * 0.6, `only ${entered} of ${shops.length} shops can be stepped into`);
 });
+
+test("on-foot camera tilts steeply upward to frame tall landmarks like the Clock Tower without ground clipping", () => {
+  // Pointer upward drag (dpitch < 0) and camUp keyboard tilt reach negative skyward pitch
+  const state = makeWalkInputState();
+  const manager = new WalkInputManager(state);
+  manager.press("camUp", "key:KeyR");
+  assert.equal(computeWalkIntent(state, 0).camTilt, -1);
+  manager.release("camUp", "key:KeyR");
+  manager.press("camDown", "key:KeyC");
+  assert.equal(computeWalkIntent(state, 0).camTilt, 1);
+
+  const pitchedUp = stepWalkCameraPitch(0.28, -1, -0.85, 0.5);
+  assert.equal(pitchedUp, WALK_CAM_PITCH_MIN);
+  assert.ok(WALK_CAM_PITCH_MIN <= -1.05, "expected skyward pitch clamp beyond -60 deg");
+  assert.equal(stepWalkCameraPitch(0.28, 1, 0.9, 0.5), WALK_CAM_PITCH_MAX);
+
+  // Continuity across camPitch = 0 (zero positional or aim jump)
+  const rigPlus = solveWalkCameraRig({
+    playerX: 46,
+    playerY: 0.035,
+    playerZ: -20,
+    camYaw: 0,
+    camPitch: 1e-5,
+    baseDist: 3.9,
+    resolveHoriz: (d) => d,
+    groundAt: () => 0.035,
+  });
+  const rigMinus = solveWalkCameraRig({
+    playerX: 46,
+    playerY: 0.035,
+    playerZ: -20,
+    camYaw: 0,
+    camPitch: -1e-5,
+    baseDist: 3.9,
+    resolveHoriz: (d) => d,
+    groundAt: () => 0.035,
+  });
+  assert.ok(Math.abs(rigPlus.camY - rigMinus.camY) < 1e-3, "camera Y must be continuous across zero pitch");
+  assert.ok(Math.abs(rigPlus.lookY - rigMinus.lookY) < 1e-3, "lookTarget Y must be continuous across zero pitch");
+
+  // Full skyward tilt on Clock Square (standing 10 m south of the ~29.65 m Clock Tower)
+  const skyRig = solveWalkCameraRig({
+    playerX: 46,
+    playerY: 0.035,
+    playerZ: -20,
+    camYaw: 0,
+    camPitch: WALK_CAM_PITCH_MIN,
+    baseDist: 3.9,
+    resolveHoriz: (d) => d,
+    groundAt: () => 0.15, // even over raised curb behind player
+  });
+  assert.ok(skyRig.camY >= 0.15 + 0.38 - 1e-6, "skyward camera must never dip below ground cushion");
+  const horizSpan = Math.hypot(skyRig.lookX - skyRig.camX, skyRig.lookZ - skyRig.camZ);
+  const elevDeg = (Math.atan2(skyRig.lookY - skyRig.camY, horizSpan) * 180) / Math.PI;
+  assert.ok(elevDeg > 58, `expected >58 deg upward elevation to frame the Clock Tower, got ${elevDeg.toFixed(1)} deg`);
+});
+
