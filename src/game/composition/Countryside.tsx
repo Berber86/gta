@@ -38,6 +38,12 @@ import { useSettings } from "../settings/store";
 import { surfaceLighting } from "../graphics/surfaceLighting";
 import { useQuality } from "../performance/QualityContext";
 import type { WorldScope } from "../world";
+import {
+  GoldenBeachLife,
+  PierForecourtAndParkedCruisers,
+  SunsetPierAmusementPlaza,
+  VeniceBeachFacilitiesAndBoardwalks,
+} from "./GoldenBeachDetails";
 
 const dummy = new THREE.Object3D();
 const tint = new THREE.Color();
@@ -925,16 +931,19 @@ function GoldenBeachAndPier({ lampEmissive }: { lampEmissive: number }) {
 
   useEffect(() => () => beachGeo.dispose(), [beachGeo]);
 
-  // 28 Beach Umbrella + Reclining Lounger + Striped Towel Resort Spots
+  // Beach Umbrella + Reclining Lounger + Striped Towel Resort Spots
   const umbrellaSpots = useMemo(() => {
     const r = rng(2207);
     const spots: Array<{ x: number; z: number; y: number; color: string; towelColor: string; yaw: number }> = [];
     const colors = ["#e24e38", "#227fb0", "#ea9e2c", "#21967e", "#d64d6d", "#3566a8"];
     const towelColors = ["#f4bd46", "#39b5b0", "#eb6a56", "#5e92d6", "#e883a0"];
     for (let z = -492; z <= -244; z += 9.5) {
-      if (Math.abs(z - OCEAN_PIER.z) < 13 || Math.abs(z - BEACH_STRUCTURES.volleyball.z) < 12) continue;
-      if (Math.abs(z - BEACH_STRUCTURES.lifeguard.z) < 8.5 || Math.abs(z - BEACH_STRUCTURES.beachBar.z) < 9.5) continue;
-      const x = -268 - r() * 32;
+      if (Math.abs(z - OCEAN_PIER.z) < 15 || Math.abs(z - BEACH_STRUCTURES.volleyball.z) < 12) continue;
+      if (Math.abs(z - BEACH_STRUCTURES.lifeguard.z) < 8.5 || Math.abs(z - BEACH_STRUCTURES.beachBar.z) < 10) continue;
+      if (Math.abs(z - BEACH_STRUCTURES.surfShop.z) < 7.5 || Math.abs(z - BEACH_STRUCTURES.cabanas.z) < 9.5) continue;
+      if (Math.abs(z - BEACH_STRUCTURES.firepit.z) < 7.5 || Math.abs(z - BEACH_STRUCTURES.muscleGym.z) < 8.5) continue;
+      if (Math.abs(z - BEACH_STRUCTURES.skateBowl.z) < 9.5) continue;
+      const x = -270 - r() * 30;
       const sandT = Math.max(0, Math.min(1, (-253 - x) / 72));
       const y = 0.08 - sandT * sandT * (3 - 2 * sandT) * 0.22;
       spots.push({
@@ -1020,9 +1029,17 @@ function GoldenBeachAndPier({ lampEmissive }: { lampEmissive: number }) {
 
   const railPostXs = useMemo(() => {
     const xs: number[] = [];
-    for (let x = OCEAN_PIER.rampEndX; x >= OCEAN_PIER.tipX + 1; x -= 4) xs.push(x);
+    for (let x = OCEAN_PIER.rampEndX; x >= OCEAN_PIER.tipX + 1; x -= 4) {
+      if (x > OCEAN_PIER.amusementMinX && x < OCEAN_PIER.amusementMaxX) continue;
+      xs.push(x);
+    }
     return xs;
   }, []);
+
+  const pierEastRailLen = OCEAN_PIER.rampEndX - OCEAN_PIER.amusementMaxX;
+  const pierEastRailCenterX = (OCEAN_PIER.rampEndX + OCEAN_PIER.amusementMaxX) / 2;
+  const pierWestRailLen = OCEAN_PIER.amusementMinX - OCEAN_PIER.tipX;
+  const pierWestRailCenterX = (OCEAN_PIER.amusementMinX + OCEAN_PIER.tipX) / 2;
 
   const promenadeLampZs = useMemo(() => {
     const zs: number[] = [];
@@ -1248,17 +1265,24 @@ function GoldenBeachAndPier({ lampEmissive }: { lampEmissive: number }) {
           </group>
         ))}
 
-        {/* Post-and-Rail Wooden Balustrades, Red-White Lifebuoys & Viewing Binoculars */}
+        {/* Post-and-Rail Wooden Balustrades (split cleanly around the mid-pier Amusement Plaza!) */}
         {[-OCEAN_PIER.halfWidth + 0.14, OCEAN_PIER.halfWidth - 0.14].map((rz) => (
           <group key={rz}>
-            <mesh position={[deckCenterX, OCEAN_PIER.deckY + 0.96, OCEAN_PIER.z + rz]} castShadow>
-              <boxGeometry args={[deckLength, 0.1, 0.16]} />
-              <meshStandardMaterial color="#876342" roughness={0.82} />
-            </mesh>
-            <mesh position={[deckCenterX, OCEAN_PIER.deckY + 0.52, OCEAN_PIER.z + rz]}>
-              <boxGeometry args={[deckLength, 0.07, 0.09]} />
-              <meshStandardMaterial color="#7a593c" roughness={0.85} />
-            </mesh>
+            {[
+              { cx: pierEastRailCenterX, len: pierEastRailLen },
+              { cx: pierWestRailCenterX, len: pierWestRailLen },
+            ].map((seg, sIdx) => (
+              <group key={sIdx}>
+                <mesh position={[seg.cx, OCEAN_PIER.deckY + 0.96, OCEAN_PIER.z + rz]} castShadow>
+                  <boxGeometry args={[seg.len, 0.1, 0.16]} />
+                  <meshStandardMaterial color="#876342" roughness={0.82} />
+                </mesh>
+                <mesh position={[seg.cx, OCEAN_PIER.deckY + 0.52, OCEAN_PIER.z + rz]}>
+                  <boxGeometry args={[seg.len, 0.07, 0.09]} />
+                  <meshStandardMaterial color="#7a593c" roughness={0.85} />
+                </mesh>
+              </group>
+            ))}
             {railPostXs.map((px, idx) => (
               <group key={px}>
                 <mesh position={[px, OCEAN_PIER.deckY + 0.5, OCEAN_PIER.z + rz]} castShadow>
@@ -1266,7 +1290,7 @@ function GoldenBeachAndPier({ lampEmissive }: { lampEmissive: number }) {
                   <meshStandardMaterial color="#6b4d34" roughness={0.86} />
                 </mesh>
                 {/* Red & white ring lifebuoys hung along outer pier rails */}
-                {idx % 6 === 2 && (
+                {idx % 5 === 1 && (px > OCEAN_PIER.amusementMaxX || px + 2 < OCEAN_PIER.amusementMinX) && (
                   <mesh
                     position={[px + 2, OCEAN_PIER.deckY + 0.56, OCEAN_PIER.z + rz + Math.sign(rz) * 0.12]}
                   >
@@ -1278,6 +1302,9 @@ function GoldenBeachAndPier({ lampEmissive }: { lampEmissive: number }) {
             ))}
           </group>
         ))}
+
+        {/* Mid-Pier Amusement Plaza: Giant Ferris Wheel, Vintage Carousel, Retro Arcade & Seafood Grill */}
+        <SunsetPierAmusementPlaza plankTex={plankTex} lampEmissive={lampEmissive} />
 
         {/* Pier Lampposts, Festoon Garlands & Pier Benches */}
         {[-270, -294, -318, -342, -360].map((lx, idx) =>
@@ -1640,6 +1667,15 @@ function GoldenBeachAndPier({ lampEmissive }: { lampEmissive: number }) {
           <meshStandardMaterial color="#8c643f" roughness={0.86} />
         </mesh>
       </group>
+
+      {/* Pier Forecourt Compass Plaza, Bike Path, Crosswalks, Dolphin Fountains & Parked Beach Cruisers */}
+      <PierForecourtAndParkedCruisers lampEmissive={lampEmissive} />
+
+      {/* Surf & SUP Rental Shack, Changing Cabanas, Outdoor Showers, Firepit, Muscle Gym & Skate Bowl */}
+      <VeniceBeachFacilitiesAndBoardwalks plankTex={plankTex} lampEmissive={lampEmissive} />
+
+      {/* Living Animated Beachgoers, Pier Strollers, Lifeguard, Volleyball Rally, Surfers & Buoys */}
+      <GoldenBeachLife />
     </group>
   );
 }

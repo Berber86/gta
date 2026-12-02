@@ -111,13 +111,28 @@ test("beaches, ocean pier, country villas, and emerald lake dock have accurate w
   assert.equal(isWalkable(-282, -355, PLAYER_RADIUS, null, "full"), true);
   assert.equal(isWalkable(-282, -355, PLAYER_RADIUS, null, "district"), false);
 
-  // Wooden Ocean Pier is walkable all the way out over the ocean at y = 1.35 m, while north-apron kiosk & deep water block
+  // Wooden Ocean Pier & widened mid-pier Amusement Plaza are walkable at y = 1.35 m, while rides, kiosks & deep water block
   assert.equal(isWalkable(OCEAN_HIGHWAY_X - 30, OCEAN_PIER.z, PLAYER_RADIUS, null, "full"), true);
   assert.equal(isWalkable(-292, OCEAN_PIER.z - 1.2, PLAYER_RADIUS, null, "full"), true, "pier south promenade past kiosk stays clear");
   assert.equal(isWalkable(-292, OCEAN_PIER.z + 2.65, PLAYER_RADIUS, null, "full"), false, "pier gelato kiosk blocks walking");
+  assert.equal(isWalkable(-304.3, OCEAN_PIER.z - 2.75, PLAYER_RADIUS, null, "full"), false, "pier fish & chips grill blocks walking");
+  assert.equal(isWalkable(-328, OCEAN_PIER.z + 5.2, PLAYER_RADIUS, null, "full"), true, "north amusement pier apron in front of Ferris wheel is walkable");
+  assert.equal(groundHeightAt(-328, OCEAN_PIER.z + 5.2), OCEAN_PIER.deckY);
+  assert.equal(isWalkable(-328, OCEAN_PIER.z + 9.3, PLAYER_RADIUS, null, "full"), false, "Ferris wheel boarding structure blocks walking");
+  assert.equal(isWalkable(-328, OCEAN_PIER.z - 8.2, PLAYER_RADIUS, null, "full"), false, "Vintage carousel pavilion blocks walking");
   assert.equal(isWalkable(OCEAN_PIER.tipX + 4, OCEAN_PIER.z, PLAYER_RADIUS, null, "full"), true);
   assert.equal(groundHeightAt(OCEAN_PIER.tipX + 4, OCEAN_PIER.z), OCEAN_PIER.deckY);
   assert.equal(isWalkable(-350, OCEAN_PIER.z - 12, PLAYER_RADIUS, null, "full"), false, "deep ocean beside pier must block walking");
+
+  // Golden Beach forecourt compass medallion & Muscle Beach gym are walkable; Surf Shop, Cabanas, Firepit, Skate Bowl & parked beach cars block
+  assert.equal(isWalkable(-249.2, OCEAN_PIER.z, PLAYER_RADIUS, null, "full"), true, "pier forecourt compass plaza is walkable");
+  assert.equal(isWalkable(-245.2, OCEAN_PIER.z, PLAYER_RADIUS, null, "full"), true, "central beach parking stalls stay open for player");
+  assert.equal(isWalkable(-245.2, -356.5, PLAYER_RADIUS, null, "full"), false, "parked beach pickup blocks collisions");
+  assert.equal(isWalkable(BEACH_STRUCTURES.muscleGym.x, BEACH_STRUCTURES.muscleGym.z, PLAYER_RADIUS, null, "full"), true);
+  assert.equal(isWalkable(BEACH_STRUCTURES.surfShop.x, BEACH_STRUCTURES.surfShop.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(BEACH_STRUCTURES.cabanas.x, BEACH_STRUCTURES.cabanas.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(BEACH_STRUCTURES.firepit.x, BEACH_STRUCTURES.firepit.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(BEACH_STRUCTURES.skateBowl.x, BEACH_STRUCTURES.skateBowl.z, PLAYER_RADIUS, null, "full"), false);
 
   // Cape Sunset Lighthouse western cliffside overlook terrace is walkable 360 degrees & approach ramp climbs smoothly
   assert.equal(isWalkable(CAPE_LIGHTHOUSE.x - 17.5, CAPE_LIGHTHOUSE.z, PLAYER_RADIUS, null, "full"), true);

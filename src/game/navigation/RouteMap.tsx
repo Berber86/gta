@@ -74,13 +74,21 @@ export function RouteMap({
           <rect x={viewMinX} y={-605} width={145} height={415} fill="#144b66" rx="6" />
           <rect x={-328} y={-565} width={80} height={340} fill="#d7be88" rx="14" />
           <rect x={-338} y={-560} width={18} height={330} fill="#3aa6ba" opacity="0.55" rx="8" />
-          {/* Wooden Ocean Pier */}
+          {/* Wooden Ocean Pier & Mid-Pier Amusement Plaza */}
           <rect
             x={OCEAN_PIER.tipX}
             y={OCEAN_PIER.z - 4.5}
             width={OCEAN_PIER.rampStartX - OCEAN_PIER.tipX}
             height="9"
             fill="#9e7449"
+          />
+          <rect
+            x={OCEAN_PIER.amusementMinX}
+            y={OCEAN_PIER.z - OCEAN_PIER.amusementHalfWidth}
+            width={OCEAN_PIER.amusementMaxX - OCEAN_PIER.amusementMinX}
+            height={OCEAN_PIER.amusementHalfWidth * 2}
+            rx="3"
+            fill="#b08456"
           />
           {/* Cape Sunset Lighthouse headland */}
           <circle cx={CAPE_LIGHTHOUSE.x} cy={CAPE_LIGHTHOUSE.z} r={22} fill="#6f6a5e" />

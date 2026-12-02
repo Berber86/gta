@@ -60,15 +60,26 @@ export const OPEN_EAST_CROSS_Z: readonly number[] = [-130, -390];
 export const OCEAN_HIGHWAY_X = -235;
 export const VALLEY_HIGHWAY_X = 240;
 
-/** Walkable timber ocean pier coordinates on Golden Beach. */
+/** Walkable timber ocean pier coordinates on Golden Beach (including mid-pier Amusement Plaza). */
 export const OCEAN_PIER = {
   z: -335,
   halfWidth: 4.1,
+  amusementMinX: -344,
+  amusementMaxX: -314,
+  amusementHalfWidth: 13.5,
   rampStartX: -248,
   rampEndX: -262,
   tipX: -374,
   deckY: 1.35,
 } as const;
+
+/** Half-width of the walkable Ocean Pier deck at world `x` (widens at the mid-pier Amusement Plaza). */
+export function oceanPierHalfWidthAt(x: number): number {
+  if (x >= OCEAN_PIER.amusementMinX && x <= OCEAN_PIER.amusementMaxX) {
+    return OCEAN_PIER.amusementHalfWidth;
+  }
+  return OCEAN_PIER.halfWidth;
+}
 
 /** Cape Sunset Lighthouse headland coordinates. */
 export const CAPE_LIGHTHOUSE = {
@@ -338,11 +349,23 @@ export const COUNTRY_BARN = {
 } as const;
 
 export const BEACH_STRUCTURES = {
+  surfShop: { x: -258.5, z: -268, halfX: 2.6, halfZ: 3.3 },
   lifeguard: { x: -274, z: -294, halfX: 2.4, halfZ: 2.4 },
+  cabanas: { x: -256.8, z: -316, halfX: 1.5, halfZ: 4.8 },
   beachBar: { x: -260, z: -378, halfX: 4.2, halfZ: 3.4 },
+  firepit: { x: -270, z: -390, radius: 1.35 },
+  muscleGym: { x: -261.5, z: -402 },
   volleyball: { x: -274, z: -424 },
+  skateBowl: { x: -260, z: -444, halfX: 4.6, halfZ: 6.2 },
   keeperHouse: { x: -295, z: -535, halfX: 4.6, halfZ: 3.6 },
 } as const;
+
+export const COUNTRYSIDE_BEACH_CARS = [
+  { x: -245.2, z: -356.5, yaw: Math.PI / 2, archetype: "pickup" as const, color: "#28929b", surfRack: true },
+  { x: -245.2, z: -350.5, yaw: Math.PI / 2, archetype: "coupe" as const, color: "#e05a42", surfRack: false },
+  { x: -245.2, z: -319.5, yaw: Math.PI / 2, archetype: "suv" as const, color: "#f1ede4", surfRack: true },
+  { x: -245.2, z: -313.5, yaw: Math.PI / 2, archetype: "sedan" as const, color: "#2e659c", surfRack: false },
+] as const;
 
 export const RESERVE_STRUCTURES = {
   watchtower: { x: 274, z: -286, halfX: 2.7, halfZ: 2.7 },
@@ -465,11 +488,12 @@ export function isInsideCountrysideWalkRegion(x: number, z: number, radius = 0, 
     }
   }
 
-  // 2. Walkable Wooden Ocean Pier extending out over the ocean at z = -335
+  // 2. Walkable Wooden Ocean Pier & mid-pier Amusement Plaza extending out over the ocean at z = -335
+  const pierHalfW = oceanPierHalfWidthAt(x);
   if (
     x >= OCEAN_PIER.tipX + radius &&
     x <= OCEAN_PIER.rampStartX + 4 &&
-    Math.abs(z - OCEAN_PIER.z) <= OCEAN_PIER.halfWidth - radius
+    Math.abs(z - OCEAN_PIER.z) <= pierHalfW - radius
   ) {
     return true;
   }
@@ -506,11 +530,12 @@ export function clampToCountrysideRegion(
   z: number,
   radius: number,
 ): { x: number; z: number } | null {
-  // Pier deck over the ocean
-  if (x < -318 && Math.abs(z - OCEAN_PIER.z) <= OCEAN_PIER.halfWidth + 3.5) {
+  // Pier deck & mid-pier Amusement Plaza over the ocean
+  const pierHalfW = oceanPierHalfWidthAt(x);
+  if (x < -314 && Math.abs(z - OCEAN_PIER.z) <= pierHalfW + 3.5) {
     return {
       x: Math.max(OCEAN_PIER.tipX + radius, Math.min(-246, x)),
-      z: Math.max(OCEAN_PIER.z - OCEAN_PIER.halfWidth + radius, Math.min(OCEAN_PIER.z + OCEAN_PIER.halfWidth - radius, z)),
+      z: Math.max(OCEAN_PIER.z - pierHalfW + radius, Math.min(OCEAN_PIER.z + pierHalfW - radius, z)),
     };
   }
   // Cape Sunset Lighthouse western overlook terrace
@@ -601,13 +626,46 @@ export function createCountrysideObstacles(): {
     }
   }
 
-  // Pier-side Gelato & Tackle Kiosk on the north apron of Ocean Pier (leaves 5.2 m clear deck)
+  // Pier-side Gelato Kiosk, Fish & Chips Grill, Giant Ferris Wheel, Retro Arcade & Vintage Carousel
   boxes.push({
     minX: -294.2,
     maxX: -289.8,
     minZ: OCEAN_PIER.z + 1.55,
     maxZ: OCEAN_PIER.z + 3.75,
   });
+  boxes.push({
+    minX: -307.2,
+    maxX: -301.4,
+    minZ: OCEAN_PIER.z - 3.85,
+    maxZ: OCEAN_PIER.z - 1.65,
+  });
+  boxes.push({
+    minX: -335.6,
+    maxX: -320.4,
+    minZ: OCEAN_PIER.z + 6.4,
+    maxZ: OCEAN_PIER.z + 12.2,
+  });
+  boxes.push({
+    minX: -342.8,
+    maxX: -337.6,
+    minZ: OCEAN_PIER.z + 7.2,
+    maxZ: OCEAN_PIER.z + 11.8,
+  });
+  circles.push({ x: -328, z: OCEAN_PIER.z - 8.2, radius: 4.45 });
+
+  // Twin Travertine Wave Fountains flanking the Pier Entrance Plaza (leaves central 10 m clear)
+  circles.push({ x: -248.4, z: OCEAN_PIER.z - 7.4, radius: 1.75 });
+  circles.push({ x: -248.4, z: OCEAN_PIER.z + 7.4, radius: 1.75 });
+
+  // Parked Beach Cruisers in outer stalls of Beach Parking Lot
+  for (const car of COUNTRYSIDE_BEACH_CARS) {
+    boxes.push({
+      minX: car.x - 2.28,
+      maxX: car.x + 2.28,
+      minZ: car.z - 1.05,
+      maxZ: car.z + 1.05,
+    });
+  }
 
   // Country red barn, grain silo & windmill tower
   boxes.push({
@@ -619,7 +677,13 @@ export function createCountrysideObstacles(): {
   circles.push({ x: COUNTRY_BARN.siloX, z: COUNTRY_BARN.siloZ, radius: COUNTRY_BARN.siloRadius });
   circles.push({ x: COUNTRY_BARN.windmillX, z: COUNTRY_BARN.windmillZ, radius: 2.2 });
 
-  // Golden Beach lifeguard tower, beach bar hut & lighthouse keeper's cottage + tower
+  // Golden Beach surf shop, lifeguard tower, changing cabanas, beach bar, firepit, skate bowl & keeper's cottage
+  boxes.push({
+    minX: BEACH_STRUCTURES.surfShop.x - BEACH_STRUCTURES.surfShop.halfX,
+    maxX: BEACH_STRUCTURES.surfShop.x + BEACH_STRUCTURES.surfShop.halfX,
+    minZ: BEACH_STRUCTURES.surfShop.z - BEACH_STRUCTURES.surfShop.halfZ,
+    maxZ: BEACH_STRUCTURES.surfShop.z + BEACH_STRUCTURES.surfShop.halfZ,
+  });
   boxes.push({
     minX: BEACH_STRUCTURES.lifeguard.x - BEACH_STRUCTURES.lifeguard.halfX,
     maxX: BEACH_STRUCTURES.lifeguard.x + BEACH_STRUCTURES.lifeguard.halfX,
@@ -627,10 +691,27 @@ export function createCountrysideObstacles(): {
     maxZ: BEACH_STRUCTURES.lifeguard.z + BEACH_STRUCTURES.lifeguard.halfZ,
   });
   boxes.push({
+    minX: BEACH_STRUCTURES.cabanas.x - BEACH_STRUCTURES.cabanas.halfX,
+    maxX: BEACH_STRUCTURES.cabanas.x + BEACH_STRUCTURES.cabanas.halfX,
+    minZ: BEACH_STRUCTURES.cabanas.z - BEACH_STRUCTURES.cabanas.halfZ,
+    maxZ: BEACH_STRUCTURES.cabanas.z + BEACH_STRUCTURES.cabanas.halfZ,
+  });
+  boxes.push({
     minX: BEACH_STRUCTURES.beachBar.x - BEACH_STRUCTURES.beachBar.halfX,
     maxX: BEACH_STRUCTURES.beachBar.x + BEACH_STRUCTURES.beachBar.halfX,
     minZ: BEACH_STRUCTURES.beachBar.z - BEACH_STRUCTURES.beachBar.halfZ,
     maxZ: BEACH_STRUCTURES.beachBar.z + BEACH_STRUCTURES.beachBar.halfZ,
+  });
+  circles.push({
+    x: BEACH_STRUCTURES.firepit.x,
+    z: BEACH_STRUCTURES.firepit.z,
+    radius: BEACH_STRUCTURES.firepit.radius,
+  });
+  boxes.push({
+    minX: BEACH_STRUCTURES.skateBowl.x - BEACH_STRUCTURES.skateBowl.halfX,
+    maxX: BEACH_STRUCTURES.skateBowl.x + BEACH_STRUCTURES.skateBowl.halfX,
+    minZ: BEACH_STRUCTURES.skateBowl.z - BEACH_STRUCTURES.skateBowl.halfZ,
+    maxZ: BEACH_STRUCTURES.skateBowl.z + BEACH_STRUCTURES.skateBowl.halfZ,
   });
   boxes.push({
     minX: BEACH_STRUCTURES.keeperHouse.x - BEACH_STRUCTURES.keeperHouse.halfX,
@@ -664,8 +745,9 @@ export function createCountrysideObstacles(): {
 
 /** Ground surface elevation across beaches, wooden ocean pier, lighthouse terrace, villas, and lake dock. */
 export function countrysideGroundHeight(x: number, z: number): number | null {
-  // 1. Walkable Wooden Ocean Pier & Approach Ramp (z around -335)
-  if (Math.abs(z - OCEAN_PIER.z) <= OCEAN_PIER.halfWidth + 0.25 && x <= OCEAN_PIER.rampStartX && x >= OCEAN_PIER.tipX - 1) {
+  // 1. Walkable Wooden Ocean Pier, Amusement Plaza & Approach Ramp (z around -335)
+  const pierHalfW = oceanPierHalfWidthAt(x);
+  if (Math.abs(z - OCEAN_PIER.z) <= pierHalfW + 0.25 && x <= OCEAN_PIER.rampStartX && x >= OCEAN_PIER.tipX - 1) {
     if (x >= OCEAN_PIER.rampEndX) {
       const t = (OCEAN_PIER.rampStartX - x) / (OCEAN_PIER.rampStartX - OCEAN_PIER.rampEndX);
       return 0.12 + Math.max(0, Math.min(1, t)) * (OCEAN_PIER.deckY - 0.12);
