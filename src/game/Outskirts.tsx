@@ -12,6 +12,8 @@ import {
   type WorldScope,
 } from "./world";
 import { outskirtsHeight, isOutskirtsBuildingSite, houseWindowBands, HOUSE_WINDOW_BANDS } from "./outskirts";
+import { Countryside } from "./composition/Countryside";
+import { isCountrysideSceneryReserved, isOpenCityGateway } from "./composition/countryside";
 import { rng, asphaltTexture, billboardTexture, foliageTexture, stoneStuccoTexture } from "./textures";
 import { createCanopyMassGeometry } from "./vegetation/palmGeometry";
 import { groupByGrid } from "./performance/sections";
@@ -88,7 +90,7 @@ function DistantNeighborhoods({ scope }: { scope: WorldScope }) {
     const out: House[] = [];
     const add = (x: number, z: number) => {
       x += (r() - 0.5) * 12; z += (r() - 0.5) * 12;
-      if (!isOutskirtsBuildingSite(x, z) || isSkylineReserved(x, z, 10)) return;
+      if (!isOutskirtsBuildingSite(x, z) || isSkylineReserved(x, z, 10) || isCountrysideSceneryReserved(x, z, scope)) return;
       if (!inWorldScope(z, scope, 220)) return;
       out.push({ x, y: outskirtsHeight(x, z), z, w: 9 + r() * 8, d: 9 + r() * 7, h: 5 + r() * 9, palette: Math.floor(r() * palettes.length) });
     };
@@ -157,7 +159,7 @@ function OutskirtsTrees({ scope }: { scope: WorldScope }) {
     for (let i = 0; i < 1000; i++) {
       const x = (r() - 0.5) * 1100;
       const z = ROAD_END - 330 + r() * (ROAD_START - ROAD_END + 660);
-      if (!isOutskirtsBuildingSite(x, z) || isSkylineReserved(x, z, 5) || r() < 0.24) continue;
+      if (!isOutskirtsBuildingSite(x, z) || isSkylineReserved(x, z, 5) || isCountrysideSceneryReserved(x, z, scope) || r() < 0.24) continue;
       if (!inWorldScope(z, scope, 240)) continue;
       result.push({ x, z, y: outskirtsHeight(x, z), size: 0.7 + r() * 1.3, shade: r() });
     }
@@ -278,7 +280,9 @@ function RoadsBeyond({ scope }: { scope: WorldScope }) {
         </mesh>
       ))}
     </group>))}
-    {cross.flatMap((z) => [-1, 1].map((side) => <group key={`${z}-${side}`}>
+    {cross.flatMap((z) => ([-1, 1] as const)
+      .filter((side) => !isOpenCityGateway(side, z, scope))
+      .map((side) => <group key={`${z}-${side}`}>
       <mesh position={[side * (halfW + 45), 0.035, z]} rotation-x={-Math.PI / 2} rotation-z={Math.PI / 2}>
         <planeGeometry args={[14, 90]} /><meshStandardMaterial map={tex} roughness={0.9} />
       </mesh>
@@ -303,8 +307,11 @@ function CityLimits({ scope }: { scope: WorldScope }) {
   const sign = useMemo(() => billboardTexture(["ROAD CLOSED", "LOCAL ACCESS ONLY"], "#dfd6c2", "#9b3f25"), []);
   const barriers = useMemo(() => [
     ...sideStreets.flatMap((x) => [{ x, z: zStart - 0.5, yaw: 0 }, { x, z: zEnd + 0.5, yaw: Math.PI }]),
-    ...cross.flatMap((z) => [{ x: halfW - 0.5, z, yaw: Math.PI / 2 }, { x: -halfW + 0.5, z, yaw: -Math.PI / 2 }]),
-  ], [halfW, zStart, zEnd, sideStreets, cross]);
+    ...cross.flatMap((z) => [
+      ...(!isOpenCityGateway(1, z, scope) ? [{ x: halfW - 0.5, z, yaw: Math.PI / 2 }] : []),
+      ...(!isOpenCityGateway(-1, z, scope) ? [{ x: -halfW + 0.5, z, yaw: -Math.PI / 2 }] : []),
+    ]),
+  ], [halfW, zStart, zEnd, sideStreets, cross, scope]);
   return <group>{barriers.map((b, i) => <group key={i} position={[b.x, 0, b.z]} rotation-y={b.yaw}>
     <mesh position={[0, 0.34, 0]}><boxGeometry args={[13.6, 0.68, 0.55]} /><meshStandardMaterial color="#a9a398" map={stucco} roughness={0.92} /></mesh>
     <mesh position={[0, 0.96, 0]}><boxGeometry args={[13.5, 0.32, 0.22]} /><meshStandardMaterial color="#dfd9cb" map={stucco} roughness={0.85} /></mesh>
@@ -322,5 +329,5 @@ function CityLimits({ scope }: { scope: WorldScope }) {
 }
 
 export function Outskirts({ scope = "full" }: { scope?: WorldScope }) {
-  return <group><Hills scope={scope} /><RoadsBeyond scope={scope} /><HorizonMidground scope={scope} /><DistantNeighborhoods scope={scope} /><OutskirtsTrees scope={scope} /><Skyline scope={scope} /><CityLimits scope={scope} /></group>;
+  return <group><Hills scope={scope} /><Countryside scope={scope} /><RoadsBeyond scope={scope} /><HorizonMidground scope={scope} /><DistantNeighborhoods scope={scope} /><OutskirtsTrees scope={scope} /><Skyline scope={scope} /><CityLimits scope={scope} /></group>;
 }

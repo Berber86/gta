@@ -27,6 +27,12 @@ import { createStreetLights } from "../graphics/streetLights.ts";
 import { createUtilityPoles, createWarningSigns } from "../composition/utilityLines.ts";
 import { createSpeedSigns } from "../graphics/streetDetails.ts";
 import { createStorefront, shopName, type ShopKind, type Storefront } from "../storefronts/layout.ts";
+import {
+  clampToCountrysideRegion,
+  countrysideGroundHeight,
+  createCountrysideObstacles,
+  isInsideCountrysideWalkRegion,
+} from "../composition/countryside.ts";
 
 export const PLAYER_RADIUS = 0.34;
 export const PLAYER_CAR_HALF_WIDTH = 1.08;
@@ -300,6 +306,15 @@ function buildStaticObstacles(): { boxes: readonly BoxObstacle[]; circles: reado
     boxes.push(box(cx, cz, 0.28, 0.44, "district"));
   }
 
+  // Full-city countryside buildings, lighthouse, pier/beach structures & reserve towers
+  const countryside = createCountrysideObstacles();
+  for (const cb of countryside.boxes) {
+    boxes.push({ ...cb, onlyScope: "full" });
+  }
+  for (const cc of countryside.circles) {
+    circles.push({ ...cc, onlyScope: "full" });
+  }
+
   return { boxes, circles };
 }
 
@@ -311,6 +326,7 @@ function clamp(v: number, lo: number, hi: number): number {
 }
 
 function insideCityBounds(x: number, z: number, radius: number, scope: WorldScope = "full"): boolean {
+  if (isInsideCountrysideWalkRegion(x, z, radius, scope)) return true;
   const halfWidth = halfWidthForScope(scope);
   const minX = -halfWidth + 1.2;
   const maxX = halfWidth - 1.2;
@@ -404,8 +420,17 @@ function pushOut(
   const maxX = halfWidth - 1.2;
   const minZ = roadEndForScope(scope) + 1.2;
   const maxZ = roadStartForScope(scope) - 1.2;
-  let px = clamp(x, minX + radius, maxX - radius);
-  let pz = clamp(z, minZ + radius, maxZ - radius);
+  const clampBounds = (cx: number, cz: number) => {
+    if (scope === "full") {
+      const outer = clampToCountrysideRegion(cx, cz, radius);
+      if (outer) return outer;
+    }
+    return {
+      x: clamp(cx, minX + radius, maxX - radius),
+      z: clamp(cz, minZ + radius, maxZ - radius),
+    };
+  };
+  let { x: px, z: pz } = clampBounds(x, z);
 
   for (let pass = 0; pass < 2; pass++) {
     for (const b of STATIC_OBSTACLES.boxes) {
@@ -483,8 +508,9 @@ function pushOut(
       }
     }
 
-    px = clamp(px, minX + radius, maxX - radius);
-    pz = clamp(pz, minZ + radius, maxZ - radius);
+    const clamped = clampBounds(px, pz);
+    px = clamped.x;
+    pz = clamped.z;
   }
 
   return { x: px, z: pz };
@@ -514,9 +540,12 @@ export function resolveWalkMove(
     : pushOut(fromX, fromZ, radius, vehicle, scope);
 }
 
-/** Surface elevation at (x, z) so feet stay grounded on sidewalks, plazas and asphalt. */
+/** Surface elevation at (x, z) so feet stay grounded on sidewalks, plazas, piers and asphalt. */
 export function groundHeightAt(x: number, z: number): number {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+
+  const outerGround = countrysideGroundHeight(x, z);
+  if (outerGround !== null) return outerGround;
 
   // A shop floor is laid level with the pavement, so the player walks in without
   // a step and stands on boards rather than on the void under the building.

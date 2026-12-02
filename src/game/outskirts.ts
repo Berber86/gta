@@ -1,4 +1,5 @@
 import { CITY_HALF_WIDTH, ROAD_START, ROAD_END, CROSS_STREETS, SIDE_STREETS } from './world.ts';
+import { shapeOutskirtsTerrain } from './composition/countryside.ts';
 
 /** Flat at the city seam; hills rise smoothly beyond the suburban foreground. */
 export function distanceFromCity(x: number, z: number) {
@@ -10,7 +11,8 @@ export function outskirtsHeight(x: number, z: number) {
   const t = Math.max(0, Math.min(1, (d - 55) / 360));
   const fade = t * t * (3 - 2 * t);
   const ridges = 54 + 18 * Math.sin(x / 110 + z / 170) + 13 * Math.sin(z / 82 - x / 155) + 8 * Math.cos(x / 55 + z / 105);
-  return 0.015 + fade * Math.max(20, ridges);
+  const base = 0.015 + fade * Math.max(20, ridges);
+  return shapeOutskirtsTerrain(x, z, base);
 }
 
 /** Reserve views down roads and keep scenery outside the drivable area. */

@@ -6,6 +6,7 @@ import {
   sideStreetsForScope,
   type WorldScope,
 } from "../world.ts";
+import { COUNTRYSIDE_ROADS } from "../composition/countryside.ts";
 import type { Maneuver, Point, Route } from "./types.ts";
 
 const EPSILON = 0.001;
@@ -47,6 +48,23 @@ export function nearestRoadPoint(point: Point, scope: WorldScope = "full"): Poin
       bestDistance = candidateDistance;
     }
   }
+  if (scope === "full") {
+    for (const seg of COUNTRYSIDE_ROADS) {
+      const minX = Math.min(seg.x0, seg.x1);
+      const maxX = Math.max(seg.x0, seg.x1);
+      const minZ = Math.min(seg.z0, seg.z1);
+      const maxZ = Math.max(seg.z0, seg.z1);
+      const candidate =
+        seg.z0 === seg.z1
+          ? { x: clamp(point.x, minX, maxX), z: seg.z0 }
+          : { x: seg.x0, z: clamp(point.z, minZ, maxZ) };
+      const candidateDistance = distance(point, candidate);
+      if (candidateDistance < bestDistance) {
+        best = candidate;
+        bestDistance = candidateDistance;
+      }
+    }
+  }
   return best;
 }
 
@@ -72,6 +90,7 @@ function connect(graph: Graph, a: number, b: number): void {
   if (a === b) return;
   const cost = distance(graph.points[a], graph.points[b]);
   if (cost < EPSILON) return;
+  if (graph.edges[a].some((e) => e.node === b)) return;
   graph.edges[a].push({ node: b, cost });
   graph.edges[b].push({ node: a, cost });
 }
@@ -92,6 +111,25 @@ function makeGraph(start: Point, end: Point, scope: WorldScope = "full"): { grap
     addPoint(graph, { x: -halfWidth, z });
     addPoint(graph, { x: halfWidth, z });
   }
+  if (scope === "full") {
+    for (const seg of COUNTRYSIDE_ROADS) {
+      addPoint(graph, { x: seg.x0, z: seg.z0 });
+      addPoint(graph, { x: seg.x1, z: seg.z1 });
+    }
+    for (const a of COUNTRYSIDE_ROADS) {
+      for (const b of COUNTRYSIDE_ROADS) {
+        if (a.z0 === a.z1 && b.x0 === b.x1) {
+          const minX = Math.min(a.x0, a.x1);
+          const maxX = Math.max(a.x0, a.x1);
+          const minZ = Math.min(b.z0, b.z1);
+          const maxZ = Math.max(b.z0, b.z1);
+          if (b.x0 >= minX - EPSILON && b.x0 <= maxX + EPSILON && a.z0 >= minZ - EPSILON && a.z0 <= maxZ + EPSILON) {
+            addPoint(graph, { x: b.x0, z: a.z0 });
+          }
+        }
+      }
+    }
+  }
   const startIndex = addPoint(graph, start);
   const endIndex = addPoint(graph, end);
 
@@ -109,6 +147,27 @@ function makeGraph(start: Point, end: Point, scope: WorldScope = "full"): { grap
       .filter(({ point }) => Math.abs(point.z - z) < EPSILON && Math.abs(point.x) <= halfWidth)
       .sort((a, b) => a.point.x - b.point.x);
     for (let i = 1; i < members.length; i++) connect(graph, members[i - 1].index, members[i].index);
+  }
+  if (scope === "full") {
+    for (const seg of COUNTRYSIDE_ROADS) {
+      const minX = Math.min(seg.x0, seg.x1);
+      const maxX = Math.max(seg.x0, seg.x1);
+      const minZ = Math.min(seg.z0, seg.z1);
+      const maxZ = Math.max(seg.z0, seg.z1);
+      if (seg.z0 === seg.z1) {
+        const members = graph.points
+          .map((point, index) => ({ point, index }))
+          .filter(({ point }) => Math.abs(point.z - seg.z0) < EPSILON && point.x >= minX - EPSILON && point.x <= maxX + EPSILON)
+          .sort((a, b) => a.point.x - b.point.x);
+        for (let i = 1; i < members.length; i++) connect(graph, members[i - 1].index, members[i].index);
+      } else {
+        const members = graph.points
+          .map((point, index) => ({ point, index }))
+          .filter(({ point }) => Math.abs(point.x - seg.x0) < EPSILON && point.z >= minZ - EPSILON && point.z <= maxZ + EPSILON)
+          .sort((a, b) => a.point.z - b.point.z);
+        for (let i = 1; i < members.length; i++) connect(graph, members[i - 1].index, members[i].index);
+      }
+    }
   }
   return { graph, startIndex, endIndex };
 }

@@ -6,6 +6,12 @@ import {
   sideStreetsForScope,
   type WorldScope,
 } from "../world";
+import {
+  CAPE_LIGHTHOUSE,
+  COUNTRYSIDE_ROADS,
+  EMERALD_LAKE,
+  OCEAN_PIER,
+} from "../composition/countryside";
 import { destinationsForScope } from "./destinations";
 import type { Point, Route } from "./types";
 
@@ -20,7 +26,7 @@ interface RouteMapProps {
   scope?: WorldScope;
 }
 
-/** A north-up map with selectable destination markers. */
+/** A north-up map with selectable destination markers and countryside geography in full mode. */
 export function RouteMap({
   player,
   heading,
@@ -39,22 +45,94 @@ export function RouteMap({
   const destinations = destinationsForScope(scope);
   const width = halfWidth * 2;
   const height = roadStart - roadEnd;
+
+  const viewMinX = scope === "full" ? -395 : -halfWidth - 12;
+  const viewWidth = scope === "full" ? 780 : width + 24;
+  const viewMinY = roadEnd - 18;
+  const viewHeight = height + 36;
   const routePoints = route?.points.map((point) => `${point.x},${point.z}`).join(" ");
+
   return (
     <svg
       className="route-map"
-      viewBox={`${-halfWidth - 12} ${roadEnd - 12} ${width + 24} ${height + 24}`}
+      viewBox={`${viewMinX} ${viewMinY} ${viewWidth} ${viewHeight}`}
       role="img"
-      aria-label={scope === "district" ? "Карта квартала. Маркеры можно выбрать кнопками в списке справа." : "Карта города. Маркеры можно выбрать кнопками в списке справа."}
+      aria-label={scope === "district" ? "Карта квартала. Маркеры можно выбрать кнопками в списке справа." : "Карта города и пригорода. Маркеры можно выбрать кнопками в списке справа."}
     >
       <rect
-        x={-halfWidth - 12}
-        y={roadEnd - 12}
-        width={width + 24}
-        height={height + 24}
-        fill="#182b2b"
+        x={viewMinX}
+        y={viewMinY}
+        width={viewWidth}
+        height={viewHeight}
+        fill={scope === "full" ? "#1d3128" : "#182b2b"}
         rx="8"
       />
+
+      {scope === "full" && (
+        <g aria-hidden>
+          {/* Pacific Ocean & Golden Beach shoreline on the West */}
+          <rect x={viewMinX} y={-605} width={145} height={415} fill="#144b66" rx="6" />
+          <rect x={-328} y={-565} width={80} height={340} fill="#d7be88" rx="14" />
+          <rect x={-338} y={-560} width={18} height={330} fill="#3aa6ba" opacity="0.55" rx="8" />
+          {/* Wooden Ocean Pier */}
+          <rect
+            x={OCEAN_PIER.tipX}
+            y={OCEAN_PIER.z - 4.5}
+            width={OCEAN_PIER.rampStartX - OCEAN_PIER.tipX}
+            height="9"
+            fill="#9e7449"
+          />
+          {/* Cape Sunset Lighthouse headland */}
+          <circle cx={CAPE_LIGHTHOUSE.x} cy={CAPE_LIGHTHOUSE.z} r={22} fill="#6f6a5e" />
+          {/* Urban core block backdrop */}
+          <rect x={-halfWidth} y={roadEnd} width={width} height={height} fill="#182b2b" rx="4" />
+          {/* Eastern Countryside Valley & Emerald Lake Reserve */}
+          <rect x={140} y={-445} width={235} height={365} fill="#25422f" rx="18" />
+          <ellipse
+            cx={EMERALD_LAKE.x}
+            cy={EMERALD_LAKE.z}
+            rx={EMERALD_LAKE.radiusX}
+            ry={EMERALD_LAKE.radiusZ}
+            fill="#1f7f88"
+            stroke="#90b892"
+            strokeWidth="2.5"
+          />
+          <rect
+            x={EMERALD_LAKE.dockMinX}
+            y={EMERALD_LAKE.z - 3}
+            width={EMERALD_LAKE.dockMaxX - EMERALD_LAKE.dockMinX}
+            height="6"
+            fill="#9e7449"
+          />
+          {/* Countryside roads & coastal highways */}
+          {COUNTRYSIDE_ROADS.map((seg) => {
+            const minX = Math.min(seg.x0, seg.x1);
+            const maxX = Math.max(seg.x0, seg.x1);
+            const minZ = Math.min(seg.z0, seg.z1);
+            const maxZ = Math.max(seg.z0, seg.z1);
+            return seg.z0 === seg.z1 ? (
+              <rect
+                key={seg.id}
+                x={minX}
+                y={seg.z0 - 7}
+                width={maxX - minX}
+                height="14"
+                fill="#76897f"
+              />
+            ) : (
+              <rect
+                key={seg.id}
+                x={seg.x0 - 7.5}
+                y={minZ}
+                width="15"
+                height={maxZ - minZ}
+                fill="#76897f"
+              />
+            );
+          })}
+        </g>
+      )}
+
       {sideStreets.map((x) => (
         <rect
           key={`avenue-${x}`}
@@ -99,12 +177,12 @@ export function RouteMap({
           <circle
             cx={destination.x}
             cy={destination.z}
-            r={destination.id === selectedId ? 9 : 7}
+            r={destination.id === selectedId ? 10 : 7.5}
             fill={destination.id === selectedId ? "#f4c47c" : discovered.includes(destination.id) ? "#9bc9a9" : "#d4d8cf"}
             stroke="#1b3231"
             strokeWidth="2"
           />
-          <circle cx={destination.x} cy={destination.z} r="2" fill="#1b3231" />
+          <circle cx={destination.x} cy={destination.z} r="2.2" fill="#1b3231" />
         </g>
       ))}
       {parkedCar && (
@@ -116,7 +194,7 @@ export function RouteMap({
       <g transform={`translate(${player.x} ${player.z}) rotate(${-heading * 180 / Math.PI})`}>
         <path d="M 0 -9 L 6 7 L 0 4 L -6 7 Z" fill="#fff" stroke="#233535" strokeWidth="2" />
       </g>
-      <text x={-halfWidth + 5} y={roadEnd + 17} fontSize="9" fill="#d2d8cb">С</text>
+      <text x={viewMinX + 12} y={roadEnd + 16} fontSize="11" fontWeight="bold" fill="#d2d8cb">С</text>
     </svg>
   );
 }

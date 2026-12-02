@@ -15,6 +15,7 @@ import {
   type WorldScope,
 } from "./world";
 import { PLAZA_SITES, createBuildingLots } from "./composition/districts";
+import { COUNTRYSIDE_ROADS, EMERALD_LAKE, OCEAN_PIER } from "./composition/countryside";
 import { useSettings } from "./settings/store";
 import { displaySpeed } from "./settings/preferences";
 import { useNavigation } from "./navigation/store";
@@ -438,6 +439,33 @@ function MiniMap() {
     </div>
     <svg className="hud-map__svg w-24 h-[68px] sm:w-28 sm:h-20 block" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
       <rect x={x - 140} y={z - 140} width="280" height="280" fill="#182524" />
+      {worldScope === "full" && (
+        <g aria-hidden>
+          <rect x="-520" y="-600" width="200" height="405" fill="#134861" />
+          <rect x="-328" y="-565" width="80" height="340" fill="#b8a06e" />
+          <rect x={OCEAN_PIER.tipX} y={OCEAN_PIER.z - 4} width={OCEAN_PIER.rampStartX - OCEAN_PIER.tipX} height="8" fill="#9a7248" />
+          <rect x="140" y="-445" width="240" height="365" fill="#203729" />
+          <ellipse cx={EMERALD_LAKE.x} cy={EMERALD_LAKE.z} rx={EMERALD_LAKE.radiusX} ry={EMERALD_LAKE.radiusZ} fill="#1b747d" />
+          <rect x={EMERALD_LAKE.dockMinX} y={EMERALD_LAKE.z - 2.5} width={EMERALD_LAKE.dockMaxX - EMERALD_LAKE.dockMinX} height="5" fill="#9a7248" />
+          {COUNTRYSIDE_ROADS.map((seg) => {
+            const minX = Math.min(seg.x0, seg.x1);
+            const maxX = Math.max(seg.x0, seg.x1);
+            const minZ = Math.min(seg.z0, seg.z1);
+            const maxZ = Math.max(seg.z0, seg.z1);
+            return seg.z0 === seg.z1 ? (
+              <g key={`c-road-${seg.id}`}>
+                <rect x={minX} y={seg.z0 - 8} width={maxX - minX} height="16" fill="#5e6964" />
+                <line x1={minX} y1={seg.z0} x2={maxX} y2={seg.z0} stroke="#d7b25c" strokeOpacity="0.45" strokeWidth="0.8" strokeDasharray="4 4" />
+              </g>
+            ) : (
+              <g key={`c-road-${seg.id}`}>
+                <rect x={seg.x0 - 8} y={minZ} width="16" height={maxZ - minZ} fill="#5e6964" />
+                <line x1={seg.x0} y1={minZ} x2={seg.x0} y2={maxZ} stroke="#d7b25c" strokeOpacity="0.45" strokeWidth="0.8" strokeDasharray="4 4" />
+              </g>
+            );
+          })}
+        </g>
+      )}
       <rect x={-halfWidth} y={roadEnd} width={halfWidth * 2} height={roadStart - roadEnd} fill="#26332e" />
       {sideStreets.map((road) => (
         <g key={`curb-${road}`}>

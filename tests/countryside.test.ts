@@ -1,0 +1,138 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  BEACH_STRUCTURES,
+  CAPE_LIGHTHOUSE,
+  COUNTRY_BARN,
+  COUNTRYSIDE_PARKING_BAYS,
+  COUNTRYSIDE_ROADS,
+  COUNTRYSIDE_VILLAS,
+  EMERALD_LAKE,
+  isOpenCityGateway,
+  OCEAN_HIGHWAY_X,
+  OCEAN_PIER,
+  RESERVE_STRUCTURES,
+  VALLEY_HIGHWAY_X,
+} from "../src/game/composition/countryside.ts";
+import { isDriveable } from "../src/game/world.ts";
+import { outskirtsHeight } from "../src/game/outskirts.ts";
+import {
+  findCarExitPosition,
+  groundHeightAt,
+  isWalkable,
+  PLAYER_RADIUS,
+} from "../src/game/player/walkable.ts";
+import { destinationsForScope, findDestination } from "../src/game/navigation/destinations.ts";
+import { findRoute } from "../src/game/navigation/routing.ts";
+
+const COUNTRYSIDE_DESTINATION_IDS = [
+  "golden-beach",
+  "cape-lighthouse",
+  "country-estates",
+  "emerald-lake",
+] as const;
+
+test("countryside highways, parking bays and destinations are active in full city mode and isolated from district mode", () => {
+  const fullIds = destinationsForScope("full").map((d) => d.id);
+  const districtIds = destinationsForScope("district").map((d) => d.id);
+
+  for (const id of COUNTRYSIDE_DESTINATION_IDS) {
+    assert.ok(fullIds.includes(id), `expected ${id} in full mode destinations`);
+    assert.equal(districtIds.includes(id), false, `${id} must not appear in compact district mode`);
+  }
+
+  // Open gateways only in full mode
+  assert.equal(isOpenCityGateway(-1, -260, "full"), true);
+  assert.equal(isOpenCityGateway(-1, -520, "full"), true);
+  assert.equal(isOpenCityGateway(1, -130, "full"), true);
+  assert.equal(isOpenCityGateway(1, -390, "full"), true);
+  assert.equal(isOpenCityGateway(1, 35, "full"), false);
+  assert.equal(isOpenCityGateway(-1, -260, "district"), false);
+  assert.equal(isOpenCityGateway(1, -130, "district"), false);
+
+  // Every countryside road segment is continuously driveable in full mode and blocked in district mode
+  for (const seg of COUNTRYSIDE_ROADS) {
+    const steps = 16;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = seg.x0 + (seg.x1 - seg.x0) * t;
+      const z = seg.z0 + (seg.z1 - seg.z0) * t;
+      assert.equal(isDriveable(x, z, "full"), true, `${seg.id} should be driveable at (${x}, ${z})`);
+      if (Math.abs(x) > 70) {
+        assert.equal(isDriveable(x, z, "district"), false, `${seg.id} must not be driveable in district mode`);
+      }
+    }
+  }
+
+  // Seamless driveability right across the +-120 city gateway thresholds
+  for (const x of [-124, -120, -116]) {
+    assert.equal(isDriveable(x, -260, "full"), true);
+    assert.equal(isDriveable(x, -520, "full"), true);
+  }
+  for (const x of [116, 120, 124]) {
+    assert.equal(isDriveable(x, -130, "full"), true);
+    assert.equal(isDriveable(x, -390, "full"), true);
+  }
+
+  // Parking bays are driveable in full mode and allow clean car exit onto walkable ground
+  for (const bay of COUNTRYSIDE_PARKING_BAYS) {
+    const cx = (bay.minX + bay.maxX) / 2;
+    const cz = (bay.minZ + bay.maxZ) / 2;
+    assert.equal(isDriveable(cx, cz, "full"), true, `${bay.id} center driveable`);
+    assert.equal(isDriveable(cx, cz, "district"), false, `${bay.id} disabled in district`);
+    const exit = findCarExitPosition(cx, cz, 0, [], "full");
+    assert.equal(isWalkable(exit.x, exit.z, PLAYER_RADIUS, { x: cx, z: cz, heading: 0 }, "full"), true);
+  }
+});
+
+test("GPS navigation routes cleanly from downtown to every global countryside location", () => {
+  const origin = { x: 1.75, z: 0 };
+  for (const id of COUNTRYSIDE_DESTINATION_IDS) {
+    const dest = findDestination(id, "full");
+    assert.ok(dest, `missing destination ${id}`);
+    assert.equal(isDriveable(dest.x, dest.z, "full"), true);
+    const route = findRoute(origin, dest, "full");
+    assert.ok(route && route.points.length >= 3, `expected multi-segment route to ${id}`);
+    assert.ok(route.distance > 250, `expected countryside route distance > 250 m for ${id}`);
+    for (let i = 1; i < route.points.length; i++) {
+      const a = route.points[i - 1];
+      const b = route.points[i];
+      assert.equal(
+        isDriveable((a.x + b.x) / 2, (a.z + b.z) / 2, "full"),
+        true,
+        `route segment ${i} to ${id} must stay on driveable roads`,
+      );
+    }
+  }
+});
+
+test("beaches, ocean pier, country villas, and emerald lake dock have accurate walkability and elevations", () => {
+  // Golden Beach sand is walkable in full mode, blocked in district mode
+  assert.equal(isWalkable(-282, -355, PLAYER_RADIUS, null, "full"), true);
+  assert.equal(isWalkable(-282, -355, PLAYER_RADIUS, null, "district"), false);
+
+  // Wooden Ocean Pier is walkable all the way out over the ocean at y = 1.35 m, while deep water beside it blocks
+  assert.equal(isWalkable(OCEAN_HIGHWAY_X - 30, OCEAN_PIER.z, PLAYER_RADIUS, null, "full"), true);
+  assert.equal(isWalkable(OCEAN_PIER.tipX + 4, OCEAN_PIER.z, PLAYER_RADIUS, null, "full"), true);
+  assert.equal(groundHeightAt(OCEAN_PIER.tipX + 4, OCEAN_PIER.z), OCEAN_PIER.deckY);
+  assert.equal(isWalkable(-350, OCEAN_PIER.z - 12, PLAYER_RADIUS, null, "full"), false, "deep ocean beside pier must block walking");
+
+  // Emerald Lake fishing dock is walkable at y = 0.46 m, while open lake water blocks
+  assert.equal(isWalkable(EMERALD_LAKE.dockMaxX - 2, EMERALD_LAKE.z, PLAYER_RADIUS, null, "full"), true);
+  assert.equal(groundHeightAt(EMERALD_LAKE.dockMaxX - 2, EMERALD_LAKE.z), EMERALD_LAKE.dockY);
+  assert.equal(isWalkable(EMERALD_LAKE.x + 8, EMERALD_LAKE.z, PLAYER_RADIUS, null, "full"), false, "deep lake water must block walking");
+  assert.equal(isWalkable(VALLEY_HIGHWAY_X + 20, -165, PLAYER_RADIUS, null, "full"), true, "estate grounds should be walkable");
+
+  // Solid countryside buildings block walking in full mode
+  for (const villa of COUNTRYSIDE_VILLAS) {
+    assert.equal(isWalkable(villa.x, villa.z, PLAYER_RADIUS, null, "full"), false, `${villa.id} interior must block`);
+  }
+  assert.equal(isWalkable(COUNTRY_BARN.x, COUNTRY_BARN.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(CAPE_LIGHTHOUSE.x, CAPE_LIGHTHOUSE.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(BEACH_STRUCTURES.beachBar.x, BEACH_STRUCTURES.beachBar.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(RESERVE_STRUCTURES.watchtower.x, RESERVE_STRUCTURES.watchtower.z, PLAYER_RADIUS, null, "full"), false);
+
+  // Terrain drops below sea level under the ocean while keeping far eastern ridges elevated
+  assert.ok(outskirtsHeight(-420, -350) < -1.5, "ocean basin floor must sit below sea level");
+  assert.ok(outskirtsHeight(540, -320) > 20, "far eastern mountain ridges must remain elevated");
+});

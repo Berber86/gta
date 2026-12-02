@@ -1,3 +1,5 @@
+import { isCountrysideDriveable } from "./composition/countryside.ts";
+
 /** Shared layout for rendering, driving and the minimap, in metres. */
 export type WorldScope = "full" | "district";
 
@@ -47,8 +49,9 @@ export function inWorldScopeXZ(x: number, z: number, scope: WorldScope = "full",
   return Number.isFinite(x) && Math.abs(x) <= DISTRICT_HALF_WIDTH + marginX && inWorldScope(z, scope, marginZ);
 }
 
-/** Streets plus curb margins; prevents driving through buildings between blocks. */
+/** Streets plus curb margins (and countryside highways in full-city mode). */
 export function isDriveable(x: number, z: number, scope: WorldScope = "full") {
+  if (isCountrysideDriveable(x, z, scope)) return true;
   const halfWidth = halfWidthForScope(scope);
   const zStart = roadStartForScope(scope);
   const zEnd = roadEndForScope(scope);
