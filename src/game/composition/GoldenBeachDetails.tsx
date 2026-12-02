@@ -8,6 +8,7 @@ import {
   OCEAN_PIER,
 } from "./countryside";
 import { billboardTexture, rng, stoneStuccoTexture } from "../textures";
+import { OceanSurfers } from "./GoldenBeachSurfers";
 import { getVehicleVariant, getWheelAlloyGeometry } from "../vehicles/vehicleVariants";
 import { createNpcRig, type NpcRig } from "../cityLife/npcRig";
 import { getNpcTextureAtlas } from "../cityLife/npcTextures";
@@ -1233,7 +1234,6 @@ export function GoldenBeachLife() {
   const groupRef = useRef<THREE.Group>(null);
   const rigsRef = useRef<NpcRig[]>([]);
   const ballRef = useRef<THREE.Mesh>(null);
-  const surferRefs = useRef<Array<THREE.Group | null>>([]);
   const buoyRefs = useRef<Array<THREE.Mesh | null>>([]);
   const elapsedRef = useRef(0);
 
@@ -1394,16 +1394,6 @@ export function GoldenBeachLife() {
     };
   }, [actors, atlas, quality.tier]);
 
-  const surfers = useMemo(
-    () => [
-      { baseX: -338, baseZ: -282, color: "#f25b44", speed: 0.42, phase: 0.3 },
-      { baseX: -346, baseZ: -312, color: "#28b8c2", speed: 0.36, phase: 1.9 },
-      { baseX: -342, baseZ: -364, color: "#f3be3b", speed: 0.4, phase: 3.4 },
-      { baseX: -350, baseZ: -416, color: "#e86892", speed: 0.35, phase: 5.1 },
-    ],
-    [],
-  );
-
   const swimBuoys = useMemo(() => [-264, -288, -312, -360, -388, -416, -444], []);
 
   useFrame((_, dt) => {
@@ -1472,16 +1462,7 @@ export function GoldenBeachLife() {
       ballRef.current.rotation.z = t * 4.5;
     }
 
-    // Surfers gliding & carving along incoming swells
-    surfers.forEach((s, idx) => {
-      const g = surferRefs.current[idx];
-      if (!g) return;
-      const ph = t * s.speed + s.phase;
-      const sx = s.baseX + Math.sin(ph) * 6.5;
-      const sz = s.baseZ + Math.cos(ph * 0.7) * 8.5;
-      g.position.set(sx, -0.17 + Math.sin(t * 1.8 + s.phase) * 0.08, sz);
-      g.rotation.set(0.04, Math.PI / 2 + Math.cos(ph) * 0.32, Math.sin(t * 1.5 + idx) * 0.08);
-    });
+    // Signature surfing showpiece lives in ./GoldenBeachSurfers (OceanSurfers)
 
     // Floating Swim-Zone Safety Buoys bobbing in the surf
     swimBuoys.forEach((_, idx) => {
@@ -1522,24 +1503,8 @@ export function GoldenBeachLife() {
         <meshStandardMaterial color="#faf7ee" roughness={0.4} />
       </mesh>
 
-      {/* 4 Ocean Surfers carving on Longboards in the Turquoise Swell */}
-      {surfers.map((s, idx) => (
-        <group key={idx} ref={(el) => { surferRefs.current[idx] = el; }}>
-          <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-            <capsuleGeometry args={[0.24, 1.95, 4, 10]} />
-            <meshStandardMaterial color={s.color} roughness={0.28} />
-          </mesh>
-          {/* Compact crouched surfer silhouette in dark wetsuit */}
-          <mesh position={[0, 0.58, 0]} rotation-x={0.22} castShadow>
-            <capsuleGeometry args={[0.15, 0.62, 4, 8]} />
-            <meshStandardMaterial color="#1f2a33" roughness={0.65} />
-          </mesh>
-          <mesh position={[0, 1.06, 0.08]} castShadow>
-            <sphereGeometry args={[0.13, 8, 8]} />
-            <meshStandardMaterial color="#d4a682" roughness={0.7} />
-          </mesh>
-        </group>
-      ))}
+      {/* Articulated Surfers carving the incoming sets: paddle-out → take-off → S-turns → kick-out */}
+      <OceanSurfers />
 
       {/* Floating Red & Yellow Swim-Zone Marker Buoys */}
       {swimBuoys.map((bz, idx) => (
