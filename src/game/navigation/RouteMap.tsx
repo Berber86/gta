@@ -112,6 +112,24 @@ export function RouteMap({
             height="6"
             fill="#9e7449"
           />
+          <rect
+            x={EMERALD_LAKE.raftMinX}
+            y={EMERALD_LAKE.raftMinZ}
+            width={EMERALD_LAKE.raftMaxX - EMERALD_LAKE.raftMinX}
+            height={EMERALD_LAKE.raftMaxZ - EMERALD_LAKE.raftMinZ}
+            rx="1.5"
+            fill="#b58958"
+          />
+          <rect
+            x={330}
+            y={-332}
+            width="13"
+            height="14"
+            rx="2"
+            fill="#9e7449"
+          />
+          {/* North-cove suspension footbridge */}
+          <rect x={304} y={-298.4} width="22" height="3.8" fill="#c8a970" stroke="#5e4a2e" strokeWidth="0.6" />
           {/* Countryside roads & coastal highways */}
           {COUNTRYSIDE_ROADS.map((seg) => {
             const minX = Math.min(seg.x0, seg.x1);

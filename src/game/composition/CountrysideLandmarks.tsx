@@ -1368,6 +1368,26 @@ export function CountrysideLandmarksLife() {
         facing: 2.4,
         phase: 4.3,
       },
+      {
+        person: makeCountryPerson(958, r, "#e89c3d", "#2e485c", null, "bob"),
+        region: "lake",
+        walkSpan: 0,
+        baseX: 338.5,
+        baseY: RESERVE_STRUCTURES.waterfallDeck.deckY,
+        baseZ: -330.2,
+        facing: Math.PI,
+        phase: 1.8,
+      },
+      {
+        person: makeCountryPerson(959, r, "#2ca6a8", "#f0eae0", null, "ponytail"),
+        region: "lake",
+        walkSpan: 0,
+        baseX: 304.2,
+        baseY: EMERALD_LAKE.raftY,
+        baseZ: -352.0,
+        facing: Math.PI / 2,
+        phase: 3.6,
+      },
     ];
     return quality.tier === "low" ? list.slice(0, 4) : list;
   }, [quality.tier]);

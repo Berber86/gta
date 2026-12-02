@@ -173,3 +173,70 @@ test("beaches, ocean pier, country villas, and emerald lake dock have accurate w
   assert.ok(outskirtsHeight(-420, -350) < -1.5, "ocean basin floor must sit below sea level");
   assert.ok(outskirtsHeight(540, -320) > 20, "far eastern mountain ridges must remain elevated");
 });
+
+test("emerald lake swim raft, suspension bridge and waterfall deck are walkable with accurate elevations", () => {
+  const raftCenterX = (EMERALD_LAKE.raftMinX + EMERALD_LAKE.raftMaxX) / 2;
+  const raftCenterZ = (EMERALD_LAKE.raftMinZ + EMERALD_LAKE.raftMaxZ) / 2;
+
+  // Floating cedar swim raft is walkable at raft level, blocked in compact district mode
+  assert.equal(isWalkable(raftCenterX, raftCenterZ, PLAYER_RADIUS, null, "full"), true, "swim raft deck must be walkable");
+  assert.equal(isWalkable(raftCenterX, raftCenterZ, PLAYER_RADIUS, null, "district"), false, "swim raft must be out of district mode");
+  assert.equal(groundHeightAt(raftCenterX, raftCenterZ), EMERALD_LAKE.raftY);
+  assert.equal(isWalkable(EMERALD_LAKE.raftMinX + 0.4, EMERALD_LAKE.raftMinZ + 0.4, PLAYER_RADIUS, null, "full"), true, "raft rim stays walkable");
+  // Deep emerald water beside the raft blocks walking
+  assert.equal(isWalkable(raftCenterX + 9, raftCenterZ, PLAYER_RADIUS, null, "full"), false, "open lake water beside raft must block");
+
+  // Sloped pontoon gangway bridges the fishing dock and the swim raft
+  const gangwayY = groundHeightAt(301.5, -344);
+  assert.ok(gangwayY < EMERALD_LAKE.dockY && gangwayY > EMERALD_LAKE.raftY, "gangway ramps between dock and raft heights");
+  assert.equal(isWalkable(301.5, -344, PLAYER_RADIUS, null, "full"), true, "gangway must be walkable");
+
+  // North-cove suspension footbridge arches smoothly from shore to shore
+  const sb = RESERVE_STRUCTURES.suspensionBridge;
+  const bridgeMidX = (sb.minX + sb.maxX) / 2;
+  assert.equal(isWalkable(bridgeMidX, sb.z, PLAYER_RADIUS, null, "full"), true, "suspension bridge deck must be walkable");
+  assert.equal(isWalkable(bridgeMidX, sb.z, PLAYER_RADIUS, null, "district"), false);
+  assert.ok(
+    Math.abs(groundHeightAt(bridgeMidX, sb.z) - sb.archY) < 1e-6,
+    "suspension bridge crest sits at archY",
+  );
+  assert.ok(groundHeightAt(sb.minX, sb.z) < 0.12, "suspension bridge lands low on the west shore");
+  assert.ok(groundHeightAt(sb.maxX, sb.z) < 0.12, "suspension bridge lands low on the east shore");
+
+  // Cantilevered waterfall viewing deck hovers over the lake shallows at deck height
+  const wd = RESERVE_STRUCTURES.waterfallDeck;
+  const deckCenterX = (wd.minX + wd.maxX) / 2;
+  const deckCenterZ = (wd.minZ + wd.maxZ) / 2;
+  assert.equal(isWalkable(deckCenterX, deckCenterZ, PLAYER_RADIUS, null, "full"), true, "waterfall deck must be walkable");
+  assert.equal(isWalkable(deckCenterX, deckCenterZ, PLAYER_RADIUS, null, "district"), false);
+  assert.equal(groundHeightAt(deckCenterX, deckCenterZ), wd.deckY);
+  assert.equal(isWalkable(wd.minX + 0.6, wd.minZ + 0.6, PLAYER_RADIUS, null, "full"), true, "deck corner stays walkable");
+  assert.equal(isWalkable(deckCenterX, EMERALD_LAKE.z, PLAYER_RADIUS, null, "full"), false, "open water below deck must block");
+
+  // Sloped boardwalk ramp climbs smoothly from the bridge to the viewing deck
+  const rampY = groundHeightAt(331, -310);
+  assert.ok(rampY > 0.35 && rampY < wd.deckY - 0.1, "boardwalk ramp climbs toward the waterfall deck");
+  assert.equal(isWalkable(331, -310, PLAYER_RADIUS, null, "full"), true, "boardwalk ramp must be walkable");
+});
+
+test("lake reserve visitor chalet and teardrop camper trailer block on-foot collisions", () => {
+  const chalet = RESERVE_STRUCTURES.visitorChalet;
+  const camper = RESERVE_STRUCTURES.camperTrailer;
+
+  // Solid structures block walking at their footprints
+  assert.equal(isWalkable(chalet.x, chalet.z, PLAYER_RADIUS, null, "full"), false, "visitor chalet interior must block");
+  assert.equal(isWalkable(camper.x, camper.z, PLAYER_RADIUS, null, "full"), false, "teardrop camper interior must block");
+
+  // Chalet footprint corners block, entrances and forecourts stay walkable
+  assert.equal(isWalkable(chalet.x - chalet.halfX + 0.2, chalet.z - chalet.halfZ + 0.2, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(chalet.x - chalet.halfX - 2.2, chalet.z, PLAYER_RADIUS, null, "full"), true, "chalet entrance forecourt stays walkable");
+  assert.equal(isWalkable(chalet.x, chalet.z - chalet.halfZ - 2.0, PLAYER_RADIUS, null, "full"), true, "chalet trailhead approach stays walkable");
+
+  // Camper trailer sides block, the campsite apron beside it stays walkable
+  assert.equal(isWalkable(camper.x - camper.halfX + 0.1, camper.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(camper.x + camper.halfX + 2.4, camper.z, PLAYER_RADIUS, null, "full"), true, "camper side apron stays walkable");
+
+  // District mode keeps them fully absent
+  assert.equal(isWalkable(chalet.x, chalet.z, PLAYER_RADIUS, null, "district"), false);
+  assert.equal(isWalkable(camper.x, camper.z, PLAYER_RADIUS, null, "district"), false);
+});

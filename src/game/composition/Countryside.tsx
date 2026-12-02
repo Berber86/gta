@@ -51,6 +51,12 @@ import {
   ScenicParkedCarsLayer,
   SunnyHillsWineryAndRanch,
 } from "./CountrysideLandmarks";
+import {
+  AlpineBuildingsAndGlamping,
+  AlpineConiferForest,
+  AlpineWildlifeAndFireflies,
+  EmeraldLakeBridgesAndSwimRaft,
+} from "./EmeraldLakeShowcase";
 
 const dummy = new THREE.Object3D();
 const tint = new THREE.Color();
@@ -2424,7 +2430,7 @@ function CountryRanchAndVineyard({ windowEmission }: { windowEmission: number })
   );
 }
 
-function EmeraldLakeAndReserve({ lampEmissive }: { lampEmissive: number }) {
+function EmeraldLakeAndReserve({ windowEmission, lampEmissive }: { windowEmission: number; lampEmissive: number }) {
   const quality = useQuality();
   const boat1Ref = useRef<THREE.Group>(null);
   const boat2Ref = useRef<THREE.Group>(null);
@@ -2437,72 +2443,6 @@ function EmeraldLakeAndReserve({ lampEmissive }: { lampEmissive: number }) {
   }, []);
 
   useEffect(() => () => plankTex.dispose(), [plankTex]);
-
-  const pines = useMemo(() => {
-    const r = rng(9973);
-    const list: Array<{ x: number; z: number; scale: number; shade: number }> = [];
-    for (let i = 0; i < 210; i++) {
-      const x = 160 + r() * 212;
-      const z = -434 + r() * 195;
-      if (Math.abs(x - 240) < 15.5) continue;
-      if (x < 252 && Math.abs(z - -390) < 14) continue;
-      if (x >= 232 && x <= 266 && z >= -365 && z <= -315) continue;
-      const ldx = (x - EMERALD_LAKE.x) / (EMERALD_LAKE.radiusX + 4.5);
-      const ldz = (z - EMERALD_LAKE.z) / (EMERALD_LAKE.radiusZ + 4.5);
-      if (ldx * ldx + ldz * ldz < 1) continue;
-      if (Math.hypot(x - 204, z - -336) < 13) continue;
-      if (Math.hypot(x - 262.5, z - -340) < 10.5) continue;
-      if (Math.hypot(x - 296, z - -403) < 9.5) continue;
-      if (Math.hypot(x - RESERVE_STRUCTURES.lakeGazebo.x, z - RESERVE_STRUCTURES.lakeGazebo.z) < 8) continue;
-      if (Math.hypot(x - RESERVE_STRUCTURES.watchtower.x, z - RESERVE_STRUCTURES.watchtower.z) < 8.5) continue;
-      if (Math.hypot(x - RESERVE_STRUCTURES.boathouse.x, z - RESERVE_STRUCTURES.boathouse.z) < 8.5) continue;
-      if (Math.hypot(x - RESERVE_STRUCTURES.campsite.x, z - RESERVE_STRUCTURES.campsite.z) < 9.5) continue;
-      list.push({ x, z, scale: 0.85 + r() * 0.75, shade: r() });
-    }
-    return list;
-  }, []);
-
-  const trunks = useRef<THREE.InstancedMesh>(null);
-  const tierLow = useRef<THREE.InstancedMesh>(null);
-  const tierMid = useRef<THREE.InstancedMesh>(null);
-  const tierTop = useRef<THREE.InstancedMesh>(null);
-
-  useLayoutEffect(() => {
-    if (!trunks.current || !tierLow.current || !tierMid.current || !tierTop.current) return;
-    pines.forEach((p, i) => {
-      const s = p.scale;
-      dummy.rotation.set(0, p.shade * Math.PI * 2, 0);
-      dummy.position.set(p.x, 1.3 * s, p.z);
-      dummy.scale.set(0.26 * s, 2.6 * s, 0.26 * s);
-      dummy.updateMatrix();
-      trunks.current!.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(p.x, 3.1 * s, p.z);
-      dummy.scale.set(2.25 * s, 3.0 * s, 2.25 * s);
-      dummy.updateMatrix();
-      tierLow.current!.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(p.x, 5.0 * s, p.z);
-      dummy.scale.set(1.72 * s, 2.7 * s, 1.72 * s);
-      dummy.updateMatrix();
-      tierMid.current!.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(p.x, 6.7 * s, p.z);
-      dummy.scale.set(1.18 * s, 2.3 * s, 1.18 * s);
-      dummy.updateMatrix();
-      tierTop.current!.setMatrixAt(i, dummy.matrix);
-
-      tint.set(p.shade > 0.66 ? "#2d5a3c" : p.shade > 0.33 ? "#244c34" : "#346341");
-      tierLow.current!.setColorAt(i, tint);
-      tierMid.current!.setColorAt(i, tint);
-      tierTop.current!.setColorAt(i, tint);
-    });
-    for (const m of [trunks.current, tierLow.current, tierMid.current, tierTop.current]) {
-      m.instanceMatrix.needsUpdate = true;
-      m.computeBoundingSphere();
-      if (m.instanceColor) m.instanceColor.needsUpdate = true;
-    }
-  }, [pines]);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
@@ -2575,7 +2515,7 @@ function EmeraldLakeAndReserve({ lampEmissive }: { lampEmissive: number }) {
         </mesh>
       </group>
 
-      <group ref={boat1Ref} position={[299, 0.04, EMERALD_LAKE.z - 4.2]} rotation-y={0.25}>
+      <group ref={boat1Ref} position={[294.5, 0.04, EMERALD_LAKE.z - 5.2]} rotation-y={0.25}>
         <mesh castShadow>
           <boxGeometry args={[3.4, 0.48, 1.35]} />
           <meshStandardMaterial color="#8d5534" roughness={0.82} />
@@ -2593,13 +2533,6 @@ function EmeraldLakeAndReserve({ lampEmissive }: { lampEmissive: number }) {
         <mesh position={[0, 0.2, 0]}>
           <boxGeometry args={[2.9, 0.25, 1.05]} />
           <meshStandardMaterial color="#4e3826" roughness={0.88} />
-        </mesh>
-      </group>
-
-      <group position={[RESERVE_STRUCTURES.boathouse.x, 0, RESERVE_STRUCTURES.boathouse.z]}>
-        <mesh position={[0, 1.9, 0]} castShadow receiveShadow>
-          <boxGeometry args={[7.4, 3.8, 5.8]} />
-          <meshStandardMaterial color="#7a583b" roughness={0.88} />
         </mesh>
       </group>
 
@@ -2639,15 +2572,6 @@ function EmeraldLakeAndReserve({ lampEmissive }: { lampEmissive: number }) {
       </group>
 
       <group position={[RESERVE_STRUCTURES.campsite.x, 0, RESERVE_STRUCTURES.campsite.z]}>
-        {[
-          [-4.2, -2.8, 0.45, "#d88a3b"],
-          [4.0, -2.4, -0.52, "#4c8768"],
-        ].map(([tx, tz, ry, col], idx) => (
-          <mesh key={idx} position={[Number(tx), 1.05, Number(tz)]} rotation-y={Number(ry)} castShadow receiveShadow>
-            <coneGeometry args={[1.95, 2.1, 4]} />
-            <meshStandardMaterial color={String(col)} roughness={0.86} />
-          </mesh>
-        ))}
         {[0, 2.1, 4.2].map((ang, idx) => (
           <mesh
             key={idx}
@@ -2676,22 +2600,11 @@ function EmeraldLakeAndReserve({ lampEmissive }: { lampEmissive: number }) {
         )}
       </group>
 
-      <instancedMesh ref={trunks} args={[undefined, undefined, pines.length]} castShadow>
-        <cylinderGeometry args={[0.65, 1, 1, 6]} />
-        <meshStandardMaterial color="#543e2b" roughness={0.96} />
-      </instancedMesh>
-      <instancedMesh ref={tierLow} args={[undefined, undefined, pines.length]} castShadow receiveShadow>
-        <coneGeometry args={[1, 1, 7]} />
-        <meshStandardMaterial roughness={0.92} />
-      </instancedMesh>
-      <instancedMesh ref={tierMid} args={[undefined, undefined, pines.length]} castShadow>
-        <coneGeometry args={[1, 1, 7]} />
-        <meshStandardMaterial roughness={0.92} />
-      </instancedMesh>
-      <instancedMesh ref={tierTop} args={[undefined, undefined, pines.length]} castShadow>
-        <coneGeometry args={[1, 1, 7]} />
-        <meshStandardMaterial roughness={0.92} />
-      </instancedMesh>
+      {/* Showcase Upgrades: Sculpted Alpine Conifers, Walkable Swim Raft, Suspension Bridge & Waterfall Deck */}
+      <AlpineConiferForest />
+      <EmeraldLakeBridgesAndSwimRaft plankTex={plankTex} lampEmissive={lampEmissive} />
+      <AlpineBuildingsAndGlamping windowEmission={windowEmission} lampEmissive={lampEmissive} />
+      <AlpineWildlifeAndFireflies />
     </group>
   );
 }
@@ -2717,7 +2630,7 @@ export function Countryside({ scope }: { scope: WorldScope }) {
       <CapeSunsetOverlookDetails windowEmission={windowEmission} lampEmissive={lampEmissive} />
       <CountryRanchAndVineyard windowEmission={windowEmission} />
       <SunnyHillsWineryAndRanch windowEmission={windowEmission} lampEmissive={lampEmissive} />
-      <EmeraldLakeAndReserve lampEmissive={lampEmissive} />
+      <EmeraldLakeAndReserve windowEmission={windowEmission} lampEmissive={lampEmissive} />
       <EmeraldLakeReserveDetails lampEmissive={lampEmissive} />
       <CountrysideLandmarksLife />
       {COUNTRYSIDE_VILLAS.map((villa) => (

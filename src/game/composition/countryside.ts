@@ -91,7 +91,7 @@ export const CAPE_LIGHTHOUSE = {
   towerHeight: 23.5,
 } as const;
 
-/** Emerald Lake & walkable wooden fishing dock coordinates. */
+/** Emerald Lake, walkable wooden fishing dock & floating swim raft coordinates. */
 export const EMERALD_LAKE = {
   x: 318,
   z: -340,
@@ -102,6 +102,11 @@ export const EMERALD_LAKE = {
   dockMaxX: 304,
   dockHalfWidth: 2.35,
   dockY: 0.46,
+  raftMinX: 297.5,
+  raftMaxX: 306.5,
+  raftMinZ: -354.5,
+  raftMaxZ: -346.0,
+  raftY: 0.34,
 } as const;
 
 export const COUNTRYSIDE_ROADS: readonly CountrysideRoadSegment[] = [
@@ -390,8 +395,12 @@ export const COUNTRYSIDE_SCENIC_CARS = [
 export const RESERVE_STRUCTURES = {
   watchtower: { x: 274, z: -286, halfX: 2.7, halfZ: 2.7 },
   lakeGazebo: { x: 282, z: -308, tableRadius: 1.45 },
+  visitorChalet: { x: 269.5, z: -322, halfX: 3.2, halfZ: 3.8 },
   boathouse: { x: 274, z: -352, halfX: 3.8, halfZ: 3.0 },
   campsite: { x: 276, z: -386, fireRadius: 1.25 },
+  camperTrailer: { x: 266.5, z: -382, halfX: 1.5, halfZ: 2.4 },
+  suspensionBridge: { minX: 304, maxX: 326, z: -296.5, halfWidth: 1.9, archY: 0.92 },
+  waterfallDeck: { minX: 330, maxX: 343, minZ: -332, maxZ: -318, deckY: 1.45 },
   waterfall: { x: 349, z: -340 },
 } as const;
 
@@ -482,9 +491,9 @@ export function isCountrysideDriveable(x: number, z: number, scope: WorldScope =
   return false;
 }
 
-/** True if `(x, z)` is inside the deep water of Emerald Lake (excluding the wooden fishing dock). */
+/** True if `(x, z)` is inside the deep water of Emerald Lake (excluding the dock, floating swim raft & waterfall deck). */
 export function isInsideEmeraldLakeWater(x: number, z: number, radius = 0): boolean {
-  // Walkable wooden dock overrides lake water blockage
+  // 1. Walkable wooden fishing dock
   if (
     x >= EMERALD_LAKE.dockMinX - 0.5 &&
     x <= EMERALD_LAKE.dockMaxX - radius &&
@@ -492,6 +501,32 @@ export function isInsideEmeraldLakeWater(x: number, z: number, radius = 0): bool
   ) {
     return false;
   }
+  // 2. Pontoon gangway + Floating Cedar Swim Raft south of the dock tip
+  if (x >= 299.5 + radius && x <= 303.5 - radius && z >= -346.5 && z <= EMERALD_LAKE.z) {
+    return false;
+  }
+  if (
+    x >= EMERALD_LAKE.raftMinX + radius &&
+    x <= EMERALD_LAKE.raftMaxX - radius &&
+    z >= EMERALD_LAKE.raftMinZ + radius &&
+    z <= EMERALD_LAKE.raftMaxZ - radius
+  ) {
+    return false;
+  }
+  // 3. Northeast Shore Boardwalk Ramp & Cantilevered Waterfall Viewing Deck
+  const wd = RESERVE_STRUCTURES.waterfallDeck;
+  if (x >= 325 + radius && x <= 336 - radius && z >= -319 && z <= -295) {
+    return false;
+  }
+  if (
+    x >= wd.minX + radius &&
+    x <= wd.maxX - radius &&
+    z >= wd.minZ + radius &&
+    z <= wd.maxZ + 0.5
+  ) {
+    return false;
+  }
+
   const rx = Math.max(1, EMERALD_LAKE.radiusX - 1.5 - radius);
   const rz = Math.max(1, EMERALD_LAKE.radiusZ - 1.5 - radius);
   const dx = (x - EMERALD_LAKE.x) / rx;
@@ -598,7 +633,10 @@ export function clampToCountrysideRegion(
     }
     let px = Math.max(146 + radius, Math.min(370 - radius, x));
     let pz = Math.max(-435 + radius, Math.min(-88 - radius, z));
-    if (isInsideEmeraldLakeWater(px, pz, radius)) {
+    // Decide the ejection by the player's center point rather than the shrunken
+    // collision circle, so standing on the gangway, swim raft or waterfall deck
+    // never teleports the on-foot player back to shore.
+    if (isInsideEmeraldLakeWater(px, pz, 0)) {
       const rx = EMERALD_LAKE.radiusX - 1.2;
       const rz = EMERALD_LAKE.radiusZ - 1.2;
       const dx = (px - EMERALD_LAKE.x) / rx;
@@ -744,10 +782,22 @@ export function createCountrysideObstacles(): {
     maxZ: RESERVE_STRUCTURES.watchtower.z + RESERVE_STRUCTURES.watchtower.halfZ,
   });
   boxes.push({
+    minX: RESERVE_STRUCTURES.visitorChalet.x - RESERVE_STRUCTURES.visitorChalet.halfX,
+    maxX: RESERVE_STRUCTURES.visitorChalet.x + RESERVE_STRUCTURES.visitorChalet.halfX,
+    minZ: RESERVE_STRUCTURES.visitorChalet.z - RESERVE_STRUCTURES.visitorChalet.halfZ,
+    maxZ: RESERVE_STRUCTURES.visitorChalet.z + RESERVE_STRUCTURES.visitorChalet.halfZ,
+  });
+  boxes.push({
     minX: RESERVE_STRUCTURES.boathouse.x - RESERVE_STRUCTURES.boathouse.halfX,
     maxX: RESERVE_STRUCTURES.boathouse.x + RESERVE_STRUCTURES.boathouse.halfX,
     minZ: RESERVE_STRUCTURES.boathouse.z - RESERVE_STRUCTURES.boathouse.halfZ,
     maxZ: RESERVE_STRUCTURES.boathouse.z + RESERVE_STRUCTURES.boathouse.halfZ,
+  });
+  boxes.push({
+    minX: RESERVE_STRUCTURES.camperTrailer.x - RESERVE_STRUCTURES.camperTrailer.halfX,
+    maxX: RESERVE_STRUCTURES.camperTrailer.x + RESERVE_STRUCTURES.camperTrailer.halfX,
+    minZ: RESERVE_STRUCTURES.camperTrailer.z - RESERVE_STRUCTURES.camperTrailer.halfZ,
+    maxZ: RESERVE_STRUCTURES.camperTrailer.z + RESERVE_STRUCTURES.camperTrailer.halfZ,
   });
   circles.push({
     x: RESERVE_STRUCTURES.campsite.x,
@@ -795,7 +845,7 @@ export function countrysideGroundHeight(x: number, z: number): number | null {
     return 0.08 - sandT * 0.22;
   }
 
-  // 5. Emerald Lake Wooden Fishing Dock
+  // 5. Emerald Lake Wooden Fishing Dock, Pontoon Gangway & Floating Swim Raft
   if (
     x >= EMERALD_LAKE.dockMinX &&
     x <= EMERALD_LAKE.dockMaxX + 0.3 &&
@@ -806,6 +856,33 @@ export function countrysideGroundHeight(x: number, z: number): number | null {
       return 0.03 + t * (EMERALD_LAKE.dockY - 0.03);
     }
     return EMERALD_LAKE.dockY;
+  }
+  if (x >= 299.3 && x <= 303.7 && z >= -346.2 && z <= -342.1) {
+    const t = smoothstep01((-342.1 - z) / 4.1);
+    return EMERALD_LAKE.dockY + t * (EMERALD_LAKE.raftY - EMERALD_LAKE.dockY);
+  }
+  if (
+    x >= EMERALD_LAKE.raftMinX - 0.2 &&
+    x <= EMERALD_LAKE.raftMaxX + 0.2 &&
+    z >= EMERALD_LAKE.raftMinZ - 0.2 &&
+    z <= EMERALD_LAKE.raftMaxZ + 0.2
+  ) {
+    return EMERALD_LAKE.raftY;
+  }
+
+  // 6. Emerald Lake North-Cove Suspension Footbridge & Cantilevered Waterfall Viewing Deck
+  const sb = RESERVE_STRUCTURES.suspensionBridge;
+  if (x >= sb.minX && x <= sb.maxX && Math.abs(z - sb.z) <= sb.halfWidth + 0.2) {
+    const u = (x - sb.minX) / (sb.maxX - sb.minX);
+    return 0.06 + Math.sin(u * Math.PI) * (sb.archY - 0.06);
+  }
+  const wd = RESERVE_STRUCTURES.waterfallDeck;
+  if (x >= wd.minX - 0.2 && x <= wd.maxX + 0.2 && z >= wd.minZ - 0.2 && z <= wd.maxZ + 0.2) {
+    return wd.deckY;
+  }
+  if (x >= 325.5 && x <= 336.5 && z > wd.maxZ && z <= -296) {
+    const t = smoothstep01((-296 - z) / (-296 - wd.maxZ));
+    return 0.06 + t * (wd.deckY - 0.06);
   }
 
   if (x < -120 || x > 120) {
