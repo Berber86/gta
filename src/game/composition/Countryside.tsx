@@ -8,6 +8,7 @@ import {
   COUNTRY_BARN,
   COUNTRYSIDE_PARKING_BAYS,
   COUNTRYSIDE_ROADS,
+  COUNTRYSIDE_SCENIC_CARS,
   COUNTRYSIDE_VILLAS,
   EMERALD_LAKE,
   OCEAN_PIER,
@@ -58,6 +59,7 @@ import {
   EmeraldLakeBridgesAndSwimRaft,
 } from "./EmeraldLakeShowcase";
 import { Rowboat } from "./LakeBoats";
+import { RegionStream } from "./RegionStream";
 
 const dummy = new THREE.Object3D();
 const tint = new THREE.Color();
@@ -2600,25 +2602,51 @@ export function Countryside({ scope }: { scope: WorldScope }) {
 
   if (scope !== "full") return null;
 
+  const coastalVillas = COUNTRYSIDE_VILLAS.filter((villa) => villa.x < 0);
+  const estateVillas = COUNTRYSIDE_VILLAS.filter((villa) => villa.x >= 0 && villa.z > -280);
+  const lakeVillas = COUNTRYSIDE_VILLAS.filter((villa) => villa.x >= 0 && villa.z <= -280);
+  const scenicCars = COUNTRYSIDE_SCENIC_CARS;
+  const capeCars = scenicCars.filter((car) => car.x < -200);
+  const lakeCars = scenicCars.filter((car) => car.x >= 0 && car.z <= -280);
+  const estateCars = scenicCars.filter((car) => car.x >= 0 && car.z > -280);
+
   return (
     <group>
       <OceanWater />
-      <OffshoreSailboats />
-      <CoastalSeagulls />
-      <CoastalPalmsAndFlora />
+      {/* Streaming: far sub-locations are unmounted entirely (scene graph, draw
+          list, shadow pass, per-frame animation) until the player gets close. */}
+      <RegionStream scope={scope} x={-280} z={-400} radius={340} hysteresis={60}>
+        <OffshoreSailboats />
+        <CoastalSeagulls />
+        <CoastalPalmsAndFlora />
+        <GoldenBeachAndPier lampEmissive={lampEmissive} />
+        <CapeSunsetLighthouse windowEmission={windowEmission} lampEmissive={lampEmissive} />
+        <CapeSunsetOverlookDetails windowEmission={windowEmission} lampEmissive={lampEmissive} />
+        <ScenicParkedCarsLayer cars={capeCars} />
+        <CountrysideLandmarksLife region="cape" />
+        {coastalVillas.map((villa) => (
+          <VillaBuilding key={villa.id} villa={villa} windowEmission={windowEmission} />
+        ))}
+      </RegionStream>
+      <RegionStream scope={scope} x={288} z={-158} radius={300} hysteresis={60}>
+        <CountryRanchAndVineyard windowEmission={windowEmission} />
+        <SunnyHillsWineryAndRanch windowEmission={windowEmission} lampEmissive={lampEmissive} />
+        <ScenicParkedCarsLayer cars={estateCars} />
+        <CountrysideLandmarksLife region="estates" />
+        {estateVillas.map((villa) => (
+          <VillaBuilding key={villa.id} villa={villa} windowEmission={windowEmission} />
+        ))}
+      </RegionStream>
+      <RegionStream scope={scope} x={308} z={-348} radius={320} hysteresis={60}>
+        <EmeraldLakeAndReserve windowEmission={windowEmission} lampEmissive={lampEmissive} />
+        <EmeraldLakeReserveDetails lampEmissive={lampEmissive} />
+        <ScenicParkedCarsLayer cars={lakeCars} />
+        <CountrysideLandmarksLife region="lake" />
+        {lakeVillas.map((villa) => (
+          <VillaBuilding key={villa.id} villa={villa} windowEmission={windowEmission} />
+        ))}
+      </RegionStream>
       <CountrysideRoads />
-      <ScenicParkedCarsLayer />
-      <GoldenBeachAndPier lampEmissive={lampEmissive} />
-      <CapeSunsetLighthouse windowEmission={windowEmission} lampEmissive={lampEmissive} />
-      <CapeSunsetOverlookDetails windowEmission={windowEmission} lampEmissive={lampEmissive} />
-      <CountryRanchAndVineyard windowEmission={windowEmission} />
-      <SunnyHillsWineryAndRanch windowEmission={windowEmission} lampEmissive={lampEmissive} />
-      <EmeraldLakeAndReserve windowEmission={windowEmission} lampEmissive={lampEmissive} />
-      <EmeraldLakeReserveDetails lampEmissive={lampEmissive} />
-      <CountrysideLandmarksLife />
-      {COUNTRYSIDE_VILLAS.map((villa) => (
-        <VillaBuilding key={villa.id} villa={villa} windowEmission={windowEmission} />
-      ))}
     </group>
   );
 }

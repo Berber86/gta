@@ -58,7 +58,9 @@ function createPitchedRoofGeometry(lengthX: number, spanZ: number, rise: number)
 
 /* --------------------- Shared Scenic Parked Cars (Cape, Estates & Lake) */
 
-export function ScenicParkedCarsLayer() {
+type ScenicCarSpec = (typeof COUNTRYSIDE_SCENIC_CARS)[number];
+
+export function ScenicParkedCarsLayer({ cars = COUNTRYSIDE_SCENIC_CARS as readonly ScenicCarSpec[] }: { cars?: readonly ScenicCarSpec[] }) {
   const quality = useQuality();
   const wheelTireGeo = useMemo(() => {
     const g = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14);
@@ -72,7 +74,7 @@ export function ScenicParkedCarsLayer() {
 
   return (
     <group>
-      {COUNTRYSIDE_SCENIC_CARS.map((car, idx) => {
+      {cars.map((car, idx) => {
         const variant = getVehicleVariant(car.archetype);
         const { dims } = variant;
         return (
@@ -1283,7 +1285,7 @@ function makeCountryPerson(
   };
 }
 
-export function CountrysideLandmarksLife() {
+export function CountrysideLandmarksLife({ region }: { region?: "cape" | "estates" | "lake" }) {
   const quality = useQuality();
   const rain = useSettings((s) => s.preferences.weather) === "rain";
   const atlas = useMemo(() => getNpcTextureAtlas(), []);
@@ -1389,8 +1391,8 @@ export function CountrysideLandmarksLife() {
         phase: 3.6,
       },
     ];
-    return quality.tier === "low" ? list.slice(0, 4) : list;
-  }, [quality.tier]);
+    return (quality.tier === "low" ? list.slice(0, 4) : list).filter((spec) => !region || spec.region === region);
+  }, [quality.tier, region]);
 
   useLayoutEffect(() => {
     const group = groupRef.current;
