@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { createPortal, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { car, boat, player, useGame } from "./store";
 import { traffic } from "./Traffic";
@@ -12,6 +12,8 @@ import { resolveCrowdSeparation } from "./cityLife/pedestrianProximity";
 import { shopkeeperGreeting } from "./storefronts/shopkeepers";
 import { createHeroTextures } from "./player/heroTextures";
 import { createHeroRig } from "./player/heroRig";
+import { CarryItemMesh } from "./composition/CarryableItems";
+import { CARRYABLE_ITEMS, useCarry } from "./items/carry";
 import { computeHeroPose } from "./player/heroPose";
 import { computeWalkIntent, walkInput, walkInputManager } from "./player/walkControls";
 import { canEnterBoat, canEnterVehicle, groundHeightAt, isWalkable, PLAYER_RADIUS, resolveWalkMove, shopRoomAt } from "./player/walkable";
@@ -91,6 +93,8 @@ export function PlayerCharacter() {
 
   const textures = useMemo(() => createHeroTextures(), []);
   const heroRig = useMemo(() => createHeroRig(textures, { lightweight }), [textures, lightweight]);
+  const carriedId = useCarry((s) => s.carriedId);
+  const carriedSpec = carriedId ? CARRYABLE_ITEMS.find((item) => item.id === carriedId) ?? null : null;
 
   useLayoutEffect(() => () => {
     heroRig.dispose();
@@ -330,6 +334,17 @@ export function PlayerCharacter() {
       <group ref={root} visible={false}>
         <primitive object={heroRig.root} />
       </group>
+      {/* The prop riding in the hero's right hand while carried */}
+      {carriedSpec &&
+        createPortal(
+          <group
+            position={carriedSpec.kind === "beachBall" ? [0.02, -0.19, 0.06] : [0.02, -0.46, 0.04]}
+            rotation={carriedSpec.kind === "beachBall" ? [0.18, 0, 0.12] : [0.06, 0, 0]}
+          >
+            <CarryItemMesh spec={carriedSpec} />
+          </group>,
+          heroRig.wristR,
+        )}
       <group ref={carRing} visible={false}>
         <mesh rotation-x={-Math.PI / 2}>
           <planeGeometry args={[5.9, 5.9]} />

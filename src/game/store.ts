@@ -11,6 +11,7 @@ import {
   groundHeightAt,
 } from "./player/walkable.ts";
 import { EXIT_BOAT_MAX_SPEED, EXIT_CAR_MAX_SPEED } from "./player/walkSimulation.ts";
+import { useCarry } from "./items/carry.ts";
 import type { WorldScope } from "./world.ts";
 import { BOAT_MOORING } from "./composition/countryside.ts";
 export { input } from "./controls.ts";
@@ -152,6 +153,7 @@ export const useGame = create<GameState>((set, get) => ({
     });
     useTrip.getState().reset({ x: car.x, z: car.z });
     useNavigation.getState().clearRoute();
+    useCarry.getState().reset();
     inputManager.clearAll();
     walkInputManager.clearAll();
     set({
@@ -264,6 +266,8 @@ export const useGame = create<GameState>((set, get) => ({
     const state = get();
     if (state.phase !== "playing" || state.paused || state.playerMode !== "walking") return false;
     if (!canEnterVehicle(player.x, player.z, car.x, car.z, car.heading)) return false;
+    // Anything carried is set down where the player was standing before the car hides their hands
+    useCarry.getState().dropCarried(player.x, player.z, player.heading, state.worldScope);
     player.speed = 0;
     player.x = car.x;
     player.z = car.z;
@@ -291,6 +295,7 @@ export const useGame = create<GameState>((set, get) => ({
     if (state.phase !== "playing" || state.paused || state.playerMode !== "walking") return false;
     if (state.worldScope !== "full") return false;
     if (!canEnterBoatAt(player.x, player.z, boat.x, boat.z, boat.heading)) return false;
+    useCarry.getState().dropCarried(player.x, player.z, player.heading, state.worldScope);
     player.speed = 0;
     player.x = boat.x;
     player.z = boat.z;

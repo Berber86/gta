@@ -794,9 +794,73 @@ const LAKE_FRAGMENT = `
   }
 `;
 
+/**
+ * Vertical water-streak sheet for the waterfall: opaque in the middle, feathered
+ * at the edges and misty at the foot, with soft sinuous rivulets. The alpha map
+ * scrolls downward in `useFrame` so the cascade reads as falling water instead
+ * of a floating white slab.
+ */
+function createWaterfallSheetTexture(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const body = ctx.createLinearGradient(0, 0, 0, 256);
+  body.addColorStop(0, "rgba(255,255,255,0.98)");
+  body.addColorStop(0.5, "rgba(240,251,252,0.92)");
+  body.addColorStop(1, "rgba(226,244,246,0.6)");
+  ctx.fillStyle = body;
+  ctx.fillRect(0, 0, 128, 256);
+
+  // Sinuous rivulets — brighter water racing darker wet rock gaps
+  let seed = 9176;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 30; i++) {
+    const x = 4 + rnd() * 120;
+    const drift = (rnd() - 0.5) * 26;
+    ctx.strokeStyle = rnd() > 0.42 ? "rgba(255,255,255,0.9)" : "rgba(150,208,216,0.62)";
+    ctx.lineWidth = 1.5 + rnd() * 6.5;
+    ctx.beginPath();
+    ctx.moveTo(x, -12);
+    ctx.quadraticCurveTo(x + drift * 0.35, 128, x + drift, 268);
+    ctx.stroke();
+  }
+
+  // Feather the side edges so the sheet has no hard silhouette
+  ctx.globalCompositeOperation = "destination-out";
+  const side = ctx.createLinearGradient(0, 0, 128, 0);
+  side.addColorStop(0, "rgba(0,0,0,1)");
+  side.addColorStop(0.16, "rgba(0,0,0,0)");
+  side.addColorStop(0.84, "rgba(0,0,0,0)");
+  side.addColorStop(1, "rgba(0,0,0,1)");
+  ctx.fillStyle = side;
+  ctx.fillRect(0, 0, 128, 256);
+  // Feather top & misty foot
+  const cap = ctx.createLinearGradient(0, 0, 0, 256);
+  cap.addColorStop(0, "rgba(0,0,0,0.5)");
+  cap.addColorStop(0.14, "rgba(0,0,0,0)");
+  cap.addColorStop(0.82, "rgba(0,0,0,0)");
+  cap.addColorStop(1, "rgba(0,0,0,0.72)");
+  ctx.fillStyle = cap;
+  ctx.fillRect(0, 0, 128, 256);
+  ctx.globalCompositeOperation = "source-over";
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export function EmeraldLakeReserveDetails({ lampEmissive }: { lampEmissive: number }) {
   const lakeMatRef = useRef<THREE.ShaderMaterial>(null);
   const waterfallRibbonRefs = useRef<Array<THREE.Mesh | null>>([]);
+  const waterfallSheet = useMemo(() => createWaterfallSheetTexture(), []);
   const plungeFoamRef = useRef<THREE.Mesh>(null);
   const troutRingRefs = useRef<Array<THREE.Mesh | null>>([]);
   const deerHeadRefs = useRef<Array<THREE.Group | null>>([]);
@@ -854,24 +918,42 @@ export function EmeraldLakeReserveDetails({ lampEmissive }: { lampEmissive: numb
       parkPortalSign.dispose();
       boathouseSign.dispose();
       trailMapTex.dispose();
+      waterfallSheet?.dispose();
     },
-    [boathouseRoofGeo, parkPortalSign, boathouseSign, trailMapTex],
+    [boathouseRoofGeo, parkPortalSign, boathouseSign, trailMapTex, waterfallSheet],
   );
 
   const lilyPads = useMemo(() => {
     const r = rng(8123);
     const pads: Array<{ x: number; z: number; s: number; flower: boolean }> = [];
+    const insideLake = (x: number, z: number) => {
+      const dx = (x - EMERALD_LAKE.x) / (EMERALD_LAKE.radiusX * 0.84);
+      const dz = (z - EMERALD_LAKE.z) / (EMERALD_LAKE.radiusZ * 0.84);
+      return dx * dx + dz * dz <= 1;
+    };
     const clusters = [
-      [294, -314],
-      [291, -362],
-      [334, -310],
-      [338, -368],
+      [300, -312],
+      [296, -364],
+      [334, -308],
+      [340, -368],
     ];
     for (const [cx, cz] of clusters) {
       for (let i = 0; i < 8; i++) {
+        // Rejection-sample around the cluster so no pad ever lands on the sandy shore
+        let x = cx;
+        let z = cz;
+        for (let tries = 0; tries < 14; tries++) {
+          const tx = cx + (r() - 0.5) * 6.5;
+          const tz = cz + (r() - 0.5) * 6.5;
+          if (insideLake(tx, tz)) {
+            x = tx;
+            z = tz;
+            break;
+          }
+        }
         pads.push({
-          x: cx + (r() - 0.5) * 6.5,
-          z: cz + (r() - 0.5) * 6.5,
+          x,
+          z,
           s: 0.32 + r() * 0.24,
           flower: i % 3 === 0,
         });
@@ -900,6 +982,10 @@ export function EmeraldLakeReserveDetails({ lampEmissive }: { lampEmissive: numb
     const step = Math.min(dt, 0.05);
     if (lakeMatRef.current) {
       lakeMatRef.current.uniforms.uTime.value += step;
+    }
+    // Water sheet scrolls downward so the cascade reads as falling water
+    if (waterfallSheet) {
+      waterfallSheet.offset.y = (waterfallSheet.offset.y + step * 0.62) % 1;
     }
     const t = clock.elapsedTime;
     // Cascading waterfall ribbons pulsing shimmer
@@ -993,31 +1079,55 @@ export function EmeraldLakeReserveDetails({ lampEmissive }: { lampEmissive: numb
           </mesh>
         ))}
 
-        {/* Cascading White-and-Turquoise Waterfall Ribbons */}
+        {/* Stone lip the water pours over, cantilevered off the main face */}
+        <mesh position={[-3.5, 8.78, -0.35]} rotation-y={0.06} castShadow receiveShadow>
+          <boxGeometry args={[2.7, 0.6, 3.15]} />
+          <meshStandardMaterial color="#6b6c66" roughness={0.94} />
+        </mesh>
+        {/* Rock nubs anchoring the side filaments to the cliff face */}
         {[
-          { x: -1.1, y: 8.6, z: -0.4, w: 2.1, h: 6.4, rotZ: 0.24 },
-          { x: -2.6, y: 3.4, z: 0.2, w: 2.8, h: 5.8, rotZ: 0.32 },
-          { x: -2.2, y: 4.2, z: -1.1, w: 1.4, h: 4.8, rotZ: 0.28 },
+          [-3.55, 8.02, 1.78, 0.6],
+          [-3.6, 7.9, -2.02, 0.55],
+        ].map(([nx, ny, nz, nr], idx) => (
+          <mesh key={idx} position={[nx, ny, nz]} rotation={[0.4 + idx, 0.8 * idx, 0.2]} castShadow>
+            <dodecahedronGeometry args={[nr, 0]} />
+            <meshStandardMaterial color="#676862" roughness={0.95} />
+          </mesh>
+        ))}
+
+        {/* Cascading water sheets: alpha-streaked, anchored lip-to-plunge */}
+        {[
+          { x: -4.42, y: 4.42, z: -0.35, w: 2.55, h: 9.0 },
+          { x: -4.12, y: 4.9, z: 1.78, w: 1.0, h: 6.4 },
+          { x: -4.18, y: 5.0, z: -2.02, w: 0.85, h: 6.1 },
         ].map((wf, idx) => (
           <mesh
             key={idx}
             ref={(el) => { waterfallRibbonRefs.current[idx] = el; }}
             position={[wf.x, wf.y, wf.z]}
-            rotation={[0, -Math.PI / 2, wf.rotZ]}
+            rotation-y={-Math.PI / 2}
+            renderOrder={2}
           >
             <planeGeometry args={[wf.w, wf.h]} />
-            <meshBasicMaterial color="#dcf7f9" transparent opacity={0.78} side={THREE.DoubleSide} />
+            <meshBasicMaterial
+              map={waterfallSheet ?? undefined}
+              color="#d7edf0"
+              transparent
+              opacity={0.92}
+              depthWrite={false}
+              side={THREE.DoubleSide}
+            />
           </mesh>
         ))}
 
         {/* Churning Plunge-Pool Foam Ring & Rising Mist */}
-        <mesh ref={plungeFoamRef} position={[-3.8, 0.055, 0]} rotation-x={-Math.PI / 2}>
+        <mesh ref={plungeFoamRef} position={[-4.6, 0.055, 0]} rotation-x={-Math.PI / 2}>
           <ringGeometry args={[1.2, 3.6, 24]} />
           <meshBasicMaterial color="#eefafa" transparent opacity={0.74} depthWrite={false} />
         </mesh>
-        <mesh position={[-3.4, 1.15, 0]}>
-          <sphereGeometry args={[2.2, 10, 8]} />
-          <meshBasicMaterial color="#e8f7f9" transparent opacity={0.22} depthWrite={false} />
+        <mesh position={[-4.35, 1.1, 0]}>
+          <sphereGeometry args={[2.1, 10, 8]} />
+          <meshBasicMaterial color="#e8f7f9" transparent opacity={0.15} depthWrite={false} />
         </mesh>
       </group>
 

@@ -1119,12 +1119,12 @@ export function VeniceBeachFacilitiesAndBoardwalks({
         </mesh>
       </group>
 
-      {/* 3F. SCULPTED SANDCASTLES, ICE COOLERS & BEACH BALLS ON SAND */}
+      {/* 3F. SCULPTED SANDCASTLES — the colourful balls & coolers beside them are carryable props drawn by <CarryableItems /> */}
       {[
-        { x: -281, z: -282, ball: "#ef5241" },
-        { x: -286, z: -312, ball: "#299ec2" },
-        { x: -279, z: -362, ball: "#f2ba38" },
-        { x: -288, z: -410, ball: "#33b08a" },
+        { x: -281, z: -282 },
+        { x: -286, z: -312 },
+        { x: -279, z: -362 },
+        { x: -288, z: -410 },
       ].map((sc, idx) => (
         <group key={idx} position={[sc.x, 0.01, sc.z]}>
           {/* Multi-turret sandcastle */}
@@ -1142,19 +1142,7 @@ export function VeniceBeachFacilitiesAndBoardwalks({
             <coneGeometry args={[0.18, 0.28, 8]} />
             <meshStandardMaterial color="#d8b87e" roughness={0.95} />
           </mesh>
-          {/* Beach cooler & colorful beach ball nearby */}
-          <mesh position={[1.15, 0.18, 0.45]} castShadow>
-            <boxGeometry args={[0.54, 0.36, 0.36]} />
-            <meshStandardMaterial color={sc.ball} roughness={0.48} />
-          </mesh>
-          <mesh position={[1.15, 0.37, 0.45]}>
-            <boxGeometry args={[0.56, 0.06, 0.38]} />
-            <meshStandardMaterial color="#f6f4ee" roughness={0.45} />
-          </mesh>
-          <mesh position={[-0.95, 0.22, 0.65]} castShadow>
-            <sphereGeometry args={[0.22, 12, 10]} />
-            <meshStandardMaterial color={sc.ball} roughness={0.32} />
-          </mesh>
+          {/* The beach ball & cooler that used to sit here are now carryable — see <CarryableItems /> */}
         </group>
       ))}
     </group>

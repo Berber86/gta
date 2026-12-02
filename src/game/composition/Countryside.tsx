@@ -45,6 +45,7 @@ import {
   SunsetPierAmusementPlaza,
   VeniceBeachFacilitiesAndBoardwalks,
 } from "./GoldenBeachDetails";
+import { CarryableItems } from "./CarryableItems";
 import {
   CapeSunsetOverlookDetails,
   CountrysideLandmarksLife,
@@ -1689,6 +1690,9 @@ function GoldenBeachAndPier({ lampEmissive }: { lampEmissive: number }) {
 
       {/* Surf & SUP Rental Shack, Changing Cabanas, Outdoor Showers, Firepit, Muscle Gym & Skate Bowl */}
       <VeniceBeachFacilitiesAndBoardwalks plankTex={plankTex} lampEmissive={lampEmissive} />
+
+      {/* Carryable beach balls & coolers beside the sandcastles */}
+      <CarryableItems />
 
       {/* Living Animated Beachgoers, Pier Strollers, Lifeguard, Volleyball Rally, Surfers & Buoys */}
       <GoldenBeachLife />

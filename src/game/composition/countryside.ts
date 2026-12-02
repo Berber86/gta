@@ -823,6 +823,12 @@ export function createCountrysideObstacles(): {
     z: RESERVE_STRUCTURES.lakeGazebo.z,
     radius: RESERVE_STRUCTURES.lakeGazebo.tableRadius,
   });
+  // Granite waterfall massif — no walking through solid rock
+  circles.push({
+    x: RESERVE_STRUCTURES.waterfall.x,
+    z: RESERVE_STRUCTURES.waterfall.z,
+    radius: 6.2,
+  });
   boxes.push({
     minX: RESERVE_STRUCTURES.watchtower.x - RESERVE_STRUCTURES.watchtower.halfX,
     maxX: RESERVE_STRUCTURES.watchtower.x + RESERVE_STRUCTURES.watchtower.halfX,

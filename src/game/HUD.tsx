@@ -1,5 +1,6 @@
 import { useEffect, useCallback, useMemo, useRef, useState } from "react";
-import { useGame } from "./store";
+import { useGame, player } from "./store";
+import { CARRYABLE_ITEMS, findNearestCarryItem, useCarry } from "./items/carry";
 import { traffic } from "./Traffic";
 import { triggerCarHornAlert } from "./cityLife/pedestrianProximity";
 import { inputManager } from "./controls";
@@ -276,6 +277,11 @@ function useKeyboard() {
       if (state.phase !== "playing" || state.paused) return;
       if (e.code === "KeyF") {
         if (!e.repeat) state.toggleVehicle(trafficExitObstacles());
+        e.preventDefault();
+        return;
+      }
+      if (e.code === "KeyE" && state.playerMode === "walking") {
+        if (!e.repeat) toggleCarry(state);
         e.preventDefault();
         return;
       }
@@ -602,6 +608,23 @@ function MiniMap() {
   </div>;
 }
 
+/**
+ * E / the touch button: grab the nearest beach prop in reach,
+ * or set down whatever the hero is carrying.
+ */
+function toggleCarry(state: ReturnType<typeof useGame.getState>): void {
+  const carry = useCarry.getState();
+  if (carry.carriedId) {
+    carry.dropCarried(player.x, player.z, player.heading, state.worldScope);
+    soundEngine.playImpact(0.22);
+    return;
+  }
+  const nearest = findNearestCarryItem(carry.positions, null, player.x, player.z, 2.1);
+  if (nearest && carry.pickup(nearest)) {
+    soundEngine.playImpact(0.14);
+  }
+}
+
 function VehicleActionButton() {
   const playerMode = useGame((s) => s.playerMode);
   const canExitCar = useGame((s) => s.canExitCar);
@@ -693,6 +716,46 @@ function VehicleActionButton() {
       <span aria-hidden>🚗</span>
       <span>СЕСТЬ</span>
       <span className="hud-key-hint hud-key-hint--dark">F</span>
+    </button>
+  );
+}
+
+/**
+ * Walking mode only: contextual pick-up / set-down button for the beach props.
+ * Teal when grabbing something in reach, amber when setting down what we carry.
+ */
+function CarryActionButton() {
+  const playerMode = useGame((s) => s.playerMode);
+  const mapX = useGame((s) => s.mapX);
+  const mapZ = useGame((s) => s.mapZ);
+  const carriedId = useCarry((s) => s.carriedId);
+  const positions = useCarry((s) => s.positions);
+
+  if (playerMode !== "walking") return null;
+  const carried = carriedId ? CARRYABLE_ITEMS.find((item) => item.id === carriedId) ?? null : null;
+  const nearestId = carried ? null : findNearestCarryItem(positions, null, mapX, mapZ, 2.1);
+  const spec = carried ?? (nearestId ? CARRYABLE_ITEMS.find((item) => item.id === nearestId) ?? null : null);
+  if (!spec) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        toggleCarry(useGame.getState());
+        e.currentTarget.blur();
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+      aria-label={carried ? `Отпустить: ${spec.label}` : `Взять: ${spec.label}`}
+      className={`hud-vehicle-btn select-none touch-none flex items-center gap-1.5 px-3 h-10 sm:h-11 rounded-xl border text-xs font-extrabold tracking-wider shadow-lg active:scale-95 transition-transform cursor-pointer ${
+        carried
+          ? "border-amber-300/60 bg-amber-600/85 text-slate-950 shadow-amber-900/40"
+          : "border-teal-300/70 bg-teal-500/85 text-slate-950 shadow-teal-900/50"
+      }`}
+    >
+      <span aria-hidden>✋</span>
+      <span>{carried ? "ОТПУСТИТЬ" : "ВЗЯТЬ"}</span>
+      <span className="text-[9px] font-bold opacity-75 normal-case">{spec.label}</span>
+      <span className="hud-key-hint hud-key-hint--dark">E</span>
     </button>
   );
 }
@@ -853,6 +916,7 @@ export function HUD() {
           </div>
           <div className="game-hud__touch-right pointer-events-auto">
             <VehicleActionButton />
+            <CarryActionButton />
             <WalkTouchButton action="sprint" className="w-20 h-20 sm:w-24 sm:h-24 text-xs font-bold tracking-widest !bg-teal-600/35 border-teal-300/40">
               БЕГ
             </WalkTouchButton>
@@ -865,6 +929,7 @@ export function HUD() {
         <div className="game-hud__touch pointer-events-none">
           <div className="game-hud__touch-right pointer-events-auto">
             <VehicleActionButton />
+            <CarryActionButton />
           </div>
         </div>
       )}

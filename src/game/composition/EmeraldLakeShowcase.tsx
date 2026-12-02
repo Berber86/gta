@@ -619,7 +619,7 @@ export function EmeraldLakeBridgesAndSwimRaft({
                 <meshBasicMaterial
                   color={String(col)}
                   transparent
-                  opacity={0.18}
+                  opacity={0.12}
                   side={THREE.DoubleSide}
                   depthWrite={false}
                   blending={THREE.AdditiveBlending}
