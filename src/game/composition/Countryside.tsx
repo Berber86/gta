@@ -44,6 +44,13 @@ import {
   SunsetPierAmusementPlaza,
   VeniceBeachFacilitiesAndBoardwalks,
 } from "./GoldenBeachDetails";
+import {
+  CapeSunsetOverlookDetails,
+  CountrysideLandmarksLife,
+  EmeraldLakeReserveDetails,
+  ScenicParkedCarsLayer,
+  SunnyHillsWineryAndRanch,
+} from "./CountrysideLandmarks";
 
 const dummy = new THREE.Object3D();
 const tint = new THREE.Color();
@@ -2342,10 +2349,6 @@ function CountryRanchAndVineyard({ windowEmission }: { windowEmission: number })
           <boxGeometry args={[COUNTRY_BARN.depth, 6.4, COUNTRY_BARN.width]} />
           <meshStandardMaterial color="#9b3428" roughness={0.86} />
         </mesh>
-        <mesh position={[0, 7.35, 0]} rotation-y={Math.PI / 4} castShadow>
-          <coneGeometry args={[9.6, 3.4, 4]} />
-          <meshStandardMaterial color="#4e433c" roughness={0.9} />
-        </mesh>
         <mesh position={[-COUNTRY_BARN.depth / 2 - 0.04, 2.2, 0]} rotation-y={-Math.PI / 2}>
           <planeGeometry args={[4.4, 4.1]} />
           <meshStandardMaterial color="#efeae0" roughness={0.8} />
@@ -2448,8 +2451,11 @@ function EmeraldLakeAndReserve({ lampEmissive }: { lampEmissive: number }) {
       const ldz = (z - EMERALD_LAKE.z) / (EMERALD_LAKE.radiusZ + 4.5);
       if (ldx * ldx + ldz * ldz < 1) continue;
       if (Math.hypot(x - 204, z - -336) < 13) continue;
-      if (Math.hypot(x - RESERVE_STRUCTURES.watchtower.x, z - RESERVE_STRUCTURES.watchtower.z) < 7) continue;
-      if (Math.hypot(x - RESERVE_STRUCTURES.boathouse.x, z - RESERVE_STRUCTURES.boathouse.z) < 7) continue;
+      if (Math.hypot(x - 262.5, z - -340) < 10.5) continue;
+      if (Math.hypot(x - 296, z - -403) < 9.5) continue;
+      if (Math.hypot(x - RESERVE_STRUCTURES.lakeGazebo.x, z - RESERVE_STRUCTURES.lakeGazebo.z) < 8) continue;
+      if (Math.hypot(x - RESERVE_STRUCTURES.watchtower.x, z - RESERVE_STRUCTURES.watchtower.z) < 8.5) continue;
+      if (Math.hypot(x - RESERVE_STRUCTURES.boathouse.x, z - RESERVE_STRUCTURES.boathouse.z) < 8.5) continue;
       if (Math.hypot(x - RESERVE_STRUCTURES.campsite.x, z - RESERVE_STRUCTURES.campsite.z) < 9.5) continue;
       list.push({ x, z, scale: 0.85 + r() * 0.75, shade: r() });
     }
@@ -2529,21 +2535,6 @@ function EmeraldLakeAndReserve({ lampEmissive }: { lampEmissive: number }) {
         <meshStandardMaterial color="#b7ab8e" roughness={0.94} />
       </mesh>
 
-      <mesh
-        position={[EMERALD_LAKE.x, 0.032, EMERALD_LAKE.z]}
-        rotation-x={-Math.PI / 2}
-        scale={[EMERALD_LAKE.radiusX, EMERALD_LAKE.radiusZ, 1]}
-      >
-        <circleGeometry args={[1, 48]} />
-        <meshStandardMaterial
-          color="#1b7f86"
-          emissive="#0d444a"
-          emissiveIntensity={0.28}
-          roughness={0.14}
-          metalness={0.38}
-        />
-      </mesh>
-
       {[
         [292, -304, 2.2],
         [338, -302, 2.8],
@@ -2609,10 +2600,6 @@ function EmeraldLakeAndReserve({ lampEmissive }: { lampEmissive: number }) {
         <mesh position={[0, 1.9, 0]} castShadow receiveShadow>
           <boxGeometry args={[7.4, 3.8, 5.8]} />
           <meshStandardMaterial color="#7a583b" roughness={0.88} />
-        </mesh>
-        <mesh position={[0, 4.65, 0]} rotation-y={Math.PI / 4} castShadow>
-          <coneGeometry args={[5.4, 2.0, 4]} />
-          <meshStandardMaterial color="#3a4e3d" roughness={0.88} />
         </mesh>
       </group>
 
@@ -2724,10 +2711,15 @@ export function Countryside({ scope }: { scope: WorldScope }) {
       <CoastalSeagulls />
       <CoastalPalmsAndFlora />
       <CountrysideRoads />
+      <ScenicParkedCarsLayer />
       <GoldenBeachAndPier lampEmissive={lampEmissive} />
       <CapeSunsetLighthouse windowEmission={windowEmission} lampEmissive={lampEmissive} />
+      <CapeSunsetOverlookDetails windowEmission={windowEmission} lampEmissive={lampEmissive} />
       <CountryRanchAndVineyard windowEmission={windowEmission} />
+      <SunnyHillsWineryAndRanch windowEmission={windowEmission} lampEmissive={lampEmissive} />
       <EmeraldLakeAndReserve lampEmissive={lampEmissive} />
+      <EmeraldLakeReserveDetails lampEmissive={lampEmissive} />
+      <CountrysideLandmarksLife />
       {COUNTRYSIDE_VILLAS.map((villa) => (
         <VillaBuilding key={villa.id} villa={villa} windowEmission={windowEmission} />
       ))}

@@ -348,6 +348,13 @@ export const COUNTRY_BARN = {
   windmillZ: -140,
 } as const;
 
+export const ESTATE_STRUCTURES = {
+  winery: { x: 324, z: -165, halfX: 5.2, halfZ: 4.0 },
+  farmstand: { x: 266, z: -152, halfX: 2.2, halfZ: 3.2 },
+  corral: { x: 286, z: -142, halfX: 9.5, halfZ: 7.5 },
+  tractor: { x: 305, z: -134, halfX: 1.7, halfZ: 2.5 },
+} as const;
+
 export const BEACH_STRUCTURES = {
   surfShop: { x: -258.5, z: -268, halfX: 2.6, halfZ: 3.3 },
   lifeguard: { x: -274, z: -294, halfX: 2.4, halfZ: 2.4 },
@@ -357,6 +364,7 @@ export const BEACH_STRUCTURES = {
   muscleGym: { x: -261.5, z: -402 },
   volleyball: { x: -274, z: -424 },
   skateBowl: { x: -260, z: -444, halfX: 4.6, halfZ: 6.2 },
+  capeCafe: { x: -271.5, z: -511, halfX: 2.8, halfZ: 3.4 },
   keeperHouse: { x: -295, z: -535, halfX: 4.6, halfZ: 3.6 },
 } as const;
 
@@ -367,10 +375,24 @@ export const COUNTRYSIDE_BEACH_CARS = [
   { x: -245.2, z: -313.5, yaw: Math.PI / 2, archetype: "sedan" as const, color: "#2e659c", surfRack: false },
 ] as const;
 
+export const COUNTRYSIDE_SCENIC_CARS = [
+  // Cape Sunset Lighthouse overlook parking
+  { x: -258.0, z: -537.5, yaw: Math.PI / 2, archetype: "coupe" as const, color: "#d99b38" },
+  { x: -258.0, z: -508.5, yaw: Math.PI / 2, archetype: "suv" as const, color: "#345f7d" },
+  // Sunny Hills Country Estates & Winery parking
+  { x: 255.5, z: -183.5, yaw: -Math.PI / 2, archetype: "pickup" as const, color: "#8c3b2b" },
+  { x: 255.5, z: -146.5, yaw: -Math.PI / 2, archetype: "sedan" as const, color: "#e8e3d5" },
+  // Emerald Lake Reserve trailhead parking
+  { x: 255.5, z: -357.5, yaw: -Math.PI / 2, archetype: "suv" as const, color: "#3b6b4c" },
+  { x: 255.5, z: -322.5, yaw: -Math.PI / 2, archetype: "pickup" as const, color: "#c98b3c" },
+] as const;
+
 export const RESERVE_STRUCTURES = {
   watchtower: { x: 274, z: -286, halfX: 2.7, halfZ: 2.7 },
+  lakeGazebo: { x: 282, z: -308, tableRadius: 1.45 },
   boathouse: { x: 274, z: -352, halfX: 3.8, halfZ: 3.0 },
   campsite: { x: 276, z: -386, fireRadius: 1.25 },
+  waterfall: { x: 349, z: -340 },
 } as const;
 
 function smoothstep01(t: number): number {
@@ -657,8 +679,8 @@ export function createCountrysideObstacles(): {
   circles.push({ x: -248.4, z: OCEAN_PIER.z - 7.4, radius: 1.75 });
   circles.push({ x: -248.4, z: OCEAN_PIER.z + 7.4, radius: 1.75 });
 
-  // Parked Beach Cruisers in outer stalls of Beach Parking Lot
-  for (const car of COUNTRYSIDE_BEACH_CARS) {
+  // Parked Beach Cruisers & Scenic Overlook / Winery / Lake Cars in outer parking stalls
+  for (const car of [...COUNTRYSIDE_BEACH_CARS, ...COUNTRYSIDE_SCENIC_CARS]) {
     boxes.push({
       minX: car.x - 2.28,
       maxX: car.x + 2.28,
@@ -667,7 +689,7 @@ export function createCountrysideObstacles(): {
     });
   }
 
-  // Country red barn, grain silo & windmill tower
+  // Country red barn, grain silo, windmill tower, winery, farmstand, tractor & horse corral
   boxes.push({
     minX: COUNTRY_BARN.x - COUNTRY_BARN.depth / 2,
     maxX: COUNTRY_BARN.x + COUNTRY_BARN.depth / 2,
@@ -676,52 +698,45 @@ export function createCountrysideObstacles(): {
   });
   circles.push({ x: COUNTRY_BARN.siloX, z: COUNTRY_BARN.siloZ, radius: COUNTRY_BARN.siloRadius });
   circles.push({ x: COUNTRY_BARN.windmillX, z: COUNTRY_BARN.windmillZ, radius: 2.2 });
+  for (const es of [ESTATE_STRUCTURES.winery, ESTATE_STRUCTURES.farmstand, ESTATE_STRUCTURES.corral, ESTATE_STRUCTURES.tractor]) {
+    boxes.push({
+      minX: es.x - es.halfX,
+      maxX: es.x + es.halfX,
+      minZ: es.z - es.halfZ,
+      maxZ: es.z + es.halfZ,
+    });
+  }
 
-  // Golden Beach surf shop, lifeguard tower, changing cabanas, beach bar, firepit, skate bowl & keeper's cottage
-  boxes.push({
-    minX: BEACH_STRUCTURES.surfShop.x - BEACH_STRUCTURES.surfShop.halfX,
-    maxX: BEACH_STRUCTURES.surfShop.x + BEACH_STRUCTURES.surfShop.halfX,
-    minZ: BEACH_STRUCTURES.surfShop.z - BEACH_STRUCTURES.surfShop.halfZ,
-    maxZ: BEACH_STRUCTURES.surfShop.z + BEACH_STRUCTURES.surfShop.halfZ,
-  });
-  boxes.push({
-    minX: BEACH_STRUCTURES.lifeguard.x - BEACH_STRUCTURES.lifeguard.halfX,
-    maxX: BEACH_STRUCTURES.lifeguard.x + BEACH_STRUCTURES.lifeguard.halfX,
-    minZ: BEACH_STRUCTURES.lifeguard.z - BEACH_STRUCTURES.lifeguard.halfZ,
-    maxZ: BEACH_STRUCTURES.lifeguard.z + BEACH_STRUCTURES.lifeguard.halfZ,
-  });
-  boxes.push({
-    minX: BEACH_STRUCTURES.cabanas.x - BEACH_STRUCTURES.cabanas.halfX,
-    maxX: BEACH_STRUCTURES.cabanas.x + BEACH_STRUCTURES.cabanas.halfX,
-    minZ: BEACH_STRUCTURES.cabanas.z - BEACH_STRUCTURES.cabanas.halfZ,
-    maxZ: BEACH_STRUCTURES.cabanas.z + BEACH_STRUCTURES.cabanas.halfZ,
-  });
-  boxes.push({
-    minX: BEACH_STRUCTURES.beachBar.x - BEACH_STRUCTURES.beachBar.halfX,
-    maxX: BEACH_STRUCTURES.beachBar.x + BEACH_STRUCTURES.beachBar.halfX,
-    minZ: BEACH_STRUCTURES.beachBar.z - BEACH_STRUCTURES.beachBar.halfZ,
-    maxZ: BEACH_STRUCTURES.beachBar.z + BEACH_STRUCTURES.beachBar.halfZ,
-  });
+  // Golden Beach surf shop, lifeguard tower, changing cabanas, beach bar, firepit, skate bowl, cape cafe & keeper's cottage
+  for (const bs of [
+    BEACH_STRUCTURES.surfShop,
+    BEACH_STRUCTURES.lifeguard,
+    BEACH_STRUCTURES.cabanas,
+    BEACH_STRUCTURES.beachBar,
+    BEACH_STRUCTURES.skateBowl,
+    BEACH_STRUCTURES.capeCafe,
+    BEACH_STRUCTURES.keeperHouse,
+  ]) {
+    boxes.push({
+      minX: bs.x - bs.halfX,
+      maxX: bs.x + bs.halfX,
+      minZ: bs.z - bs.halfZ,
+      maxZ: bs.z + bs.halfZ,
+    });
+  }
   circles.push({
     x: BEACH_STRUCTURES.firepit.x,
     z: BEACH_STRUCTURES.firepit.z,
     radius: BEACH_STRUCTURES.firepit.radius,
   });
-  boxes.push({
-    minX: BEACH_STRUCTURES.skateBowl.x - BEACH_STRUCTURES.skateBowl.halfX,
-    maxX: BEACH_STRUCTURES.skateBowl.x + BEACH_STRUCTURES.skateBowl.halfX,
-    minZ: BEACH_STRUCTURES.skateBowl.z - BEACH_STRUCTURES.skateBowl.halfZ,
-    maxZ: BEACH_STRUCTURES.skateBowl.z + BEACH_STRUCTURES.skateBowl.halfZ,
-  });
-  boxes.push({
-    minX: BEACH_STRUCTURES.keeperHouse.x - BEACH_STRUCTURES.keeperHouse.halfX,
-    maxX: BEACH_STRUCTURES.keeperHouse.x + BEACH_STRUCTURES.keeperHouse.halfX,
-    minZ: BEACH_STRUCTURES.keeperHouse.z - BEACH_STRUCTURES.keeperHouse.halfZ,
-    maxZ: BEACH_STRUCTURES.keeperHouse.z + BEACH_STRUCTURES.keeperHouse.halfZ,
-  });
   circles.push({ x: CAPE_LIGHTHOUSE.x, z: CAPE_LIGHTHOUSE.z, radius: CAPE_LIGHTHOUSE.towerRadius + 0.35 });
 
-  // Nature reserve ranger watchtower, lakeside boathouse & campfire ring
+  // Nature reserve ranger watchtower, lakeside gazebo picnic table, boathouse & campfire ring
+  circles.push({
+    x: RESERVE_STRUCTURES.lakeGazebo.x,
+    z: RESERVE_STRUCTURES.lakeGazebo.z,
+    radius: RESERVE_STRUCTURES.lakeGazebo.tableRadius,
+  });
   boxes.push({
     minX: RESERVE_STRUCTURES.watchtower.x - RESERVE_STRUCTURES.watchtower.halfX,
     maxX: RESERVE_STRUCTURES.watchtower.x + RESERVE_STRUCTURES.watchtower.halfX,

@@ -8,6 +8,7 @@ import {
   COUNTRYSIDE_ROADS,
   COUNTRYSIDE_VILLAS,
   EMERALD_LAKE,
+  ESTATE_STRUCTURES,
   isOpenCityGateway,
   OCEAN_HIGHWAY_X,
   OCEAN_PIER,
@@ -156,9 +157,17 @@ test("beaches, ocean pier, country villas, and emerald lake dock have accurate w
     }
   }
   assert.equal(isWalkable(COUNTRY_BARN.x, COUNTRY_BARN.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(ESTATE_STRUCTURES.winery.x, ESTATE_STRUCTURES.winery.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(ESTATE_STRUCTURES.winery.x - 8, ESTATE_STRUCTURES.winery.z, PLAYER_RADIUS, null, "full"), true, "winery pergola tasting patio is walkable");
+  assert.equal(isWalkable(ESTATE_STRUCTURES.farmstand.x, ESTATE_STRUCTURES.farmstand.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(ESTATE_STRUCTURES.corral.x, ESTATE_STRUCTURES.corral.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(ESTATE_STRUCTURES.tractor.x, ESTATE_STRUCTURES.tractor.z, PLAYER_RADIUS, null, "full"), false);
   assert.equal(isWalkable(CAPE_LIGHTHOUSE.x, CAPE_LIGHTHOUSE.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(BEACH_STRUCTURES.capeCafe.x, BEACH_STRUCTURES.capeCafe.z, PLAYER_RADIUS, null, "full"), false);
   assert.equal(isWalkable(BEACH_STRUCTURES.beachBar.x, BEACH_STRUCTURES.beachBar.z, PLAYER_RADIUS, null, "full"), false);
   assert.equal(isWalkable(RESERVE_STRUCTURES.watchtower.x, RESERVE_STRUCTURES.watchtower.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(RESERVE_STRUCTURES.lakeGazebo.x, RESERVE_STRUCTURES.lakeGazebo.z, PLAYER_RADIUS, null, "full"), false);
+  assert.equal(isWalkable(RESERVE_STRUCTURES.lakeGazebo.x, RESERVE_STRUCTURES.lakeGazebo.z - 3.2, PLAYER_RADIUS, null, "full"), true, "lakeside gazebo perimeter stays walkable");
 
   // Terrain drops below sea level under the ocean while keeping far eastern ridges elevated
   assert.ok(outskirtsHeight(-420, -350) < -1.5, "ocean basin floor must sit below sea level");
