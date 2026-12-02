@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   BEACH_STRUCTURES,
+  BOAT_MOORING,
   CAPE_LIGHTHOUSE,
   COUNTRY_BARN,
   COUNTRYSIDE_PARKING_BAYS,
@@ -9,6 +10,8 @@ import {
   COUNTRYSIDE_VILLAS,
   EMERALD_LAKE,
   ESTATE_STRUCTURES,
+  isInsideEmeraldLakeBoatRegion,
+  isInsideCountrysideWalkRegion,
   isOpenCityGateway,
   OCEAN_HIGHWAY_X,
   OCEAN_PIER,
@@ -18,6 +21,8 @@ import {
 import { isDriveable } from "../src/game/world.ts";
 import { outskirtsHeight } from "../src/game/outskirts.ts";
 import {
+  canEnterBoat,
+  findBoatExitPosition,
   findCarExitPosition,
   groundHeightAt,
   isWalkable,
@@ -239,4 +244,38 @@ test("lake reserve visitor chalet and teardrop camper trailer block on-foot coll
   // District mode keeps them fully absent
   assert.equal(isWalkable(chalet.x, chalet.z, PLAYER_RADIUS, null, "district"), false);
   assert.equal(isWalkable(camper.x, camper.z, PLAYER_RADIUS, null, "district"), false);
+});
+
+test("playable motorboat: water region, mooring and boarding rules", () => {
+  // Open water is navigable
+  assert.equal(isInsideEmeraldLakeBoatRegion(EMERALD_LAKE.x, EMERALD_LAKE.z), true, "lake centre is navigable");
+  assert.equal(isInsideEmeraldLakeBoatRegion(BOAT_MOORING.x, BOAT_MOORING.z, 1.35), true, "mooring stays legal for the hull radius");
+
+  // The dock, gangway, swim raft, waterfall deck and its ramp are not
+  assert.equal(isInsideEmeraldLakeBoatRegion(EMERALD_LAKE.dockMinX + 1, EMERALD_LAKE.z), false, "dock is not navigable");
+  assert.equal(isInsideEmeraldLakeBoatRegion(301.5, -344), false, "pontoon gangway is not navigable");
+  const raftX = (EMERALD_LAKE.raftMinX + EMERALD_LAKE.raftMaxX) / 2;
+  const raftZ = (EMERALD_LAKE.raftMinZ + EMERALD_LAKE.raftMaxZ) / 2;
+  assert.equal(isInsideEmeraldLakeBoatRegion(raftX, raftZ), false, "swim raft is not navigable");
+  const wd = RESERVE_STRUCTURES.waterfallDeck;
+  assert.equal(isInsideEmeraldLakeBoatRegion((wd.minX + wd.maxX) / 2, (wd.minZ + wd.maxZ) / 2), false, "waterfall deck is not navigable");
+  assert.equal(isInsideEmeraldLakeBoatRegion(331, -310), false, "boardwalk ramp is not navigable");
+
+  // Dry land and the city far outside the lake are not navigable either
+  assert.equal(isInsideEmeraldLakeBoatRegion(318, -290), false, "lake shore blocks the hull");
+  assert.equal(isInsideEmeraldLakeBoatRegion(0, 0), false, "city blocks the hull");
+
+  // Boarding shell: standing on the dock edge is close enough to step aboard
+  assert.equal(canEnterBoat(296.5, EMERALD_LAKE.z + EMERALD_LAKE.dockHalfWidth, BOAT_MOORING.x, BOAT_MOORING.z, BOAT_MOORING.heading), true);
+  assert.equal(canEnterBoat(318, -340, BOAT_MOORING.x, BOAT_MOORING.z, BOAT_MOORING.heading), false, "mid-lake is out of reach");
+
+  // Stepping off is only possible near dry ground/the dock, never mid-lake
+  const nearDock = findBoatExitPosition(BOAT_MOORING.x, BOAT_MOORING.z, BOAT_MOORING.heading, "full");
+  assert.ok(nearDock, "boat at the mooring offers at least one walkable exit spot");
+  assert.equal(isWalkable(nearDock.x, nearDock.z, PLAYER_RADIUS, null, "full"), true);
+  assert.equal(findBoatExitPosition(EMERALD_LAKE.x, EMERALD_LAKE.z, 0, "full"), null, "mid-lake exit would be swimming");
+
+  // District mode has no lake and therefore no boating
+  assert.equal(findBoatExitPosition(BOAT_MOORING.x, BOAT_MOORING.z, BOAT_MOORING.heading, "district"), null);
+  assert.equal(isInsideCountrysideWalkRegion(BOAT_MOORING.x, BOAT_MOORING.z, PLAYER_RADIUS, "district"), false);
 });

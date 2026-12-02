@@ -19,6 +19,7 @@ interface RouteMapProps {
   player: Point;
   heading: number;
   parkedCar?: { x: number; z: number; heading: number } | null;
+  parkedBoat?: { x: number; z: number; heading: number } | null;
   route: Route | null;
   selectedId: string | null;
   discovered: readonly string[];
@@ -31,6 +32,7 @@ export function RouteMap({
   player,
   heading,
   parkedCar = null,
+  parkedBoat = null,
   route,
   selectedId,
   discovered,
@@ -215,6 +217,11 @@ export function RouteMap({
         <g transform={`translate(${parkedCar.x} ${parkedCar.z}) rotate(${-parkedCar.heading * 180 / Math.PI})`}>
           <rect x="-4" y="-6.5" width="8" height="13" rx="2.5" fill="#f4c47c" stroke="#182b2b" strokeWidth="1.6" />
           <rect x="-2.4" y="-3.2" width="4.8" height="4.2" rx="1" fill="#182b2b" />
+        </g>
+      )}
+      {parkedBoat && (
+        <g transform={`translate(${parkedBoat.x} ${parkedBoat.z}) rotate(${-parkedBoat.heading * 180 / Math.PI})`}>
+          <path d="M 0 -8 L 3.6 6 L 0 3.8 L -3.6 6 Z" fill="#3fb9d4" stroke="#182b2b" strokeWidth="1.5" />
         </g>
       )}
       <g transform={`translate(${player.x} ${player.z}) rotate(${-heading * 180 / Math.PI})`}>

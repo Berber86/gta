@@ -669,3 +669,54 @@ export function findCarExitPosition(
 
   return pushOut(carX, carZ, PLAYER_RADIUS, vehicle, scope);
 }
+
+/** Motorboat shell size (half extents) for boarding and exit checks. */
+export const BOAT_HALF_WIDTH = 1.05;
+export const BOAT_HALF_LENGTH = 2.45;
+export const ENTER_BOAT_SHELL_DISTANCE = 1.9;
+
+/** True when the walking player is close enough to the motorboat to step aboard. */
+export function canEnterBoat(
+  playerX: number,
+  playerZ: number,
+  boatX: number,
+  boatZ: number,
+  boatHeading: number,
+  maxShellDistance = ENTER_BOAT_SHELL_DISTANCE,
+): boolean {
+  if (![playerX, playerZ, boatX, boatZ, boatHeading, maxShellDistance].every(Number.isFinite)) return false;
+  const { localX, localZ } = worldToCarLocal(playerX, playerZ, { x: boatX, z: boatZ, heading: boatHeading });
+  const nearestX = clamp(localX, -BOAT_HALF_WIDTH, BOAT_HALF_WIDTH);
+  const nearestZ = clamp(localZ, -BOAT_HALF_LENGTH, BOAT_HALF_LENGTH);
+  return Math.hypot(localX - nearestX, localZ - nearestZ) <= maxShellDistance;
+}
+
+/**
+ * Pick a shore/dockside spot to step off the motorboat. The boat can only
+ * float on open Emerald Lake water, so any walkable point is dry land or the
+ * boardwalk — the search walks the 16 compass directions outward from the hull.
+ * Returns null when the player would have to swim for it.
+ */
+export function findBoatExitPosition(
+  boatX: number,
+  boatZ: number,
+  boatHeading: number,
+  scope: WorldScope = "full",
+): { x: number; z: number } | null {
+  const vehicle: VehiclePose = { x: boatX, z: boatZ, heading: boatHeading };
+  const distances = [2.4, 3.1, 3.8, 4.5, 5.2, 6.0];
+  // Prefer stepping off the stern/bow or the dock-facing side
+  const preferred = [boatHeading, boatHeading + Math.PI, boatHeading + Math.PI / 2, boatHeading - Math.PI / 2];
+  const directions = [...preferred, ...Array.from({ length: 16 }, (_, i) => (i / 16) * Math.PI * 2)];
+  for (const radius of distances) {
+    for (const angle of directions) {
+      // Heading convention: forward is -Z rotated by heading
+      const wx = boatX - Math.sin(angle) * radius;
+      const wz = boatZ - Math.cos(angle) * radius;
+      if (isWalkable(wx, wz, PLAYER_RADIUS, vehicle, scope)) {
+        return { x: wx, z: wz };
+      }
+    }
+  }
+  return null;
+}

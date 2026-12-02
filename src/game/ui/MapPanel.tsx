@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { car, focusPosition, useGame } from "../store";
+import { boat, car, focusPosition, useGame } from "../store";
 import { destinationsForScope, findDestination } from "../navigation/destinations";
 import { useNavigation } from "../navigation/store";
 import { formatDistance, findRoute } from "../navigation/routing";
@@ -32,6 +32,7 @@ export function MapPanel() {
   const focus = focusPosition();
   const position = { x: focus.x, z: focus.z };
   const parkedCar = playerMode === "walking" ? { x: car.x, z: car.z, heading: car.heading } : null;
+  const parkedBoat = playerMode !== "boating" && worldScope === "full" ? { x: boat.x, z: boat.z, heading: boat.heading } : null;
   const preview = destination ? findRoute(position, destination, worldScope) : null;
 
   const navigate = () => {
@@ -42,7 +43,7 @@ export function MapPanel() {
   return (
     <Modal
       title={worldScope === "district" ? "Карта квартала" : "Карта города"}
-      subtitle={playerMode === "walking" ? "Исследование · пешком" : "Исследование · свободная езда"}
+      subtitle={playerMode === "walking" ? "Исследование · пешком" : playerMode === "boating" ? "Исследование · на лодке" : "Исследование · свободная езда"}
       onClose={close}
       className="map-modal"
     >
@@ -52,6 +53,7 @@ export function MapPanel() {
             player={position}
             heading={focus.heading}
             parkedCar={parkedCar}
+            parkedBoat={parkedBoat}
             route={activeId === destination?.id ? route : preview}
             selectedId={destination?.id ?? null}
             discovered={discovered}

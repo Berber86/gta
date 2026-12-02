@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { City } from "./City";
 import { Outskirts } from "./Outskirts";
 import { PlayerCar } from "./PlayerCar";
+import { PlayerBoat } from "./PlayerBoat";
 import { PlayerCharacter } from "./PlayerCharacter";
 import { Traffic } from "./Traffic";
 import { Pedestrians } from "./cityLife/Pedestrians";
@@ -136,6 +137,7 @@ function Lighting({ profile, tier }: { profile: AtmosphereProfile; tier: Quality
       />
       <SkyFill profile={profile} />
       <ambientLight intensity={profile.ambientIntensity} color={profile.ambientColor} />
+      <PlayerBoat />
       <PlayerCar headlights={quality.pointLights.headlights} />
       <PlayerCharacter />
     </>

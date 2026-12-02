@@ -57,6 +57,7 @@ import {
   AlpineWildlifeAndFireflies,
   EmeraldLakeBridgesAndSwimRaft,
 } from "./EmeraldLakeShowcase";
+import { Rowboat } from "./LakeBoats";
 
 const dummy = new THREE.Object3D();
 const tint = new THREE.Color();
@@ -2432,8 +2433,6 @@ function CountryRanchAndVineyard({ windowEmission }: { windowEmission: number })
 
 function EmeraldLakeAndReserve({ windowEmission, lampEmissive }: { windowEmission: number; lampEmissive: number }) {
   const quality = useQuality();
-  const boat1Ref = useRef<THREE.Group>(null);
-  const boat2Ref = useRef<THREE.Group>(null);
   const flameRef = useRef<THREE.Mesh>(null);
   const plankTex = useMemo(() => {
     const t = createProceduralPlankTexture();
@@ -2446,14 +2445,6 @@ function EmeraldLakeAndReserve({ windowEmission, lampEmissive }: { windowEmissio
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
-    if (boat1Ref.current) {
-      boat1Ref.current.position.y = 0.04 + Math.sin(t * 1.6) * 0.04;
-      boat1Ref.current.rotation.z = Math.sin(t * 1.2) * 0.04;
-    }
-    if (boat2Ref.current) {
-      boat2Ref.current.position.y = 0.04 + Math.cos(t * 1.45 + 1.1) * 0.04;
-      boat2Ref.current.rotation.z = Math.cos(t * 1.1 + 0.8) * 0.04;
-    }
     if (flameRef.current) {
       const f = 0.92 + Math.sin(t * 11.3) * 0.1 + Math.cos(t * 17.1) * 0.06;
       flameRef.current.scale.set(f, 0.88 + Math.sin(t * 14.2) * 0.16, f);
@@ -2513,28 +2504,20 @@ function EmeraldLakeAndReserve({ windowEmission, lampEmissive }: { windowEmissio
             emissiveIntensity={0.55 + lampEmissive * 1.7}
           />
         </mesh>
+        {/* Mooring cleat where the motorboat's line ties off (north edge, mid-dock) */}
+        <mesh position={[296.6, EMERALD_LAKE.dockY + 0.02, EMERALD_LAKE.z + 2.12]} castShadow>
+          <boxGeometry args={[0.34, 0.055, 0.09]} />
+          <meshStandardMaterial color="#2c343b" metalness={0.65} roughness={0.35} />
+        </mesh>
+        <mesh position={[296.6, EMERALD_LAKE.dockY + 0.045, EMERALD_LAKE.z + 2.12]}>
+          <boxGeometry args={[0.07, 0.05, 0.13]} />
+          <meshStandardMaterial color="#414b54" metalness={0.65} roughness={0.35} />
+        </mesh>
       </group>
 
-      <group ref={boat1Ref} position={[294.5, 0.04, EMERALD_LAKE.z - 5.2]} rotation-y={0.25}>
-        <mesh castShadow>
-          <boxGeometry args={[3.4, 0.48, 1.35]} />
-          <meshStandardMaterial color="#8d5534" roughness={0.82} />
-        </mesh>
-        <mesh position={[0, 0.2, 0]}>
-          <boxGeometry args={[2.9, 0.25, 1.05]} />
-          <meshStandardMaterial color="#52331f" roughness={0.88} />
-        </mesh>
-      </group>
-      <group ref={boat2Ref} position={[302, 0.04, EMERALD_LAKE.z + 4.4]} rotation-y={-0.38}>
-        <mesh castShadow>
-          <boxGeometry args={[3.4, 0.48, 1.35]} />
-          <meshStandardMaterial color="#3c6f7d" roughness={0.8} />
-        </mesh>
-        <mesh position={[0, 0.2, 0]}>
-          <boxGeometry args={[2.9, 0.25, 1.05]} />
-          <meshStandardMaterial color="#4e3826" roughness={0.88} />
-        </mesh>
-      </group>
+      {/* Sculpted moored rowboats: cedar double-ender + painted teal skiff */}
+      <Rowboat hull="#8d5534" trim="#4c3320" interior="#5e4028" position={[291.2, 0.07, -346.3]} yaw={0.34} phase={0} />
+      <Rowboat hull="#3c6f7d" trim="#24424c" interior="#2a3d44" position={[308.2, 0.07, -333.4]} yaw={-0.42} phase={2.3} />
 
       <group position={[RESERVE_STRUCTURES.watchtower.x, 0, RESERVE_STRUCTURES.watchtower.z]}>
         {[

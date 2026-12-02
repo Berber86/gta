@@ -279,8 +279,8 @@ function useKeyboard() {
         e.preventDefault();
         return;
       }
-      if (state.playerMode === "driving") {
-        if (e.code === "KeyH") {
+      if (state.playerMode === "driving" || state.playerMode === "boating") {
+        if (e.code === "KeyH" && state.playerMode === "driving") {
           if (!e.repeat) {
             soundEngine.unlock();
             soundEngine.playHorn();
@@ -340,14 +340,20 @@ function StatusCard({ damage }: { damage: number }) {
   const mapZ = useGame((s) => s.mapZ);
   const carMapX = useGame((s) => s.carMapX);
   const carMapZ = useGame((s) => s.carMapZ);
+
   const canEnterCar = useGame((s) => s.canEnterCar);
+  const canEnterBoat = useGame((s) => s.canEnterBoat);
   const unit = useSettings((s) => s.preferences.unit);
 
   const walking = playerMode === "walking";
-  const pct = Math.min(speed / (walking ? 24 : 190), 1);
+  const boating = playerMode === "boating";
+  const pct = Math.min(speed / (walking ? 24 : boating ? 50 : 190), 1);
   const r = 34;
   const c = 2 * Math.PI * r;
   const distToCar = Math.hypot(carMapX - mapX, carMapZ - mapZ);
+  const knots = Math.round((speed / 3.6) * 1.94384);
+  const speedLabel = boating ? String(knots) : displaySpeed(speed, unit);
+  const unitLabel = boating ? "уз" : unit === "mph" ? "миль/ч" : "км/ч";
 
   return (
     <div className="hud-card hud-status-card flex items-center gap-2 sm:gap-3">
@@ -359,7 +365,7 @@ function StatusCard({ damage }: { damage: number }) {
             cy="45"
             r={r}
             fill="none"
-            stroke={walking ? "#78ebe0" : pct > 0.8 ? "#ff5a3c" : "#ffd166"}
+            stroke={walking ? "#78ebe0" : boating ? "#6fd3e7" : pct > 0.8 ? "#ff5a3c" : "#ffd166"}
             strokeWidth="6"
             strokeDasharray={`${c * 0.75 * pct} ${c}`}
             strokeLinecap="round"
@@ -367,11 +373,22 @@ function StatusCard({ damage }: { damage: number }) {
           />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="hud-status-card__speed text-base sm:text-xl font-black tabular-nums text-white drop-shadow leading-none">{displaySpeed(speed, unit)}</span>
-          <span className="text-[8px] uppercase tracking-widest text-white/60">{unit === "mph" ? "миль/ч" : "км/ч"}</span>
+          <span className="hud-status-card__speed text-base sm:text-xl font-black tabular-nums text-white drop-shadow leading-none">{speedLabel}</span>
+          <span className="text-[8px] uppercase tracking-widest text-white/60">{unitLabel}</span>
         </div>
       </div>
-      {walking ? (
+      {boating ? (
+        <div className="hud-status-card__meta flex flex-col gap-0.5 min-w-[72px]">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[9px] uppercase tracking-[.12em] text-sky-200/85">Лодка</span>
+            <span className="text-[10px] font-bold tabular-nums text-white/85">{speed > 18 ? "Под мотором" : speed > 1 ? "Ход" : "Дрейф"}</span>
+          </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[9px] uppercase tracking-[.12em] text-white/60">F — причал</span>
+            <span className="text-[10px] font-bold text-teal-300">Выйти</span>
+          </div>
+        </div>
+      ) : walking ? (
         <div className="hud-status-card__meta flex flex-col gap-0.5 min-w-[68px]">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[9px] uppercase tracking-[.12em] text-teal-200/80">Пешком</span>
@@ -383,6 +400,12 @@ function StatusCard({ damage }: { damage: number }) {
               {canEnterCar ? "Рядом" : formatDistance(distToCar)}
             </span>
           </div>
+          {canEnterBoat && (
+            <div className="flex items-baseline justify-between gap-2 border-t border-white/10 pt-0.5">
+              <span className="text-[9px] uppercase tracking-[.12em] text-sky-200/85">Лодка</span>
+              <span className="text-[10px] font-bold text-teal-300">Рядом</span>
+            </div>
+          )}
         </div>
       ) : (
         <div className="hud-status-card__meta flex flex-col gap-1 min-w-[70px]">
@@ -414,6 +437,8 @@ function MiniMap() {
   const carX = useGame((s) => s.carMapX);
   const carZ = useGame((s) => s.carMapZ);
   const carHeading = useGame((s) => s.carMapHeading);
+  const boatX = useGame((s) => s.boatMapX);
+  const boatZ = useGame((s) => s.boatMapZ);
   const route = useNavigation((s) => s.route);
   const halfWidth = halfWidthForScope(worldScope);
   const roadStart = roadStartForScope(worldScope);
@@ -434,7 +459,7 @@ function MiniMap() {
   );
   return <div className="hud-card hud-card--map !p-0 overflow-hidden !rounded-xl">
     <div className="hud-map__title px-2 pt-1 pb-0.5 flex items-center justify-between gap-2 text-[9px] uppercase tracking-[.18em] text-amber-200/95 bg-slate-950/55 border-b border-white/10">
-      <span>{worldScope === "district" ? "Квартал" : "Город"} · {playerMode === "walking" ? "пешком" : "свободная езда"}</span>
+      <span>{worldScope === "district" ? "Квартал" : "Город"} · {playerMode === "walking" ? "пешком" : playerMode === "boating" ? "на лодке" : "свободная езда"}</span>
       <span className="text-[8px] font-black text-emerald-300/90 tracking-widest">С</span>
     </div>
     <svg className="hud-map__svg w-24 h-[68px] sm:w-28 sm:h-20 block" viewBox={`${x - 85} ${z - 70} 170 140`} aria-label="Карта ближайших улиц">
@@ -567,6 +592,11 @@ function MiniMap() {
           <rect x="-2" y="-2.5" width="4" height="3.2" rx="0.8" fill="#1c2829" />
         </g>
       )}
+      {(playerMode === "walking" || playerMode === "driving") && worldScope === "full" && (
+        <g transform={`translate(${boatX} ${boatZ})`}>
+          <path d="M 0 -4 L 2.8 3 L 0 2.1 L -2.8 3 Z" fill="#7ee6ff" stroke="#1c2829" strokeWidth="1.1" />
+        </g>
+      )}
       <g transform={`translate(${x} ${z}) rotate(${-heading * 180 / Math.PI})`}><path d="M 0 -7 L 5 5 L 0 3 L -5 5 Z" fill="#fff" stroke="#1c2829" strokeWidth="1.1" /></g>
     </svg>
   </div>;
@@ -576,6 +606,33 @@ function VehicleActionButton() {
   const playerMode = useGame((s) => s.playerMode);
   const canExitCar = useGame((s) => s.canExitCar);
   const canEnterCar = useGame((s) => s.canEnterCar);
+  const canExitBoat = useGame((s) => s.canExitBoat);
+  const canEnterBoat = useGame((s) => s.canEnterBoat);
+  const speedKmh = useGame((s) => s.speedKmh);
+
+  if (playerMode === "boating") {
+    return (
+      <button
+        type="button"
+        disabled={!canExitBoat}
+        onClick={(e) => {
+          useGame.getState().exitBoat();
+          e.currentTarget.blur();
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        aria-label={canExitBoat ? "Причалить и выйти из лодки" : speedKmh <= 16 ? "Подойдите к берегу или причалу" : "Снизьте ход, чтобы выйти из лодки"}
+        className={`hud-vehicle-btn select-none touch-none flex items-center gap-1.5 px-3.5 h-10 sm:h-11 rounded-xl border text-xs font-extrabold tracking-wider shadow-lg shadow-black/40 transition-all ${
+          canExitBoat
+            ? "border-sky-300/55 bg-sky-950/85 text-white active:scale-95 hover:bg-sky-900/90 cursor-pointer"
+            : "border-white/10 bg-black/35 text-white/40 cursor-not-allowed"
+        }`}
+      >
+        <span aria-hidden>⚓</span>
+        <span>{canExitBoat ? "ВЫЙТИ" : speedKmh <= 16 ? "ИЩИТЕ БЕРЕГ" : "ТИШЕ ХОД"}</span>
+        <span className="hud-key-hint">F</span>
+      </button>
+    );
+  }
 
   if (playerMode === "driving") {
     return (
@@ -597,6 +654,25 @@ function VehicleActionButton() {
         <span aria-hidden>🚪</span>
         <span>{canExitCar ? "ВЫЙТИ" : "МЕДЛЕННЕЕ"}</span>
         <span className="hud-key-hint">F</span>
+      </button>
+    );
+  }
+
+  if (canEnterBoat) {
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          useGame.getState().enterBoat();
+          e.currentTarget.blur();
+        }}
+        onContextMenu={(e) => e.preventDefault()}
+        aria-label="Сесть в моторную лодку у пирса"
+        className="hud-vehicle-btn select-none touch-none flex items-center gap-1.5 px-4 h-11 sm:h-12 rounded-xl border border-sky-300/70 bg-sky-500/85 text-slate-950 text-xs font-black tracking-wider shadow-lg shadow-sky-900/50 active:scale-95 transition-transform cursor-pointer"
+      >
+        <span aria-hidden>⛵</span>
+        <span>В ЛОДКУ</span>
+        <span className="hud-key-hint hud-key-hint--dark">F</span>
       </button>
     );
   }
@@ -744,6 +820,31 @@ export function HUD() {
         </div>
       )}
 
+      {/* touch controls: boating */}
+      {phase === "playing" && !paused && playerMode === "boating" && showTouch && (
+        <div className="game-hud__touch pointer-events-none">
+          <div className="game-hud__touch-left pointer-events-auto">
+            <TouchButton k="left" className="w-20 h-20 sm:w-24 sm:h-24 text-4xl">
+              ◀
+            </TouchButton>
+            <TouchButton k="right" className="w-20 h-20 sm:w-24 sm:h-24 text-4xl">
+              ▶
+            </TouchButton>
+          </div>
+          <div className="game-hud__touch-right pointer-events-auto">
+            <VehicleActionButton />
+            <div className="flex items-end gap-2.5">
+              <TouchButton k="stop" className="w-20 h-16 sm:w-24 sm:h-20 text-xs font-bold tracking-widest !bg-sky-600/35 border-sky-300/40">
+                РЕВЕРС
+              </TouchButton>
+              <TouchButton k="gas" className="w-24 h-24 sm:w-28 sm:h-28 text-xs font-bold tracking-widest !bg-sky-500/40 border-sky-300/40">
+                ХОД
+              </TouchButton>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* touch controls: walking */}
       {phase === "playing" && !paused && playerMode === "walking" && showTouch && (
         <div className="game-hud__touch pointer-events-none">
@@ -830,7 +931,7 @@ export function HUD() {
             >
               В ПУТЬ
             </button>
-            <div className="mt-4 text-[11px] text-white/50">Телефон: держите горизонтально · руль/джойстик, ВЫЙТИ/СЕСТЬ · ПК: WASD / стрелки, Shift — бег, F — авто, H — гудок, M — карта</div>
+            <div className="mt-4 text-[11px] text-white/50">Телефон: держите горизонтально · руль/джойстик, ВЫЙТИ/СЕСТЬ · ПК: WASD / стрелки, Shift — бег, F — авто и лодка, H — гудок, M — карта</div>
             <button className="menu-settings" onClick={() => useGame.getState().setSettingsOpen(true)}>Настройки</button>
           </div>
         </div>

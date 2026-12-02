@@ -15,6 +15,7 @@ export const WALK_MIN_SPEED = 1.6; // m/s (~5.8 km/h)
 export const JOG_SPEED = 3.8; // m/s (~13.7 km/h)
 export const SPRINT_SPEED = 6.3; // m/s (~22.7 km/h)
 export const EXIT_CAR_MAX_SPEED = 8.0; // m/s (~28.8 km/h)
+export const EXIT_BOAT_MAX_SPEED = 4.5; // m/s (~8.7 knots)
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * clamp(t, 0, 1);

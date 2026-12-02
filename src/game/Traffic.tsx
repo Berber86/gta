@@ -258,7 +258,7 @@ function NpcCar({
         }
       } else {
         const trafficLead = findLeadVehicle(npc, activeList);
-        const playerObstacle = state.playerMode === "walking" || Math.abs(car.speed) < npc.speed + 2.5
+        const playerObstacle = state.playerMode !== "driving" || Math.abs(car.speed) < npc.speed + 2.5
           ? parkedLeadFor(npc, car)
           : null;
         const lead = !playerObstacle || (trafficLead && trafficLead.distance < playerObstacle.distance)

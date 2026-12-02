@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import { car, player, useGame } from "./store";
+import { car, boat, player, useGame } from "./store";
 import { traffic } from "./Traffic";
 import { useNavigation } from "./navigation/store";
 import { useQuality } from "./performance/QualityContext";
@@ -14,7 +14,7 @@ import { createHeroTextures } from "./player/heroTextures";
 import { createHeroRig } from "./player/heroRig";
 import { computeHeroPose } from "./player/heroPose";
 import { computeWalkIntent, walkInput, walkInputManager } from "./player/walkControls";
-import { canEnterVehicle, groundHeightAt, isWalkable, PLAYER_RADIUS, resolveWalkMove, shopRoomAt } from "./player/walkable";
+import { canEnterBoat, canEnterVehicle, groundHeightAt, isWalkable, PLAYER_RADIUS, resolveWalkMove, shopRoomAt } from "./player/walkable";
 import { clearAlongRay } from "./player/cameraRay";
 import type { WorldScope } from "./world";
 import {
@@ -72,6 +72,8 @@ export function PlayerCharacter() {
   const root = useRef<THREE.Group>(null);
   const carRing = useRef<THREE.Group>(null);
   const carRingMat = useRef<THREE.MeshBasicMaterial>(null);
+  const boatRing = useRef<THREE.Group>(null);
+  const boatRingMat = useRef<THREE.MeshBasicMaterial>(null);
   const ringTex = useMemo(() => createBoardingRingTexture(), []);
   useLayoutEffect(() => () => ringTex?.dispose(), [ringTex]);
   const { camera } = useThree();
@@ -125,6 +127,18 @@ export function PlayerCharacter() {
         if (carRingMat.current) {
           carRingMat.current.color.set(st.canEnterCar ? "#8fe3d5" : "#e8c47d");
           carRingMat.current.opacity = st.canEnterCar ? 0.36 : 0.16;
+        }
+      }
+    }
+    if (boatRing.current) {
+      boatRing.current.visible = walkingMode && st.worldScope === "full";
+      if (boatRing.current.visible) {
+        boatRing.current.position.set(boat.x, 0.02, boat.z);
+        const pulse = 1 + Math.sin(clock.elapsedTime * 3.1 + 1.2) * 0.04;
+        boatRing.current.scale.set(pulse, 1, pulse);
+        if (boatRingMat.current) {
+          boatRingMat.current.color.set(st.canEnterBoat ? "#7ee6ff" : "#d8c287");
+          boatRingMat.current.opacity = st.canEnterBoat ? 0.42 : 0.14;
         }
       }
     }
@@ -233,7 +247,8 @@ export function PlayerCharacter() {
       hudTimer.current += dt;
       if (hudTimer.current >= 0.1 || canEnter !== st.canEnterCar) {
         hudTimer.current = 0;
-        st.updateWalking(Math.round(actualSpeed * 3.6), player.x, player.z, player.heading, canEnter);
+        const canEnterB = st.worldScope === "full" ? canEnterBoat(player.x, player.z, boat.x, boat.z, boat.heading) : false;
+        st.updateWalking(Math.round(actualSpeed * 3.6), player.x, player.z, player.heading, canEnter, canEnterB);
         // Which shop is the player standing in, for the plaque over the HUD.
         const room = shopRoomAt(player.x, player.z);
         const shopKey = room ? `${room.name}|${room.kind}` : null;
@@ -330,6 +345,22 @@ export function PlayerCharacter() {
           />
         </mesh>
       </group>
+      <group ref={boatRing} visible={false}>
+        <mesh rotation-x={-Math.PI / 2}>
+          <planeGeometry args={[6.6, 6.6]} />
+          <meshBasicMaterial
+            ref={boatRingMat}
+            map={ringTex}
+            color="#7ee6ff"
+            transparent
+            opacity={0.4}
+            depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-3}
+          />
+        </mesh>
+      </group>
+      
     </>
   );
 }

@@ -534,6 +534,54 @@ export function isInsideEmeraldLakeWater(x: number, z: number, radius = 0): bool
   return dx * dx + dz * dz < 1;
 }
 
+/** Mooring for the playable motorboat at the north edge of the fishing dock. */
+export const BOAT_MOORING: { x: number; z: number; heading: number } = { x: 296.5, z: -334.2, heading: -0.35 };
+
+/** Navigable surface for the motorboat: open emerald water only, never over the
+ * fishing dock, gangway, swim raft, waterfall deck or its boardwalk ramp. */
+const BOAT_EXCLUSION_BOXES = [
+  {
+    minX: EMERALD_LAKE.dockMinX - 0.8,
+    maxX: EMERALD_LAKE.dockMaxX + 0.8,
+    minZ: EMERALD_LAKE.z - EMERALD_LAKE.dockHalfWidth - 0.7,
+    maxZ: EMERALD_LAKE.z + EMERALD_LAKE.dockHalfWidth + 0.7,
+  },
+  { minX: 299.5, maxX: 303.5, minZ: -346.5, maxZ: -340 },
+  {
+    minX: EMERALD_LAKE.raftMinX - 0.7,
+    maxX: EMERALD_LAKE.raftMaxX + 0.7,
+    minZ: EMERALD_LAKE.raftMinZ - 0.7,
+    maxZ: EMERALD_LAKE.raftMaxZ + 0.7,
+  },
+  {
+    minX: RESERVE_STRUCTURES.waterfallDeck.minX - 0.7,
+    maxX: RESERVE_STRUCTURES.waterfallDeck.maxX + 0.7,
+    minZ: RESERVE_STRUCTURES.waterfallDeck.minZ - 0.7,
+    maxZ: RESERVE_STRUCTURES.waterfallDeck.maxZ + 0.7,
+  },
+  {
+    minX: 325,
+    maxX: 336,
+    minZ: -319,
+    maxZ: -295,
+  },
+] as const;
+
+/** True if a hull of `radius` can float at `(x, z)` on Emerald Lake. */
+export function isInsideEmeraldLakeBoatRegion(x: number, z: number, radius = 0): boolean {
+  const rx = Math.max(1, EMERALD_LAKE.radiusX - 2.1 - radius);
+  const rz = Math.max(1, EMERALD_LAKE.radiusZ - 2.1 - radius);
+  const dx = (x - EMERALD_LAKE.x) / rx;
+  const dz = (z - EMERALD_LAKE.z) / rz;
+  if (dx * dx + dz * dz >= 1) return false;
+  for (const b of BOAT_EXCLUSION_BOXES) {
+    if (x > b.minX - radius && x < b.maxX + radius && z > b.minZ - radius && z < b.maxZ + radius) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** Walkable outer regions in `"full"` city mode outside the urban block perimeter. */
 export function isInsideCountrysideWalkRegion(x: number, z: number, radius = 0, scope: WorldScope = "full"): boolean {
   if (scope !== "full") return false;
