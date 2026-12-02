@@ -147,7 +147,7 @@ export function PlayerBoat() {
     const bob = Math.sin(t * 1.35 + bobPhase.current) * 0.045 + Math.sin(t * 0.82 + bobPhase.current * 1.7) * 0.03;
     const speedF = Math.min(Math.abs(boat.speed) / MAX_SPEED, 1);
     if (g) {
-      g.position.set(boat.x, 0.16 + bob, boat.z);
+      g.position.set(boat.x, 0.34 + bob, boat.z);
       g.rotation.y = boat.heading;
       g.rotation.z = THREE.MathUtils.damp(g.rotation.z, isBoating ? -steerIn * speedF * 0.13 : Math.sin(t * 1.1) * 0.02, 5, dt);
       g.rotation.x = THREE.MathUtils.damp(
@@ -162,7 +162,7 @@ export function PlayerBoat() {
     if (ropeRef.current) {
       const bowX = boat.x - Math.sin(boat.heading) * (MOTORBOAT_LENGTH / 2 - 0.4);
       const bowZ = boat.z - Math.cos(boat.heading) * (MOTORBOAT_LENGTH / 2 - 0.4);
-      const bowY = 0.18 + bob;
+      const bowY = 0.36 + bob;
       _ropeDir.set(bowX - DOCK_CLEAT.x, bowY - DOCK_CLEAT.y, bowZ - DOCK_CLEAT.z);
       const len = _ropeDir.length();
       if (len < 8.5) {
@@ -187,7 +187,7 @@ export function PlayerBoat() {
       wakeRef.current.scale.set(2.4 + speedF * 1.4, len, 1);
       const fwdX = -Math.sin(boat.heading);
       const fwdZ = -Math.cos(boat.heading);
-      wakeRef.current.position.set(boat.x - fwdX * (2.0 + len * 0.5), -0.085, boat.z - fwdZ * (2.0 + len * 0.5));
+      wakeRef.current.position.set(boat.x - fwdX * (2.0 + len * 0.5), 0.05, boat.z - fwdZ * (2.0 + len * 0.5));
       wakeRef.current.rotation.set(-Math.PI / 2, 0, boat.heading);
       wakeRef.current.visible = wakeMatRef.current.opacity > 0.04;
     }
@@ -230,7 +230,7 @@ export function PlayerBoat() {
 
   return (
     <>
-      <group ref={root} position={[boat.x, 0.16, boat.z]} rotation-y={boat.heading}>
+      <group ref={root} position={[boat.x, 0.34, boat.z]} rotation-y={boat.heading}>
         <MotorboatModel />
       </group>
       <group ref={ropeRef} visible={false}>

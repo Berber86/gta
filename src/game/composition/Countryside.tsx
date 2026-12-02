@@ -59,7 +59,7 @@ import {
   AlpineWildlifeAndFireflies,
   EmeraldLakeBridgesAndSwimRaft,
 } from "./EmeraldLakeShowcase";
-import { Rowboat } from "./LakeBoats";
+import { MotorboatModel, Rowboat } from "./LakeBoats";
 import { RegionStream } from "./RegionStream";
 
 const dummy = new THREE.Object3D();
@@ -1079,6 +1079,13 @@ function GoldenBeachAndPier({ lampEmissive }: { lampEmissive: number }) {
       <mesh position={[-290, 0, -392]} geometry={beachGeo} receiveShadow>
         <meshStandardMaterial map={sandTex} roughness={0.92} />
       </mesh>
+
+      {/* Weathered outboard pulled up the sand above the swash line, heeled to port */}
+      <group position={[-257.2, 0.54, -347]} rotation-y={1.92}>
+        <group rotation={[-0.05, 0, 0.14]}>
+          <MotorboatModel />
+        </group>
+      </group>
 
       {/* Glistening Wet-Sand Mirror Strip right along the Ocean Swash Line */}
       <mesh position={[-319.5, -0.17, -392]} rotation-x={-Math.PI / 2}>
@@ -2522,8 +2529,8 @@ function EmeraldLakeAndReserve({ windowEmission, lampEmissive }: { windowEmissio
       </group>
 
       {/* Sculpted moored rowboats: cedar double-ender + painted teal skiff */}
-      <Rowboat hull="#8d5534" trim="#4c3320" interior="#5e4028" position={[291.2, 0.07, -346.3]} yaw={0.34} phase={0} />
-      <Rowboat hull="#3c6f7d" trim="#24424c" interior="#2a3d44" position={[308.2, 0.07, -333.4]} yaw={-0.42} phase={2.3} />
+      <Rowboat hull="#8d5534" trim="#4c3320" interior="#5e4028" position={[291.2, 0.32, -346.3]} yaw={0.34} phase={0} />
+      <Rowboat hull="#3c6f7d" trim="#24424c" interior="#2a3d44" position={[308.2, 0.32, -333.4]} yaw={-0.42} phase={2.3} />
 
       <group position={[RESERVE_STRUCTURES.watchtower.x, 0, RESERVE_STRUCTURES.watchtower.z]}>
         {[
