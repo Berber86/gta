@@ -525,6 +525,7 @@ export function createUnifiedHeadNeckTorsoGeometry(
   feminine: boolean,
   fullTorso = true,
   garmentFit: TorsoGarmentFit = "tank",
+  includeHead = true,
 ): THREE.BufferGeometry {
   const frontAngle = Math.PI * 0.5;
   const rxH = m.headRadiusX * (feminine ? 0.95 : 1.0);
@@ -567,8 +568,9 @@ export function createUnifiedHeadNeckTorsoGeometry(
     },
   }));
 
-  // 40 dense vertical rings from neckBaseY + 0.010 through sub-chin, lips, nose, orbits, brow, up to crown!
-  const headRings = 40;
+  // Optional high-detail head: the hero uses a dedicated SDF-sculpted head mesh
+  // attached to the head bone, so the torso stops at the neck base.
+  const headRings = includeHead ? 40 : 0;
   const yStart = m.neckBaseY + 0.010;
   const yCrown = m.headCenterY + ryH - 0.001;
   for (let i = 0; i < headRings; i++) {
@@ -615,7 +617,7 @@ export function createUnifiedHeadNeckTorsoGeometry(
 
   // Sculpted anatomical external ears (helix rim, antihelix, concha hollow & lobule) angled naturally at 12 deg
   const parts: THREE.BufferGeometry[] = [headTorso];
-  for (const side of [-1, 1] as const) {
+  for (const side of (includeHead ? [-1, 1] : []) as readonly (-1 | 1)[]) {
     const ear = new THREE.SphereGeometry(0.0185, 14, 12);
     const ePos = ear.getAttribute("position") as THREE.BufferAttribute;
     const eUv = ear.getAttribute("uv") as THREE.BufferAttribute;
@@ -662,11 +664,11 @@ export function createUnifiedHeadNeckTorsoGeometry(
       const subJaw =
         gaussian(y, m.headCenterY - ryH * 0.88, 0.018) *
         gaussian(front, 0, 0.75) *
-        0.14;
+        0.09;
       const socketAO =
         gaussian(Math.abs(p.x), feminine ? 0.028 : 0.0295, 0.014) *
         gaussian(y, m.headCenterY + 0.009, 0.012) *
-        (p.z > 0.04 ? 0.12 : 0);
+        (p.z > 0.04 ? 0.05 : 0);
       return 1.0 - earConcha - subJaw - socketAO;
     }
     const clav = gaussian(front, 0.38, 0.24) * gaussian(y, m.shoulderY - 0.015, 0.020) * 0.08;
@@ -857,10 +859,10 @@ export function createSkinnedArmGeometry(
   // 4 distinct sculpted, naturally relaxed curled fingers (index -> middle -> ring -> pinky along Z)
   const fingerSpecs: Array<[number, number, number, number]> = [
     // [zOffset, length, radius, curlInward]
-    [0.027, 0.072, 0.0068, 0.020], // index
-    [0.010, 0.079, 0.0071, 0.023], // middle
-    [-0.008, 0.074, 0.0067, 0.025], // ring
-    [-0.024, 0.060, 0.0059, 0.026], // pinky
+    [0.030, 0.072, 0.0064, 0.016], // index
+    [0.010, 0.079, 0.0066, 0.018], // middle
+    [-0.012, 0.074, 0.0063, 0.020], // ring
+    [-0.032, 0.060, 0.0055, 0.021], // pinky
   ];
   for (const [zf, len, rad, curl] of fingerSpecs) {
     const z0 = (zf + 0.002) * armScale;
@@ -892,9 +894,9 @@ export function createSkinnedArmGeometry(
   uv.needsUpdate = true;
 
   applyVertexTone(merged, (p) => {
-    const inner = gaussian(p.x - side * shoulderSpan, -side * 0.032, 0.026) * 0.09;
-    const elbowCrease = gaussian(p.y, elbowY, 0.024) * (p.z > 0 ? 0.09 : 0.04);
-    const fingerCrease = p.y < knuckleY ? gaussian((p.x - side * shoulderSpan) * side, -0.012, 0.015) * 0.10 : 0;
+    const inner = gaussian(p.x - side * shoulderSpan, -side * 0.032, 0.026) * 0.06;
+    const elbowCrease = gaussian(p.y, elbowY, 0.024) * (p.z > 0 ? 0.06 : 0.03);
+    const fingerCrease = p.y < knuckleY ? gaussian((p.x - side * shoulderSpan) * side, -0.012, 0.015) * 0.05 : 0;
     return 1.0 - inner - elbowCrease - fingerCrease;
   });
 
@@ -1047,7 +1049,7 @@ export function createAdultEyelidGeometry(): { upper: THREE.BufferGeometry; lowe
     0,
     Math.PI,
     Math.PI * 0.06,
-    Math.PI * 0.33,
+    Math.PI * 0.27,
   );
   upper.scale(1.04, 0.96, 0.73);
   // Pre-rotated -0.24 rad so resting rig rotation.x = +0.24 places lash margin naturally across top 15% of iris (zero sclera above iris!)
@@ -1059,8 +1061,8 @@ export function createAdultEyelidGeometry(): { upper: THREE.BufferGeometry; lowe
   const minUpperY = upper.boundingBox!.min.y;
   applyVertexTone(upper, (p) => {
     // Crisp dark espresso eyelash fringe along the lowest 1.8 mm of the upper eyelid!
-    const lashBlend = smoothstep(minUpperY + 0.0005, minUpperY + 0.0024, p.y);
-    return lerp(0.14, 0.94, lashBlend);
+    const lashBlend = smoothstep(minUpperY + 0.0003, minUpperY + 0.0013, p.y);
+    return lerp(0.24, 0.95, lashBlend);
   });
 
   const lower = new THREE.SphereGeometry(

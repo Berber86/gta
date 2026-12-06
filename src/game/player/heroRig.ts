@@ -17,7 +17,7 @@ import {
   createSkinnedHeroClothing,
   createSkinnedSneakers,
 } from "../characters/skinnedClothing.ts";
-import { recessedEyeOffset } from "../characters/skinnedHeadAndBody.ts";
+import { buildSculptedHeroHeadGeometry, HERO_EYE_CENTER } from "./heroSculpt.ts";
 import type { HeroJointPose } from "./heroPose.ts";
 import type { HeroTexturePack, TextureTriplet } from "./heroTextures.ts";
 
@@ -52,6 +52,7 @@ export interface HeroRig {
 
 interface HeroGeoCache {
   headAndTorso: THREE.BufferGeometry;
+  sculptedHead: THREE.BufferGeometry;
   armsAndLegs: THREE.BufferGeometry;
   hairUnderCap: THREE.BufferGeometry;
   capCrown: THREE.BufferGeometry;
@@ -79,13 +80,20 @@ let cachedHeroGeos: HeroGeoCache | null = null;
 function getHeroGeos(): HeroGeoCache {
   if (cachedHeroGeos) return cachedHeroGeos;
   const m = HERO_ADULT_METRICS;
-  const core = buildCoreBodyGeometries(m, false, "tank");
+  const core = buildCoreBodyGeometries(m, false, "tank", false);
   const cloth = createSkinnedHeroClothing(m);
   const shoes = createSkinnedSneakers(m, false);
   const capHair = core.hair.cap;
+  const heroEye = core.eyeball.clone();
+  heroEye.scale(1.12, 1.12, 1.12);
+  const heroUpperLid = core.upperLid.clone();
+  heroUpperLid.scale(1.12, 1.12, 1.12);
+  const heroLowerLid = core.lowerLid.clone();
+  heroLowerLid.scale(1.12, 1.12, 1.12);
 
   cachedHeroGeos = {
     headAndTorso: core.headAndTorso,
+    sculptedHead: buildSculptedHeroHeadGeometry(),
     armsAndLegs: core.armsAndLegs,
     hairUnderCap: capHair.crown!,
     capCrown: capHair.capCrown!,
@@ -102,9 +110,9 @@ function getHeroGeos(): HeroGeoCache {
     watch: cloth.watch,
     wristCord: cloth.wristCord,
     necklace: cloth.necklace,
-    eyeGeo: core.eyeball,
-    upperLidGeo: core.upperLid,
-    lowerLidGeo: core.lowerLid,
+    eyeGeo: heroEye,
+    upperLidGeo: heroUpperLid,
+    lowerLidGeo: heroLowerLid,
     browGeo: core.brow,
   };
   return cachedHeroGeos;
@@ -156,20 +164,21 @@ export function createHeroRig(
   ): THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial => {
     const params: THREE.MeshStandardMaterialParameters = {
       color: useMap && triplet ? 0xffffff : 0xd69d7a,
-      roughness: 0.72,
+      roughness: 0.66,
       metalness: 0.0,
       vertexColors: true,
     };
     if (useMap && triplet) {
       applyTriplet(params, triplet, lightweight, 0.002);
+      if (!lightweight) params.normalScale = new THREE.Vector2(0.13, 0.13);
     }
     const mat = lightweight
       ? new THREE.MeshStandardMaterial(params)
       : new THREE.MeshPhysicalMaterial({
           ...params,
-          sheen: 0.12,
+          sheen: 0.08,
           sheenRoughness: 0.86,
-          sheenColor: new THREE.Color(0xdf9f82),
+          sheenColor: new THREE.Color(0xdca288),
         });
     applyCharacterSkinShader(mat);
     disposableMaterials.push(mat);
@@ -187,6 +196,14 @@ export function createHeroRig(
   });
   applyCharacterHairShader(hairMat);
   disposableMaterials.push(hairMat);
+
+  const browMat = new THREE.MeshStandardMaterial({
+    color: 0x38271a,
+    roughness: 0.78,
+    metalness: 0.0,
+    vertexColors: true,
+  });
+  disposableMaterials.push(browMat);
 
   const eyeMat = lightweight
     ? new THREE.MeshStandardMaterial({
@@ -284,6 +301,10 @@ export function createHeroRig(
   headAndTorsoMesh.name = "HeroHeadAndTorso";
   root.add(headAndTorsoMesh);
 
+  const sculptedHeadMesh = new THREE.Mesh(geos.sculptedHead, headSkinMat);
+  sculptedHeadMesh.name = "HeroSculptedHead";
+  skelRig.head.add(sculptedHeadMesh);
+
   const armsAndLegsMesh = shareSkinnedMesh(geos.armsAndLegs, bodySkinMat, skelRig);
   armsAndLegsMesh.name = "HeroArmsAndLegs";
   root.add(armsAndLegsMesh);
@@ -321,7 +342,7 @@ export function createHeroRig(
   const capVisorMesh = new THREE.Mesh(geos.capVisor, capMat);
   const capStrapMesh = new THREE.Mesh(geos.capStrap, leatherMat);
 
-  const eyePos = recessedEyeOffset(m, false);
+  const eyePos = HERO_EYE_CENTER.clone();
   const eyeL = new THREE.Mesh(geos.eyeGeo, eyeMat);
   eyeL.name = "EyeL";
   eyeL.position.copy(eyePos);
@@ -341,11 +362,11 @@ export function createHeroRig(
   const lowerLidR = new THREE.Mesh(geos.lowerLidGeo, headSkinMat);
   lowerLidR.position.copy(eyeR.position);
 
-  const browL = new THREE.Mesh(geos.browGeo, hairMat);
-  browL.position.set(eyePos.x + 0.002, eyePos.y + 0.0155, eyePos.z + 0.002);
+  const browL = new THREE.Mesh(geos.browGeo, browMat);
+  browL.position.set(eyePos.x + 0.002, eyePos.y + 0.0175, eyePos.z + 0.002);
   browL.rotation.z = -0.04;
-  const browR = new THREE.Mesh(geos.browGeo, hairMat);
-  browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.0155, eyePos.z + 0.002);
+  const browR = new THREE.Mesh(geos.browGeo, browMat);
+  browR.position.set(-eyePos.x - 0.002, eyePos.y + 0.0175, eyePos.z + 0.002);
   browR.scale.x = -1;
   browR.rotation.z = 0.04;
 

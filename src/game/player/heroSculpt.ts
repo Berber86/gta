@@ -381,6 +381,20 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
   const zs = buildWarpedAxis(-0.118, 0.120, 0.066, 0.114, 0.0053, 0.0165);
   const geo = surfaceNetsWarped(evalHeroHeadSdf, xs, ys, zs);
 
+  // Align the sculpt to the shared cylindrical facial albedo: u = 0.5 at +Z front,
+  // v = 0 at the neck base and 1 at the crown (same mapping as the generic head).
+  const sUv = geo.attributes.uv as THREE.BufferAttribute;
+  const sPos = geo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < sPos.count; i++) {
+    const vx = sPos.getX(i);
+    const vy = sPos.getY(i);
+    const vz = sPos.getZ(i);
+    const u = Math.atan2(vx, vz) / (Math.PI * 2) + 0.5;
+    const v = Math.max(0.014, Math.min(0.992, (vy + 0.128) / 0.242));
+    sUv.setXY(i, u, v);
+  }
+  sUv.needsUpdate = true;
+
   const toLin = (srgb: number) => Math.pow(Math.max(0.02, Math.min(1.0, srgb)), 2.2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   const col = new Float32Array(pos.count * 3);
@@ -438,7 +452,7 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
     const chinCut = 1 - sm(-p.y, 0.094, 0.114);
     const jawBack = sm(p.z, -0.018, 0.022);
     const beard =
-      0.56 *
+      0.0 *
       sm(beardTop - p.y, 0.0, 0.014) *
       jawBack *
       chinCut *
@@ -451,6 +465,7 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
     // Crisp confident masculine eyebrows sitting straight over supraorbital ridge (blends smoothly with 3D brows)
     const browY = 0.0218 + 0.0014 * sm(ax, 0.016, 0.038) - 0.0012 * sm(ax, 0.040, 0.050);
     const brow =
+      0.0 *
       gauss(p.y - browY, 0.0036) *
       sm(ax, 0.006, 0.012) *
       (1 - sm(ax, 0.044, 0.052)) *
@@ -466,7 +481,7 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
     const orbitAO = 0.28 * gauss(ax - HERO_EYE_CENTER.x, 0.020) * gauss(p.y - HERO_EYE_CENTER.y, 0.012) * sm(p.z, 0.072, 0.088);
     const nostrilAO = 0.34 * gauss(ax - 0.0058, 0.0034) * gauss(p.y + 0.0375, 0.0032) * sm(p.z, 0.092, 0.102);
     const earAO = 0.30 * sm(ax, 0.070, 0.082) * gauss(p.y + 0.013, 0.014) * gauss(p.z + 0.004, 0.010) * (1 - neckBlend);
-    const lk = 1 - Math.min(0.64, 0.52 * lidShade + orbitAO + nostrilAO + earAO);
+    const lk = 1 - Math.min(0.64, (0.52 * lidShade + orbitAO + nostrilAO + earAO) * 0.45);
     sr *= lk;
     sg *= lk;
     sb *= lk;
@@ -483,7 +498,7 @@ export function buildSculptedHeroHeadGeometry(): THREE.BufferGeometry {
       sb *= 1 - 0.70 * buzz;
     }
 
-    const chinAO = 0.20 * sm(-p.y, 0.078, 0.096) * (1 - sm(-p.y, 0.100, 0.118)) * sm(p.z, 0.016, 0.064);
+    const chinAO = 0.10 * sm(-p.y, 0.078, 0.096) * (1 - sm(-p.y, 0.100, 0.118)) * sm(p.z, 0.016, 0.064);
     sr *= 1 - chinAO;
     sg *= 1 - chinAO;
     sb *= 1 - chinAO;

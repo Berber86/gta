@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hero Showcase — Sunset Boulevard</title>
+    <style>
+      html, body, #root { margin: 0; height: 100%; overflow: hidden; background: #171a21; }
+      body { font-family: "Segoe UI", system-ui, sans-serif; color: #f4f6fb; }
+      canvas { display: block; }
+      .ui { position: fixed; inset: 0; z-index: 2; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; }
+      .top { padding: 22px 26px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+      .title { font-size: 22px; font-weight: 800; letter-spacing: .04em; text-shadow: 0 2px 14px #000; }
+      .title span { color: #f6b73c; }
+      .sub { margin-top: 5px; font-size: 12px; opacity: .72; letter-spacing: .08em; text-transform: uppercase; }
+      .stats { text-align: right; font-size: 12px; line-height: 1.7; opacity: .85; font-variant-numeric: tabular-nums; text-shadow: 0 1px 8px #000; }
+      .bottom { padding: 18px 22px 24px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+      .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; pointer-events: auto; }
+      button {
+        border: 1px solid rgba(255,255,255,.18); background: rgba(20,24,33,.72); color: #eef2ff;
+        border-radius: 999px; padding: 9px 16px; font-size: 13px; font-weight: 650; cursor: pointer;
+        backdrop-filter: blur(8px); transition: all .15s ease;
+      }
+      button:hover { border-color: rgba(246,183,60,.8); transform: translateY(-1px); }
+      button.active { background: #f6b73c; border-color: #f6b73c; color: #171a21; }
+      .hint { font-size: 11px; opacity: .55; letter-spacing: .05em; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/heroShowcase.tsx"></script>
+  </body>
+</html>

@@ -56,9 +56,9 @@ function createHeadSkinTextures(relief: {
   roughnessMap: THREE.CanvasTexture;
 }): TextureTriplet {
   const map = createHeadAlbedoMap({
-    baseHex: "#d69d7a",
+    baseHex: "#d8a083",
     feminine: false,
-    stubble: 0.36,
+    stubble: 0.16,
     seed: 7319,
     size: 1024,
   });
@@ -76,8 +76,8 @@ function createBodySkinTextures(relief: {
 }): TextureTriplet {
   const [albedoC, aCtx] = makeCanvas(256, 256);
   const rng = makePrng(9021);
-  // Exact 1:1 sRGB match with createHeadSkinTextures baseHex (#d69d7a) so shoulder/neck/arm transitions are 100% seamless!
-  aCtx.fillStyle = "#d69d7a";
+  // Exact 1:1 sRGB match with createHeadSkinTextures baseHex (#d8a083) so shoulder/neck/arm transitions are 100% seamless!
+  aCtx.fillStyle = "#d8a083";
   aCtx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 2000; i++) {
     aCtx.fillStyle = rng() > 0.5 ? "rgba(255,226,204,0.016)" : "rgba(140,86,58,0.016)";
@@ -92,7 +92,7 @@ function createBodySkinTextures(relief: {
 }
 
 function createEyeballTexture(): THREE.CanvasTexture {
-  return createHumanEyeTexture("#4f3a27", 256);
+  return createHumanEyeTexture("#422b18", 256);
 }
 
 function createTankTextures(): TextureTriplet {

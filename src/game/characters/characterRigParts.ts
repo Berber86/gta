@@ -50,8 +50,9 @@ export function buildCoreBodyGeometries(
   m: HumanoidMetrics,
   feminine: boolean,
   garmentFit: TorsoGarmentFit = "tank",
+  includeHead = true,
 ): CoreBodyGeometries {
-  const headAndTorso = createUnifiedHeadNeckTorsoGeometry(m, feminine, true, garmentFit);
+  const headAndTorso = createUnifiedHeadNeckTorsoGeometry(m, feminine, true, garmentFit, includeHead);
 
   const armsAndLegs = buildLimbSet(m, feminine, "bare", "shorts");
   const armsAndLegsShortSleeve = buildLimbSet(m, feminine, "shortSleeve", "trousers");
@@ -68,13 +69,13 @@ export function buildCoreBodyGeometries(
       new THREE.Vector3(0.010, 0.0018, 0.0008),
       new THREE.Vector3(0.018, -0.0018, -0.0038),
     ],
-    0.0034,
-    0.0016,
+    0.0026,
+    0.0011,
     8,
     5,
-    0.65,
+    0.72,
   );
-  applyVertexTone(brow, () => 0.88);
+  applyVertexTone(brow, () => 0.94);
 
   const hair = {
     crop: createLayeredHairGeometry(m, "crop", feminine),

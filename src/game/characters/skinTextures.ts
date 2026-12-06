@@ -399,8 +399,8 @@ export function generateHumanEyePixels(irisColor = "#543d28", size = 256): Uint8
   const cx = size * 0.5;
   const cy = size * 0.5;
   // Crisp 12 mm human iris spanning natural corneal proportion so eyes never look wide/pinpoint
-  const irisR = size * 0.305;
-  const pupilR = irisR * 0.39;
+  const irisR = size * 0.325;
+  const pupilR = irisR * 0.36;
 
   for (let py = 0; py < size; py++) {
     const dy = py + 0.5 - cy;

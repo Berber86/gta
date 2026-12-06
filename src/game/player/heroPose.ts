@@ -137,14 +137,14 @@ export function computeHeroPose(
     const armAmp = lerp(0.44, 0.80, run) * blend;
     // Idle: arms hang relaxed away from ribs with natural elbow bend & slight L/R asymmetry.
     const idleAsym = side > 0 ? 0.04 : -0.02;
-    const upperX = -swing * armAmp + (0.04 + idleAsym + shift * 0.025 * side) * idle;
-    const upperZ = side * (lerp(0.088, 0.095, run) + (0.014 * breath + 0.010) * idle);
+    const upperX = -swing * armAmp + (-0.035 + idleAsym + shift * 0.025 * side) * idle;
+    const upperZ = side * (lerp(0.105, 0.095, run) + (0.014 * breath + 0.010) * idle);
     const upperY = side * (0.05 + 0.02 * breath * idle);
-    const baseBend = lerp(0.29 + (side > 0 ? 0.04 : 0), 0.66 + 0.5 * run, blend);
+    const baseBend = lerp(0.16 + (side > 0 ? 0.03 : 0), 0.66 + 0.5 * run, blend);
     const dynamicPump = Math.max(0, swing) * lerp(0.16, 0.45, run) * blend;
     const lowerX = -(baseBend + dynamicPump);
     const endX = 0.06 * idle;
-    const endY = side * 0.12;
+    const endY = side * lerp(0.32, 0.12, blend);
     const endZ = -side * 0.06;
     const fingerCurl = lerp(0.36, 0.82, run * blend) + 0.06 * Math.sin(idleTime * 0.9 + side) * idle;
     return { upperX, upperZ, upperY, lowerX, endX, endY, endZ, fingerCurl };
